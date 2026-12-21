@@ -35,14 +35,11 @@ def _app():
 def _pages(tmp_path):
     from twobyteasr.local_models.model_workshop import ModelWorkshopPage
     from twobyteasr.recognition.recognition_history import RecognitionHistoryPage
-    from twobyteasr.app.ui import TermLibraryPage
 
     owner = QWidget()
     workshop = ModelWorkshopPage(ROOT, {"models": {}})
     history = RecognitionHistoryPage(tmp_path / "reports", index_path=tmp_path / "index.json")
-    terms = TermLibraryPage(owner)
-    terms.setParent(None)  # measured as its own window, like the other two pages
-    return owner, {"workshop": workshop, "history": history, "terms": terms}
+    return owner, {"workshop": workshop, "history": history}
 
 
 def _geometry(page):
@@ -61,7 +58,7 @@ def _geometry(page):
 
 
 @pytest.mark.parametrize("percent", [100, 125])
-def test_workshop_history_and_terms_share_identical_sidebar_geometry(tmp_path, monkeypatch, percent):
+def test_workshop_and_history_share_identical_sidebar_geometry(tmp_path, monkeypatch, percent):
     app = _app()
     monkeypatch.setitem(ui_zoom._state, "percent", percent)
     monkeypatch.setitem(ui_zoom._state, "touched", percent != 100)

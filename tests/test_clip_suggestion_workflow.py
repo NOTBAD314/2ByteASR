@@ -43,7 +43,7 @@ def test_cards_show_actions_and_evidence_without_score_or_automatic_play(app):
     assert events==[1]
     pending=panel.results.itemWidget(panel.results.item(1))
     assert pending.preview_button.text()=='查看现场' and pending.accept_button.text()=='设置起止'
-    assert pending.range_label.text()=='待确认剪辑范围'
+    assert '试看' in pending.range_label.text() and '00:10' in pending.range_label.text()
     panel.more_candidates.click();app.processEvents()
     assert panel.results.count()==8
     panel.close();panel.deleteLater();app.processEvents()

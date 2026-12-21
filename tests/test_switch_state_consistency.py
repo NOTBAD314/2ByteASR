@@ -70,7 +70,7 @@ class Owner(QWidget):
         self.term_hint = QLabel()
         self.batch_glossary_status = QLabel()
         self.add_glossary_button = QPushButton()
-        self.glossary_chips_layout = QHBoxLayout(self)
+        self.home_content = SimpleNamespace(refresh=lambda: None)
 
 
 @pytest.mark.parametrize('checked', [False, True])

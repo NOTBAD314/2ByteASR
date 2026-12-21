@@ -337,7 +337,6 @@ def start(window, output):
             ui=self.ui;self.field(ui.directory,str(output/'exports'));self.field(ui.filename,name)
             self.field(ui.filename_prefix.lineEdit(),'');self.field(ui.filename_suffix.lineEdit(),'')
             self.combo(ui.codec,'h264')
-            if not ui.advanced_button.isChecked():self.click(ui.advanced_button)
             self.combo(ui.encoder,'libx264');self.combo(ui.fps,60.)
             # QVariant converts this production tuple to a list in PySide6.
             # Select its actual itemData while preserving exact dimensions.

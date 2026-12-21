@@ -452,10 +452,24 @@ class TimelineMediaLanesMixin:
         video_rects = self._video_track_rects()
         from .timeline_lane_target import painting_snapshot
         snapshot = painting_snapshot(self._clip_drag)
-        tracks = list(snapshot[0] if snapshot else self.project.video_tracks) if self.project else []
+        tracks = list(self.project.video_tracks) if self.project else []
+        from ..timeline.media_lane_index import LaneIndex, index_for
+        # The cutout cache identifies masks by reference. Keep unchanged lanes
+        # (and their mask records) alive instead of repainting detached copies.
+        preview_track = preview_index = None
         if snapshot:
+            if not self._clip_drag.get('sound'):
+                target = self._clip_drag['track_id']
+                preview_track = next(track for track in snapshot[0] if track.id == target)
+                tracks = [preview_track if track.id == target else track for track in tracks]
+                # Never put ephemeral track IDs in the project's revision cache.
+                # Python can reuse them for a different lane on the next move.
+                preview_index = LaneIndex(preview_track.clips)
             sequence = snapshot[3]
             visible_segments = sequence.segments
+        def lane_index(track):
+            return preview_index if track is preview_track else index_for(self.project, track)
+
         from ..timeline.studio_media_pool import primary_video_track_id
 
         primary_track_id = primary_video_track_id(self.project) if self.project else ""
@@ -513,8 +527,7 @@ class TimelineMediaLanesMixin:
             media={asset.asset_id:asset for asset in self.project.media_pool} if self.project else {}
             for item in tracks:
                 if item is primary:continue
-                from ..timeline.media_lane_index import index_for
-                visible = index_for(self.project,item).window(fetch_start,fetch_end)
+                visible = lane_index(item).window(fetch_start,fetch_end)
                 for clip in visible:
                     if clip.timeline_out_ms<fetch_start or clip.timeline_in_ms>fetch_end:
                         continue
@@ -566,7 +579,6 @@ class TimelineMediaLanesMixin:
             )
         assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
         for track in (item for item in tracks if item is not primary):
-            from ..timeline.media_lane_index import index_for
             if not self._patch_intersects(video_rects[track.id]):
                 continue
             paint_project_video_track(
@@ -578,7 +590,7 @@ class TimelineMediaLanesMixin:
                 self.TRACK_HEADER_WIDTH,
                 self._content_right(),
                 self._time_to_x,
-                visible_clips=index_for(self.project,track).window(self.visible_start_ms-1,
+                visible_clips=lane_index(track).window(self.visible_start_ms-1,
                     self.visible_start_ms+self.visible_duration_ms+1),
                 selected_clip_id=self.selected_video_clip_id,
                 thumbnails=thumbnails,

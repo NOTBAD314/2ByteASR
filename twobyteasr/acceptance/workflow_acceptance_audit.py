@@ -93,7 +93,7 @@ def start(window, output):
             yield lambda:bool(getattr(p,'_library_cover_images',{}))
             first=len(p._library_cover_images)
             p._rebuild_project_library()
-            yield lambda:bool(p._hub_card_widgets)
+            yield lambda:bool(p.project_shelf.shelf.rowCount())
             window.grab().save(str(output/'library-ui.png'))
             self.check('library_reentry_cached',len(p._library_cover_images)>=first)
 

@@ -16,8 +16,8 @@ import shutil
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QToolButton
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtWidgets import QApplication, QToolButton, QWidget
 from PySide6.QtTest import QTest
 
 import twobyteasr.studio.studio_media_flow as studio_media_flow
@@ -111,6 +111,9 @@ def test_hub_refresh_keeps_recent_cards_child_widgets(tmp_path, monkeypatch, hub
         monkeypatch.setattr(studio_ui, "studio_settings_path", lambda: settings)
         monkeypatch.setattr(studio_project_flow, "studio_settings_path", lambda: settings)
         monkeypatch.setattr(studio_project, "studio_settings_path", lambda: settings)
+        # The hub reads the recent list itself for its first paint (this test used to get its cards
+        # from whatever recent list the test root happened to hold).
+        monkeypatch.setattr("twobyteasr.studio.studio_hub.studio_settings_path", lambda: settings)
         monkeypatch.setattr(studio_media_flow, "project_library_root", lambda: project_root)
         monkeypatch.setattr(
             studio_project, "project_library_root", lambda: project_root
@@ -121,18 +124,35 @@ def test_hub_refresh_keeps_recent_cards_child_widgets(tmp_path, monkeypatch, hub
         QApplication.processEvents()
         _wait_cover_backfill(page)
 
-        cards = page.findChildren(QToolButton, "recentProjectCard")
-        card_paths = {card.toolTip() for card in cards}
+        # 2026-12-20: the cards are painted by the shelf (one list), so a card cannot leak as a window
+        # any more. What can are the widgets the page is made of, and the rows the two side columns
+        # make and drop as the projects change.
+        view = page.project_shelf
+        card_paths = {card["path"] for card in view.shown()}
         assert len(card_paths) >= 3, "expected all three recent projects to be carded"
-        for card in cards:
-            assert not card.isWindow(), "recent project card leaked as a top-level window"
+        # The hub refreshes: the scan's records (the left column names their material), an empty
+        # library (those rows go), the records again.
+        scanned = page._project_library_records()
+        for records in (scanned, [], scanned):
+            page._hub_library_records = records
+            page._rebuild_project_library()
+            assert {card["path"] for card in view.shown()} == {str(record["path"]) for record in records}
+            assert any(key.startswith("group:") for key in page.shelf_sidebar.rows) == bool(records)
+            QApplication.processEvents()
+        assert {card["path"] for card in view.shown()} >= card_paths
+        assert view.viewport().findChildren(QWidget) == [], "a project became a widget again"
+        pieces = [view, page.shelf_sidebar, page.shelf_tray, page.shelf_detail, *page._hub_card_widgets,
+                  *page.shelf_sidebar.rows.values(), *page.shelf_detail.same_rows]
+        for piece in pieces:
+            assert not piece.isWindow() and page.isAncestorOf(piece), f"{piece!r} leaked as a top-level window"
         visible_card_top_levels = [
             widget for widget in QApplication.topLevelWidgets()
             if widget.isVisible()
             and widget is not page.window()
             and (
-                widget.objectName() in {"recentProjectCard", "projectCard", "projectListRow"}
-                or type(widget).__name__ == "_ProjectCard"
+                widget.objectName() in {"projectShelf", "shelfSide", "shelfTray", "shelfDetail",
+                                        "shelfDetailCard", "shelfSameCard"}
+                or type(widget).__module__.startswith("twobyteasr.studio.hub_shelf")
             )
         ]
         assert visible_card_top_levels == []
@@ -167,8 +187,16 @@ def test_card_click_still_opens_project_after_window_fix(tmp_path, monkeypatch, 
     page.show_project_hub()
     QApplication.processEvents()
     _wait_cover_backfill(page)
-    card = page.findChildren(QToolButton, "recentProjectCard")[0]
-    QTest.mouseClick(card, Qt.MouseButton.LeftButton, pos=card.rect().center())
+    # 2026-12-20: the first card is the first project on the shelf (the cards are painted by one list).
+    # A click on it opens the project while the details are hidden, as here; with them showing it
+    # chooses the project and the double click opens it.
+    view = page.project_shelf
+    assert view.shown(), "no project on the shelf"
+    cell = view.visualRect(view.shelf.index(0))
+    point = QPoint(cell.center().x(), cell.top() + 60)
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+    if not view.click_opens:
+        QTest.mouseDClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
     QApplication.processEvents()
     assert page._project_view_state == "open"
     assert page.project_path == path.resolve()

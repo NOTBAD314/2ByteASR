@@ -109,6 +109,8 @@ class StudioLoadingView(QFrame):
         self.clicked_cover = None    # (project, its picture in the library): shown until the project's own is read
         self._outline_seen = False   # the real workbench has been measured for this opening
         self.part_source = None      # (name) -> the real part of the workbench as it looks now
+        self.library_page = None     # () -> the library's page while that is what the window shows
+        self.arrival = None          # the library as the compositor brings it in, while it does
         self._line_key = ''
         self.media_notice = ''
         self._progress_signature = None
@@ -261,7 +263,7 @@ class StudioLoadingView(QFrame):
         self.library_actions.addStretch(1)
         left.addLayout(self.library_actions)
         left.addStretch(1)
-        left_host = QWidget(face)
+        left_host = self.left_host = QWidget(face)
         left_host.setLayout(left)
         left_host.setFixedWidth(420)
         row.addWidget(left_host)
@@ -338,6 +340,8 @@ class StudioLoadingView(QFrame):
         self._show_perch()
         if self.motion is not None:
             self.motion.finish()     # another request: what still moves belongs to the last one
+        if self.arrival is not None:
+            self.arrival.finish()
         self.bar.reset_progress()
         self.steps_view.darken()
         self._outline_seen = False
@@ -592,10 +596,11 @@ class StudioLoadingView(QFrame):
     # ---------------------------------------------------------------- motion
     def play_entrance(self, before, origin) -> bool:
         """The compositor brings the workbench in (``transitions`` asks when this view is shown)."""
+        from .library_entrance import LibraryEntrance
         from .loading_motion import OpeningMotion, usable
-        if self.library_mode or not usable(self):
+        if not usable(self):
             return False
-        motion = OpeningMotion(self)
+        motion = LibraryEntrance(self) if self.library_mode else OpeningMotion(self)
         if not motion.enter(before, origin):
             return False
         self.motion = motion
@@ -603,8 +608,24 @@ class StudioLoadingView(QFrame):
 
     def play_exit(self) -> bool:
         """... and takes it off the real one, while this view is still on the screen."""
+        if self.library_mode:
+            return self._deal_the_fan()
         motion = self.motion
         return bool(motion is not None and motion.running() and motion.leave(self._real_playhead()))
+
+    def _deal_the_fan(self) -> bool:
+        """2026-12-20 (user): the recent projects go from the fan to their places on the shelf, the rest of
+        the library comes in around them. Not when it was cancelled, failed, or opens a picked project."""
+        from .library_arrival import LibraryArrival
+        from .loading_motion import usable
+        if len(self.library_steps.completed) < len(LIBRARY_TASKS) or self.picked_project() or not usable(self):
+            return False
+        if self.motion is not None:
+            self.motion.finish()
+        if self.arrival is not None:
+            self.arrival.deleteLater()
+        self.arrival = LibraryArrival(self, self.library_page)
+        return self.arrival.leave()
 
     def entrance_left_ms(self) -> int:
         return self.motion.left_ms() if self.motion is not None else 0

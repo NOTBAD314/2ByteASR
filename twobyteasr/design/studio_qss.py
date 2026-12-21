@@ -38,12 +38,11 @@ def _cute_font_stack() -> str:
 @emphasized
 def build_studio_component_qss(theme, tokens: StudioComponentTokens | None = None) -> str:
     t = tokens or StudioComponentTokens()
+    from .shelf_qss import build_shelf_qss
     from .ui_theme import blend_hex, contrast_ratio
     track = blend_hex(theme.panel, theme.text, 0.09)
     # Fields inside the style cards: near white on light themes, a lifted
     # tone on dark ones; always with a fine edge (2026-11-12, user).
-    field_white = blend_hex(theme.surface_elevated, "#ffffff", 0.65) if theme.is_light else blend_hex(theme.panel, theme.text, 0.10)
-    field_edge = blend_hex(theme.surface_elevated, theme.text, 0.16)
     bulk_edge = blend_hex(theme.warning_soft, theme.warning, 0.4)
     bulk_ink = max((theme.surface, theme.text, "#ffffff", "#1d1b18"), key=lambda ink: contrast_ratio(ink, theme.warning))
     bulk_hover = blend_hex(theme.warning, theme.text, 0.14)
@@ -53,6 +52,10 @@ def build_studio_component_qss(theme, tokens: StudioComponentTokens | None = Non
     cute = _cute_font_stack()
     key_on_accent = blend_hex(theme.accent, theme.text_on_accent, 0.2)
     key_on_accent_edge = blend_hex(theme.accent, theme.text_on_accent, 0.34)
+    # 2026-12-20 (subtitle list, board 6): the list's ground, cards and edged buttons use the shared tray
+    # colours. Qt style sheets have no shadow, so the darker lower edge is a 3 px bottom border.
+    from .tray_colours import tray_colours
+    tray = tray_colours(theme)
     return f"""
 /* Timeline geometry belongs to this bar, independently of dialog controls. */
 QWidget#studioTimelineCommandBar QToolButton#studioTool {{
@@ -232,14 +235,23 @@ QWidget#studioTimelineCommandBar QPushButton#studioButton:hover {{ background: {
 QWidget#studioTimelineCommandBar QPushButton#studioButton:checked {{ background: {theme.accent_tint}; color: {theme.text}; border-color: {theme.accent}; }}
 /* 2026-11-11 (user's design A): the three filters are one segmented track;
    全部标记已检查 is a one-line strip; 上一条 / 下一条 are one pill stepper. */
-QFrame#cueFilterTrack {{ background: {track}; border: 0; border-radius: 12px; }}
+/* 2026-12-20 (user: the list's white boxes looked thin, its title small; board 6): the list lies on a
+   ground one step darker, its title is 20 px heavy, the filter track is an edged capsule whose chosen
+   segment is filled with the accent, and the search box and the buttons beside it have an edge with a
+   darker lower edge. Heights are the same as before, so as many subtitles show. */
+QFrame#cueListPanel {{ background: {tray.ground}; }}
+/* The stack that fills the panel took the window colour from the rule for every stacked widget and hid
+   the panel's own ground. */
+QStackedWidget#cueListStack {{ background: transparent; }}
+QFrame#cueListPanel QLabel#sectionTitle {{ color: {tray.ink}; font-family: {UI_FONT_STACK}; font-size: 20px; font-weight: 800; }}
+QFrame#cueFilterTrack {{ background: {tray.capsule}; border: 1px solid {tray.capsule_line}; border-bottom: 3px solid {tray.lip}; border-radius: 12px; }}
 QPushButton#filterChip {{
-    background: transparent; color: {theme.text_secondary}; border: 1px solid transparent;
-    border-radius: 9px; min-height: 30px; padding: 0 8px;
-    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 500;
+    background: transparent; color: {tray.ink}; border: 1px solid transparent;
+    border-radius: 9px; min-height: 26px; padding: 0 8px;
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 800;
 }}
 QPushButton#filterChip:hover {{ background: {theme.selected}; color: {theme.text}; }}
-QPushButton#filterChip:checked {{ background: {theme.surface_elevated}; color: {theme.text}; border-color: {theme.border_strong}; font-weight: 700; }}
+QPushButton#filterChip:checked {{ background: {tray.accent}; color: {tray.on_accent}; border-color: {tray.accent}; }}
 QPushButton#filterChip:focus {{ border-color: {theme.focus}; }}
 QFrame#cueLayerTrack {{ background: {track}; border: 0; border-radius: 10px; }}
 QPushButton#cueLayerChip {{
@@ -251,9 +263,9 @@ QPushButton#cueLayerChip:hover {{ background: {theme.selected}; color: {theme.te
 QPushButton#cueLayerChip:checked {{ background: {theme.surface_elevated}; color: {theme.text}; border-color: {theme.border_strong}; font-weight: 700; }}
 QPushButton#cueLayerChip:focus {{ border-color: {theme.focus}; }}
 QPushButton#reviewEntryButton {{
-    background: {theme.accent}; color: {theme.text_on_accent}; border: 1px solid transparent;
-    border-radius: 12px; min-height: 32px; padding: 0 14px;
-    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 700;
+    background: {theme.accent}; color: {theme.text_on_accent}; border: 1px solid {tray.accent_deep};
+    border-bottom: 3px solid {tray.accent_deep}; border-radius: 12px; min-height: 30px; padding: 0 14px;
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 800;
 }}
 QPushButton#reviewEntryButton:hover {{ background: {theme.accent_hover}; color: {theme.text_on_accent}; }}
 QPushButton#reviewEntryButton:pressed {{ background: {theme.accent_pressed}; color: {theme.text_on_accent}; }}
@@ -278,19 +290,22 @@ QPushButton#cueStepNext:hover {{ background: {theme.accent_hover}; }}
 QPushButton#cueStepPrevious:pressed, QPushButton#cueStepNext:pressed {{ background: {theme.accent_pressed}; color: {theme.text_on_accent}; }}
 /* 2026-11-12 (user, design A): a bordered square filter button beside the
    search box. */
-QFrame#cueListPanel QToolButton#cueFilterButton {{ background: {theme.surface_elevated}; border: 1px solid {theme.border_strong};
-    border-radius: 9px; min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; padding: 0; }}
-QFrame#cueListPanel QToolButton#cueFilterButton:hover {{ border-color: {theme.accent}; }}
+QFrame#cueListPanel QToolButton#cueFilterButton {{ background: {tray.button}; border: 1px solid {tray.button_line};
+    border-bottom: 3px solid {tray.lip}; border-radius: 10px; min-width: 32px; max-width: 32px; min-height: 30px; max-height: 30px; padding: 0; }}
+QFrame#cueListPanel QToolButton#cueFilterButton:hover {{ border-color: {theme.accent}; border-bottom-color: {tray.accent_deep}; }}
 /* 2026-12-03 (合并版 ③): the loudness strip toggle, same square; on = accent tint. */
-QFrame#cueListPanel QToolButton#cueMeterButton {{ background: {theme.surface_elevated}; border: 1px solid {theme.border_strong};
-    border-radius: 9px; min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; padding: 0; }}
-QFrame#cueListPanel QToolButton#cueMeterButton:hover {{ border-color: {theme.accent}; }}
-QFrame#cueListPanel QToolButton#cueMeterButton:checked {{ background: {theme.accent_soft}; border-color: {theme.accent}; }}
+QFrame#cueListPanel QToolButton#cueMeterButton {{ background: {tray.button}; border: 1px solid {tray.button_line};
+    border-bottom: 3px solid {tray.lip}; border-radius: 10px; min-width: 32px; max-width: 32px; min-height: 30px; max-height: 30px; padding: 0; }}
+QFrame#cueListPanel QToolButton#cueMeterButton:hover {{ border-color: {theme.accent}; border-bottom-color: {tray.accent_deep}; }}
+QFrame#cueListPanel QToolButton#cueMeterButton:checked {{ background: {tray.accent_wash}; border-color: {theme.accent}; border-bottom-color: {tray.accent_deep}; }}
 /* 2026-11-12 (user): the rows are cards already; the list has no box of its own. */
 QFrame#cueListPanel QTableView#cueTable {{ background: transparent; border: 0; }}
-QFrame#cueListPanel QLineEdit#cueSearch {{ background: {theme.surface_elevated}; border: 1px solid {theme.border_strong};
-    border-radius: 10px; min-height: 32px; padding: 0 6px 0 2px; }}
-QFrame#cueListPanel QLineEdit#cueSearch:focus {{ border-color: {theme.accent}; }}
+/* 2026-12-20: on the darker ground the row's own hover fill showed as a square behind the round card.
+   The reading view's cards carry hover and selection themselves (the delegate covers the selection fill). */
+QFrame#cueListPanel QTableView#cueTable[cueView="reading"]::item:hover {{ background: transparent; }}
+QFrame#cueListPanel QLineEdit#cueSearch {{ background: {tray.card}; border: 1px solid {tray.button_line};
+    border-bottom: 3px solid {tray.lip}; border-radius: 12px; min-height: 30px; padding: 0 6px 0 2px; }}
+QFrame#cueListPanel QLineEdit#cueSearch:focus {{ border-color: {theme.accent}; border-bottom-color: {tray.accent_deep}; }}
 /* 2026-11-12: the position sits inside the pill, between the arrows; it is
    still a number box (type and press Enter to jump). */
 QFrame#cueStepper QSpinBox#cueStepPosition, QFrame#cueStepper QSpinBox#cueStepPosition:hover {{
@@ -302,12 +317,12 @@ QFrame#cueStepper QLabel#cueStepTotal {{ background: transparent; color: {theme.
 /* 2026-11-10 (user): 「AI 工具」 and 「任务进度」 were unstyled square tool
    buttons. Both are soft pills in the theme accent family. */
 QToolButton#cueAiButton {{
-    background: {theme.accent_tint}; color: {theme.accent_text}; border: 1px solid transparent;
-    border-radius: 15px; min-height: 30px; max-height: 30px; padding: 0 26px 0 12px;
-    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 600;
+    background: {tray.button}; color: {tray.ink}; border: 1px solid {tray.button_line};
+    border-bottom: 3px solid {tray.lip}; border-radius: 10px; min-height: 28px; max-height: 28px; padding: 0 12px;
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 800;
 }}
-QToolButton#cueAiButton:hover {{ border-color: {theme.accent_text}; }}
-QToolButton#cueAiButton:pressed, QToolButton#cueAiButton:open {{ background: {theme.accent_soft}; border-color: {theme.accent_text}; }}
+QToolButton#cueAiButton:hover {{ border-color: {theme.accent}; border-bottom-color: {tray.accent_deep}; }}
+QToolButton#cueAiButton:pressed, QToolButton#cueAiButton:open {{ background: {tray.accent_wash}; border-color: {theme.accent}; border-bottom-color: {tray.accent_deep}; }}
 QToolButton#cueAiButton:focus {{ border-color: {theme.focus}; }}
 QToolButton#cueAiButton::menu-indicator {{
     subcontrol-origin: padding; subcontrol-position: right center; right: 10px; width: 8px; height: 8px; }}
@@ -460,44 +475,7 @@ QLabel#styleInlineLabel {{ color: {theme.text_muted}; font-size: 12px; font-weig
 /* 2026-10-17: every checkbox of the style tab shares one look. */
 QCheckBox#styleInlineCheck {{ color: {theme.text_secondary}; font-size: 13px; font-weight: 500;
     spacing: 8px; background: transparent; }}
-QFrame#styleScopeBar QRadioButton#scopeOption {{ color: {theme.text_secondary}; background: {theme.surface};
-    border: 1px solid {theme.border}; border-radius: 7px; padding: 2px 6px; min-height: 26px; spacing: 0; }}
-QFrame#styleScopeBar QRadioButton#scopeOption::indicator {{ width: 0; height: 0; margin: 0; }}
-QFrame#styleScopeBar QRadioButton#scopeOption:hover {{ border-color: {theme.border_strong}; color: {theme.text}; }}
-QFrame#styleScopeBar QRadioButton#scopeOption:checked {{ background: {theme.accent_tint}; color: {theme.accent_text};
-    border-color: {theme.accent}; font-weight: 700; }}
-QFrame#styleApplyMode {{ background: transparent; border: 0; }}
-QFrame#contextPanel QFrame#styleApplyMode QPushButton#styleApplyOption {{ color: {theme.text_secondary}; background: {theme.surface};
-    border: 1px solid {theme.border}; border-radius: 9px; padding: 0 6px; font-size: 12px; font-weight: 500; }}
-QFrame#contextPanel QFrame#styleApplyMode QPushButton#styleApplyOption:hover {{ border-color: {theme.border_strong}; color: {theme.text}; }}
-QFrame#contextPanel QFrame#styleApplyMode QPushButton#styleApplyOption:checked {{ background: {theme.accent}; color: {theme.text_on_accent};
-    border-color: {theme.accent}; font-weight: 700; }}
-QFrame#contextPanel QFrame#styleApplyMode QPushButton#styleApplyOption:checked:hover {{ background: {theme.accent_hover}; color: {theme.text_on_accent}; }}
-/* 2026-11-13 (user): a round chevron at the end of the row's capsule. */
-QLabel#stylePropertyRowChevron[slot="true"] {{ background: {blend_hex(theme.surface, theme.text, 0.07)};
-    border: 0; border-radius: 13px; padding: 0; }}
-QLabel#stylePropertyRowChevron[slot="true"][open="true"] {{ background: {theme.accent}; }}
 QLabel#styleScopeSummary {{ background: transparent; color: {theme.text_muted}; font-size: 12px; padding-left: 8px; }}
-/* 2026-11-12 (user, design A): inside the style cards the fields are white
-   boxes with a fine border (the soft fill read as grey), and the chosen
-   B / I / U is the theme accent. Two ids beat the soft card rules. */
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QComboBox, QFrame#contextPanel QFrame#styleScopeBar[softCard="true"] QComboBox,
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QLineEdit, QFrame#contextPanel QFrame#styleScopeBar[softCard="true"] QLineEdit,
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QAbstractSpinBox {{
-    background: {field_white}; border: 1px solid {field_edge}; }}
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QComboBox:hover, QFrame#contextPanel QFrame#styleScopeBar[softCard="true"] QComboBox:hover,
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QLineEdit:hover, QFrame#contextPanel QFrame#styleSection[softCard="true"] QAbstractSpinBox:hover {{
-    background: {field_white}; border-color: {theme.border_strong}; }}
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QComboBox:focus, QFrame#contextPanel QFrame#styleScopeBar[softCard="true"] QComboBox:focus,
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QLineEdit:focus, QFrame#contextPanel QFrame#styleSection[softCard="true"] QAbstractSpinBox:focus {{
-    border-color: {theme.accent}; }}
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QComboBox QLineEdit {{ border: 0; background: transparent; }}
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QToolButton#styleEmphasis {{ background: {field_white}; border: 1px solid {field_edge}; }}
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QToolButton#styleEmphasis:hover {{ border-color: {theme.accent}; }}
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QToolButton#styleEmphasis:checked {{
-    background: {theme.accent}; color: {theme.text_on_accent}; border-color: {theme.accent}; }}
-QFrame#contextPanel QFrame#styleScopeBar[softCard="true"] QRadioButton#scopeOption {{ background: {field_white}; border: 1px solid {field_edge}; }}
-QFrame#contextPanel QFrame#styleScopeBar[softCard="true"] QRadioButton#scopeOption:checked {{ background: {theme.accent}; color: {theme.text_on_accent}; border-color: {theme.accent}; }}
 QCheckBox#styleSwitch {{ background: transparent; spacing: 0; }}
 QCheckBox#styleSwitch::indicator {{ width: 30px; height: 16px; border-radius: 8px; border: 1px solid {theme.border_strong};
     background: {theme.input_surface}; }}
@@ -515,11 +493,6 @@ QToolButton#styleEmphasis[controlSize="compact"], QToolButton#styleAnchor[contro
    number in the capsule has no box of its own. */
 QFrame#stylePropertyRow, QFrame#stylePropertyRow:hover, QFrame#stylePropertyRow[expanded="true"] {{
     background: transparent; border: 0; border-radius: 0; }}
-QWidget#stylePropertyRowContent {{ background: {field_white}; border: 1px solid {theme.hairline}; border-radius: 16px; }}
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QFrame#inkCapsule QAbstractSpinBox,
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QFrame#inkCapsule QAbstractSpinBox:hover,
-QFrame#contextPanel QFrame#styleSection[softCard="true"] QFrame#inkCapsule QAbstractSpinBox:focus {{
-    background: transparent; border: 0; padding: 0 2px; min-width: 0; font-family: {MONO_FONT_STACK}; font-size: 12px; font-weight: 600; }}
 /* 2026-10-17: one style for every left-column label of the style tab
    (应用到, 预设, 字体, 字号, 填充…发光, 对齐, X, 边距). */
 QLabel#stylePropertyRowTitle {{ color: {theme.text_secondary}; font-size: 13px; font-weight: 600; }}
@@ -674,4 +647,4 @@ QWidget#studioSourceMonitor QPushButton#sourceModeButton:hover {{ border-color: 
 QWidget#studioSourceMonitor QPushButton#sourceModeButton:checked {{ background: {theme.accent_soft}; color: {theme.accent_text}; border: 1px solid {theme.accent}; }}
 QWidget#studioSourceMonitor QPushButton#sourceModeButton:disabled {{ background: transparent; color: {theme.disabled}; border-color: {theme.border}; }}
 QWidget#studioSourceMonitor QComboBox#sourceTarget {{ min-height: 30px; max-height: 30px; }}
-"""
+""" + build_shelf_qss(theme)

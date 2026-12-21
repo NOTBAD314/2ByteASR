@@ -104,8 +104,9 @@ def _darwin(monkeypatch, workshop, machine):
 def test_workshop_cards_are_downloadable_on_apple_silicon_and_named_for_the_gpu(monkeypatch, key):
     from twobyteasr.local_models import model_workshop as workshop
     model = next(item for item in workshop.MODELS if item.key == key)
-    page = SimpleNamespace(browser_role=model.role, runtime_settings={'models': {}}, _registry=None, _installed=set(),
+    page = SimpleNamespace(_async_status=False, browser_role=model.role, runtime_settings={'models': {}}, _registry=None, _installed=set(),
                            _active_download_dialog=lambda download_key: None, _state_memo=None)
+    page._active_haas_variant = lambda item: workshop.ModelWorkshopPage._active_haas_variant(page, item)
     _darwin(monkeypatch, workshop, 'arm64')
     assert workshop.ModelWorkshopPage._compute_model_state(page, model, model.role) == 'missing'
     assert workshop.model_mode_text(model) == workshop.MAC_GPU_MODE
@@ -262,7 +263,8 @@ def test_local_preparation_registers_only_after_every_model_ran(mac_prepare):
     assert events[-2:] == [('register', 'main'), ('register', 'moss')]
     assert max(i for i, e in enumerate(events) if e[0] == 'ready') < events.index(('register', 'main'))
     command, environment = mac_prepare.commands[-1]
-    assert command[-1] == '--force' and command[2].endswith('validate_prepared_model.py')
+    assert list(command[1:3]) == ['-I', '-B']
+    assert command[-1] == '--force' and command[3].endswith('validate_prepared_model.py')
     assert environment['TWOBYTEASR_MOSS_PYTHON'].endswith(str(Path('moss/bin/python')))
     assert environment['TWOBYTEASR_RUNTIME_REGISTRY_READ_ONLY'] == '1'
     assert '2BYTEASR_CPU_ONLY' not in environment

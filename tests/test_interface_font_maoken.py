@@ -1,8 +1,8 @@
 """2026-11-26: the interface reads in the bundled 思源黑体; 猫啃什锦黑 is only an accent.
 
 Morning: the whole interface went 猫啃什锦黑. Afternoon (user): too much of it, readability first;
-the header's row of buttons (字幕工作台, 问问兔白 ...) and 「兔白字幕」 may use it, models and AI
-text processing stay serious."""
+「兔白字幕」 may use it, models and AI text processing stay serious. 2026-12-20 (user: the header's
+words are a blur): the header's buttons read in 思源黑体 Heavy."""
 from pathlib import Path
 
 from PySide6.QtGui import QFontDatabase
@@ -42,7 +42,7 @@ def test_no_hand_written_style_sheet_puts_maoken_on_content():
     assert not found, found
 
 
-def test_labels_and_inputs_read_in_source_han_and_the_header_row_in_maoken():
+def test_labels_inputs_and_header_buttons_read_in_source_han_and_the_name_in_maoken():
     app = _app()
     previous = app.font()
     from twobyteasr.design.main_ui_theme import APP_QSS
@@ -71,8 +71,8 @@ def test_labels_and_inputs_read_in_source_han_and_the_header_row_in_maoken():
             # Requested families: the offscreen platform resolves registered faces unreliably.
             assert widget.font().families()[0] != "MaokenAssortedSans", widget.text() if hasattr(widget, "text") else type(widget).__name__
         assert label.font().families()[0] == "Source Han Sans SC Medium"
-        for widget in (nav, title):
-            assert widget.font().families()[0] == "MaokenAssortedSans", widget.text()
+        assert nav.font().families()[0] == "Source Han Sans SC Heavy"
+        assert title.font().families()[0] == "MaokenAssortedSans"
         # A widget that sets its own font keeps it (caption editors, the font picker).
         from PySide6.QtGui import QFont
         custom = QLineEdit(window)

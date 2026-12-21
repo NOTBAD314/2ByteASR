@@ -117,7 +117,7 @@ def test_the_appearance_page_offers_both_choices(tmp_path):
     from PySide6.QtCore import Qt
     assert body.itemData(keys.index('Source Han Serif SC'), Qt.ItemDataRole.FontRole).families()[0] \
         == 'Source Han Serif SC Medium'                                               # each name in its own face
-    preview = dialog.findChild(type(dialog.theme_preview_hint), 'settingsFontPreview')
+    preview = dialog.findChild(type(dialog.theme_now.name), 'settingsFontPreview')
     assert 'MaokenAssortedSans' in preview.text()
     body.setCurrentIndex(0)
     assert 'Source Han Sans SC Medium' in preview.text()

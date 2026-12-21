@@ -67,6 +67,8 @@ def test_ai_boundaries_are_real_references_not_ambiguous_seconds():
                recommended_range=dict(start_ref=rows[0]['id'],end_ref=rows[2]['id']), key_moment_ref=rows[1]['id'])
     def parse(): return parse_proposals(json.dumps({'candidates':[row]}),p,[local])[0]
     assert parse().clip_range == (200000,214000)
+    row['evidence_refs'] = [rows[0]['id'], rows[2]['id']]
+    assert parse().key_moment_ref == rows[1]['id']
     row['recommended_range']['start_ms']=200
     assert parse().clip_range is None
     row['recommended_range']={'start_ref':'made-up', 'end_ref':rows[2]['id']}

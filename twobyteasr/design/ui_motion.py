@@ -103,6 +103,15 @@ def settle_layout_steps(root: QWidget, *, invalidate: bool = False):
         stack.extend(reversed(children))
 
 
+def flush_layout_requests(levels: int = 8) -> None:
+    """Deliver the layout passes already posted, now instead of over the next event-loop turns.
+
+    A row that changes its height tells its parent with a posted LayoutRequest, the parent tells
+    its own, and Qt delivers one such level per call. No timers, input, network or painting."""
+    for _ in range(levels):
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+
+
 @contextmanager
 def atomic_layout(root: QWidget, *, geometry_root: QWidget | None = None, settle_children: bool = True):
     """Nested-safe first-frame boundary; native media ownership is unchanged."""

@@ -536,9 +536,10 @@ class CardPage:
                 args.append(gram)
             clauses.append("instr(searchable,?)>0")
             args.append(text)
-        if category:
-            clauses.append("cid IN (SELECT cid FROM category WHERE name=?)")
-            args.append(category)
+        if category:            # one stored name, or several that are shown as one category
+            names = (category,) if isinstance(category, str) else tuple(category)
+            clauses.append("cid IN (SELECT cid FROM category WHERE name IN (" + ",".join("?"*len(names)) + "))")
+            args.extend(names)
         if status == "conflict":
             clauses.append(f"cid IN (SELECT cid FROM {reader.conflict_table})")
         elif status:
@@ -560,7 +561,7 @@ class CardPage:
         if self.short:
             count = reader.db.execute("SELECT n FROM gram_count WHERE value=?", (self.short,)).fetchone()
             self.total = count[0] if count else 0
-        elif not text and status != "conflict":
+        elif not text and status != "conflict" and isinstance(category, str):
             total, refs, pending_any, codes = reader.info["facets"].get(category,{}).get(status,(0,0,0,{}))
             present, waiting = codes.get(display, (0,0))
             if language == "pending":

@@ -321,8 +321,9 @@ class PageErrands:
 
     def editor_pick(self):
         spots = self._safe_spots()
+        nest = self.chat.nest
         if not spots:
-            return None
+            return ('to_bed', True) if nest.open else None       # the column took the last free places
         here = QPointF(self.puck.pos)
 
         def far(spot):
@@ -352,6 +353,8 @@ class PageErrands:
         others = [other for other in spots if far(other) > 70]
         if others and not placed:
             options.append(('ed_patrol', random.choice(others), 2.0))
+        if nest.open:                                             # she sleeps in her nest instead
+            options = [item for item in options if item[0] not in ('nap', 'ed_doze')]
         fresh = [item for item in options if item[0] != self.last] or options
         name, target, _weight = random.choices(fresh, weights=[item[2] for item in fresh])[0]
         return name, target

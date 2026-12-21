@@ -3688,6 +3688,11 @@ def _reported_worker_device(stdout):
     return device
 
 
+# Longest wait for the task id of a finished upload after 安全取消; the queue
+# supervisor ends the whole run 15 s after the click.
+CANCEL_RECEIPT_SECONDS = 11
+
+
 def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, model_path, entrypoint,
                              input_text=None, event_handler=None, cancel_handler=None, timeout_seconds=None):
     """Run a model worker and return parsed JSON plus process telemetry."""
@@ -3742,6 +3747,8 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
     readers=[threading.Thread(target=read_pipe,args=(pipe,kind),daemon=True)
              for pipe,kind in ((process.stdout,'stdout'),(process.stderr,'stderr'))]
     for reader in readers:reader.start()
+    from ..providers.cloud_api_worker import OwedReceipts, remote_cancel_receipt
+    owed = OwedReceipts()
     deadline=started_perf+max(60.,float(os.environ.get('TWOBYTEASR_ASR_WORKER_TIMEOUT',str(timeout_seconds or 3600))))
     last_output=last_heartbeat=time.perf_counter()
     try:
@@ -3767,7 +3774,9 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
             if event_handler is not None and line.startswith('[2BYTEASR_API] '):
                 # Already in the run record; kept out of the failure text, where
                 # whole result batches buried the real error (2026-10-23).
-                event_handler(json.loads(line[len('[2BYTEASR_API] '):]))
+                event = json.loads(line[len('[2BYTEASR_API] '):])
+                owed.note(event)
+                event_handler(event)
                 continue
             captured[kind].append(line)
             for marker, engine_label in (('[2BYTEASR_QWEN3_ALIGNER] ', 'Qwen3 字级对齐'),
@@ -3818,7 +3827,6 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
         _raise_if_queue_cancelled()
     except BaseException:
         if cancel_handler is not None:
-            from ..providers.cloud_api_worker import remote_cancel_receipt
             if process.poll() is None:
                 try:
                     cancel_handler()
@@ -3826,14 +3834,18 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
                     pass  # The process tree is still retired below.
             # Drain the worker's cancellation receipt while it exits. Ignore
             # late transcription results so no cancelled work is published.
-            cancel_deadline = time.perf_counter() + 4
-            while (time.perf_counter() < cancel_deadline
+            # An upload the provider has completely received is owed a task id:
+            # killing the worker before it arrives loses the only way to pick
+            # the paid task up again (2026-12-21). The run's own limit is 15 s.
+            cancelled = time.perf_counter()
+            while (time.perf_counter() < cancelled + (CANCEL_RECEIPT_SECONDS if owed else 4)
                    and (process.poll() is None or any(reader.is_alive() for reader in readers)
                         or not lines.empty())):
                 try:
                     _, line = lines.get(timeout=.05)
                     if event_handler is not None and line.startswith('[2BYTEASR_API] '):
                         event = json.loads(line[len('[2BYTEASR_API] '):])
+                        owed.note(event)
                         if remote_cancel_receipt(event):
                             event_handler(event)
                 except (queue.Empty, ValueError, OSError):

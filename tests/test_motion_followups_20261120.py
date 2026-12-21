@@ -5,6 +5,7 @@ rebuilt for nothing, and the AI settings stop re-reading the key store hundreds 
 from __future__ import annotations
 
 import os
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -114,6 +115,7 @@ def test_home_readiness_chips_stay_when_nothing_changed():
 
         def __init__(self):
             self.readiness_chips_layout = QHBoxLayout(host)
+            self.action_bar = SimpleNamespace(chips=[], fit_chips=lambda: None)
             self.media_paths = []
             self.start_hint = QLabel(host)
             self.start_button = QPushButton(host)

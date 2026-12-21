@@ -18,13 +18,17 @@ or text: an arrow cursor, no click reaction, nothing selectable (2026-11-27).
 level with the icon. The small CC 2ByteASR line now rides on the bubble's top edge as a name plate
 (like the 「兔白」 tag on her chat box), so the title has the bubble to itself and sits level with
 her face and the header's buttons.
+
+2026-12-20 (the new looks): the bubble is in the window's colour on the coloured header, flat, without
+an outline; the three dots are gone with it.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QColor, QCursor, QPainter, QPen
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, QVariantAnimation
+from PySide6.QtGui import QColor, QCursor, QPainter
 from PySide6.QtWidgets import QLabel, QSizePolicy, QWidget
 
+from ..design.home_colours import home_colours, mix
 from .main_ui_branding import HeaderMascot, _brand_pixmap
 from .main_ui_helpers import APP_ICON_SOURCE_PATH
 
@@ -34,7 +38,7 @@ HEAD_CROP = (0.11, 0.05, 0.895, 0.955)   # the opaque part of 2byteasr-icon-tran
 BOX_H = 92             # the header is 104 high with 6 px margins
 TAG_LEFT = 10          # the bubble starts here; she covers its left end
 TAG_PAD_LEFT = 74      # so the bubble's words start just right of her face
-TAG_PAD_RIGHT = 42     # room for the three dots after the caret
+TAG_PAD_RIGHT = 30     # after the caret
 LEDGE = 4
 RADIUS = 20
 CARET_W, CARET_H = 3, 26
@@ -48,12 +52,6 @@ def _theme():
     from ..design.theme_manager import theme_key
     from ..design.ui_theme import theme_definition
     return theme_definition(theme_key())
-
-
-def _alpha(color: str, alpha: float) -> QColor:
-    result = QColor(color)
-    result.setAlphaF(alpha)
-    return result
 
 
 class BrandHead(HeaderMascot):
@@ -124,12 +122,12 @@ class BrandPlate(QWidget):
         self.setObjectName('brandPlate')
 
     def paintEvent(self, _event):  # noqa: N802 - Qt override
-        t = _theme()
+        home = home_colours()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        painter.setPen(QPen(QColor(t.accent), 1.5))
-        painter.setBrush(QColor(t.surface_elevated))
+        rect = QRectF(self.rect())
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(mix(home.window, home.header, 0.14)))
         painter.drawRoundedRect(rect, rect.height() / 2, rect.height() / 2)
         painter.end()
 
@@ -290,23 +288,11 @@ class BrandBubble(QWidget):
         super().changeEvent(event)
 
     def paintEvent(self, _event):  # noqa: N802 - Qt override
-        t = _theme()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        bubble = self.bubble_rect().adjusted(1, 1, -1, -1)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(_alpha(t.accent, 0.22))
-        painter.drawRoundedRect(bubble.translated(0, LEDGE), RADIUS, RADIUS)
-        painter.setBrush(QColor(t.surface_elevated))
-        painter.setPen(QPen(QColor(t.accent), 2))
-        painter.drawRoundedRect(bubble, RADIUS, RADIUS)
-        # Three dots in the lower right, as if she were still typing; they lift a little with her peek.
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(_alpha(t.accent, 0.45))
-        for index in range(3):
-            lift = self._peek * (3.0 - index * 0.6)
-            centre = QPoint(round(bubble.right() - 30 + index * 8), round(bubble.bottom() - 15 - lift))
-            painter.drawEllipse(centre, 2.5, 2.5)
+        painter.setBrush(QColor(home_colours().window))
+        painter.drawRoundedRect(self.bubble_rect(), RADIUS, RADIUS)
         painter.end()
 
 

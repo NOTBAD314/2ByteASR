@@ -15,7 +15,7 @@ sys.path.insert(0,str(ROOT))
 from twobyteasr.system.platform_macos import cpu_factory_settings
 from twobyteasr.system.macos_compatibility import MINIMUM_MACOS
 from twobyteasr.storage.settings import DEFAULT_SETTINGS
-from scripts.macos_build import is_macho, selected_media_libraries
+from scripts.macos_build import force_top_level, is_macho, media_tool_libraries, selected_media_libraries
 native=json.loads(Path(os.environ['TWOBYTEASR_MAC_NATIVE_INPUTS']).read_text(encoding='utf8'))
 VERSION=json.loads((ROOT/'2byteasr_version.json').read_text(encoding='utf8'))['version']
 # Local MCP server (2026-10-12): the same official SDK modules as the Windows spec;
@@ -39,8 +39,15 @@ binaries=[(native['native_tools']['node']['path'],'tools/node'),
 binaries.extend((str(path),'native') for path in (ROOT/'native/twobyte_engine/artifacts').glob('twobyte_gpu*.so'))
 # mpv's standard FFmpeg dependency shares these basenames. Explicit selected
 # full-build libraries precede discovered dependencies in Analysis's TOC.
-binaries.extend((str(path),'.') for path in selected_media_libraries(Path(native['native_tools']['ffmpeg']['path'])))
+selected=selected_media_libraries(Path(native['native_tools']['ffmpeg']['path']))
+binaries.extend((str(path),'.') for path in selected)
 binaries.extend((item['path'],'.') for item in native['compatibility_libraries'])
+# Python wheels (OpenCV, PyAV, Pillow) bring their own copies of libraries the media tools link;
+# the tools' own Homebrew libraries take the top-level names (see media_tool_libraries).
+tool_libraries=media_tool_libraries(
+    [Path(native['native_tools'][name]['path']) for name in ('ffmpeg','ffprobe','mpv')],selected,
+    [Path(item['path']) for item in native['compatibility_libraries']])
+binaries.extend((str(path),'.') for path in tool_libraries)
 # QVideoSink uses Qt's native multimedia decoder plugin. Collect the precise
 # plugin class explicitly, while Analysis handles its linked libraries.
 binaries.extend(get_qt_library_info('PySide6').collect_plugins('multimedia'))
@@ -59,6 +66,8 @@ excluded=['torch','torchaudio','transformers','funasr','modelscope','librosa','n
 a=Analysis([str(ROOT/'scripts/macos_launch.py')],pathex=[str(ROOT)],binaries=binaries,datas=datas,
            hiddenimports=['PySide6.QtNetwork','PySide6.QtMultimedia','PIL.Image','PIL.GifImagePlugin','PIL.PngImagePlugin','sqlite3','qtawesome','oss2','oss2.defaults','crcmod',*mcp_hidden],
            hookspath=[],hooksconfig={},runtime_hooks=[],excludes=excluded,noarchive=False,optimize=1)
+# Analysis prefers a wheel's top-level symlink to the explicit library above (force_top_level).
+a.binaries,a.datas=force_top_level(a.binaries,a.datas,tool_libraries)
 pyz=PYZ(a.pure)
 exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name='2ByteASR',debug=False,bootloader_ignore_signals=False,
         strip=False,upx=False,console=False,argv_emulation=False,target_arch='arm64',codesign_identity=None,entitlements_file=None)

@@ -13,7 +13,9 @@ from twobyteasr.design.ui_theme import (THEME_FAMILIES, THEME_ORDER, THEME_TRAIT
 
 ROOT = Path(__file__).resolve().parents[1]
 ORIGINAL = {"grape", "warm", "plum", "lavender", "slate"}
-NEW = set(THEMES) - ORIGINAL
+# 2026-12-20: two palettes of earlier versions came back exactly as they were (the user keeps a backup of them).
+RESTORED = {"bunny_night", "old_plum"}
+NEW = set(THEMES) - ORIGINAL - RESTORED
 LANGUAGES = ("zh", "zh-Hant", "en", "ja", "ko", "es", "de", "fr", "pt", "it", "ru")
 
 # (foreground, background, minimum) — the bar every 2026-10-14 theme meets.
@@ -59,7 +61,8 @@ def test_every_theme_has_visible_layers(key):
 
 
 def test_light_or_dark_comes_from_the_background_not_the_key():
-    assert {key for key, theme in THEMES.items() if theme.is_light} == {"warm", "frost", "sand", "paper"}
+    assert {key for key, theme in THEMES.items() if theme.is_light} == {
+        "warm", "frost", "sand", "paper", "bunny_day", "bunny_ear", "vermilion", "sakura", "mint", "sky", "lemon", "matcha"}
     for theme in THEMES.values():
         assert theme.on_accent_is_light == (contrast_ratio("#ffffff", theme.text_on_accent) < 2)
 

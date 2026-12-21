@@ -118,15 +118,19 @@ def test_export_layout_compact(tmp_path):
     # The settings pane switches between a compact and a full layout by size.
     workspace.resize(1000, 600)
     workspace._apply_responsive_layout()
-    assert workspace.settings_scroll.maximumWidth() == 460
+    assert workspace._compact_layout is True
+    assert workspace.settings_scroll.maximumWidth() == 410
     assert workspace.settings_scroll.minimumWidth() == 360
     workspace.resize(1400, 900)
     workspace._apply_responsive_layout()
-    assert workspace.settings_scroll.maximumWidth() == 680
-    assert workspace.settings_scroll.minimumWidth() == 480
-    assert workspace.preview_host.maximumHeight() == 410
-    assert workspace.queue_button.size().width() == 170
-    assert workspace.export_button.size().width() == 220
+    # Since 2026-12-20 the picture takes the height first; the settings get what its width leaves.
+    assert workspace._compact_layout is False
+    assert workspace.settings_scroll.maximumWidth() == workspace.settings_scroll.minimumWidth() == 480
+    workspace.resize(1640, 862)
+    workspace._apply_responsive_layout()
+    assert 540 <= workspace.settings_scroll.maximumWidth() <= 560
+    assert workspace.preview_host.minimumWidth() == 520
+    assert workspace.export_button.sizeHint().width() >= 250
     workspace.deleteLater()
 
 
@@ -167,10 +171,27 @@ def test_project_card_visual_no_geometry_change(tmp_path, monkeypatch):
     monkeypatch.setattr(page, "_project_library_records", lambda: records)
     page.resize(1600, 1000); page.show(); page._refresh_studio_empty_state(); app.processEvents()
     QTest.qWait(100);app.processEvents()
-    before = [(card.size(), card.parentWidget().layout().indexOf(card)) for card in page._hub_card_widgets]
-    QTest.mouseMove(page._hub_card_widgets[0]); app.processEvents()
-    after = [(card.size(), card.parentWidget().layout().indexOf(card)) for card in page._hub_card_widgets]
-    assert len(before) == 8 and before == after
+    # 2026-12-20: the cards are painted by the shelf (one list). Hovering one paints it with a stronger
+    # edge; no card, picture or scroll range may move or change size for it.
+    from PySide6.QtCore import QPoint
+    view = page.project_shelf
+    for _ in range(200):
+        if view.shelf.rowCount() == 8:break
+        QTest.qWait(10)
+    app.processEvents()
+    def places():
+        cells = [view.visualRect(view.shelf.index(row)) for row in range(view.shelf.rowCount())]
+        covers = [view.cover_rect(card["path"]) for card in view.shown()]
+        bar = view.verticalScrollBar()
+        return cells, covers, view.gridSize(), (bar.minimum(), bar.maximum(), bar.value()), view.size()
+    before = places()
+    assert len(before[0]) == 8 and len({(cell.x(), cell.y()) for cell in before[0]}) == 8
+    assert all(not cover.isEmpty() for cover in before[1])
+    for row in (0, 5):
+        cell = before[0][row]
+        QTest.mouseMove(view.viewport(), QPoint(cell.center().x(), cell.top() + 60)); app.processEvents()
+        assert view.card_at(QPoint(cell.center().x(), cell.top() + 60)).row() == row
+        assert places() == before
     page.deleteLater()
 
 

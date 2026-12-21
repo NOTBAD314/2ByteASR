@@ -1,12 +1,16 @@
-"""The launch screen: B2 「音波時間軸」, picked by the user on 2026-11-23.
+"""The launch screen: 「掛在播放頭上」, picked by the user on 2026-12-21.
 
-User (2026-11-23): the launch screen still did not look good; Home's skeleton with a glow (draft A
-of 2026-11-20) was "too plain and crude", the wordmark draft B looked better. From three B drafts
-(``tmp/launch-drafts-20261123``) they chose B2: the wordmark 「2ByteASR 兔白字幕」 in the middle,
-under it a rounded timeline card - an audio waveform that lights up and grows where the playhead
-has passed, the playhead moving on with the start's stages, and a small subtitle cue dropping onto
-the timeline as each stage completes. At the end the wordmark flies to Home's title in the header
-(``launch_picture``), so the start and Home read as one picture.
+User (2026-12-21): the animation at start was plain, and only sound did not suit a program that makes
+videos and subtitles. Of three drafts (``tmp/splash-glossary-20261221``) they picked this one and asked for
+four changes: 兔白 belongs in the lower right corner of the window, not on the title; the captions simply say
+that a part is loaded; the pictures are the covers of the user's own projects, the drawn ones only stand in
+for a missing cover; captions lie over the pictures, as on the workbench.
+
+The wordmark 「2ByteASR 兔白字幕」 stands over a timeline of three tracks: captions, pictures, sound. The
+playhead moves on with the start's stages; what it has passed lights up, and a caption drops in as each stage
+completes. 兔白 hangs from it by her key ring and swings after it. At the end (``draw_landing``) the wordmark
+flies to Home's title, the timeline shrinks into the cover on the 字幕工作台 card and she jumps to her place in the
+corner, where she stays.
 
 Everything is a function of the time since the start (``LaunchScreen.draw(painter, t)``), so the
 in-process thread, the helper process (``launch_motion``) and the still picture agree. Text is
@@ -23,36 +27,32 @@ import json
 import math
 import os
 
-# Layout in logical px at "unit" 1 (scaled with the window, see ``unit_for``), from the draft.
-WORDMARK_EN_PX = 48
-WORDMARK_ZH_PX = 42
-WORDMARK_GAP = 14
-# 2026-11-23 (user: the launch screen sat too high and was too small in a big window): the whole
-# group - wordmark, card and status line - is centred vertically (a little above the middle,
-# where the eye expects it), and grows with the window up to UNIT_MAX.
-GROUP_CENTRE_SHARE = 0.47              # the space above the group, as a share of all free space
-UNIT_MAX = 1.6
-UNIT_GROWTH = 0.4                      # how much of the window's growth past the draft it follows
-STATUS_HEIGHT = 30                     # the stage text and percentage under the card
-CARD_WIDTH, CARD_HEIGHT = 460, 124
-CARD_GAP = 46                          # from the wordmark's bottom to the card
-CARD_RADIUS = 18
-INNER_X = 16                           # the waveform's inset in the card
-LANE_TOP, LANE_HEIGHT = 12, 26         # the cue lane at the card's top
-WAVE_TOP, WAVE_HEIGHT = 48, 52
-BAR_WIDTH = 4
-TICK_EVERY = 36
-TEXT_GAP = 14                          # under the card: the stage and the percentage
-SMALL_TEXT_PX = 13
-CUE_TEXT_PX = 12
-CUE_RADIUS = 8
-HEAD_RADIUS = 6
-WAVE_BARS = 60
-IDLE_HEIGHT, IDLE_SWAY = 0.22, 0.06    # bars the playhead has not reached breathe softly ...
-IDLE_ALPHA = 0.55                      # ... in the strong border colour, half seen
-SWAY_PERIOD_S = 2.6
-CARD_DELAY_MS = 140                    # the card comes in a little after the wordmark
-TABLE_STEP_S = 0.01                    # the progress table used to find when a bar was passed
+# The drawing's own coordinates: the window of the approved draft. ``unit_for`` scales them.
+FRAME_W, FRAME_H = 1640, 912
+UNIT_MAX = 1.5
+MIDDLE_SHARE = 0.47                    # a little above the middle, where the eye expects it
+WORDMARK_BASE = 148
+WORDMARK_EN_PX, WORDMARK_ZH_PX = 76, 66
+WORDMARK_GAP = 23
+CARD_X, CARD_Y, CARD_W, CARD_H = 330, 206, 980, 322
+CARD_RADIUS = 26
+TRACK_X, TRACK_W = CARD_X + 78, CARD_W - 98
+CAPTIONS = (CARD_Y + 42, 54)           # (top, height) of each track
+PICTURES = (CARD_Y + 108, 104)
+SOUND = (CARD_Y + 224, 78)
+CLIPS = ((0.0, .19), (.2, .4), (.41, .58), (.59, .8), (.81, 1.0))
+STAND_IN = (0, 1, 3, 2, 0)             # launch_art.scene for a clip without a cover
+WAVE_BARS = 92
+IDLE_HEIGHT, IDLE_SWAY = 0.17, 0.05    # bars the playhead has not reached breathe softly
+SWAY_PERIOD_S = 2.4
+HOOK_Y = CARD_Y + CARD_H + 24          # the playhead's lower end
+BUNNY_HEIGHT = 250
+STATUS_Y = 833                         # top of the stage text
+STATUS_HEIGHT = 34
+STATUS_PX, CUE_PX = 25, 21
+CARD_DELAY_MS = 80                     # the timeline comes in a little after the wordmark
+TABLE_STEP_S = 0.01                    # the progress table used to find when a place was passed
+HANG_S = 4.0                           # her swing is worked out this long past the last stage; idle after
 
 STAGE_TEXT = {
     'zh': ('正在读取设置', '正在载入界面', '正在建立首页', '准备好了'),
@@ -61,10 +61,10 @@ STAGE_TEXT = {
     'en': ('Reading settings', 'Loading the interface', 'Building Home', 'Ready'),
 }
 CUE_TEXT = {
-    'zh': ('设置 ✓', '界面 ✓', '首页 ✓'),
-    'zh-Hant': ('設定 ✓', '介面 ✓', '首頁 ✓'),
-    'ja': ('設定 ✓', '画面 ✓', 'ホーム ✓'),
-    'en': ('Settings ✓', 'Interface ✓', 'Home ✓'),
+    'zh': ('设置加载完', '界面加载完', '首页加载完'),
+    'zh-Hant': ('設定載入完', '介面載入完', '首頁載入完'),
+    'ja': ('設定 完了', '画面 完了', 'ホーム 完了'),
+    'en': ('Settings loaded', 'Interface loaded', 'Home loaded'),
 }
 WORDMARK = ('2ByteASR', '兔白字幕')
 
@@ -76,16 +76,23 @@ def language_key(language) -> str:
     return text if text in STAGE_TEXT else 'en'
 
 
-def palette(theme_key) -> dict:
-    """The theme's colours the launch screen uses (names as ``ThemeDefinition``)."""
+def palette(theme_key, decorated: bool = True) -> dict:
+    """Home's colours in this theme, by their job on the launch screen."""
     try:
-        from ..design.ui_theme import DEFAULT_THEME_KEY, THEMES
-        theme = THEMES.get(str(theme_key or '')) or THEMES[DEFAULT_THEME_KEY]
-        return dict(background=theme.app_background, card=theme.surface_elevated, border=theme.border,
-                    idle=theme.border_strong, text=theme.text, muted=theme.text_muted, accent=theme.accent, accent_soft=theme.accent_soft)
+        from ..design.home_colours import home_colours, mix
+        from ..design.ui_theme import theme_definition
+        home = home_colours(theme_definition(str(theme_key or '')), decorated=bool(decorated))
+        dark = '#000000'
+        return dict(background=home.window, card=home.calm.ground, border=home.calm.line, cell=home.calm.cell,
+                    idle=mix(home.calm.cell, home.ink, .16), text=home.ink, muted=home.ink_window,
+                    accent=home.main.face, accent_ink=home.main.ink,
+                    wordmark=home.accent_text if home.light else home.second[0],
+                    pale=home.pale, theme=home.theme, rose=home.second[0], first=home.first[0],
+                    deep=mix(home.theme, dark, .42), dusk=mix(home.first[0], dark, .3))
     except Exception:  # noqa: BLE001
-        return dict(background='#19151c', card='#2f2935', border='#342d3a', idle='#574c60', text='#f4eee9', muted='#a69ba6',
-                    accent='#b34470', accent_soft='#3a2231')
+        return dict(background='#211826', card='#4c3252', border='#5e4763', cell='#5c4462', idle='#74607a',
+                    text='#fff1f6', muted='#cfc0cb', accent='#c4476e', accent_ink='#ffffff', wordmark='#eb99ae',
+                    pale='#fbdfe6', theme='#7b4c80', rose='#eb99ae', first='#bd4870', deep='#472c4a', dusk='#84324e')
 
 
 def waveform() -> list:
@@ -93,8 +100,8 @@ def waveform() -> list:
     seed, heights = 7, []
     for index in range(WAVE_BARS):
         seed = (seed * 9301 + 49297) % 233280
-        envelope = 0.35 + 0.65 * abs(math.sin(index / 6.5) * math.sin(index / 2.9 + 1))
-        heights.append(0.18 + 0.82 * envelope * (0.55 + 0.45 * seed / 233280))
+        envelope = 0.35 + 0.65 * abs(math.sin(index / 8.5) * math.sin(index / 3.3 + 1))
+        heights.append(0.16 + 0.84 * envelope * (0.55 + 0.45 * seed / 233280))
     return heights
 
 
@@ -105,6 +112,10 @@ def _settle(spring, ms: float) -> float:
     omega = 2 * math.pi / spring.response
     t = ms / 1000
     return 1.0 - (1.0 + omega * t) * math.exp(-omega * t)
+
+
+def _share(value: float) -> float:
+    return max(0.0, min(1.0, value))
 
 
 # ---------------------------------------------------------------------------- text as pictures
@@ -126,22 +137,21 @@ class Sprites:
         from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter
         key = language_key(language)
         family = font_family or _loading_family()
-        entries = []                                           # (name, text, px, colour, bold)
+        entries = []                                           # (name, text, px, colour)
         for index, char in enumerate(WORDMARK[0]):
-            entries.append((f'en{index}', char, WORDMARK_EN_PX, colors['text'], True))
+            entries.append((f'en{index}', char, WORDMARK_EN_PX, colors['text']))
         for index, char in enumerate(WORDMARK[1]):
-            entries.append((f'zh{index}', char, WORDMARK_ZH_PX, colors['accent'], True))
+            entries.append((f'zh{index}', char, WORDMARK_ZH_PX, colors['wordmark']))
         for index, text in enumerate(STAGE_TEXT[key]):
-            entries.append((f'stage{index}', text + ('…' if index < 3 else ''), SMALL_TEXT_PX, colors['muted'], False))
+            entries.append((f'stage{index}', text + ('…' if index < 3 else ''), STATUS_PX, colors['muted']))
         for index, text in enumerate(CUE_TEXT[key]):
-            entries.append((f'cue{index}', text, CUE_TEXT_PX, colors['accent'], False))
+            entries.append((f'cue{index}', text, CUE_PX, colors['accent_ink']))
         for char in '0123456789%':
-            entries.append((f'digit{char}', char, SMALL_TEXT_PX, colors['muted'], False))
+            entries.append((f'digit{char}', char, STATUS_PX, colors['muted']))
         prepared, y, widest = [], 0, 1
-        for name, text, px, colour, bold in entries:
+        for name, text, px, colour in entries:
             font = QFont(family) if family else QFont()
             font.setPixelSize(px)
-            font.setBold(bold)
             metrics = QFontMetricsF(font)
             advance = metrics.horizontalAdvance(text)
             pad = 2.0
@@ -199,13 +209,15 @@ class Sprites:
         painter.drawImage(target, self.atlas, QRectF(sx, sy, w, h))
 
 
+def _back(k: float) -> float:
+    """0..1 with a small overshoot: something put down with a little swing."""
+    k = _share(k) - 1.0
+    return 1.0 + 2.7 * k ** 3 + 1.7 * k ** 2
+
+
 def unit_for(width: float, height: float) -> float:
-    """The layout's scale for a window of ``width`` x ``height`` logical px: shrinks with small
-    windows as the draft did, and grows gently with big ones (a 1320 x 880 window: 1.35)."""
-    base = min(float(width) / 620, float(height) / 470)
-    if base <= 1.0:
-        return max(0.5, base)
-    return min(UNIT_MAX, 1.0 + (base - 1.0) * UNIT_GROWTH)
+    """The drawing's scale in a window of ``width`` x ``height`` logical px."""
+    return max(0.2, min(UNIT_MAX, float(width) / FRAME_W, float(height) / FRAME_H))
 
 
 def _loading_family():
@@ -218,77 +230,98 @@ def _loading_family():
 
 # ---------------------------------------------------------------------------- the screen
 class LaunchScreen:
-    """B2 laid out for a window of ``width`` x ``height`` logical px."""
+    """The drawing laid out for a window of ``width`` x ``height`` logical px at ``scale`` device px each.
+
+    ``covers``: pictures of recent projects (``launch_art.covers``), one for each clip; clips without one get
+    a drawing. ``bunny``: a ``launch_art.Bunny``, or None (her pictures are missing)."""
 
     def __init__(self, width: float, height: float, colors: dict, sprites: Sprites, language=None,
-                 expected_s: float | None = None):
+                 expected_s: float | None = None, *, scale: float = 1.0, covers=()):
         from PySide6.QtGui import QColor
         from ..design import motion_tokens as tokens
+        from . import launch_art
         from .launch_motion import EXPECTED_S, STAGE_AT, progress_at
         self.width, self.height = float(width), float(height)
         self.sprites = sprites
         self.colors = {name: QColor(value) for name, value in colors.items()}
         self.expected_s = float(expected_s or EXPECTED_S)
         self.stage_at = [share * self.expected_s for share in STAGE_AT]
+        self.covers = list(covers)[:len(CLIPS)]
         self.unit = unit_for(self.width, self.height)
+        self.left = (self.width - FRAME_W * self.unit) / 2
+        self.top = (self.height - FRAME_H * self.unit) * MIDDLE_SHARE
         self.page_in = tokens.easing_curve(tokens.PAGE_IN)
         self.page_in_ms = tokens.PAGE_IN.ms
         self.shift = tokens.PAGE_SHIFT_PX
         self.stagger = tokens.STAGGER_MS
         self.small = tokens.SMALL
         self.heights = waveform()
-        u = self.unit
-        # The wordmark, centred: one glyph after another.
+        # The wordmark, centred: one glyph after another on one baseline.
         glyphs, x, spans = [], 0.0, {}
         for prefix, text in (('en', WORDMARK[0]), ('zh', WORDMARK[1])):
             if prefix == 'zh':
-                x += WORDMARK_GAP * u
+                x += WORDMARK_GAP
             begin = x
             for index in range(len(text)):
                 name = f'{prefix}{index}'
-                advance, _w, height, _pad = sprites.size(name)
-                glyphs.append([name, x, height, sprites.ascent(name)])
-                x += advance * u
+                glyphs.append((name, x, WORDMARK_BASE - sprites.ascent(name)))
+                x += sprites.size(name)[0]
             spans[prefix] = (begin, x - begin)
-        self.wordmark_width = x
-        rise = max(ascent for *_rest, ascent in glyphs) * u                    # above the baseline
-        drop = max(height - ascent for _n, _x, height, ascent in glyphs) * u   # below it
-        tallest = rise + drop
-        left = (self.width - x) / 2
-        group = tallest + (CARD_GAP + CARD_HEIGHT + TEXT_GAP + STATUS_HEIGHT) * u
-        top = max(0.0, (self.height - group) * GROUP_CENTRE_SHARE)
-        # The two sizes share one baseline, as the draft's line of text does.
-        self.glyphs = [(name, left + gx, top + rise - ascent * u) for name, gx, _height, ascent in glyphs]
-        self.wordmark_rect = (left, top, x, tallest)
-        # Each half of the wordmark (``en`` 2ByteASR, ``zh`` 兔白字幕): (left, width), logical.
-        self.spans = {prefix: (left + begin, width) for prefix, (begin, width) in spans.items()}
-        # The timeline card.
-        cw, ch = CARD_WIDTH * u, CARD_HEIGHT * u
-        self.card = (self.width / 2 - cw / 2, top + tallest + CARD_GAP * u, cw, ch)
-        cx, cy, _cw, _ch = self.card
-        self.inner_x, self.inner_w = cx + INNER_X * u, cw - 2 * INNER_X * u
-        self.bar_step = self.inner_w / WAVE_BARS
-        self.text_y = cy + ch + TEXT_GAP * u
-        # When the playhead passes each bar, from a table of the progress (both drawers agree).
-        steps = int(30 / TABLE_STEP_S)
+        start = (FRAME_W - x) / 2
+        self.glyphs = [(name, start + gx, gy) for name, gx, gy in glyphs]
+        tops = min(gy for _name, _gx, gy in self.glyphs)
+        bottoms = max(gy + sprites.size(name)[2] for name, _gx, gy in self.glyphs)
+        self.wordmark_rect = (start, tops, x, bottoms - tops)
+        self.spans = {prefix: (start + begin, wide) for prefix, (begin, wide) in spans.items()}
+        # When the playhead passes each place, from a table of the progress (both drawers agree).
+        steps = int((self.stage_at[-1] + HANG_S) / TABLE_STEP_S)
         self._table = [progress_at(i * TABLE_STEP_S, self.expected_s) for i in range(steps)]
-        self.passed_at = []
-        for index in range(WAVE_BARS):
-            share = (index + 0.5) / WAVE_BARS
-            at = bisect.bisect_left(self._table, share)
-            self.passed_at.append(at * TABLE_STEP_S if at < steps else math.inf)
-        # A cue for every completed stage, where the playhead was then, never over the one before.
-        self.cues, right = [], 0.0
+        self.bars_at = [self._passed((TRACK_X + 10 + (TRACK_W - 20) * (index + .5) / WAVE_BARS - TRACK_X) / TRACK_W)
+                        for index in range(WAVE_BARS)]
+        self.clips_at = [self._passed(begin + .004) for begin, _end in CLIPS]
+        self._swing = self._hang()
+        # A caption for every completed stage, where the playhead was then, never over the one before.
+        self.cues, right = [], TRACK_X
         for index in range(3):
             at = self.stage_at[index + 1]
-            advance, _w, height, pad = sprites.size(f'cue{index}')
-            width = max(56 * u, advance * u + 20 * u)
-            middle = self.inner_x + progress_at(at, self.expected_s) * self.inner_w
-            x = max(self.inner_x, min(self.inner_x + self.inner_w - width, middle - width / 2))
-            x = max(x, right + 6 * u)
-            x = min(x, self.inner_x + self.inner_w - width)
-            self.cues.append((f'cue{index}', at, x, width))
-            right = x + width
+            wide = sprites.size(f'cue{index}')[0] + 34
+            x = TRACK_X + progress_at(at, self.expected_s) * TRACK_W - wide * .9
+            x = max(right + 6, min(TRACK_X + TRACK_W - wide - 6, x))
+            self.cues.append((f'cue{index}', at, x, wide))
+            right = x + wide
+        # Pictures made for exactly the pixels they fill.
+        dense = float(scale) * self.unit
+        self.pictures = []
+        for index, (begin, end) in enumerate(CLIPS):
+            wide, high = round((TRACK_W * (end - begin) - 6) * dense), round((PICTURES[1] - 10) * dense)
+            image = (launch_art.filled(self.covers[index], wide, high) if index < len(self.covers)
+                     else launch_art.scene(STAND_IN[index], wide, high, colors))
+            self.pictures.append(launch_art.rounded(image, 10 * dense))
+        self.sheet = self._empty_timeline(dense)
+        try:
+            # Never smaller than she stands in the corner at the end, however small the window.
+            self.bunny = launch_art.Bunny(launch_art.bunny_folder(), max(BUNNY_HEIGHT * dense, 180 * float(scale)))
+        except (OSError, ValueError, KeyError):
+            self.bunny = None
+
+    def _passed(self, share: float) -> float:
+        at = bisect.bisect_left(self._table, share)
+        return at * TABLE_STEP_S if at < len(self._table) else math.inf
+
+    def _hang(self) -> list:
+        """(angle, speed) of her swing every TABLE_STEP_S: a damped pendulum pushed by the playhead."""
+        angle, speed, out = -.42, 0.0, []
+        pull = (2 * math.pi / 1.02) ** 2
+        parts, step = 4, TABLE_STEP_S / 4
+        for index in range(len(self._table)):
+            before, now = self._table[max(0, index - 1)], self._table[index]
+            after = self._table[min(len(self._table) - 1, index + 1)]
+            push = (after - 2 * now + before) / TABLE_STEP_S ** 2 * TRACK_W * .0042
+            for _part in range(parts):
+                speed += (-pull * math.sin(angle) - 1.9 * speed - push) * step
+                angle += speed * step
+            out.append((angle, speed))
+        return out
 
     # ------------------------------------------------------------ timing
     def progress(self, t: float) -> float:
@@ -298,170 +331,323 @@ class LaunchScreen:
     def stage(self, t: float) -> int:
         return max(0, bisect.bisect_right(self.stage_at, t) - 1)
 
+    def head(self, progress: float) -> float:
+        """The playhead's x (design px)."""
+        return TRACK_X + TRACK_W * progress
+
     def _rise(self, ms: float) -> float:
-        return self.page_in.valueForProgress(max(0.0, min(1.0, ms / self.page_in_ms)))
+        return self.page_in.valueForProgress(_share(ms / self.page_in_ms))
+
+    def at(self, x: float, y: float) -> tuple[float, float]:
+        """A place of the drawing in the window (logical px)."""
+        return self.left + x * self.unit, self.top + y * self.unit
 
     def area(self):
-        """The logical rect every frame may change (the wordmark down to the percentage)."""
+        """The logical rect every frame may change (the wordmark down to the stage text)."""
         from PySide6.QtCore import QRectF
-        left, top, _w, _h = self.wordmark_rect
-        cx, _cy, cw, _ch = self.card
-        x0 = min(left, cx) - 12
-        x1 = max(left + self.wordmark_width, cx + cw) + 12
-        y1 = self.text_y + STATUS_HEIGHT * self.unit
-        return QRectF(x0, top - self.shift - 4, x1 - x0, y1 - top + self.shift + 8).intersected(
+        reach = BUNNY_HEIGHT * .55 if self.bunny is not None else 24
+        x0 = min(self.wordmark_rect[0], CARD_X, TRACK_X - reach) - 12
+        x1 = max(sum(self.wordmark_rect[::2]), CARD_X + CARD_W, TRACK_X + TRACK_W + reach) + 12
+        y0, y1 = self.wordmark_rect[1] - 6, STATUS_Y + STATUS_HEIGHT + self.shift
+        left, top = self.at(x0, y0)
+        return QRectF(left, top, (x1 - x0) * self.unit, (y1 - y0) * self.unit).intersected(
             QRectF(0, 0, self.width, self.height))
 
     # ------------------------------------------------------------ drawing
-    def draw(self, painter, t: float, *, wordmark: bool = True, fade: float = 1.0) -> None:
-        """The screen at ``t`` s over an already painted background. ``wordmark=False`` leaves the
-        wordmark out (it is flying to Home's title); ``fade`` scales everything else's opacity."""
-        from PySide6.QtCore import QPointF, QRectF, Qt
-        from PySide6.QtGui import QColor, QPainter, QPen
-        u, ms = self.unit, t * 1000
-        painter.save()
+    def _begin(self, painter) -> None:
+        from PySide6.QtGui import QPainter
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-        if wordmark:
-            for index, (name, x, y) in enumerate(self.glyphs):
-                k = self._rise(ms - index * self.stagger)
-                if k <= 0:
-                    continue
+        painter.translate(self.left, self.top)
+        painter.scale(self.unit, self.unit)
+
+    def draw(self, painter, t: float) -> None:
+        """The screen at ``t`` s over an already painted background."""
+        ms = t * 1000
+        painter.save()
+        self._begin(painter)
+        for index, (name, x, y) in enumerate(self.glyphs):
+            k = self._rise(ms - index * self.stagger)
+            if k > 0:
                 painter.setOpacity(k)
-                self.sprites.draw(painter, name, x, y + (1 - k) * self.shift, u)
+                self.sprites.draw(painter, name, x, y + (1 - k) * self.shift)
         k = self._rise(ms - CARD_DELAY_MS)
-        if k > 0 and fade > 0:
-            painter.setOpacity(k * fade)
-            dy = (1 - k) * self.shift
-            cx, cy, cw, ch = self.card
-            cy += dy
-            painter.setPen(QPen(self.colors['border'], 1.0))
-            painter.setBrush(self.colors['card'])
-            painter.drawRoundedRect(QRectF(cx + 0.5, cy + 0.5, cw - 1, ch - 1), CARD_RADIUS * u, CARD_RADIUS * u)
-            # The ruler along the bottom.
-            painter.setPen(QPen(self.colors['border'], 1.0))
-            tick = self.inner_x
-            while tick <= self.inner_x + self.inner_w + 0.5:
-                painter.drawLine(QPointF(tick, cy + ch - 17 * u), QPointF(tick, cy + ch - 9 * u))
-                tick += TICK_EVERY * u
-            # The waveform: lit and grown where the playhead has passed, breathing ahead of it.
-            painter.setPen(Qt.PenStyle.NoPen)
-            middle = cy + (WAVE_TOP + WAVE_HEIGHT / 2) * u
-            accent = self.colors['accent']
-            idle = QColor(self.colors.get('idle', self.colors['border']))
-            idle.setAlphaF(IDLE_ALPHA)
-            for index, full in enumerate(self.heights):
-                sway = IDLE_HEIGHT + IDLE_SWAY * math.sin(2 * math.pi * t / SWAY_PERIOD_S + index * 0.7)
-                since = (t - self.passed_at[index]) * 1000
-                if since >= 0:
-                    share = sway + (full - sway) * _settle(self.small, since)
-                    painter.setBrush(accent)
-                else:
-                    share = sway
-                    painter.setBrush(idle)
-                h = max(BAR_WIDTH * u, share * WAVE_HEIGHT * u)
-                x = self.inner_x + index * self.bar_step + (self.bar_step - BAR_WIDTH * u) / 2
-                painter.drawRoundedRect(QRectF(x, middle - h / 2, BAR_WIDTH * u, h), BAR_WIDTH * u / 2, BAR_WIDTH * u / 2)
-            # Cues drop onto the lane as the stages complete.
-            soft = QColor(self.colors['accent_soft'])
-            edge = QColor(self.colors['accent'])
-            edge.setAlphaF(0.35)
-            for name, at, x, width in self.cues:
-                kc = self._rise(ms - at * 1000)
-                if kc <= 0:
-                    continue
-                painter.setOpacity(k * fade * kc)
-                top = cy + LANE_TOP * u - (1 - kc) * 10 * u
-                painter.setPen(QPen(edge, 1.0))
-                painter.setBrush(soft)
-                painter.drawRoundedRect(QRectF(x + 0.5, top + 0.5, width - 1, LANE_HEIGHT * u - 1), CUE_RADIUS * u, CUE_RADIUS * u)
-                advance, _w, height, _pad = self.sprites.size(name)
-                self.sprites.draw(painter, name, x + (width - advance * u) / 2, top + (LANE_HEIGHT * u - height * u) / 2, u)
-            # The playhead.
-            painter.setOpacity(k * fade)
-            head = self.inner_x + self.progress(t) * self.inner_w
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(accent)
-            painter.drawRoundedRect(QRectF(head - 1, cy + 8 * u, 2, ch - 16 * u), 1, 1)
-            halo = QColor(accent)
-            halo.setAlphaF(0.22)
-            painter.setBrush(halo)
-            painter.drawEllipse(QPointF(head, cy + 9 * u), (HEAD_RADIUS + 4) * u, (HEAD_RADIUS + 4) * u)
-            painter.setBrush(accent)
-            painter.drawEllipse(QPointF(head, cy + 9 * u), HEAD_RADIUS * u, HEAD_RADIUS * u)
-            # The stage and the percentage under the card.
-            self._draw_status(painter, t, self.text_y + dy)
+        if k > 0:
+            progress = self.progress(t)
+            painter.setOpacity(k)
+            painter.translate(0, (1 - k) * self.shift)
+            self._draw_timeline(painter, t, progress, k)
+            self._draw_hanging(painter, t, progress)
+            self._draw_status(painter, self.stage(t), progress)
         painter.restore()
 
-    def _draw_status(self, painter, t: float, y: float) -> None:
-        u = self.unit
-        stage = f'stage{self.stage(t)}'
-        digits = [f'digit{char}' for char in f'{round(self.progress(t) * 100)}%']
-        widths = [self.sprites.size(stage)[0] * u] + [self.sprites.size(name)[0] * u for name in digits]
-        gap = 12 * u
-        total = sum(widths) + gap
-        x = (self.width - total) / 2
-        self.sprites.draw(painter, stage, x, y, u)
-        x += widths[0] + gap
-        for name, width in zip(digits, widths[1:]):
-            self.sprites.draw(painter, name, x, y, u)
-            x += width
+    def draw_still(self, painter) -> None:
+        """The screen without motion: Home being built, she hanging straight down."""
+        swing, self._swing = self._swing, [(0.0, 0.0)]
+        try:
+            self.draw(painter, self.stage_at[-1] - .02)
+        finally:
+            self._swing = swing
 
+    def _empty_timeline(self, dense: float):
+        """The timeline before anything has been passed, as one picture."""
+        from PySide6.QtCore import QRectF, Qt
+        from PySide6.QtGui import QColor, QImage, QPainter, QPen
+        from .launch_art import track_sign
+        image = QImage(max(1, round(CARD_W * dense)), max(1, round(CARD_H * dense)),
+                       QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(Qt.GlobalColor.transparent)
+        colors = self.colors
+        with QPainter(image) as painter:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.scale(dense, dense)
+            painter.translate(-CARD_X, -CARD_Y)
+            painter.setPen(QPen(colors['border'], 1.5))
+            painter.setBrush(colors['card'])
+            painter.drawRoundedRect(QRectF(CARD_X + 1, CARD_Y + 1, CARD_W - 2, CARD_H - 2), CARD_RADIUS, CARD_RADIUS)
+            painter.setPen(Qt.PenStyle.NoPen)
+            for tick in range(25):
+                long = tick % 4 == 0
+                painter.fillRect(QRectF(TRACK_X + TRACK_W * tick / 24 - .75, CARD_Y + (16 if long else 21), 1.5,
+                                        12 if long else 7), colors['border'])
+            painter.setBrush(colors['cell'])
+            for (y, high), sign in ((CAPTIONS, 'caption'), (PICTURES, 'picture'), (SOUND, 'sound')):
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(colors['cell'])
+                painter.drawRoundedRect(QRectF(TRACK_X, y, TRACK_W, high), 13, 13)
+                track_sign(painter, sign, CARD_X + 41, y + high / 2, colors['wordmark'], colors['card'])
+            waiting = QColor(colors['idle'])
+            waiting.setAlphaF(.45)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(waiting)
+            for begin, end in CLIPS:
+                painter.drawRoundedRect(QRectF(TRACK_X + TRACK_W * begin + 3, PICTURES[0] + 5,
+                                               TRACK_W * (end - begin) - 6, PICTURES[1] - 10), 10, 10)
+        return image
+
+    def _draw_timeline(self, painter, t: float, progress: float, opacity: float) -> None:
+        from PySide6.QtCore import QPointF, QRectF, Qt
+        from PySide6.QtGui import QPen, QPolygonF
+        colors, head = self.colors, self.head(progress)
+        painter.drawImage(QRectF(CARD_X, CARD_Y, CARD_W, CARD_H), self.sheet)
+        # Pictures: each jumps up as the playhead reaches it and is uncovered by it.
+        y, high = PICTURES
+        for (begin, end), at, picture in zip(CLIPS, self.clips_at, self.pictures):
+            left = self.head(begin) + 3
+            since = t - at if t >= at else (1.0 if progress > begin + .004 else -1.0)
+            if since < 0 or head <= left:
+                continue
+            painter.save()
+            painter.setOpacity(opacity * _share(since / .12))
+            painter.setClipRect(QRectF(left - 2, y - 16, head - left + 2, high + 34))
+            painter.drawImage(QRectF(left, y + 5 + (1 - _back(since / .34)) * 22, TRACK_W * (end - begin) - 6, high - 10), picture)
+            painter.restore()
+        # Sound: lit and grown where the playhead has passed, breathing ahead of it.
+        painter.setPen(Qt.PenStyle.NoPen)
+        y, high = SOUND
+        middle, step = y + high / 2, (TRACK_W - 20) / WAVE_BARS
+        for index, (full, at) in enumerate(zip(self.heights, self.bars_at)):
+            share = IDLE_HEIGHT + IDLE_SWAY * math.sin(t * 2 * math.pi / SWAY_PERIOD_S + index * .7)
+            x = TRACK_X + 10 + step * (index + .5)
+            since = t - at if t >= at else (1.0 if x <= head else -1.0)
+            if since >= 0:
+                share += (full - share) * _settle(self.small, since * 1000)
+            tall = max(5.0, share * (high - 16))
+            painter.setBrush(colors['accent' if since >= 0 else 'idle'])
+            painter.drawRoundedRect(QRectF(x - 2.6, middle - tall / 2, 5.2, tall), 2.6, 2.6)
+        # Captions drop in as the stages complete.
+        y, high = CAPTIONS
+        painter.setBrush(colors['accent'])
+        for name, at, x, wide in self.cues:
+            since = (t - at) / .36
+            if since <= 0:
+                continue
+            top = y + 7 - (1 - _back(since)) * 26
+            painter.setOpacity(opacity * _share(since * 3))
+            painter.drawRoundedRect(QRectF(x, top, wide, high - 14), 11, 11)
+            advance, _w, tall, _pad = self.sprites.size(name)
+            self.sprites.draw(painter, name, x + (wide - advance) / 2, top + (high - 14 - tall) / 2)
+        # The playhead.
+        painter.setOpacity(opacity)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(colors['accent'])
+        painter.drawRect(QRectF(head - 1.5, CARD_Y + 20, 3, HOOK_Y - CARD_Y - 20))
+        painter.setPen(QPen(colors['accent'], 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.drawPolygon(QPolygonF([QPointF(head + dx, CARD_Y + dy) for dx, dy in
+                                       ((-12, 4), (12, 4), (12, 19), (0, 33), (-12, 19))]))
+        painter.setPen(Qt.PenStyle.NoPen)
+
+    def _pose(self, t: float) -> tuple[float, float]:
+        """(angle, ears) of her swing at ``t``; a slow small sway once she has come to rest."""
+        place = max(0.0, min(len(self._swing) - 1, t / TABLE_STEP_S))
+        index = min(int(place), max(0, len(self._swing) - 2))
+        (angle, speed), after = self._swing[index], self._swing[min(index + 1, len(self._swing) - 1)]
+        angle += (after[0] - angle) * (place - index)        # between two steps: an even swing at 60 frames a second
+        speed += (after[1] - speed) * (place - index)
+        slow = _share((t - 1.2) / 1.5)
+        angle += .045 * slow * math.sin(t * 2 * math.pi / 2.9)
+        speed += .10 * slow * math.cos(t * 2 * math.pi / 2.9)
+        return angle, -speed * .42
+
+    def _draw_hanging(self, painter, t: float, progress: float) -> None:
+        from PySide6.QtCore import QPointF, Qt
+        head = self.head(progress)
+        if self.bunny is not None:
+            from .launch_art import HOOK
+            angle, ears = self._pose(t)
+            since = t - self.stage_at[self.stage(t)]
+            self.bunny.draw(painter, head, HOOK_Y, BUNNY_HEIGHT, hold=HOOK, angle=angle, ears=ears,
+                            blink=t % 1.7 > 1.55, mouth=self.stage(t) > 0 and since < .16)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(self.colors['accent'])
+        painter.drawEllipse(QPointF(head, HOOK_Y), 6, 6)
+
+    def _draw_status(self, painter, stage: int, progress: float) -> None:
+        names = [f'stage{stage}'] + [f'digit{char}' for char in f'{round(progress * 100)}%']
+        widths = [self.sprites.size(name)[0] for name in names]
+        x = (FRAME_W - sum(widths) - 20) / 2
+        for name, wide in zip(names, widths):
+            self.sprites.draw(painter, name, x, STATUS_Y)
+            x += wide + (20 if name == names[0] else 0)
+
+    # ------------------------------------------------------------ the end
     def landing_ms(self) -> int:
         from ..design import motion_tokens as tokens
-        return tokens.PAGE_IN.ms
+        return tokens.LAUNCH_LAND.ms + tokens.LAUNCH_SETTLE_MS
+
+    def _without_title(self, picture, at, targets: dict):
+        """Home's picture without the words the wordmark is flying to: a half is painted over in the colour
+        of its ground where that is one colour."""
+        from PySide6.QtCore import QRect
+        from PySide6.QtGui import QPainter
+        ratio = float(picture.devicePixelRatio()) or 1.0
+        bare = picture.copy()
+        bare.setDevicePixelRatio(1.0)
+        with QPainter(bare) as painter:
+            for prefix in ('en', 'zh'):
+                if prefix not in targets:
+                    continue
+                x, y, wide, high = targets[prefix]
+                box = QRect(round((x - at[0]) * ratio), round((y - at[1]) * ratio), round(wide * ratio) + 1,
+                            round(high * ratio)).intersected(bare.rect())
+                if box.isEmpty():
+                    continue
+                grounds = [bare.pixelColor(point) for point in (box.topLeft(), box.topRight(), box.bottomLeft(), box.bottomRight())]
+                if max(abs(getattr(one, part)() - getattr(grounds[0], part)()) for one in grounds
+                       for part in ('red', 'green', 'blue')) <= 6:
+                    painter.fillRect(box, grounds[0])
+        bare.setDevicePixelRatio(ratio)
+        return bare
 
     def draw_landing(self, painter, ms: float, picture, at, targets: dict, t: float) -> None:
-        """The end (2026-11-23): Home (``picture``, the real window as it has just painted, its top
-        left at ``at``) comes in under the screen while the timeline fades (LAUNCH_HANDOFF), and
-        each half of the wordmark flies onto its own label in Home's header (``targets``: 'en' /
-        'zh' -> (x, y, width, height), logical; PAGE_IN), giving way to the real labels in the
-        last PAGE_CROSSFADE. The last frame is Home's picture alone."""
+        """The end: Home (``picture``, the real window as it has just painted, its top left at ``at``) comes
+        in under the screen; each half of the wordmark flies onto its own label in Home's header (``targets``
+        'en' / 'zh'), the timeline shrinks into the cover on the 字幕工作台 card ('card') and 兔白 jumps to her
+        place in the corner ('bunny'); logical rects, the last two may be missing. The last frame is Home's
+        picture with her standing on it, as the real window shows her from then on."""
         from PySide6.QtCore import QPointF, QRectF
         from PySide6.QtGui import QPainter
         from ..design import motion_tokens as tokens
-        fly = self.page_in.valueForProgress(max(0.0, min(1.0, ms / tokens.PAGE_IN.ms)))
-        handoff = tokens.easing_curve(tokens.LAUNCH_HANDOFF)
-        fade = handoff.valueForProgress(max(0.0, min(1.0, ms / tokens.LAUNCH_HANDOFF.ms)))
-        settle = max(0.0, min(1.0, (ms - (tokens.PAGE_IN.ms - tokens.PAGE_CROSSFADE.ms)) / tokens.PAGE_CROSSFADE.ms))
+        land = tokens.LAUNCH_LAND.ms
+        moved = tokens.easing_curve(tokens.LAUNCH_LAND).valueForProgress(_share(ms / land))
+        shown = tokens.easing_curve(tokens.LAUNCH_HANDOFF).valueForProgress(_share((ms / land - .2) / .55))
+        settled = _share((ms - land) / tokens.LAUNCH_SETTLE_MS)
+        if getattr(self, '_bare_of', None) is not picture:
+            self._bare_of, self._bare = picture, self._without_title(picture, at, targets)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         painter.fillRect(QRectF(0, 0, self.width, self.height), self.colors['background'])
-        if fade < 1.0:
-            self.draw(painter, t, wordmark=False, fade=1.0 - fade)
-        if picture is not None and fade > 0.0:
-            painter.setOpacity(fade)
+        if shown > 0:
+            painter.setOpacity(shown)
+            painter.drawImage(QPointF(*at), self._bare)
+        now = t + ms / 1000
+        progress = self.progress(t)
+        progress += (1 - progress) * self._rise(ms * 1.6)
+        self._land_timeline(painter, now, progress, moved, 1 - _share((ms / land - .55) / .35), targets.get('card'))
+        quiet = 1 - _share(ms / land * 3)
+        if quiet > 0:
+            painter.save()
+            self._begin(painter)
+            painter.setOpacity(quiet)
+            self._draw_status(painter, len(self.stage_at) - 1, progress)
+            painter.restore()
+        self._land_wordmark(painter, moved, targets)
+        if settled > 0:
+            painter.setOpacity(settled)                 # Home's own words, once the wordmark lies on them
             painter.drawImage(QPointF(*at), picture)
-            painter.setOpacity(1.0)
-        if settle < 1.0:
-            _left, top, _w, height = self.wordmark_rect
-            for prefix, (left, width) in self.spans.items():
-                target = targets.get(prefix)
-                if not target:
-                    continue
-                tx, ty, tw, th = target
-                scale = tw / max(1.0, width)
-                end = (tx - left, ty + th / 2 - height * scale / 2 - top)
-                current = 1.0 + (scale - 1.0) * fly
-                painter.setOpacity(1.0 - settle)
-                for name, x, y in self.glyphs:
-                    if not name.startswith(prefix):
-                        continue
-                    self.sprites.draw(painter, name, left + end[0] * fly + (x - left) * current,
-                                      top + end[1] * fly + (y - top) * current, self.unit * current)
+        self._land_bunny(painter, ms, t, targets.get('bunny'))
         painter.restore()
 
-    def draw_wordmark(self, painter, *, offset=(0.0, 0.0), scale: float = 1.0, opacity: float = 1.0) -> None:
-        """The wordmark at rest, moved by ``offset`` and scaled about its top left (the flight)."""
+    def _land_timeline(self, painter, now: float, progress: float, moved: float, opacity: float, target) -> None:
         if opacity <= 0:
             return
-        left, top, _w, _h = self.wordmark_rect
         painter.save()
+        if target is not None:
+            x, y, wide, high = target
+            size = 1 + (wide / (CARD_W * self.unit) - 1) * moved
+            middle = self.at(CARD_X + CARD_W / 2, CARD_Y + CARD_H / 2)
+            to = (x + wide / 2, y + high / 2)
+            painter.translate(middle[0] + (to[0] - middle[0]) * moved, middle[1] + (to[1] - middle[1]) * moved)
+            painter.scale(size, size)
+            painter.translate(-middle[0], -middle[1])
+        self._begin(painter)
         painter.setOpacity(opacity)
-        for name, x, y in self.glyphs:
-            self.sprites.draw(painter, name, left + offset[0] + (x - left) * scale,
-                              top + offset[1] + (y - top) * scale, self.unit * scale)
+        self._draw_timeline(painter, now, progress, opacity)
         painter.restore()
 
+    def _land_wordmark(self, painter, moved: float, targets: dict) -> None:
+        u = self.unit
+        painter.setOpacity(1.0)
+        for prefix, (left, wide) in self.spans.items():
+            target = targets.get(prefix)
+            if not target:
+                continue
+            tx, ty, tw, th = target
+            top, high = self.wordmark_rect[1], self.wordmark_rect[3]
+            from_x, from_y = self.at(left, top)
+            scale = u + (tw / max(1.0, wide) - u) * moved
+            x = from_x + (tx - from_x) * moved
+            y = from_y + (ty + th / 2 - high * tw / max(1.0, wide) / 2 - from_y) * moved
+            for name, gx, gy in self.glyphs:
+                if name.startswith(prefix):
+                    self.sprites.draw(painter, name, x + (gx - left) * scale, y + (gy - top) * scale, scale)
 
-__all__ = ['LaunchScreen', 'Sprites', 'language_key', 'palette', 'waveform']
+    def _land_bunny(self, painter, ms: float, t: float, target) -> None:
+        """She lets go of the playhead and jumps to her corner, or fades with the timeline without one."""
+        from .launch_art import FEET, HOOK
+        if self.bunny is None:
+            return
+        from ..design import motion_tokens as tokens
+        whole = self.landing_ms()
+        flight = whole * .72
+        angle, ears = self._pose(t)
+        head = self.head(self.progress(t))
+        if target is None:
+            opacity = 1 - _share(ms / tokens.LAUNCH_LAND.ms / .55)
+            if opacity > 0:
+                painter.save()
+                self._begin(painter)
+                painter.setOpacity(opacity)
+                self.bunny.draw(painter, head, HOOK_Y, BUNNY_HEIGHT, hold=HOOK, angle=angle, ears=ears)
+                painter.restore()
+            return
+        x, y, _wide, high = target
+        k = tokens.easing_curve(tokens.LAUNCH_LAND).valueForProgress(_share(ms / flight))
+        hop = math.sin(math.pi * k)
+        # Her feet while she hangs: the hook, turned by her swing.
+        reach = BUNNY_HEIGHT * self.unit / self.bunny.size[1]
+        dx, dy = (FEET[0] - HOOK[0]) * reach, (FEET[1] - HOOK[1]) * reach
+        hook = self.at(head, HOOK_Y)
+        start = (hook[0] + dx * math.cos(angle) - dy * math.sin(angle), hook[1] + dx * math.sin(angle) + dy * math.cos(angle))
+        stand = high / self.bunny.size[1]
+        end = (x + FEET[0] * stand, y + FEET[1] * stand)
+        touch = _share((ms - flight) / max(1.0, whole - flight))
+        way = max(-1.0, min(1.0, (end[0] - start[0]) / (200 * self.unit)))
+        painter.setOpacity(1.0)
+        self.bunny.draw(painter, start[0] + (end[0] - start[0]) * k, start[1] + (end[1] - start[1]) * k - hop * 130 * self.unit,
+                        BUNNY_HEIGHT * self.unit + (high - BUNNY_HEIGHT * self.unit) * k, hold=FEET,
+                        angle=angle * (1 - k) + .22 * way * hop, ears=ears * (1 - k) - .9 * way * hop,
+                        mouth=.02 < k < .8, stretch=.05 * hop - .13 * math.sin(math.pi * touch) * (1 - touch))
+
+
+__all__ = ['LaunchScreen', 'Sprites', 'language_key', 'palette', 'unit_for', 'waveform']

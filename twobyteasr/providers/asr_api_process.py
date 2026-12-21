@@ -162,8 +162,10 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
     from .cloud_api_worker import cloud_worker_command, remote_cancel_receipt
     command=cloud_worker_command(detect_install_root())
     rows={row['id']:row for row in context.asr_provisional_cues}
+    uploads=set()
     def forward(event):
         kind,payload=event['kind'],event['payload']
+        if kind=='remote_submission_intent':uploads.add(payload.get('client_request_id'))
         if remote_cancel_receipt(event):
             record_run_event(kind, **payload)
             return
@@ -227,6 +229,11 @@ def transcribe(audio_path,chunks,*,publish_primary=False,cache_root=None,storage
             timeout_seconds=worker_timeout(endpoint['model'],shape),
             cancel_handler=lambda:(root/'cancel').write_text('local cancellation requested','utf8'))
         rows=payload['results']
+        if endpoint['model']==MOSI_MODEL and publish_primary and rows and not uploads:
+            # 2026-12-21 (user: 「看着没有缓存」): the step looks the same when every
+            # request was finished or already with MOSI, so say it was not sent again.
+            record_run_event('cloud_transcript_reused',provider=endpoint.get('provider'),model=endpoint['model'])
+            print('   [缓存命中] 沿用上次的云端转写，没有重新上传，不会重复计费。')
         blocked=[dict(row['cloud_gap'],start=row['start'],end=row['end']) for row in rows if row.get('cloud_gap')]
         if blocked:
             # Ranges the provider's content review stopped (2026-10-24). The

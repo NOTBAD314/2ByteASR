@@ -1,18 +1,24 @@
-"""A quiet, cached project-cover backdrop for the Home Studio entrance."""
+"""字幕工作台 on the home page: its name, pictures of recent projects (or the user's own) and the two ways in.
+
+What the pictures show and when they change is ``home_showcase.Showcase``'s business; here they are painted and
+placed.
+"""
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, Signal, QTimer
-from PySide6.QtGui import (QColor, QFont, QFontMetrics, QImage, QImageReader, QLinearGradient, QPainter,
-                           QPainterPath, QPen, QRegion)
+from PySide6.QtCore import (QEasingCurve, QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal, QTimer,
+                            QVariantAnimation)
+from PySide6.QtGui import (QColor, QFontMetrics, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPen,
+                           QPixmap, QRegion)
 from PySide6.QtWidgets import QFrame, QSizePolicy, QToolButton, QWidget
 
+from .home_language_panel import TitleTile
+from .home_paint import CARD_RADIUS, FRAME_RADIUS, PlateMixin, body_font, draw_glyph, fitted_size, paint_focus
 from .ui_zoom import px as _zpx  # painted text follows the interface zoom
-from ..design.theme_manager import theme_key
-from ..design.ui_theme import theme_definition
+from ..design.home_colours import home_colours
+from ..design.ui_motion import reduced_motion
 
 from ..i18n import bind_text
-from ..design.typography import weighted_font
 
 
 def studio_paper_colors(theme):
@@ -127,145 +133,208 @@ def _entry_meta(entry):
     return tr('{count} 条字幕 · {edited}', count=count, edited=edited) if edited else tr('{count} 条字幕', count=count)
 
 
+def _paint_cover(p, rect, radius, image, ground):
+    """``image`` fills the rounded ``rect``; without one its ground does. Leaves the painter clipped to it."""
+    shape = QPainterPath()
+    shape.addRoundedRect(rect, radius, radius)
+    p.setClipPath(shape)
+    if image.isNull():
+        p.fillPath(shape, QColor(ground))
+        return
+    factor = max(rect.width() / image.width(), rect.height() / image.height())
+    w, h = image.width() * factor, image.height() * factor
+    p.drawImage(QRectF(rect.center().x() - w / 2, rect.center().y() - h / 2, w, h), image)
+
+
+class ChangePicturesButton(_HoverButton):
+    """换图片: a small dark round button in the cover's corner, readable on any picture."""
+
+    SIDE = 36
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("homeChangePictures")
+        self.setProperty("uiZoomOwnSize", True)
+        bind_text(self, "换图片", property="accessibleName")
+        bind_text(self, "换图片：放自己的图片，或让它定时换", property="toolTip")
+
+    def sizeHint(self):
+        return QSize(_zpx(self.SIDE), _zpx(self.SIDE))
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(12, 10, 18, 215 if self._hovered or self.isDown() else 140))
+        rect = QRectF(self.rect())
+        p.drawEllipse(rect)
+        draw_glyph(p, "fa5s.images", "#ffffff", rect.center(), rect.width() * 0.46)
+        if self.hasFocus():
+            p.setPen(QPen(QColor("#ffffff"), 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(rect.adjusted(2, 2, -2, -2))
+        p.end()
+
+
 class RecentProjectHero(_HoverButton):
-    """The latest project as one cover with a soft scrim and its name/info:
-    a project entrance, not a poster (2026-10-08). Empty: a quiet placeholder."""
+    """One picture of the showcase: a project's cover with a soft scrim, its name and facts, or a picture of
+    the user's own with nothing on it. Empty: a quiet placeholder. A project opens with a click."""
 
     open_requested = Signal(str)
+    FADE_MS = 480
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("homeRecentHero")
-        self.setProperty("uiZoomOwnSize", True)  # cover sizes itself from the card
+        self.setProperty("uiZoomOwnSize", True)  # the card gives it its place
         self.entry = {}
         self._cover = (None, QImage())
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._frames = None         # (before, after) while one fades into the other
+        self.change_button = ChangePicturesButton(self)
+        self._fade = QVariantAnimation(self)
+        self._fade.setDuration(self.FADE_MS)
+        self._fade.setStartValue(0.0)
+        self._fade.setEndValue(1.0)
+        self._fade.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self._fade.valueChanged.connect(lambda _value: self.update())
+        self._fade.finished.connect(self._end_fade)
         self.clicked.connect(lambda: self.open_requested.emit(self.entry.get("path", "")))
 
     def sizeHint(self):
         return QSize(420, 170)
 
     def minimumSizeHint(self):
-        return QSize(200, 150)
+        return QSize(160, 90)
 
     def _update_hover(self):
-        # Only the rounded outline changes. Leave the cover, scrim and
-        # project name in the backing store, including on a 4K desktop.
+        # Only the outline changes. Leave the cover, scrim and project name in the backing store,
+        # including on a 4K desktop.
         r = self.rect()
         self.update(QRegion(r) - QRegion(r.adjusted(8, 8, -8, -8)))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        # The cover follows the window; 2026-11-09 (home B) it may grow to
-        # nearly square when the card has no recent rows to show below it.
-        cap = max(150, int(self.width() * 0.95))
-        cap = min(cap, getattr(self, '_budget_height', cap))
-        if self.maximumHeight() != cap:
-            self.setMaximumHeight(cap)
+        self._fade.stop()
+        self._end_fade()
+        self._place_button()
 
-    def set_entry(self, entry):
+    def apply_ui_zoom(self, _factor):
+        self._place_button()
+        self.update()
+
+    def _place_button(self):
+        side, inset = _zpx(ChangePicturesButton.SIDE), _zpx(10)
+        self.change_button.setGeometry(self.width() - side - inset, inset, side, side)
+
+    def set_entry(self, entry, *, fade=False):
+        """``fade``: the old picture turns into the new one (with Windows' animations on)."""
+        before = self._picture() if fade and self.isVisible() and not reduced_motion() else None
+        self._fade.stop()
+        self._frames = None
         self.entry = dict(entry or {})
         self.setAccessibleName(self.entry.get("name", ""))
         if "cover_image" in self.entry:
             self._cover = None, self.entry["cover_image"] or QImage()
         else:
             self._cover = _load_cover(self.entry.get("cover") or "", self._cover)
+        if before is not None:
+            self._frames = (before, self._picture())
+            self._fade.start()
         self.update()
 
+    def _end_fade(self):
+        self._frames = None
+        self.update()
+
+    def _picture(self):
+        """What is on the cover now, as one picture."""
+        if self._frames is not None:
+            return self._frames[1]
+        ratio = self.devicePixelRatioF()
+        picture = QPixmap(round(self.width() * ratio), round(self.height() * ratio))
+        picture.setDevicePixelRatio(ratio)
+        picture.fill(Qt.GlobalColor.transparent)
+        p = QPainter(picture)
+        self._paint_slide(p)
+        p.end()
+        return picture
+
     def paintEvent(self, _event):
-        from ..i18n import tr
-        from ..design.ui_theme import blend_hex
-        theme = theme_definition(theme_key())
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        shape = QPainterPath()
-        shape.addRoundedRect(rect, 18, 18)
-        p.save()
-        p.setClipPath(shape)
-        image = self._cover[1]
-        if not image.isNull():
-            factor = max(rect.width() / image.width(), rect.height() / image.height())
-            w, h = image.width() * factor, image.height() * factor
-            p.drawImage(QRectF(rect.center().x() - w / 2, rect.center().y() - h / 2, w, h), image)
+        if self._frames is None:
+            self._paint_slide(p)
         else:
-            fill = QLinearGradient(rect.topLeft(), rect.bottomRight())
-            zone = theme.zone_colors["studio"]
-            fill.setColorAt(0, QColor(blend_hex(theme.surface, zone, 0.26)))
-            fill.setColorAt(1, QColor(blend_hex(theme.surface, zone, 0.08)))
-            p.fillRect(rect, fill)
-            import qtawesome as qta
-            glyph = 40
-            p.setOpacity(0.55)
-            p.drawPixmap(int(rect.center().x() - glyph / 2), int(rect.center().y() - glyph / 2 - 24),
-                         qta.icon("fa5s.closed-captioning", color=zone).pixmap(glyph, glyph))
-            p.setOpacity(1)
-        if self.entry:
+            part = float(self._fade.currentValue() or 0.0)
+            p.drawPixmap(0, 0, self._frames[0])
+            p.setOpacity(part)
+            p.drawPixmap(0, 0, self._frames[1])
+            p.setOpacity(1.0)
+        if self._hovered or self.hasFocus():
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            radius = _zpx(CARD_RADIUS)
+            edge = QColor("#ffffff" if self.entry else home_colours().ink)
+            edge.setAlphaF(0.9 if self.hasFocus() else 0.55)
+            p.setPen(QPen(edge, 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), radius - 1, radius - 1)
+        p.end()
+
+    def _paint_slide(self, p):
+        from ..i18n import tr
+        home = home_colours()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        rect, radius = QRectF(self.rect()), _zpx(CARD_RADIUS)
+        p.save()
+        _paint_cover(p, rect, radius, self._cover[1], home.work.cell)
+        words = bool(self.entry.get("path"))
+        if words:
             # Soft scrim: clear at the top, dark under the text in every theme.
-            scrim = QLinearGradient(rect.left(), rect.top() + rect.height() * 0.35, rect.left(), rect.bottom())
+            scrim = QLinearGradient(rect.left(), rect.bottom() - min(rect.height() * 0.65, _zpx(150)),
+                                    rect.left(), rect.bottom())
             scrim.setColorAt(0, QColor(12, 10, 18, 0))
             scrim.setColorAt(1, QColor(12, 10, 18, 215))
             p.fillRect(rect, scrim)
         p.restore()
-        edge = theme.focus if self.hasFocus() else (theme.accent_text if self._hovered else theme.border)
-        p.setPen(QPen(QColor(edge), 2 if self.hasFocus() else 1))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawPath(shape)
-        font = QFont(self.font())
-        left, width = rect.x() + 20, rect.width() - 40
+
+        def line(text, size, top, high, ink, *, heavy=False, elide=Qt.TextElideMode.ElideRight, centred=False):
+            font = body_font(size, heavy=heavy)
+            p.setFont(font)
+            p.setPen(ink)
+            inset = _zpx(16)
+            room = rect.width() - 2 * inset
+            p.drawText(QRectF(inset, top, room, high),
+                       (Qt.AlignmentFlag.AlignHCenter if centred else Qt.AlignmentFlag.AlignLeft) | Qt.AlignmentFlag.AlignVCenter,
+                       QFontMetrics(font).elidedText(text, elide, int(room)))
         if not self.entry:
-            font.setPixelSize(_zpx(15))
-            weighted_font(font, QFont.Weight.DemiBold)
-            p.setFont(font)
-            p.setPen(QColor(theme.text_secondary))
-            p.drawText(QRectF(rect.x(), rect.center().y() + 4, rect.width(), 22), Qt.AlignmentFlag.AlignCenter,
-                       tr('还没有工程'))
-            font.setPixelSize(_zpx(13))
-            weighted_font(font, QFont.Weight.Normal)
-            p.setFont(font)
-            p.setPen(QColor(theme.text_muted))
-            p.drawText(QRectF(rect.x(), rect.center().y() + 28, rect.width(), 20), Qt.AlignmentFlag.AlignCenter,
-                       tr('识别完成后会自动建立工程'))
-            p.end()
-            return
-        bottom = rect.bottom() - 18
-        font.setPixelSize(_zpx(13))
-        weighted_font(font, QFont.Weight.Normal)
-        p.setFont(font)
-        p.setPen(QColor(255, 255, 255, 200))
-        meta = _entry_meta(self.entry)
-        p.drawText(QRectF(left, bottom - 20, width, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   QFontMetrics(font).elidedText(meta, Qt.TextElideMode.ElideRight, int(width)))
-        font.setPixelSize(_zpx(20))
-        weighted_font(font, QFont.Weight.DemiBold)
-        p.setFont(font)
-        p.setPen(QColor(255, 255, 255))
-        p.drawText(QRectF(left, bottom - 50, width, 28), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   QFontMetrics(font).elidedText(self.entry.get("name", ""), Qt.TextElideMode.ElideMiddle, int(width)))
-        font.setPixelSize(_zpx(12))
-        weighted_font(font, QFont.Weight.Medium)
-        p.setFont(font)
-        p.setPen(QColor(255, 255, 255, 170))
-        p.drawText(QRectF(left, bottom - 74, width, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   tr('继续编辑') + "  →")
-        p.end()
+            middle = rect.center().y()
+            draw_glyph(p, "fa5s.closed-captioning", home.work.link, QPointF(rect.center().x(), middle - _zpx(30)), _zpx(36))
+            line(tr('还没有工程'), 16, middle + _zpx(2), _zpx(24), QColor(home.ink), heavy=True, centred=True)
+            line(tr('识别完成后会自动建立工程'), 13.5, middle + _zpx(28), _zpx(22), QColor(home.work.cell_soft), centred=True)
+        elif words:
+            bottom, white = rect.bottom() - _zpx(14), QColor(255, 255, 255)
+            line(_entry_meta(self.entry), 14, bottom - _zpx(21), _zpx(21), white)
+            line(self.entry.get("name", ""), 20, bottom - _zpx(49), _zpx(28), white, heavy=True,
+                 elide=Qt.TextElideMode.ElideMiddle)
 
 
 class RecentProjectRow(_HoverButton):
-    """One recent project line: clear name, quieter count and time. The
-    current row (the one the cover shows) carries the Studio zone accent."""
+    """One small picture of the row; the one the cover shows has a ring. Its name is the tooltip."""
 
     hovered = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("homeRecentRow")
+        self.setProperty("uiZoomOwnSize", True)
         self.entry = {}
         self.current = False
 
     def set_entry(self, entry):
         self.entry = dict(entry)
-        self.setAccessibleName(self.entry.get("name", ""))
+        name = self.entry.get("name", "")
+        self.setAccessibleName(name)
+        self.setToolTip(f"{name}\n{_entry_meta(self.entry)}" if name else "")
         self.update()
 
     def set_current(self, current):
@@ -282,114 +351,136 @@ class RecentProjectRow(_HoverButton):
         self.hovered.emit(False)
 
     def paintEvent(self, _event):
-        from ..design.ui_theme import blend_hex
-        theme = theme_definition(theme_key())
-        zone = theme.zone_colors["studio"]
+        home = home_colours()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = QRectF(self.rect()).adjusted(0, 2, 0, -2)
-        if self.current or self._hovered or self.hasFocus():
-            fill = blend_hex(theme.surface, zone, 0.2 if self._hovered else 0.13)
-            edge = theme.focus if self.hasFocus() else blend_hex(theme.surface, zone, 0.55 if self._hovered else 0.3)
-            p.setPen(QPen(QColor(edge), 1))
-            p.setBrush(QColor(fill))
-            p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 9, 9)
-        if self.current:
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(zone))
-            p.drawRoundedRect(QRectF(rect.x() + 6, rect.y() + 9, 3, rect.height() - 18), 1.5, 1.5)
-        font = QFont(self.font())
-        font.setPixelSize(_zpx(12))
-        weighted_font(font, QFont.Weight.Normal)
-        meta = _entry_meta(self.entry)
-        meta_width = min(QFontMetrics(font).horizontalAdvance(meta) + 4, int(rect.width() * 0.42))
-        p.setFont(font)
-        muted = QColor(theme.text_muted)
-        muted.setAlpha(200)
-        p.setPen(muted)
-        p.drawText(QRectF(rect.right() - 14 - meta_width, rect.y(), meta_width, rect.height()),
-                   Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                   QFontMetrics(font).elidedText(meta, Qt.TextElideMode.ElideRight, meta_width))
-        font.setPixelSize(_zpx(15))
-        weighted_font(font, QFont.Weight.DemiBold if self.current else QFont.Weight.Medium)
-        name_width = int(rect.width() - 22 - meta_width - 24)
-        p.setFont(font)
-        p.setPen(QColor(theme.text))
-        p.drawText(QRectF(rect.x() + 20, rect.y(), name_width, rect.height()),
-                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   QFontMetrics(font).elidedText(self.entry.get("name", ""), Qt.TextElideMode.ElideMiddle, name_width))
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        rect, radius = QRectF(self.rect()), _zpx(10)
+        image = self.entry.get("cover_image") or QImage()
+        p.save()
+        _paint_cover(p, rect, radius, image, home.work.cell)
+        if image.isNull():
+            font = body_font(12.5, heavy=True)
+            p.setFont(font)
+            p.setPen(QColor(home.work.cell_soft))
+            room = int(rect.width() - 2 * _zpx(8))
+            p.drawText(rect, Qt.AlignmentFlag.AlignCenter,
+                       QFontMetrics(font).elidedText(self.entry.get("name", ""), Qt.TextElideMode.ElideMiddle, room))
+        elif not (self.current or self._hovered):
+            veil = QColor(home.work.ground)
+            veil.setAlphaF(0.3)
+            p.fillRect(rect, veil)      # the others step back behind the one on the cover
+        p.restore()
+        if self.current or self.hasFocus():
+            # A line of the frame's ground between the ring and the picture: the ring reads on any picture.
+            line = _zpx(30) / 10
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(home.work.ground), line))
+            inner = line * 1.3
+            p.drawRoundedRect(rect.adjusted(inner, inner, -inner, -inner), radius - line, radius - line)
+            p.setPen(QPen(QColor(home.main.face if self.current else home.ink), line))
+            p.drawRoundedRect(rect.adjusted(line / 2, line / 2, -line / 2, -line / 2), radius - line / 2, radius - line / 2)
         p.end()
 
 
 class RecentProjectList(QWidget):
-    """Recent projects as rows; the first is the current one (shown on the
-    cover). Hovering a row previews it on the cover; a click opens it."""
+    """The showcase's pictures as small ones, each line as wide as the cover. The pointer over one puts it on the
+    cover; a click opens its project. When there are more than fit, those round the current one are shown."""
 
     open_requested = Signal(str)
     preview_requested = Signal(int)
-    ROW = 44
+    TILE, GAP, COLUMNS = 68, 8, 4
 
     def __init__(self, parent=None, limit=4):
         super().__init__(parent)
-        self.limit = limit
-        self.rows = []
-        self.entries = []
+        self.limit = limit          # how many small pictures there is room for
+        self.rows = []              # the widgets
+        self.entries = []           # the pictures in them
+        self.lines, self.tall = 1, self.TILE
+        self._first, self._current = 0, -1
         self.setProperty('uiZoomOwnSize', True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self):
-        return QSize(320, self.row_height() * len(self.entries))
+        return QSize(320, self.row_height() * self.lines)
 
     def row_height(self):
-        return _zpx(self.ROW)
+        return _zpx(self.tall) + _zpx(self.GAP)
 
     def apply_ui_zoom(self, _factor):
         self._show_entries()
+        self._ask_for_room()
+
+    def minimumSizeHint(self):
+        return QSize(60, 10)
+
+    def _ask_for_room(self):
         parent = self.parentWidget()
         if hasattr(parent, 'schedule_recent_fit'):
             parent.schedule_recent_fit()
-
-    def minimumSizeHint(self):
-        return self.sizeHint()
 
     def set_entries(self, entries):
         self._all_entries = list(entries)
         self._show_entries()
-        parent = self.parentWidget()
-        if hasattr(parent, 'schedule_recent_fit'):
-            parent.schedule_recent_fit()
+        self._ask_for_room()
 
-    def set_limit(self, limit):
-        if self.limit != limit:
-            self.limit = limit
+    def set_limit(self, limit, lines=1, tall=None):
+        wanted = (limit, max(1, lines), tall or self.TILE)
+        if wanted != (self.limit, self.lines, self.tall):
+            self.limit, self.lines, self.tall = wanted
             self._show_entries()
 
     def _show_entries(self):
-        self.entries = getattr(self, '_all_entries', [])[:self.limit]
+        every = getattr(self, '_all_entries', [])
+        if self._current >= 0 and self.limit:
+            self._first = self._current // self.limit * self.limit
+        self._first = max(0, min(self._first, len(every) - self.limit))
+        self.entries = every[self._first:self._first + self.limit]
         while len(self.rows) < len(self.entries):
             row = RecentProjectRow(self)
             index = len(self.rows)
             row.clicked.connect(lambda _=False, r=row: self.open_requested.emit(r.entry.get("path", "")))
-            row.hovered.connect(lambda inside, i=index: self.preview_requested.emit(i if inside else -1))
+            row.hovered.connect(lambda inside, i=index: self.preview_requested.emit(self._first + i if inside else -1))
             self.rows.append(row)
         for index, row in enumerate(self.rows):
             if index < len(self.entries):
                 row.set_entry(self.entries[index])
-                row.setGeometry(0, index * self.row_height(), self.width(), self.row_height())
                 row.show()
             else:
                 row.hide()
-        self.set_current(-1)
+        self._place()
+        self._mark()
         self.updateGeometry()
 
+    def _place(self):
+        """Every line is as wide as the cover: with seven in two lines the second has three wider ones."""
+        count, gap = len(self.entries), _zpx(self.GAP)
+        if not count or self.width() < 8:
+            return
+        lines, start = min(self.lines, count), 0
+        for line in range(lines):
+            here = count // lines + (1 if line < count % lines else 0)
+            for place in range(here):
+                left = round(place * (self.width() + gap) / here)
+                right = round((place + 1) * (self.width() + gap) / here) - gap
+                self.rows[start + place].setGeometry(left, line * self.row_height(), right - left, _zpx(self.tall))
+            start += here
+
     def set_current(self, index):
+        """``index`` among all of them; -1: none."""
+        self._current = index
+        if index >= 0 and not self._first <= index < self._first + len(self.entries):
+            self._show_entries()
+        else:
+            self._mark()
+
+    def _mark(self):
         for position, row in enumerate(self.rows):
-            row.set_current(position == index)
+            row.set_current(self._first + position == self._current)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        for index, row in enumerate(self.rows[:len(self.entries)]):
-            row.setGeometry(0, index * self.row_height(), self.width(), self.row_height())
+        self._place()
 
 
 class StudioEntryPin(QObject):
@@ -439,8 +530,8 @@ class StudioEntryPin(QObject):
         # The slot scrolls with the settings page. The left card's top follows
         # it until reaching the viewport top, while the card bottom stays in
         # the viewport. No extra row is inserted above the global action bar.
-        top = max(0,min(origin.y(),max(0,viewport.height()-_zpx(300))))
-        bottom = viewport.height()-_zpx(6)
+        top = max(0, origin.y())
+        bottom = viewport.height()
         # 2026-11-10 (user: the two columns ended on different lines): end with
         # the right settings card whenever that card ends inside the viewport.
         right = getattr(window, 'home_settings_card', None)
@@ -448,7 +539,7 @@ class StudioEntryPin(QObject):
             right_bottom = right.mapTo(viewport, QPoint(0, right.height())).y()
             if top < right_bottom <= viewport.height():
                 bottom = right_bottom
-        height = max(1,bottom-top)
+        height = max(_zpx(200), bottom-top)     # lower than this it runs out of the view like the frames beside it
         # 2026-11-27 (user: every start the left card's cover is squashed for a second or two):
         # the cover was sized by a queued pass, first from the card's default 462x411 before it
         # was placed, then again only after the busy first moments (0.4 s here, longer on the
@@ -469,80 +560,120 @@ class StudioEntryPin(QObject):
         return False
 
 
-class StudioEntryCard(QFrame):
+class StudioEntryCard(PlateMixin, QFrame):
+    """字幕工作台: its name, the pictures, and the two ways in (the project library, the workbench).
+
+    The cover fills the frame (user, rounds 5 - 8). It is placed by hand from the card's size: a height that
+    goes through a layout pass first paints the cover squashed for a moment (2026-11-27).
+    """
+
     clicked = Signal()
     refresh_requested = Signal()
+    plate_kind = "work"
+    HEAD, PAD, GAP = 62, 12, 10
 
-    def set_recent_layout(self, header, hero, caption, recent, footer):
-        self._recent_layout_parts = (header, hero, caption, recent, footer)
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._pressed = False
+        self._parts = None
+        self.grow = 1.0             # larger words on a big page (home_page.fit_home)
+        self.setProperty("uiZoomOwnSize", True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        bind_text(self, '进入工程库', property='accessibleName')
+        self.mark = TitleTile("fa5s.closed-captioning", self)
+        # Only visible Home polls metadata/stat values, also catching async covers.
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setInterval(1500)
+        self._refresh_timer.timeout.connect(self.refresh_requested)
         self._recent_fit = QTimer(self)
         self._recent_fit.setSingleShot(True)
         self._recent_fit.setInterval(0)
-        self._recent_fit.timeout.connect(self._fit_recent_rows)
+        self._recent_fit.timeout.connect(self.fit_recent_now)
+
+    def set_parts(self, title, hero, recent, buttons) -> None:
+        """``buttons``: the two ways in, from the left."""
+        self._parts = (title, hero, recent, tuple(buttons))
+        for part in (title, hero, recent, *buttons):
+            part.setParent(self)
+        self.fit_recent_now()
 
     def schedule_recent_fit(self):
-        timer = getattr(self, '_recent_fit', None)
-        if timer is not None and not timer.isActive():
-            timer.start()
+        if not self._recent_fit.isActive():
+            self._recent_fit.start()
 
     def fit_recent_now(self):
-        """Size the cover and rows for the card's current size at once (no queued pass)."""
-        timer = getattr(self, '_recent_fit', None)
-        if timer is None:
+        """Place everything for the card's current size at once (no queued pass)."""
+        self._recent_fit.stop()
+        if self._parts is None:
             return
-        timer.stop()
-        self._fit_recent_rows()
+        title, hero, recent, buttons = self._parts
+        pad, gap, head = _zpx(self.PAD), _zpx(self.GAP), _zpx(self.HEAD)
+        width = max(1, self.width() - 2 * pad)
+        # The name: the largest words of the page, with a mark as 字幕语言与输出 has one (user, 2026-12-21).
+        side = min(_zpx(42 * self.grow), head - _zpx(12))
+        top = (head - side) // 2
+        self.mark.setGeometry(pad, top, side, side)
+        start = pad + side + _zpx(12)
+        title.set_size(fitted_size(title.text(), 26 * self.grow, 15, self.width() - pad - start))
+        title.setGeometry(start, top, max(0, self.width() - pad - start), side)
+        button = self._place_buttons(buttons, pad, width, gap)
+        room = max(_zpx(60), self.height() - pad - button - gap - head)
+        shown, lines, tall, listed = self._small_ones(recent, room, width)
+        hero.setGeometry(pad, head, width, room - listed)
+        recent.setGeometry(pad, head + room - listed + _zpx(recent.GAP), width, max(1, listed - _zpx(recent.GAP)))
+        recent.set_limit(shown, lines, tall)
+        recent.setVisible(shown > 0)
 
-    def _fit_recent_rows(self):
-        header, hero, caption, recent, footer = self._recent_layout_parts
-        layout = self.layout()
-        margins = layout.contentsMargins()
-        spacing = max(0, layout.spacing())
-        width = max(1, self.width() - margins.left() - margins.right())
-        # Size from the card budget, never from the previous row count or the
-        # hero's current allocation (which would feed back into itself).
-        internal_footer = footer.parentWidget() is self
-        budget = (self.height() - margins.top() - margins.bottom()
-                  - header.sizeHint().height() - (footer.sizeHint().height() if internal_footer else 0)
-                  - caption.sizeHint().height() - spacing * (4 if internal_footer else 3))
-        cover_height = min(max(hero.minimumSizeHint().height(), round(width * .625)),
-                           max(hero.minimumSizeHint().height(), round(budget * .58)))
-        available = budget - cover_height
-        rows = max(0, int(available // recent.row_height()))
-        shown = min(len(getattr(recent, '_all_entries', [])), rows)
-        if shown < rows:
-            # 2026-11-09 (home B): fewer recent projects than room — the cover
-            # takes the unused rows instead of leaving an empty strip.
-            spare = budget - shown * recent.row_height()
-            cover_height = max(cover_height, min(round(width * .95), spare))
-        hero._budget_height = cover_height
-        if hero.maximumHeight() != cover_height:
-            hero.setMaximumHeight(cover_height)
-        recent.set_limit(shown)
-        caption.setVisible(bool(recent.entries))
+    def _place_buttons(self, buttons, pad, width, gap) -> int:
+        """Side by side, half the card each, their words in one size; returns their height."""
+        one = (width - gap * (len(buttons) - 1)) // len(buttons)
+        # The icon, the space after it and the least margins, as ThickButton paints them.
+        room = one - 2 * _zpx(12) - _zpx(17 * self.grow + 1) - _zpx(8) - 2
+        size = min(fitted_size(button.text(), 17 * self.grow, 11, room) for button in buttons)
+        for button in buttons:
+            button.face_height, button.text_size = 46 * self.grow, size
+        tall = buttons[0].sizeHint().height()
+        for index, button in enumerate(buttons):
+            button.setGeometry(pad + index * (one + gap), self.height() - pad - tall, one, tall)
+            button.update()
+        return tall
+
+    def _small_ones(self, recent, room, width):
+        """(how many small pictures, in how many lines, how tall in 100% px, the room they take in real px)."""
+        count, gap = len(getattr(recent, '_all_entries', [])), _zpx(recent.GAP)
+        tall = recent.TILE * self.grow
+        if count < 2 or room - _zpx(tall) - gap < width * .5:
+            return 0, 1, recent.TILE, 0         # one picture, or a low window: the cover keeps its shape
+        lines, most = 1, -(-count // recent.COLUMNS)
+        while lines < most and room - (lines + 1) * (_zpx(tall) + gap) >= width * .8:
+            lines += 1
+        # A tall window: the small ones grow before the cover gets taller than it is wide.
+        spare = (room - lines * (_zpx(tall) + gap) - width * .9) / lines
+        if spare > 0:
+            tall = min(tall * 1.7, tall + spare * 100 / _zpx(100))
+        return min(count, lines * recent.COLUMNS), lines, tall, lines * (_zpx(tall) + gap)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.fit_recent_now()      # the cover never paints at a size from the card's last size
 
-    def changeEvent(self, event):
-        super().changeEvent(event)
+    def apply_ui_zoom(self, _factor):
         self.schedule_recent_fit()
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._cover = QImage()
-        self._cover_key = None
-        self._pressed = False
-        # Home (2026-10-08) shows real recent covers instead of the painted backdrop.
-        self.show_backdrop = True
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        bind_text(self, '进入字幕工作台', property='accessibleName')
-        # Only visible Home polls metadata/stat values, also catching async covers.
-        self._refresh_timer = QTimer(self)
-        self._refresh_timer.setInterval(1500)
-        self._refresh_timer.timeout.connect(self.refresh_requested)
+    def event(self, event):
+        # The words changed (interface language).
+        if event.type() == QEvent.Type.LayoutRequest and self._parts is not None:
+            self.schedule_recent_fit()
+        return super().event(event)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.hasFocus():
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            paint_focus(painter, QRectF(self.rect()), home_colours().ink, _zpx(FRAME_RADIUS))
+            painter.end()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -576,79 +707,3 @@ class StudioEntryCard(QFrame):
             event.accept()
         else:
             super().keyPressEvent(event)
-
-    def set_cover_image(self, image):
-        self._cover = image or QImage()
-        self._cover_key = None
-        self.update()
-
-    def set_cover_path(self, path: str) -> None:
-        target = Path(path) if path else None
-        try:
-            stat = target.stat() if target and target.is_file() else None
-            key = (str(target), stat.st_mtime_ns, stat.st_size) if stat else None
-        except OSError:
-            key = None
-        if key == self._cover_key:
-            return
-        self._cover_key = key
-        self._cover = QImage()
-        if key:
-            reader = QImageReader(str(target))
-            reader.setAutoTransform(True)
-            size = reader.size()
-            if size.isValid():
-                reader.setScaledSize(size.scaled(960, 540, Qt.AspectRatioMode.KeepAspectRatio))
-            self._cover = reader.read()
-        self.update()
-
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        if not self.show_backdrop:
-            return
-        theme = theme_definition(theme_key())
-        paper, highlight, edge, ink, muted = studio_paper_colors(theme)
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
-        clip = QPainterPath(); clip.addRoundedRect(rect, 18, 18)
-        p.setClipPath(clip)
-        # Quiet horizontal fibres are cheap to paint and stay behind the text.
-        p.setPen(QPen(QColor(edge), .5))
-        p.setOpacity(.07)
-        for y in range(8, self.height(), 5):
-            p.drawLine(0, y, self.width(), y)
-        p.setOpacity(1)
-        if not self._cover.isNull():
-            factor = max(rect.width()/self._cover.width(), rect.height()/self._cover.height())
-            w, h = self._cover.width()*factor, self._cover.height()*factor
-            p.setOpacity(.17)
-            p.drawImage(QRectF(rect.center().x()-w/2, rect.center().y()-h/2, w, h), self._cover)
-            p.setOpacity(1)
-            fade = QLinearGradient(rect.topLeft(), rect.bottomRight())
-            start = QColor(paper); start.setAlpha(220)
-            end = QColor(paper); end.setAlpha(20)
-            fade.setColorAt(0, start); fade.setColorAt(1, end)
-            p.fillRect(rect, fade)
-        # A restrained timeline motif also gives empty libraries a visual identity.
-        if self.height() > 260:
-            p.setOpacity(.18)
-            p.setPen(QPen(QColor(edge), 2))
-            p.setBrush(QColor(highlight))
-            x, y = self.width()*.52, self.height()*.32
-            w, h = self.width()*.6, self.height()*.46
-            p.drawRoundedRect(QRectF(x, y, w, h), 16, 16)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(muted))
-            for index, length in enumerate((.65, .82)):
-                p.drawRoundedRect(QRectF(x+18+index*9, y+h*.45+index*22, w*length, 14), 5, 5)
-            for index in range(20):
-                amplitude = (5, 10, 17, 9, 23, 13, 6)[index % 7]
-                p.drawRoundedRect(QRectF(x+20+index*8, y+h*.45+57-amplitude/2, 3, amplitude), 1.5, 1.5)
-            triangle = QPainterPath()
-            triangle.moveTo(x+20, y+16); triangle.lineTo(x+20, y+32)
-            triangle.lineTo(x+34, y+24); triangle.closeSubpath()
-            p.drawPath(triangle)
-            p.setPen(QPen(QColor(theme.warning), 2))
-            p.drawLine(int(x+w*.38), int(y+15), int(x+w*.38), int(y+h-12))
-        p.end()

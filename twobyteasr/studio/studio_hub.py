@@ -15,7 +15,7 @@ from time import perf_counter
 from pathlib import Path
 
 import qtawesome as qta
-from PySide6.QtCore import QObject, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -72,15 +72,6 @@ from ..design.ui_theme import theme_definition, theme_display_label
 
 from ..i18n import bind_text
 
-# Card sizing for the recent-projects grid: the column count is derived from
-# the live viewport instead of hard breakpoints, so a 16:9 window gains its
-# 4th column as soon as real space exists for it.
-_GRID_GAP = 24
-_GRID_TARGET_CARD_WIDTH = 320
-_GRID_MIN_CARD_WIDTH = 280
-_GRID_MAX_CARD_WIDTH = 380
-
-
 # Decoded library covers are cached by bytes, not count: a card view and a
 # list view of ~120 projects need two sizes each, which thrashed a 128-entry
 # cache on every view switch (2026-10-12).
@@ -130,21 +121,6 @@ _SIGNATURE_IGNORED = frozenset({"status", "summary_version", "last_opened", "mod
                                 "cover_mtime_ns", "cover_size"})
 
 
-class _ProjectCard(QToolButton):
-    """Composite card that keeps the legacy QToolButton click contract."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._project_text = ""
-        self.setText("")
-
-    def set_project_text(self, value: str) -> None:
-        self._project_text = str(value)
-
-    def text(self) -> str:
-        return self._project_text
-
-
 class _NameRelay(QObject):
     """Carries names read on the library-names thread to the GUI thread."""
     ready = Signal(str, str)
@@ -158,12 +134,8 @@ class StudioHubMixin:
         self._hub_render_signature = None
         self._hub_library_records = None
         self._hub_display_records = []
-        self._hub_card_widgets = []
-        self._hub_row_widgets = []
-        self._hub_status_widgets = {}
-        self._hub_built_views = set()
+        self._hub_card_widgets = []     # the cards 兔白 may sit on: the two of the details (hub_shelf_page)
         self._library_cover_labels = {}
-        self._library_build_generation = 0
         self._hub_scan_generation = 0
         self._hub_scan_pending = False
         self._hub_scan_active_generation = None
@@ -172,17 +144,16 @@ class StudioHubMixin:
         self._library_presence_generation = 0
         self._library_presence_cancel = threading.Event()
         self._library_presence_thread = None
+        self._shelf_filter = 'all'
+        self._shelf_all_records = []
 
     def _retire_library_work(self):
         self._hub_ui_ready = False
         self._hub_scan_generation += 1
         self._hub_scan_pending = False
-        self._library_build_generation += 1
         self._library_presence_generation += 1
         self._library_presence_cancel.set()
-        for timer in getattr(self, '_library_build_timers', {}).values():
-            timer.stop()
-        for name in ('_hub_scan_timer', '_hub_relayout_timer', '_library_presence_timer'):
+        for name in ('_hub_scan_timer', '_library_presence_timer'):
             timer = getattr(self, name, None)
             if timer is not None:timer.stop()
         self._library_cover_labels.clear()
@@ -193,17 +164,6 @@ class StudioHubMixin:
         from ..diagnostics.event_log import emit
         emit('studio.library', component='studio_hub', result=event,
              generation=self._hub_scan_generation, **fields)
-
-    _LIBRARY_BUILD_BATCH = 8
-    # Cards / rows built when the library opens; more are built as the user
-    # scrolls towards the end (2026-10-12: building all ~120 cards kept the
-    # page janky for seconds after it appeared).
-    _LIBRARY_INITIAL_CARD_ROWS = 4
-    _LIBRARY_INITIAL_LIST_ROWS = 24
-    # 2026-10-22 (user, 132 projects, crashes entering Studio): build only the
-    # first 10 projects; 10 more each time the user scrolls near the end.
-    # Card rows are always completed.
-    _LIBRARY_PAGE = 10
 
     def _apply_hub_paper_texture(self, widget: QWidget) -> None:
         """Create one deterministic warm paper tile; never repaint it per frame."""
@@ -225,82 +185,6 @@ class StudioHubMixin:
         palette.setBrush(QPalette.ColorRole.Base, QBrush(tile))
         widget.setPalette(palette)
         widget.setAutoFillBackground(True)
-
-    @staticmethod
-    def _library_grid_metrics(viewport_width: int) -> tuple[int, int, int]:
-        gap = _GRID_GAP
-        # Reserve a scrollbar gutter so a later vertical bar cannot push the
-        # grid past the visible viewport (horizontal scrolling is disabled).
-        available = max(_GRID_MIN_CARD_WIDTH, int(viewport_width) - 84 - 18)
-        columns = max(1, (available + gap) // (_GRID_TARGET_CARD_WIDTH + gap))
-        card_width = (available - gap * (columns - 1)) // columns
-        card_width = max(_GRID_MIN_CARD_WIDTH, min(_GRID_MAX_CARD_WIDTH, card_width))
-        return columns, card_width, gap
-
-    def _library_layout_width(self) -> int:
-        """Width the card grid is laid out for.
-
-        The scroll area's own width, not its viewport's: the viewport narrows
-        when the vertical bar appears after the first cards, which changed the
-        card width by a few pixels and rebuilt every card a second time. The
-        grid metrics already keep a scrollbar gutter.
-        """
-        scroll = getattr(self, "project_library_scroll", None)
-        if scroll is None:
-            return self.width()
-        # Entering Studio shows the page / hub; their layouts may not have
-        # caught up with the window yet. Settle only the chain from the window
-        # down to the scroll area (never the hidden editor tree) first.
-        chain, widget = [], scroll
-        while widget is not None:
-            chain.append(widget)
-            if widget.isWindow():
-                break
-            widget = widget.parentWidget()
-        for widget in reversed(chain):
-            layout = widget.layout()
-            if layout is not None:
-                layout.activate()
-        width = max(0, scroll.width() - 2 * scroll.frameWidth())
-        if width < 200 and not scroll.isVisible():
-            # 2026-11-27 (user: entering the library flashes): the first build ran while the page
-            # was still hidden at Qt's default 100 px, so one narrow column was built and replaced
-            # by the real grid a moment later. The grid spans the window: take its width.
-            width = max(width, chain[-1].width() - 2 * scroll.frameWidth())
-        return width
-
-    def _library_visible_content_width(self) -> int:
-        scroll = getattr(self, "project_library_scroll", None)
-        if scroll is None:
-            return max(360, self.width() - 84)
-        return max(360, scroll.viewport().width() - 84)
-
-    def _sync_resume_hero_geometry(self) -> None:
-        """Size the hero preview to the cover aspect so it neither crops nor letterboxes."""
-        if not hasattr(self, "resume_hero") or not hasattr(self, "resume_preview"):
-            return
-        visible = self._library_visible_content_width()
-        if hasattr(self, "project_library_header"):
-            self.project_library_header.setMaximumWidth(visible)
-        self.resume_hero.setMaximumWidth(visible)
-        info_min = 280
-        chrome = 22 + 16 + 18
-        aspect = float(getattr(self, "_resume_cover_aspect", 16 / 9) or (16 / 9))
-        aspect = max(1.2, min(2.0, aspect))
-        has_cover = bool(getattr(self, "_resume_has_cover", False))
-        self.resume_preview.setVisible(has_cover)
-        if not has_cover:
-            # Empty artwork carries no information. Let project titles and
-            # the recent grid occupy the first screen instead of a giant CC.
-            self.resume_hero.setFixedHeight(224)
-            return
-        preview_h = min(280, max(192, round(visible * 0.20)))
-        preview_w = round(preview_h * aspect)
-        if preview_w + info_min + chrome > visible:
-            preview_w = max(200, visible - info_min - chrome)
-            preview_h = max(1, round(preview_w / aspect))
-        self.resume_preview.setFixedSize(preview_w, preview_h)
-        self.resume_hero.setFixedHeight(preview_h + 32)
 
     def _refresh_studio_empty_state(self, *, rescan: bool = True) -> None:
         if not self._hub_ui_ready or getattr(self, '_close_requested', False):
@@ -463,6 +347,8 @@ class StudioHubMixin:
         self.hub_loading_label.setWordWrap(True)
         self.hub_loading_label.setVisible(bool(message))
         self.project_library_empty.setVisible(not display and state == 'ready')
+        shelf = getattr(self, 'project_shelf', None)
+        if shelf is not None:shelf.setVisible(bool(display))     # the message takes the shelf's place
         bind_text(self.project_library_empty, '没有找到匹配的工程' if self.project_search.text().strip() else '还没有工程，可导入或新建工程')
 
     def _start_library_presence(self, records):
@@ -528,21 +414,24 @@ class StudioHubMixin:
             self._hub_rebuilding = False
             self._library_trace('view_bound',index_count=len(self._hub_library_records or []),
                 filtered_count=len(self._hub_display_records),submitted_count=len(self._hub_display_records),
-                cards=len(self._hub_card_widgets),rows=len(self._hub_row_widgets),
                 duration_ms=round((perf_counter()-started)*1000,3))
 
     def _rebuild_project_library_contents(self) -> None:
+        """Put the library's records on the shelf: order them, count them for the left column, keep the
+        ones the chosen filter and the search show.
+
+        2026-12-20: the shelf is a list whose items are painted (``hub_shelf``). Setting its records is
+        all a refresh costs, so there is no signature to compare, no card to keep or rebuild and nothing
+        built while the user scrolls.
+        """
         if not hasattr(self, "studio_empty"):
             return
         self.studio_empty.setVisible(self.project is None)
         if self.project is not None:
             return
+        from .hub_shelf import shelf_matches, shelf_summary
         records = getattr(self, "_hub_library_records", None)
         records = list(self._recent_records_unchecked() if records is None else records)
-        query = self.project_search.text().strip().casefold() if hasattr(self, "project_search") else ""
-        if query:
-            records = [record for record in records if query in str(display_project_name(record, read=False)).casefold()
-                       or query in Path(str(record.get("source_media", ""))).name.casefold()]
         sort_mode = str(self.project_sort.currentData() or "recent") if hasattr(self, "project_sort") else "recent"
         if sort_mode == "name":
             records.sort(key=lambda record: str(display_project_name(record, read=False)).casefold())
@@ -550,299 +439,171 @@ class StudioHubMixin:
             records.sort(key=lambda record: str(record.get("created_at", "")), reverse=True)
         else:
             records.sort(key=lambda record: (str(record.get("last_opened", "")), str(record.get("updated_at", ""))), reverse=True)
-        columns, card_width, gap = self._library_grid_metrics(self._library_layout_width())
-        selection_mode = bool(getattr(self, "_library_selection_mode", False))
-        signature = (_library_display_signature(records), query, sort_mode, columns, card_width, theme_key(),
-                     selection_mode, current_language())
+        self._shelf_all_records = records
+        presence = getattr(self, "_library_presence", None) or {}
+        side = getattr(self, "shelf_sidebar", None)
+        # A tall window names more material groups down the left; the rest stay under 其他素材.
+        summary = shelf_summary(records, presence, top=side.group_room() if side is not None else 4)
+        if side is not None:
+            self._shelf_filter = side.set_summary(summary, self._shelf_filter)
+            self._shelf_show_root()
+        chosen_filter = self._shelf_filter
+        named = frozenset(key for key, _name, _count in summary["groups"])
+        shown = [record for record in records if shelf_matches(record, chosen_filter, presence=presence, named=named)]
+        query = self.project_search.text().strip().casefold() if hasattr(self, "project_search") else ""
+        if query:
+            shown = [record for record in shown if query in str(display_project_name(record, read=False)).casefold()
+                     or query in Path(str(record.get("source_media", ""))).name.casefold()]
         self._hub_rebuild_pending = False
-        current = getattr(self, "_hub_render_signature", None)
-        mode = 'list' if getattr(self,'_project_library_view_mode','card') == 'list' else 'card'
-        timer = getattr(self,'_library_build_timers',{}).get(mode)
-        items = self._hub_row_widgets if mode == 'list' else self._hub_card_widgets
-        if signature == current and (not records or items or timer is not None and timer.isActive()):
-            # Same cards: keep them (and their scroll); newer bookkeeping
-            # fields of the same projects are adopted without a rebuild.
-            self._hub_display_records = records
-            self._update_resume_project(records[0] if records and not query else None)
-            by_path={str(record.get('path')):record for record in records}
-            for row in getattr(self,'_hub_row_widgets',()):
-                record=by_path.get(getattr(row,'_library_item_path',''))
-                meta=row.findChild(QLabel,'projectListMeta')
-                if record is not None and meta is not None:bind_text(meta,self._library_row_meta(record))
-            self._refresh_card_covers(by_path)
-            self._sync_resume_hero_geometry()
+        self._hub_display_records = shown
+        view = getattr(self, "project_shelf", None)
+        if view is None:
             return
-        if (current is not None and getattr(self, "_hub_card_widgets", None)
-                and signature[:3] + signature[5:] == current[:3] + current[5:]
-                and not getattr(self, "_hub_relayout_due", False)):
-            # Only the grid width differs: a transient geometry while the
-            # hub is being shown again. Re-check once the layout settled;
-            # rebuild only if the width really changed (2026-10-12).
-            timer = getattr(self, "_hub_relayout_timer", None)
-            if timer is None:
-                timer = self._hub_relayout_timer = QTimer(self)
-                timer.setSingleShot(True)
-                timer.setInterval(120)
-
-                def relayout():
-                    self._hub_relayout_due = True
-                    try:
-                        if self.project is None and self._hub_on_screen():
-                            self._rebuild_project_library()
-                    finally:
-                        self._hub_relayout_due = False
-                timer.timeout.connect(relayout)
-            timer.start()
-            self._sync_resume_hero_geometry()
-            return
-        self._hub_render_signature = signature
-        self._hub_display_records = records
-        saved_scroll = None
-        if hasattr(self, "project_library_scroll"):
-            saved_scroll = self.project_library_scroll.verticalScrollBar().value()
-        # Keep unchanged cards when one summary changes or ordering changes.
-        # Only current records can survive; the small pool is bounded by the
-        # previously built viewport (at most 64 cards).
-        eligible={self._library_card_key(record,card_width) for record in records}
-        pool={}
-        old_cards=list(getattr(self,'_hub_card_widgets',()))+list(getattr(self,'_hub_reusable_cards',{}).values())
-        from shiboken6 import isValid
-        # A card whose row was deleted with an earlier view cannot be reused or asked for its parent.
-        old_cards=[card for card in old_cards if isValid(card)]
-        for card in old_cards:
-            key=getattr(card,'_library_card_key',None)
-            if key in eligible and key not in pool and len(pool)<64:
-                parent=card.parentWidget()
-                if parent is not None and parent.layout() is not None:parent.layout().removeWidget(card)
-                card.hide();card.setParent(self.all_projects_host);pool[key]=card
-            elif card.parentWidget() is self.all_projects_host:
-                card.hide();card.deleteLater()
-        self._hub_reusable_cards=pool
-        while self.all_projects_layout.count():
-            item = self.all_projects_layout.takeAt(0)
-            if item and item.widget() is not None:
-                item.widget().hide()
-                item.widget().deleteLater()
-        while self.project_list_layout.count():
-            item = self.project_list_layout.takeAt(0)
-            if item and item.widget() is not None:
-                item.widget().hide()
-                item.widget().deleteLater()
-        self._hub_card_widgets = []
-        self._hub_row_widgets = []
-        self._hub_status_widgets = {}
-        self._hub_built_views = set()
-        self._library_cover_labels.clear()
-        self._update_resume_project(records[0] if records and not query else None)
-        self._library_build_generation = getattr(self, "_library_build_generation", 0) + 1
-        for column in range(8):
-            # Each grid cell contains an entire flex row, not one card. Giving
-            # unused grid columns a card width doubled the minimum width.
-            self.all_projects_layout.setColumnMinimumWidth(column, 0)
-            self.all_projects_layout.setColumnStretch(column, 0)
-        self.all_projects_heading.setVisible(True)
-        self.all_projects_stack.setVisible(bool(records))
-        self.project_library_empty.setVisible(not records)
-        self.resume_hero.setVisible(bool(records) and not query)
-        self._sync_resume_hero_geometry()
-        # Only the visible view (cards or list) is built; the other one is
-        # built when the user switches to it (2026-10-12).
-        mode = "list" if getattr(self, "_project_library_view_mode", "card") == "list" else "card"
-        self._hub_grid_metrics = (columns, card_width, gap)
-        self._build_library_view(mode, saved_scroll=saved_scroll)
+        looking_at = (chosen_filter, query, sort_mode)
+        same_question = looking_at == getattr(self, "_shelf_looking_at", None)
+        self._shelf_looking_at = looking_at
+        # Until the user picks a project the details show the first one (the most recent, as the old
+        # banner did); a pick is kept while that project stays on the shelf.
+        kept = view.choice() if getattr(self, "_shelf_picked", False) else ""
+        bar = view.verticalScrollBar()
+        place = bar.value()
+        first = str(shown[0].get("path", "")) if shown else ""
+        self._shelf_placing = True
+        try:
+            if view.shelf.set_records(shown):
+                self._library_build_generation = getattr(self, "_library_build_generation", 0) + 1   # for the audits
+                if not (kept and view.choose(kept)):
+                    self._shelf_picked = False
+                    view.choose(first)
+                if same_question and place:
+                    # The same shelf with a project more or less (a scan finished, one was deleted): stay put.
+                    view.doItemsLayout()
+                    bar.setValue(min(place, bar.maximum()))
+                else:
+                    view.scrollToTop()
+            elif first and (not view.choice() or not kept):
+                view.choose(first)
+        finally:
+            self._shelf_placing = False
+        self._shelf_show_detail()
         self._start_library_cover_worker()
-        self._set_project_library_view(mode, refresh=False)
-        self._hub_viewport_width = self.project_library_scroll.viewport().width()
         self._library_update_manage_bar()
 
-    def _refresh_card_covers(self, by_path: dict) -> None:
-        """Kept cards whose cover file changed (or was only now stamped) load it again in place."""
-        for card in getattr(self, '_hub_card_widgets', ()):
-            record = by_path.get(getattr(card, '_library_item_path', ''))
-            cover = card.findChild(QLabel, 'projectCardCover') if record is not None else None
-            if cover is None:
-                continue
-            stamp = (record.get('cover_mtime_ns'), record.get('cover_size'))
-            if getattr(cover, '_library_cover_stamp', None) != stamp:
-                self._enqueue_library_cover(record, cover.width(), cover.height(), cover)
-
-    def _build_library_view(self, view: str, *, saved_scroll=None) -> None:
-        """Create one view's widgets for the displayed records in batches.
-
-        Each turn has a 6 ms elapsed budget as well as a count bound. Build
-        the visible rows first and extend near the scroll boundary. Unchanged
-        cards and decoded covers survive data refreshes; generations reject
-        superseded batches. Only the GUI creates widgets and QPixmaps.
-        """
-        records = list(getattr(self, "_hub_display_records", ()) or ())
-        generation = getattr(self, "_library_build_generation", 0)
-        built = getattr(self, "_hub_built_views", None)
-        if built is None:
-            built = self._hub_built_views = set()
-        built.add(view)
-        columns, card_width, gap = getattr(self, "_hub_grid_metrics", None) or self._library_grid_metrics(
-            self.project_library_scroll.viewport().width())
-        preferences = getattr(self, "_studio_preferences", None)
-        auto_cover = (preferences() if callable(preferences) else {}).get("auto_cover", True) is not False
-        pending_records = list(records)
-        pending_cards: list[QToolButton] = []
-        timers = getattr(self, "_library_build_timers", None)
-        if timers is None:
-            timers = self._library_build_timers = {}
-        batch_timer = timers.get(view)
-        if batch_timer is None:
-            batch_timer = timers[view] = QTimer(self)
-            batch_timer.setSingleShot(True)
-            if view == "card":
-                self._library_build_timer = batch_timer
-        slots = getattr(self, "_library_build_slots", None)
-        if slots is None:
-            slots = self._library_build_slots = {}
-        previous = slots.pop(view, None)
-        if previous is not None:
-            try:
-                batch_timer.timeout.disconnect(previous)
-            except (RuntimeError, TypeError):
-                pass
-        restored = [saved_scroll is None]
-        target = [self._LIBRARY_PAGE]
-        waiting = getattr(self, "_library_build_more", None)
-        if waiting is None:
-            waiting = self._library_build_more = {}
-        waiting.pop(view, None)
-        if not getattr(self, "_library_scroll_hooked", False) and hasattr(self, "project_library_scroll"):
-            bar = self.project_library_scroll.verticalScrollBar()
-            bar.valueChanged.connect(self._library_scrolled)
-            bar.rangeChanged.connect(lambda _low, _high: self._library_scrolled())
-            self._library_scroll_hooked = True
-
-        def restore_scroll_once():
-            if restored[0]:
-                return
-            bar = self.project_library_scroll.verticalScrollBar()
-            if saved_scroll > bar.maximum() and pending_records:
-                return  # build on until the previous position exists again
-            restored[0] = True
-            if saved_scroll <= bar.maximum():
-                bar.setValue(saved_scroll)
-
-        def built_count() -> int:
-            return len(self._hub_card_widgets) if view == "card" else len(self._hub_row_widgets)
-
-        def continue_or_wait() -> None:
-            if built_count() < target[0] or not restored[0] or pending_cards:
-                batch_timer.start(0)
-            else:
-                waiting[view] = (generation, target, batch_timer)
-
-        def build_batch() -> None:
-            if generation != getattr(self, "_library_build_generation", 0):
-                return  # 新一次重建/筛选已接管，本批作废
-            # No more than the page still needs (a started row is completed).
-            size = max(1, min(self._LIBRARY_BUILD_BATCH, target[0] - built_count()))
-            batch_started = perf_counter()
-            for _ in range(size):
-                if not pending_records:break
-                record = pending_records.pop(0)
-                if view == "card":
-                    card = self._build_project_card(record, card_width)
-                    self._hub_card_widgets.append(card)
-                    pending_cards.append(card)
-                else:
-                    self._add_project_list_row(record)
-                self._queue_library_maintenance(record, auto_cover)
-                if perf_counter() - batch_started >= .006:break
-            self._library_trace('cards_created',submitted_count=len(records),cards=len(self._hub_card_widgets),
-                rows=len(self._hub_row_widgets),view=view,duration_ms=round((perf_counter()-batch_started)*1000,3))
-            if view != "card":
-                self.project_list_layout.activate()
-                restore_scroll_once()
-                if pending_records:
-                    continue_or_wait()
-                return
-            # 按整行落位卡片网格
-            while len(pending_cards) >= columns:
-                row_cards = pending_cards[:columns]
-                del pending_cards[:columns]
-                row_host = QWidget(self.all_projects_host)
-                row_host.setMinimumWidth(min(
-                    columns * card_width + gap * max(0, columns - 1),
-                    self._library_visible_content_width(),
-                ))
-                row_host.setMinimumHeight(row_cards[0].height())
-                row_layout = QHBoxLayout(row_host)
-                row_layout.setContentsMargins(0, 0, 0, 0)
-                row_layout.setSpacing(gap)
-                for card in row_cards:
-                    row_layout.addWidget(card)
-                    card.show()
-                row_layout.addStretch(1)
-                self.all_projects_layout.addWidget(
-                    row_host, self.all_projects_layout.count(), 0)
-            restore_scroll_once()
-            if pending_records:
-                continue_or_wait()
-                return
-            # 尾行
-            if pending_cards:
-                row_host = QWidget(self.all_projects_host)
-                row_host.setMinimumWidth(min(
-                    len(pending_cards) * card_width + gap * max(0, len(pending_cards) - 1),
-                    self._library_visible_content_width(),
-                ))
-                row_host.setMinimumHeight(pending_cards[0].height())
-                row_layout = QHBoxLayout(row_host)
-                row_layout.setContentsMargins(0, 0, 0, 0)
-                row_layout.setSpacing(gap)
-                for card in pending_cards:
-                    row_layout.addWidget(card)
-                    card.show()
-                row_layout.addStretch(1)
-                self.all_projects_layout.addWidget(
-                    row_host, self.all_projects_layout.count(), 0)
-                pending_cards.clear()
-            self.all_projects_layout.activate()
-            restore_scroll_once()
-
-        def guarded_batch():
-            try:
-                build_batch()
-            except Exception:
-                import traceback
-                self._hub_render_signature = None
-                self._hub_built_views.discard(view)
-                self._library_load_state = 'failed'
-                self._library_error = tr('工程列表显示失败，请重新进入工程库重试')
-                self._sync_library_message()
-                self._library_trace('view_failed',traceback=traceback.format_exc())
-        batch_timer.timeout.connect(guarded_batch)
-        slots[view] = guarded_batch
-        # 2026-11-27: the first batch now, in this turn. Through the timer the old cards were
-        # already gone and the grid was painted empty for a frame (or longer while the GUI
-        # thread was busy) before the first new row arrived: a flash on every rebuild.
-        guarded_batch()
-
-    def _library_scrolled(self, _value=None) -> None:
-        """Near the end of the built cards: build the next rows."""
-        waiting = getattr(self, "_library_build_more", None) or {}
-        view = "list" if getattr(self, "_project_library_view_mode", "card") == "list" else "card"
-        entry = waiting.get(view)
-        if entry is None:
+    def _shelf_show_root(self) -> None:
+        """Where projects are kept, under the filters. Read once; again after the preferences were saved."""
+        side = getattr(self, "shelf_sidebar", None)
+        if side is None or getattr(self, "_shelf_root_shown", False):
             return
-        generation, target, timer = entry
-        if generation != getattr(self, "_library_build_generation", 0):
-            waiting.pop(view, None)
+        self._shelf_root_shown = True
+        try:
+            side.set_path(str(project_library_root()))
+        except OSError:
+            side.set_path("")
+
+    def _shelf_show_detail(self) -> None:
+        view = getattr(self, "project_shelf", None)
+        if view is None:
             return
-        scroll = self.project_library_scroll
-        bar = scroll.verticalScrollBar()
-        # 2026-10-22: one viewport of look-ahead built two extra pages on every
-        # open. Build more only when the user scrolled close to the end, or when
-        # the built cards do not fill the view (nothing to scroll yet).
-        if bar.maximum() > 0 and (bar.value() == 0 or bar.maximum() - bar.value() > scroll.viewport().height() // 3):
+        index = view.currentIndex()
+        self._update_resume_project(view.shelf.record(index.row()) if index.isValid() else None)
+
+    def _shelf_chosen(self, path: str) -> None:
+        if path and not getattr(self, "_shelf_placing", False):
+            self._shelf_picked = True       # the user's own pick (a click, the arrow keys, the details' list)
+        self._shelf_show_detail()
+
+    def _shelf_cover_wanted(self, record: dict[str, object], width: int, height: int, slot) -> None:
+        self._enqueue_library_cover(record, width, height, slot)
+        self._start_library_cover_worker()
+
+    def _shelf_first_shown(self, record: dict[str, object]) -> None:
+        """A project came on screen for the first time: read its exact name, repair what its record lacks."""
+        path = str(record.get("path", "") or "")
+        model = self.project_shelf.shelf
+
+        def show_name(value: str, target: str = path) -> None:
+            model.set_name(target, value)
+            if target == getattr(self, "_resume_target", ""):
+                self._shelf_show_detail()
+        self._queue_display_name(record, model, show_name)
+        known = getattr(self, "_shelf_auto_cover", None)
+        now = perf_counter()
+        if known is None or now - known[0] > 2.0:
+            preferences = getattr(self, "_studio_preferences", None)
+            known = self._shelf_auto_cover = (
+                now, (preferences() if callable(preferences) else {}).get("auto_cover", True) is not False)
+        self._queue_library_maintenance(record, known[1])
+
+    def _shelf_open(self, path: str, from_detail: bool = False) -> None:
+        """Open a project of the shelf; the opening starts from its picture (the card's, or the details')."""
+        if not path:
             return
-        waiting.pop(view, None)
-        target[0] += self._LIBRARY_PAGE
-        timer.start(0)
+        view = self.project_shelf
+        from ..design.transitions import visible_global_rect
+        if from_detail:
+            origin = visible_global_rect(self.resume_preview_image)
+            image = getattr(self.resume_preview_image, "_project_cover", None)
+        else:
+            origin = view.cover_rect(path)
+            key = view.shelf.cover_request(path)
+            cached = getattr(self, "_library_cover_images", {}).get(key) if key else None
+            image = cached[1] if cached is not None else None
+        self._open_recent_project_card(path, origin=origin, cover_image=image)
+
+    def _shelf_menu(self, path: str, _position=None) -> None:
+        if path and not getattr(self, "_library_selection_mode", False):
+            self._recent_project_menu(path)
+
+    _SHELF_ACTIONS = ("details", "rename", "remove", "reveal", "delete")
+
+    def _shelf_action(self, path: str, kind: str) -> None:
+        """One of the project menu's actions, from a button of the details."""
+        kinds = self._SHELF_ACTIONS
+        if path and kind in kinds:
+            StudioHubMixin._run_recent_action(self, path, kinds[kinds.index(kind)], kinds)
+
+    def _shelf_room_changed(self) -> None:
+        """The left column got taller or shorter: name as many material groups as fit now."""
+        if getattr(self, "_hub_ui_ready", False) and self.project is None and not self._close_requested:
+            self._refresh_studio_empty_state(rescan=False)
+
+    def _set_shelf_filter(self, key: str) -> None:
+        key = str(key or "all")
+        if key == self._shelf_filter:
+            return
+        self._shelf_filter = key
+        self._refresh_studio_empty_state(rescan=False)
+
+    def _shelf_pick_empties(self) -> None:
+        """兔白's note: show the empty projects and tick them, ready to be deleted or left."""
+        self._shelf_filter = "empty"
+        if getattr(self, "_library_selection_mode", False):
+            self._refresh_studio_empty_state(rescan=False)
+        else:
+            self._set_library_manage_mode(True)
+        self._library_select_empty_projects()
+
+    def _shelf_show_project(self, path: str) -> None:
+        """Choose a project by its path (from the details' list); bring it onto the shelf if a filter or
+        the search hides it."""
+        view = self.project_shelf
+        if not view.choose(path, reveal=True):
+            self._shelf_filter = "all"
+            if self.project_search.text():
+                self.project_search.blockSignals(True)
+                self.project_search.clear()
+                self.project_search.blockSignals(False)
+            self._refresh_studio_empty_state(rescan=False)
+            view.choose(path, reveal=True)
+
+    def _shelf_other_covers(self) -> None:
+        detail = getattr(self, "shelf_detail", None)
+        if detail is None:
+            return
+        for row, record in detail.shown_others():
+            if row.picture is None:
+                self._enqueue_library_cover(record, row.COVER.width(), row.COVER.height(), row)
+        self._start_library_cover_worker()
 
     def _queue_display_name(self, record: dict[str, object], widget, show) -> None:
         """Read a built card's exact name off the GUI thread, then ``show`` it.
@@ -929,52 +690,20 @@ class StudioHubMixin:
         return tr("可继续"), "ready"
 
     def _apply_library_presence(self) -> None:
-        """Update status pills in place after a scan (no card rebuild)."""
-        records = {str(record.get("path", "")): record
-                   for record in (getattr(self, "_hub_display_records", ()) or ())}
-        from shiboken6 import isValid
-        for path, widgets in list((getattr(self, "_hub_status_widgets", None) or {}).items()):
-            record = records.get(path)
-            if record is None:
-                continue
-            status_text, status_key = self._project_status(record)
-            for kind, widget, extra in widgets:
-                if not isValid(widget):
-                    continue
-                if widget.property("status") == status_key:
-                    continue
-                widget.setProperty("status", status_key)
-                if kind == "row":
-                    widget.setText("●  " + status_text)
-                    widget.setAccessibleName(status_text)
-                    if extra is not None and isValid(extra):
-                        extra.setText(tr("继续编辑") if status_key == "ready" else tr("查看工程"))
-                else:
-                    widget.setText(status_text)
-                    if extra is not None and isValid(extra):
-                        name = display_project_name(record, read=False)
-                        count = int(record.get("cue_count", 0) or 0)
-                        duration = max(0, int(record.get("duration_ms", 0) or 0))
-                        extra.set_project_text(tr("{name}\n{count} 条字幕 · {duration}\n{status}", name=name,
-                                                  count=count, duration=_library_duration(duration),
-                                                  status=status_text))
-                widget.style().unpolish(widget)
-                widget.style().polish(widget)
-        display = getattr(self, "_hub_display_records", None) or []
-        query = self.project_search.text().strip() if hasattr(self, "project_search") else ""
-        if display and not query and getattr(self, "_resume_target", "") == str(display[0].get("path", "")):
-            self._update_resume_project(display[0])
+        """Show what the background check found: the tags on the cards, the count of empty projects and
+        the details. Nothing is rebuilt; the shelf paints again."""
+        view = getattr(self, "project_shelf", None)
+        if view is None:
+            return
+        if self.project is None and self._hub_on_screen():
+            self._rebuild_project_library()     # the 空工程 count and filter depend on which sources are gone
+        view.shelf.refresh()
+        self._shelf_show_detail()
         if self._hub_on_screen():
             preferences = getattr(self, "_studio_preferences", None)
             auto_cover = (preferences() if callable(preferences) else {}).get("auto_cover", True) is not False
-            for record in display:
+            for record in getattr(self, "_hub_display_records", None) or []:
                 self._queue_library_maintenance(record, auto_cover)
-
-    def _register_status_widget(self, record, kind: str, widget, extra=None) -> None:
-        registry = getattr(self, "_hub_status_widgets", None)
-        if registry is None:
-            registry = self._hub_status_widgets = {}
-        registry.setdefault(str(record.get("path", "")), []).append((kind, widget, extra))
 
     @staticmethod
     def _cover_source_pixmap(record: dict[str, object]) -> QPixmap:
@@ -1129,9 +858,7 @@ class StudioHubMixin:
         label._project_cover=image
         if label is getattr(self, 'resume_preview_image', None):
             self._resume_has_cover=True
-            self._resume_cover_aspect=max(.5,image.width()/max(1,image.height()))
             label.set_cover(pixmap)
-            self._sync_resume_hero_geometry()
         else:label.setPixmap(pixmap)
 
     @staticmethod
@@ -1158,121 +885,6 @@ class StudioHubMixin:
             Qt.TransformationMode.SmoothTransformation,
         )
 
-    def _library_card_key(self,record,width):
-        return (_library_display_signature([record]),width,theme_key(),current_language(),
-                bool(getattr(self,'_library_selection_mode',False)))
-
-    def _library_row_meta(self,record):
-        bits=[tr('{count} 条字幕',count=int(record.get('cue_count') or 0)),
-              _library_duration(int(record.get('duration_ms') or 0)),
-              Path(str(record.get('source_media') or '')).name or tr('无源媒体')]
-        edited=self._library_edited_time(record)
-        if edited:bits.append(tr('编辑 {time}',time=edited))
-        return join_text(bits)
-
-    def _build_project_card(self, record: dict[str, object], card_width: int) -> QToolButton:
-        key=self._library_card_key(record,card_width)
-        reused=getattr(self,'_hub_reusable_cards',{}).pop(key,None)
-        if reused is not None:
-            from shiboken6 import isValid
-            if not isValid(reused):reused=None
-        if reused is not None:
-            status=reused.findChild(QLabel,'projectCardStatus')
-            if status is not None:self._register_status_widget(record,'card',status,reused)
-            cover=reused.findChild(QLabel,'projectCardCover')
-            if cover is not None:self._enqueue_library_cover(record,cover.width(),cover.height(),cover)
-            return reused
-        path = Path(str(record.get("path", "")))
-        source_path = Path(str(record.get("source_media") or ""))
-        name = display_project_name(record, read=False)
-        count = int(record.get("cue_count", 0) or 0)
-        duration = max(0, int(record.get("duration_ms", 0) or 0))
-        status_text, status_key = self._project_status(record)
-        cover_width = max(220, card_width - 20)
-        cover_height = round(cover_width * 9 / 16)
-        # Thumbnail keeps 16:9 and lands at ~58% of the fixed card height;
-        # the remaining block holds the two-line title, meta and actions.
-        card = _ProjectCard()
-        card._library_card_key=key
-        card.setObjectName("recentProjectCard")
-        card.setCursor(Qt.CursorShape.PointingHandCursor)
-        card.setFixedSize(card_width, cover_height + 168)
-        card.set_project_text(tr("{name}\n{count} 条字幕 · {duration}\n{status}", name=name, count=count, duration=_library_duration(duration), status=status_text))
-        bind_text(card, join_text([name, str(source_path) if source_path.name else tr("无源媒体"), str(path)], "\n"), property="toolTip")
-        card.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        card.customContextMenuRequested.connect(lambda _pos, target=str(path): self._recent_project_menu(target))
-        card._library_item_path = str(path)
-        card.pressed.connect(card.repaint)
-        card.clicked.connect(
-            lambda checked=False, target=str(path): self._library_item_clicked(target, checked, card)
-        )
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
-        media = QFrame()
-        media.setObjectName("projectCardMedia")
-        media_layout = QGridLayout(media)
-        media_layout.setContentsMargins(0, 0, 0, 0)
-        media_layout.setSpacing(0)
-        cover_label = QLabel()
-        cover_label.setObjectName("projectCardCover")
-        cover_label.setFixedSize(cover_width, cover_height)
-        cover_label.setPixmap(self._placeholder_cover(cover_width, cover_height))
-        cover_label.setScaledContents(True)
-        self._enqueue_library_cover(record, cover_width, cover_height, cover_label)
-        media_layout.addWidget(cover_label, 0, 0)
-        status = QLabel(status_text)
-        status.setObjectName("projectCardStatus")
-        status.setProperty("status", status_key)
-        status.setFixedHeight(24)
-        media_layout.addWidget(status, 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        self._register_status_widget(record, "card", status, card)
-        layout.addWidget(media)
-        metrics = QFontMetrics(card.font())
-        title = user_text(QLabel(metrics.elidedText(name, Qt.TextElideMode.ElideRight, cover_width)))
-        title.setObjectName("projectCardTitle")
-        title.setWordWrap(True)
-        title.setFixedHeight(max(42, metrics.lineSpacing() * 2 + 4))
-        layout.addWidget(title)
-
-        def show_name(value: str) -> None:
-            title.setText(metrics.elidedText(value, Qt.TextElideMode.ElideRight, cover_width))
-            card.set_project_text(tr("{name}\n{count} 条字幕 · {duration}\n{status}", name=value, count=count,
-                                     duration=_library_duration(duration), status=status_text))
-            bind_text(card, join_text([value, str(source_path) if source_path.name else tr("无源媒体"), str(path)], "\n"),
-                      property="toolTip")
-        self._queue_display_name(record, card, show_name)
-        media_name = metrics.elidedText(source_path.name or tr("无源媒体"), Qt.TextElideMode.ElideRight, cover_width)
-        meta = bind_text(QLabel(), '{count} 条字幕 · {value1} · {media_name}', count=count, value1=_library_duration(duration), media_name=media_name)
-        meta.setObjectName("projectCardMeta")
-        meta.setFixedHeight(20)
-        layout.addWidget(meta)
-        actions = QHBoxLayout()
-        actions.setSpacing(6)
-        open_button = QPushButton("继续编辑")
-        open_button.setObjectName("projectCardOpen")
-        from ..design.presentation import button_role
-        button_role(open_button, 'primary', icon='fa5s.play')
-        open_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        open_button.setMinimumHeight(34)
-        open_button.pressed.connect(open_button.repaint)
-        open_button.clicked.connect(lambda _checked=False, target=str(path): self._open_recent_project_card(target, card))
-        actions.addWidget(open_button)
-        actions.addStretch(1)
-        more = QToolButton()
-        more.setObjectName("projectCardMore")
-        install_themed_icon(more, "fa5s.ellipsis-h", "muted")
-        self._bind_recent_menu(more, str(path))
-        actions.addWidget(more)
-        layout.addLayout(actions)
-        if bool(getattr(self, "_library_selection_mode", False)):
-            selected = getattr(self, "_library_selected_paths", None) or set()
-            card.setCheckable(True)
-            card.setChecked(str(path) in selected)
-            open_button.setEnabled(False)
-            more.setEnabled(False)
-        return card
-
     @staticmethod
     def _library_edited_time(record: dict[str, object]) -> str:
         """最近编辑时间的短形态（本地时区 MM-DD HH:MM），读不到留空。"""
@@ -1291,190 +903,92 @@ class StudioHubMixin:
             return stamp.strftime("%m-%d %H:%M")
         return ""
 
-    def _add_project_list_row(self, record: dict[str, object]) -> None:
-        """整行可打开；信息居左，状态和继续编辑动作在右侧居中对齐。"""
-        path = Path(str(record.get("path", "")))
-        source_path = Path(str(record.get("source_media") or ""))
-        name = display_project_name(record, read=False)
-        count = int(record.get("cue_count", 0) or 0)
-        duration = max(0, int(record.get("duration_ms", 0) or 0))
-        status_text, status_key = self._project_status(record)
-        row = QToolButton()
-        row.setObjectName("projectListRow")
-        # QToolButton 默认 Fixed 尺寸策略会把整行压成 sizeHint 宽（~20px 塌陷）；
-        # 行必须横向铺满、高度由内容+QSS min-height 决定。
-        row.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        row.setMinimumHeight(76)
-        row.setCursor(Qt.CursorShape.PointingHandCursor)
-        bind_text(row, '{name}\n{value1}\n{path}\n点击任意位置继续编辑', property='toolTip', name=name, value1=source_path if source_path.name else tr("无源媒体"), path=path)
-        row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        row.customContextMenuRequested.connect(
-            lambda _pos, target=str(path): self._recent_project_menu(target)
-        )
-        row._library_item_path = str(path)
-        row.clicked.connect(
-            lambda checked=False, target=str(path): self._library_item_clicked(target, checked, row)
-        )
-        layout = QHBoxLayout(row)
-        layout.setContentsMargins(12, 10, 12, 10)
-        layout.setSpacing(14)
-        cover = QLabel()
-        cover.setObjectName("projectCardCover")
-        cover.setFixedSize(104, 58)
-        cover.setPixmap(self._placeholder_cover(104, 58))
-        cover.setScaledContents(True)
-        self._enqueue_library_cover(record, 104, 58, cover)
-        layout.addWidget(cover, 0, Qt.AlignmentFlag.AlignVCenter)
-        text = QVBoxLayout()
-        text.setSpacing(4)
-        title_row = QHBoxLayout()
-        title_row.setSpacing(8)
-        title = user_text(QLabel(name))
-        title.setObjectName("projectListTitle")
-        title.setWordWrap(False)
-        title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        title_row.addWidget(title, 1)
-
-        def show_name(value: str) -> None:
-            title.setText(value)
-            bind_text(row, '{name}\n{value1}\n{path}\n点击任意位置继续编辑', property='toolTip', name=value,
-                      value1=source_path if source_path.name else tr("无源媒体"), path=path)
-        self._queue_display_name(record, row, show_name)
-        status = QLabel(status_text)
-        status.setObjectName("projectRowStatus")
-        status.setProperty("status", status_key)
-        status.setText("●  " + status_text)
-        status.setAccessibleName(status_text)
-        text.addLayout(title_row)
-        meta_bits = [
-            tr("{count} 条字幕", count=count),
-            _library_duration(duration),
-            source_path.name or tr("无源媒体"),
-        ]
-        edited = self._library_edited_time(record)
-        if edited:
-            meta_bits.append(tr("编辑 {time}", time=edited))
-        meta = bind_text(QLabel(), join_text(meta_bits))
-        meta.setObjectName("projectListMeta")
-        meta.setWordWrap(False)
-        text.addWidget(meta)
-        layout.addLayout(text, 1)
-        layout.addWidget(status, 0, Qt.AlignmentFlag.AlignVCenter)
-        open_button = QPushButton("继续编辑" if status_key == "ready" else "查看工程")
-        open_button.setObjectName("projectRowOpen")
-        self._register_status_widget(record, "row", status, open_button)
-        install_themed_icon(open_button, "fa5s.arrow-right", "primary")
-        open_button.setAccessibleName(f"{open_button.text()} {name}")
-        open_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        open_button.setMinimumHeight(32)
-        bind_text(open_button, '继续编辑该工程', property='toolTip')
-        open_button.clicked.connect(
-            lambda _checked=False, target=str(path): self._open_recent_project_card(target, row)
-        )
-        layout.addWidget(open_button, 0, Qt.AlignmentFlag.AlignVCenter)
-        more = QToolButton()
-        more.setObjectName("projectCardMore")
-        install_themed_icon(more, "fa5s.ellipsis-h", "muted")
-        more.setCursor(Qt.CursorShape.PointingHandCursor)
-        bind_text(more, '更多操作', property='toolTip')
-        self._bind_recent_menu(more, str(path))
-        layout.addWidget(more, 0, Qt.AlignmentFlag.AlignVCenter)
-        if bool(getattr(self, "_library_selection_mode", False)):
-            selected = getattr(self, "_library_selected_paths", None) or set()
-            row.setCheckable(True)
-            row.setChecked(str(path) in selected)
-            open_button.setEnabled(False)
-            more.setEnabled(False)
-        row_widgets = getattr(self, "_hub_row_widgets", None)
-        if row_widgets is None:
-            row_widgets = self._hub_row_widgets = []
-        row_widgets.append(row)
-        self.project_list_layout.addWidget(row)
-
     def _update_resume_project(self, record: dict[str, object] | None) -> None:
-        if not hasattr(self, "resume_title"):
+        """Show ``record`` in the details on the right (before 2026-12-20: the 「最近编辑」 banner)."""
+        detail = getattr(self, "shelf_detail", None)
+        if detail is None:
             return
+        from .hub_shelf import edited_at, group_key, material_name
+        view = self.project_shelf
         if not record:
             self.resume_preview_image._library_cover_request = None
             self._resume_has_cover = False
             self._resume_target = ""
-            bind_text(self.resume_title, '还没有打开过工程')
-            bind_text(self.resume_meta, '导入视频或打开 .2byteproj，开始你的第一批字幕。')
-            bind_text(self.resume_status, '等待开始')
-            if hasattr(self, "resume_status_pill"):
-                self.resume_status_pill.hide()
-            self.resume_continue_button.setEnabled(False)
-            self.resume_details_button.setEnabled(False)
-            self._resume_cover_aspect = 16 / 9
-            self.resume_preview_image.set_cover(self._placeholder_cover(640, 360))
-            self._sync_resume_hero_geometry()
+            detail.show_project("", tr("还没有工程"), "", [
+                ("0", tr("条字幕"), "quiet"), ("—", tr("时长"), "quiet"),
+                ("—", tr("上次编辑"), "quiet"), (tr("没有"), tr("素材"), "quiet")], enabled=False)
+            self.resume_preview_image.set_cover(self._shelf_blank_cover(False))
+            detail.show_others("", {}, [], 0, "")
             return
-        path = Path(str(record.get("path", "")))
-        source_path = Path(str(record.get("source_media") or ""))
-        name = display_project_name(record, read=False)
+        path = str(record.get("path", ""))
+        source = str(record.get("source_media") or "")
         count = int(record.get("cue_count", 0) or 0)
         duration = max(0, int(record.get("duration_ms", 0) or 0))
         status_text, status_key = self._project_status(record)
-        progress = record.get("review_progress")
-        self._resume_target = str(path)
-        user_text(self.resume_title).setText(name)
-        if isinstance(progress, (int, float)):
-            bind_text(self.resume_meta, '{count} 条字幕 · {value1} · {progress_text}', count=count,
-                      value1=_library_duration(duration), progress_text=tr("复核 {percent}%", percent=int(progress)))
-        elif hasattr(self, "resume_status_pill"):
-            # The state is already the pill below; do not repeat it here.
-            edited = self._library_edited_time(record)
-            if edited:
-                bind_text(self.resume_meta, '{count} 条字幕 · {value1} · 上次编辑 {edited}', count=count,
-                          value1=_library_duration(duration), edited=edited)
-            else:
-                bind_text(self.resume_meta, '{count} 条字幕 · {value1}', count=count, value1=_library_duration(duration))
+        if status_key == "missing":
+            state = (tr("读取失败") if str(record.get("status", "")).startswith("读取失败") else tr("已移动"), tr("工程文件"), "bad")
+        elif status_key == "offline":
+            state = (tr("离线"), tr("素材"), "warn")
+        elif status_key == "checking":
+            state = (tr("检查中…"), tr("素材"), "quiet")
+        elif not source.strip():
+            state = (tr("没有"), tr("素材"), "quiet")
         else:
-            bind_text(self.resume_meta, '{count} 条字幕 · {value1} · {progress_text}', count=count,
-                      value1=_library_duration(duration), progress_text=status_text)
-        if hasattr(self, "resume_status_pill"):
-            self.resume_status_pill.setText(status_text)
-            self.resume_status_pill.setProperty("status", status_key)
-            self.resume_status_pill.style().unpolish(self.resume_status_pill)
-            self.resume_status_pill.style().polish(self.resume_status_pill)
-            self.resume_status_pill.show()
-            user_text(self.resume_status).setText(source_path.name or tr("无源媒体"))
+            state = (tr("在位"), tr("素材"), "ok")
+        self._resume_target = path
+        detail.show_project(path, view.shelf.name(record), source, [
+            (str(count), tr("条字幕"), "text" if count else "quiet"),
+            (_library_duration(duration) if duration else "—", tr("时长"), "num" if duration else "quiet"),
+            (self._library_edited_time(record) or "—", tr("上次编辑"), "num"),
+            state], enabled=bool(path))
+        detail.setToolTip("")
+        cover = self._hero_cover_pixmap(record)
+        self._resume_has_cover = not cover.isNull()
+        self.resume_preview_image.set_cover(cover if not cover.isNull()
+                                            else self._shelf_blank_cover(bool(str(record.get("cover_path") or ""))))
+        everything = [item for item in (getattr(self, "_shelf_all_records", None) or ()) if str(item.get("path", "")) != path]
+        key = group_key(record)
+        others = [item for item in everything if group_key(item) == key] if key != "none" else []
+        if others:
+            title, arguments, group_filter, total = "「{name}」的其他工程", {"name": material_name(source)}, key, len(others)
         else:
-            bind_text(self.resume_status, join_text([status_text, source_path.name or tr("无源媒体")]))
-        enabled = bool(str(path))
-        self.resume_continue_button.setEnabled(enabled)
-        self.resume_details_button.setEnabled(enabled)
-        source = self._hero_cover_pixmap(record)
-        self._resume_has_cover = not source.isNull()
-        if source.isNull():
-            source = self._placeholder_cover(640, 360)
-            self._resume_cover_aspect = 16 / 9
-        else:
-            self._resume_cover_aspect = max(0.5, source.width() / max(1, source.height()))
-        self.resume_preview_image.set_cover(source)
-        self._sync_resume_hero_geometry()
+            others, title, arguments, group_filter, total = everything, "最近编辑的其他工程", {}, "", 0
+        floor = edited_at({"updated_at": "2000-01-01T00:00:00+00:00"})
+        others = sorted(others, key=lambda item: edited_at(item) or floor, reverse=True)[:len(detail.same_rows)]
+        detail.show_others(title, arguments, [
+            (str(item.get("path", "")), view.shelf.name(item), int(item.get("cue_count", 0) or 0),
+             self._library_edited_time(item), item) for item in others], total, group_filter)
+
+    def _shelf_blank_cover(self, loading: bool) -> QPixmap:
+        """The details' picture while there is none: the dark ground alone while one is being read, with a
+        film sign when the project has no picture."""
+        from ..design.tray_colours import tray_colours
+        colours = tray_colours()
+        key = (colours.picture, colours.well, bool(loading))
+        cached = getattr(self, "_shelf_blank", None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        pixmap = QPixmap(640, 360)
+        pixmap.fill(QColor(colours.picture if loading else colours.well))
+        if not loading:
+            from ..design.themed_icons import colored_icon
+            painter = QPainter(pixmap)
+            painter.setOpacity(.5)
+            colored_icon("fa5s.film", colours.ink_mute).paint(painter, QRect(288, 148, 64, 64))
+            painter.end()
+        self._shelf_blank = (key, pixmap)
+        return pixmap
 
     def _set_project_library_view(self, mode: str, *, refresh: bool = True) -> None:
         mode = "list" if str(mode) == "list" else "card"
         self._project_library_view_mode = mode
-        if hasattr(self, "all_projects_stack"):
-            self.all_projects_stack.setCurrentIndex(1 if mode == "list" else 0)
+        view = getattr(self, "project_shelf", None)
+        if view is not None:
+            view.set_mode(mode)
         if hasattr(self, "project_card_view_button"):
             self.project_card_view_button.setChecked(mode == "card")
         if hasattr(self, "project_list_view_button"):
             self.project_list_view_button.setChecked(mode == "list")
-        built = getattr(self, "_hub_built_views", None)
-        if (built is not None and mode not in built and getattr(self, "_hub_render_signature", None) is not None
-                and hasattr(self, "all_projects_layout") and getattr(self, "project", None) is None):
-            self._build_library_view(mode)
-        if hasattr(self, "all_projects_layout") and mode == "card":
-            self.all_projects_layout.activate()
-            self.all_projects_layout.setGeometry(self.all_projects_host.rect())
-        if hasattr(self, "project_list_layout") and mode == "list":
-            self.project_list_layout.activate()
-            self.project_list_layout.setGeometry(self.project_list_host.rect())
-        if refresh and hasattr(self, "project") and self.project is None:
-            self._refresh_studio_empty_state()
 
     def _show_recent_project_details(self, target: str) -> None:
         path = Path(str(target)).expanduser()
@@ -1729,18 +1243,24 @@ class StudioHubMixin:
             records.append(record)
         return records
 
-    def _open_recent_project_card(self, target: str, source_widget=None) -> None:
-        """Card-level entry point; keeps the canonical path and reports progress."""
+    def _open_recent_project_card(self, target: str, source_widget=None, *, origin=None, cover_image=None) -> None:
+        """Card-level entry point; keeps the canonical path and reports progress.
+
+        The opening starts from the project's own picture. The shelf gives where its card's picture is
+        (``origin``, a global rectangle) and the picture; without them it is the one in the details."""
         from ..design.transitions import visible_global_rect
-        # The opening starts from the project's own picture: the clicked card's, or the one at the top.
-        cover = (source_widget.findChild(QLabel, 'projectCardCover') if source_widget is not None
-                 else getattr(self, 'resume_preview_image', None))
-        origin = visible_global_rect(cover) if cover is not None else QRect()
-        if origin.isEmpty():
-            origin = visible_global_rect(source_widget) if source_widget is not None else None
+        if origin is None:
+            cover = (source_widget.findChild(QLabel, 'projectCardCover') if source_widget is not None
+                     else getattr(self, 'resume_preview_image', None))
+            origin = visible_global_rect(cover) if cover is not None else QRect()
+            if origin.isEmpty():
+                origin = visible_global_rect(source_widget) if source_widget is not None else None
+            cover_image = getattr(cover, '_project_cover', None)
+        elif origin.isEmpty():
+            origin = None
         loading = getattr(self.window(), '_studio_loading_session', None)
         if loading is not None:
-            loading.view.clicked_cover = str(target), getattr(cover, '_project_cover', None)
+            loading.view.clicked_cover = str(target), cover_image
         project_path = Path(str(target)).expanduser()
         self._studio_trace("RECENT_CLICK", card_id=str(project_path.stem), project_path=str(project_path))
         self._studio_trace("OPEN_REQUEST", project_path=str(project_path))
@@ -1807,6 +1327,9 @@ class StudioHubMixin:
             video.set_navigation_visible(not hub and self.isVisible())
         if hub and hasattr(self, "teach_banner"):
             self.teach_banner.hide()
+        if hasattr(self, 'teach_banner'):          # the strip of 新手教学, for a film the user does that way
+            from ..app.film_guide import project_shown
+            project_shown(self)
         if hasattr(self, "studio_toolbar") and self.studio_toolbar.property("hubMode") != bool(hub):
             self.studio_toolbar.setProperty("hubMode", bool(hub))
             self.studio_toolbar.style().unpolish(self.studio_toolbar)
@@ -1908,12 +1431,7 @@ class StudioHubMixin:
             bar.setVisible(enabled)
         if hasattr(self, "studio_empty"):
             self._rebuild_project_library()
-
-    def _library_item_clicked(self, target: str, checked: bool, source_widget=None) -> None:
-        if getattr(self, "_library_selection_mode", False):
-            self._set_library_item_selected(target, checked)
-        else:
-            self._open_recent_project_card(target, source_widget)
+            self._library_update_manage_bar()
 
     def _set_library_item_selected(self, target: str, selected: bool) -> None:
         selected_paths = getattr(self, "_library_selected_paths", None)
@@ -1935,12 +1453,13 @@ class StudioHubMixin:
         delete = getattr(self, "project_delete_button", None)
         if delete is not None:
             delete.setEnabled(count > 0)
-
-    def _iter_library_item_widgets(self):
-        for widget in list(getattr(self, "_hub_card_widgets", ()) or ()):
-            yield widget
-        for widget in list(getattr(self, "_hub_row_widgets", ()) or ()):
-            yield widget
+        view = getattr(self, "project_shelf", None)
+        if view is not None:
+            # The shelf paints the ticks from this set; it is replaced, not only changed, in places.
+            picked = getattr(self, "_library_selected_paths", None)
+            if picked is None:
+                picked = self._library_selected_paths = set()
+            view.set_picked(picked, bool(getattr(self, "_library_selection_mode", False)))
 
     @staticmethod
     def _library_record_is_empty(record: dict[str, object]) -> bool:
@@ -1975,10 +1494,6 @@ class StudioHubMixin:
             selected = self._library_selected_paths = set()
         selected.clear()
         selected.update(targets)
-        for widget in self._iter_library_item_widgets():
-            path = getattr(widget, "_library_item_path", "")
-            if path:
-                widget.setChecked(path in selected)
         self._library_update_manage_bar()
 
     def _remove_recent_project_metadata_batch(self, targets: set[str]) -> None:

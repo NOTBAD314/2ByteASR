@@ -168,8 +168,7 @@ def _confirm_delete(page):
     sheet = page._del_game_sheet
     assert sheet is not None and sheet.isVisibleTo(page)
     text = " ".join(label.text() for label in sheet.findChildren(QLabel))
-    button = next(b for b in sheet.findChildren(QPushButton) if b.text() == "删除")
-    button.click()
+    sheet.do_button.click()
     APP.processEvents()
     return text
 
@@ -180,11 +179,13 @@ def test_builtin_library_can_be_deleted_and_restored(make_page):
     _select(page, "原神")
     assert page._game_identity("原神") in page.protected_game_ids
     assert page.delete_game_button.isEnabled()
-    assert not page.rename_game_button.isEnabled()
+    page.rename_current_game()
+    assert not page.rename_sheet.name.isEnabled()       # its kind and language can be set, its name cannot
+    page.rename_sheet.leave()
     legacy.add_learned_mapping(page._library_key("原神"), "芙宁那", "芙宁娜")
     page.delete_current_game()
     text = _confirm_delete(page)
-    assert "软件自带" in text and "1 条" in text and "恢复自带词库" in text
+    assert "软件自带" in text and "1 个" in text and "恢复自带词库" in text
     assert "原神" not in _names(page)
     assert legacy.is_runtime_game_profile_hidden("原神")
     assert legacy.learned_mappings_for_game("原神") == []
@@ -217,9 +218,9 @@ def test_right_click_on_a_library_offers_delete(make_page):
     APP.processEvents()
     menu = page._game_menu
     labels = [action.text() for action in menu.actions() if action.text()]
-    assert labels == ["改名…", "导出词库", "删除词库…"]
+    assert labels == ["改名字", "存成文件", "删掉这本"]
     menu.hide()
-    next(a for a in menu.actions() if a.text() == "删除词库…").trigger()
+    next(a for a in menu.actions() if a.text() == "删掉这本").trigger()
     APP.processEvents()
     _confirm_delete(page)
     assert "我的词库" not in _names(page)
@@ -227,7 +228,7 @@ def test_right_click_on_a_library_offers_delete(make_page):
     row = page.game_list.itemWidget(page.game_list.currentItem())
     row.menu_requested.emit(row.mapToGlobal(row.rect().center()))
     APP.processEvents()
-    assert [a.text() for a in page._game_menu.actions() if a.text()] == ["导出词库", "删除词库…"]
+    assert [a.text() for a in page._game_menu.actions() if a.text()] == ["改名字", "存成文件", "删掉这本"]
     page._game_menu.hide()
 
 
@@ -245,7 +246,7 @@ def test_deleted_builtin_stays_deleted_after_reopening(make_page, monkeypatch):
     _select(page, "洛克王国：世界")
     page.delete_current_game()
     text = _confirm_delete(page)
-    assert "1 条" in text  # only the row the user added; migrated rows come back with the library
+    assert "1 个" in text  # only the row the user added; migrated rows come back with the library
     reopened = make_page()  # opening again runs the migration again
     assert legacy.learned_mappings_for_game(key)  # the profile rows are back in the file …
     assert "洛克王国：世界" not in _names(reopened)  # … but the library stays deleted

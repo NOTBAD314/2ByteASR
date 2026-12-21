@@ -58,7 +58,8 @@ def run(window,output):
     QTest.qWait(400)
     w.directory.setText(str(output));w.output_kind.setCurrentIndex(w.output_kind.findData('audio'))
     wait(lambda:w.audio_delivery.capabilities is not None,'audio codecs',60)
-    check('audio hides video settings',not w.video_group.isVisible() and not w.preview_host.isVisible())
+    check('audio hides video settings, keeps the picture for the range',
+          not w.video_group.isVisible() and not w.encoding_card.isVisible() and w.preview_host.isVisible())
     _capture(window,output/'audio-setup.png')
     for name in ('mp3','wav','m4a','flac','ogg','opus'):
         w._return_to_settings()

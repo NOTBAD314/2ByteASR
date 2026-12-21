@@ -127,10 +127,9 @@ def test_filter_to_empty_shows_filtered_empty_state_not_no_library(dialog):
     dialog.filter_status.setCurrentIndex(dialog.filter_status.findData("confirmed"))
     assert dialog._term_model.rowCount() == 0
     assert dialog.listing_empty.isVisibleTo(dialog)
-    assert dialog.listing_empty_title.text() == "没有符合筛选条件的词条"
-    assert not dialog.listing_empty_build.isVisibleTo(dialog)
-    # 有词条时绝不显示"还没有词库"引导
-    assert dialog.listing_empty_title.text() != "让识别更懂你的游戏"
+    assert dialog.listing_empty_title.text() == "没找到这样的词"
+    # 有词条时绝不显示"这本还没有词"的引导
+    assert not dialog.start_cards.isVisibleTo(dialog)
 
 
 def test_no_entries_at_all_shows_library_empty_state(dialog):
@@ -142,8 +141,8 @@ def test_no_entries_at_all_shows_library_empty_state(dialog):
     dialog._builtin_entry_cache["空游戏"] = []
     dialog.refresh_learned()
     assert dialog._term_model.rowCount() == 0
-    assert dialog.listing_empty_title.text() == "让识别更懂你的游戏"
-    assert dialog.listing_empty_build.isVisibleTo(dialog)
+    assert dialog.listing_empty_title.text() == "这本还没有词"
+    assert dialog.start_cards.isVisibleTo(dialog)
 
 
 def test_hidden_status_rows_and_restore(dialog):

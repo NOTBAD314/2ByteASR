@@ -237,9 +237,9 @@ def test_home_page_offers_the_style_while_translating(monkeypatch):
     home = ui.MainWindow([], subtitle_core, object(), None)
     try:
         combo = home.translation_style
-        assert home.translation_style_field.isHidden()                     # only shown while translating
+        assert home.translation_style_field.is_idle()                      # only used while translating
         home.subtitle_output.setCurrentIndex(home.subtitle_output.findData("bilingual"))
-        assert not home.translation_style_field.isHidden()
+        assert not home.translation_style_field.is_idle()
         ids = [combo.itemData(i) for i in range(combo.count())]
         assert ids == ["standard", "live", "meme", "literal", "fansub", "formal", mine["id"], ""]
         assert combo.currentData() == "standard" and combo.itemText(combo.count() - 1) == "自己写…"

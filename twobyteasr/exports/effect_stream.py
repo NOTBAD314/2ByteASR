@@ -430,6 +430,15 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
         note_export('effect_windows',dict(frames=total,windows=spans,output_frames=count,shield=shield))
         with prepared_mattes(clean,Fraction(str(start)),Fraction(str(fps)),count,cancelled) as mattes:
             info['sliceable'] = independent_sections(plan,mattes)
+            # Keep the original stream registered until the accelerated export succeeds.
+            # This alternative is valid only when only non-overlapping shape clips were removed.
+            if (advanced and not mattes and not shield and not job.export_context.get('damage_recovery')
+                    and not has_video_effects(clean) and not graph.get('clip_transitions')
+                    and not graph.get('chapter_bar') and not graph.get('canvas_background')):
+                from .cuda_shape_layers import sequential_stack
+                parts = sequential_stack(graph, plan['width'], plan['height'])
+                if parts:
+                    info['shape_stack'] = parts
             yield replace(job, video_graph=clean,settings=replace(job.settings,fps=fps),
                           export_context=dict(job.export_context,effect_stream=info,_native_mask_mattes=mattes,
                                               **({'_roughcut_color': color} if color else {})))

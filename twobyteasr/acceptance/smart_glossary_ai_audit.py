@@ -239,7 +239,7 @@ def start(window, output):
 
         def open_smart(self):
             page = window.term_library_page._ensure_library()
-            self.press(page.ai_menu_button)
+            self.press(page.word_box.web_button)
             yield .6
             if page.smart_build_button.isVisible():
                 self.press(page.smart_build_button)

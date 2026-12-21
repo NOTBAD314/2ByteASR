@@ -354,12 +354,15 @@ def _record_child_process(
     from ..diagnostics.event_log import emit
     from ..diagnostics.event_bridge import runtime_context_fields
     if cancellation_requested: payload["cancellation_requested"] = True
+    # A child started inside a background task: the task has a "purpose" of its own.
+    surroundings = {key: value for key, value in (runtime_context_fields() if diagnostic_context is None else diagnostic_context).items()
+                    if key != "purpose"}
     emit("process.start" if phase=="start" else "process.end", module="processes",
          result="started" if phase=="start" else "completed" if returncode==0 else "cancelled" if cancellation_requested else "failed" if returncode is not None else "unknown",
          level="ERROR" if phase=="exit" and not cancellation_requested and returncode not in (0,None) else "INFO",
          child_pid=child_pid, child_operation_id=f"child-{os.getpid()}-{child_pid}-{int(started*1000)}",
          executable_path=binary, purpose=purpose, duration_ms=payload["duration_ms"],exit_code=returncode,
-         argument_count=max(0,len(command_list)-1),hidden=hidden, **(diagnostic_context if diagnostic_context is not None else runtime_context_fields()))
+         argument_count=max(0,len(command_list)-1),hidden=hidden, **surroundings)
     record_process(payload)
 
 
@@ -383,6 +386,9 @@ def renderer_child_environment():
     from ..diagnostics.process_diagnostics import process_log_path
     env=sanitized_child_environment()
     for name in ('NODE_OPTIONS','NODE_PATH','ELECTRON_RUN_AS_NODE'):env.pop(name,None)
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        # Remotion's default webpack cache sits inside the signed app bundle.
+        env["TWOBYTEASR_RENDERER_DISABLE_DISK_CACHE"] = "1"
     env['TWOBYTEASR_CHILD_PROCESS_LOG']=str(process_log_path())
     env['TWOBYTEASR_PROCESS_ACTION']='web-subtitle-render'
     from ..exports.export_run_log import current_export_log
@@ -529,7 +535,7 @@ class _InstrumentedPopen:
         self._recorded = False
         self._export_log = None
         from ..diagnostics.event_bridge import runtime_context_fields
-        self._diagnostic_context=runtime_context_fields()
+        self._diagnostic_context={key:value for key,value in runtime_context_fields().items() if key!="purpose"}
 
     def _record(self) -> None:
         if self._recorded:

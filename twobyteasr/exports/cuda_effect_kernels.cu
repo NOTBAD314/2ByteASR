@@ -80,6 +80,34 @@ __device__ __forceinline__ int qt_lerp(int tl, int tr, int bl, int br, int distx
     return (left * (256 - distx) + right * distx) >> 8;
 }
 
+// Like QPainter SourceOver on an opaque destination. The padded texture has
+// one extra sample at both edges for subpixel translation.
+__device__ __forceinline__ uchar4 shape_pixel(const uchar4 *src, int pitch, int dx, int dy, int x, int y)
+{
+    const uchar4 *p = src + (y + (dy >> 8)) * pitch + x + (dx >> 8);
+    uchar4 a = p[0];
+    if ((dx | dy) & 255) {
+        uchar4 b = p[1], c = p[pitch], d = p[pitch + 1];
+        int u = dx & 255, v = dy & 255;
+        a = make_uchar4(qt_lerp(a.x,b.x,c.x,d.x,u,v), qt_lerp(a.y,b.y,c.y,d.y,u,v),
+                        qt_lerp(a.z,b.z,c.z,d.z,u,v), qt_lerp(a.w,b.w,c.w,d.w,u,v));
+    }
+    return a;
+}
+
+__global__ void shape_over(uchar4 *dst, int width, int height, const uchar4 *src, int pitch, int dx, int dy)
+{
+    int x = blockIdx.x * blockDim.x + threadIdx.x;
+    int y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= width || y >= height) return;
+    uchar4 a = shape_pixel(src, pitch, dx, dy, x, y);
+    if (!a.w) return;
+    int i = y * width + x, keep = 255 - a.w;
+    uchar4 s = dst[i];
+    dst[i] = make_uchar4(a.x + div255(s.x * keep), a.y + div255(s.y * keep),
+                         a.z + div255(s.z * keep), 255);
+}
+
 __device__ __forceinline__ int clamp_u8(int v)
 {
     return v < 0 ? 0 : (v > 255 ? 255 : v);
@@ -270,7 +298,8 @@ __global__ void chroma_420(const u8 *__restrict__ in_u, const u8 *__restrict__ i
 // vertically. Preserve the clipped RGB intermediate even outside the box.
 __global__ void static_rgba(const u8 *y, const u8 *uv, int stride, int width, int height,
                             const uchar4 *png, int left, int top, int w, int h, int hd,
-                            u8 *out, int pitch, float2 *pairs)
+                            u8 *out, int pitch, float2 *pairs,
+                            const uchar4 *shape, int shape_pitch, int dx, int dy)
 {
     int x = 2 * (blockIdx.x * blockDim.x + threadIdx.x);
     int row = blockIdx.y * blockDim.y + threadIdx.y;
@@ -291,6 +320,12 @@ __global__ void static_rgba(const u8 *y, const u8 *uv, int stride, int width, in
         int r = clamp_u8(__float2int_rn(l + (hd ? 1.792741f : 1.596027f)*v));
         int g = clamp_u8(__float2int_rn(l - (hd ? .213249f : .391762f)*u - (hd ? .532909f : .812968f)*v));
         int b = clamp_u8(__float2int_rn(l + (hd ? 2.112402f : 2.017232f)*u));
+        if (shape) {
+            uchar4 a = shape_pixel(shape, shape_pitch, dx, dy, col, row);
+            r = a.z + div255(r * (255-a.w));
+            g = a.y + div255(g * (255-a.w));
+            b = a.x + div255(b * (255-a.w));
+        }
         if (png && col >= left && col < left+w && row >= top && row < top+h) {
             uchar4 p = png[(row-top)*w+col-left];
             r = div255(p.x*p.w+r*(255-p.w));

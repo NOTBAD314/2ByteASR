@@ -741,8 +741,8 @@ def handle_micro_upgrade_action(page: Any, offer: MicroUpgradeOffer) -> None:
         )
         refresh_finish_checklist(page)
     elif offer.kind == "manual_review":
-        if hasattr(page, "_toggle_review_mode"):
-            page._toggle_review_mode(True)
+        if hasattr(page, "_set_review_mode"):
+            page._set_review_mode(True)
 
 
 _IGNORED_SPEAKER_IDS = frozenset({"GAME_BACKGROUND", "SUBTITLES"})
@@ -984,8 +984,6 @@ def install_studio_finish_wiring(page: Any) -> None:
                 tabs.setCurrentIndex(0)
             if hasattr(page, "_set_review_mode"):
                 page._set_review_mode(True)
-            elif hasattr(page, "_toggle_review_mode"):
-                page._toggle_review_mode(True)
 
         panel.open_review_requested.connect(_jump_to_subtitle_review)
         panel.open_proofread_requested.connect(

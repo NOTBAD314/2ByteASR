@@ -201,14 +201,14 @@ def test_glossary_new_game_toolbar_is_above_sidebar_list():
     win.close()
 
 
-def test_glossary_add_term_is_before_lists_and_search_sits_above_the_table():
+def test_glossary_box_is_before_lists_and_search_sits_above_the_table():
     _app()
     win = _main_window()
     dialog = _open_terms(win)
-    # 添加术语输入在列表区域之前（有词时在列表前；空态时在空态引导前）
+    # 写词的框在列表区域之前（有词时在列表前；空态时在空态引导前）
     shown = dialog.listing if dialog.listing.isVisible() else dialog.listing_empty
     list_area_top = shown.mapTo(dialog, shown.rect().topLeft()).y()
-    assert dialog.term_editor.mapTo(dialog, dialog.term_editor.rect().topLeft()).y() < list_area_top
+    assert dialog.word_box.mapTo(dialog, dialog.word_box.rect().bottomLeft()).y() < list_area_top
     # 2026-10-17 redesign: the term search is always shown, in the tool row above the table.
     assert dialog.search.isVisible()
     assert dialog.search.mapTo(dialog, dialog.search.rect().topLeft()).y() < list_area_top
@@ -233,7 +233,9 @@ def test_glossary_delete_game_and_delete_term_are_separate():
         dialog.game_list.setCurrentItem(protected)
         _app().processEvents()
         assert dialog.delete_game_button.isEnabled(), "自带词库可删除"
-        assert not dialog.rename_game_button.isEnabled(), "自带词库不能改名"
+        dialog.rename_current_game()        # 语言和类型能改，名字不能
+        assert not dialog.rename_sheet.name.isEnabled(), "自带词库不能改名"
+        dialog.rename_sheet.leave()
     user_game = _item_for("我的世界")
     if user_game:
         dialog.game_list.setCurrentItem(user_game)
@@ -241,8 +243,8 @@ def test_glossary_delete_game_and_delete_term_are_separate():
         assert dialog.delete_game_button.isEnabled(), "用户游戏可删除"
     # 删除所选术语：未选中时禁用
     assert not dialog.remove_terms.isEnabled()
-    # 底部动作不含删除游戏语义（文案固定为删除所选术语）
-    assert "删除所选术语" in dialog.remove_terms.text()
+    # 选词条里的「删掉」和 ⋯ 里的「删掉这本」是两个按钮
+    assert dialog.remove_terms.text() == "删掉选中的" and dialog.delete_game_button.text() == "删掉这本"
     dialog.close()
     win.close()
 

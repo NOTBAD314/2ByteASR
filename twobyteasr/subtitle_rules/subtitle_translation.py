@@ -38,12 +38,16 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Mapping, MutableMapping, Sequence
 
+from .translation_alignment import (HEAD_KEY, HEAD_RULE, MISALIGNED, OTHER, OWN, UNKNOWN, head_states,
+                                    out_of_place)
+
 RECORDS_KEY = "translation_records"
 RENDER_KEY = "translations"
 RECORDS_VERSION = 1
-PROMPT_VERSION = "ja-zh-subtitle-v1"
-EN_PROMPT_VERSION = "en-zh-subtitle-v1"   # 2026-10-14: English sources
-KO_PROMPT_VERSION = "ko-zh-subtitle-v1"   # 2026-10-19: Korean sources
+# v2 (2026-12-21): every answer copies the beginning of its line; v1 answers may stand on the wrong line.
+PROMPT_VERSION = "ja-zh-subtitle-v2"
+EN_PROMPT_VERSION = "en-zh-subtitle-v2"   # 2026-10-14: English sources
+KO_PROMPT_VERSION = "ko-zh-subtitle-v2"   # 2026-10-19: Korean sources
 VALIDATION_VERSION = 'translation-language-quantities-repair-v5'
 DEFAULT_TARGET = "zh-Hans"
 # 2026-10-19: Spanish, German, French, Portuguese, Italian and Russian as both
@@ -90,9 +94,9 @@ def prompt_version_for(language: str = "", target: str = DEFAULT_TARGET) -> str:
     """Japanese/English/Korean -> Chinese keep their prompts; other pairs share one generic prompt."""
     if TARGET_LANGUAGE.get(normalize_target(target)) == "zh":
         if language in EUROPEAN:
-            return f"{language}-zh-subtitle-v1"
+            return f"{language}-zh-subtitle-v2"
         return {"en": EN_PROMPT_VERSION, "ko": KO_PROMPT_VERSION}.get(language, PROMPT_VERSION)
-    return f"{source_language_of(language)}-{normalize_target(target)}-subtitle-v1"
+    return f"{source_language_of(language)}-{normalize_target(target)}-subtitle-v2"
 MAX_PREVIOUS = 5
 MAX_HISTORY = 50
 BATCH_PROBLEM_KEY = "*"
@@ -120,9 +124,10 @@ RESPONSE_SCHEMA: dict[str, Any] = {
                 "type": "object",
                 "properties": {
                     "id": {"type": "string"},
+                    HEAD_KEY: {"type": "string"},
                     "translation": {"type": "string"},
                 },
-                "required": ["id", "translation"],
+                "required": ["id", HEAD_KEY, "translation"],
                 "additionalProperties": False,
             },
         },
@@ -1446,46 +1451,46 @@ _SYSTEM_PROMPT = """你是日语游戏实况视频的字幕翻译。把日语口
 规则：
 1. 只翻译 lines 里 translate 为 true 的行：每个这样的 id 必须输出且只输出一条译文，按 output_ids 的顺序输出。translate 为 false 的行只是上下文（可能附已有译文 translation），不要输出它们。
 2. 不要合并、拆分或调换字幕。一句话被拆成几条时，每条只翻译它自己的原文对应的部分。
-3. 不要输出时间码、序号、注释、解释、原文或罗马音，只输出译文本身。
+3. translation 里只写译文本身，不要有时间码、序号、注释、解释、原文或罗马音。
 4. 人名、角色名、技能名、道具名等专有名词按 glossary（日文 → 中文）统一译法。glossary 只用于翻译，不表示日文原文有错，不要改写或纠正日文。
 5. 保留说话人的语气和情绪（惊叹、吐槽、口头禅），用简短的字幕口吻；语气词意译即可。
 6. 译文必须是{label}，不要保留日文假名；无法意译的片假名专有名词可以音译或保留。{script_rule}
 7. 带 reference 的行是由一条已翻译字幕拆分或合并而来：reference 给出原来那条（或几条）的日文与译文，只用于保持用词一致；只翻译本行原文的意思，不要照抄整句译文。
-只输出 JSON：{{"items":[{{"id":"<原样的 id>","translation":"<译文>"}}]}}"""
+只输出 JSON：{{"items":[{{"id":"<原样的 id>","source_head":"<这一行原文的开头>","translation":"<译文>"}}]}}"""
 
 _EN_SYSTEM_PROMPT = """你是英语游戏实况视频的字幕翻译。把英语口语字幕翻译成自然、地道的{label}字幕。
 规则：
 1. 只翻译 lines 里 translate 为 true 的行：每个这样的 id 必须输出且只输出一条译文，按 output_ids 的顺序输出。translate 为 false 的行只是上下文（可能附已有译文 translation），不要输出它们。
 2. 不要合并、拆分或调换字幕。一句英文被拆成几条时，每条只翻译它自己的原文对应的部分，语序可以按中文习惯在本条内调整。
-3. 不要输出时间码、序号、注释、解释或英文原文，只输出译文本身。
+3. translation 里只写译文本身，不要有时间码、序号、注释、解释或英文原文。
 4. 人名、角色名、技能名、道具名等专有名词按 glossary（英文 → 中文）统一译法。glossary 只用于翻译，不表示英文原文有错，不要改写或纠正英文。没有对照的游戏名、角色名用通行中文译名，没有通行译名时保留英文。
 5. 保留说话人的语气和情绪（惊叹、吐槽、口头禅、梗），用简短的字幕口吻；俚语、脏话按语气意译，不逐词直译。
 6. 译文必须是{label}，不要输出英文整句；GG、OK、HP、DPS 之类缩写和专有名词可以保留。{script_rule}
 7. 带 reference 的行是由一条已翻译字幕拆分或合并而来：reference 给出原来那条（或几条）的英文与译文，只用于保持用词一致；只翻译本行原文的意思，不要照抄整句译文。
-只输出 JSON：{{"items":[{{"id":"<原样的 id>","translation":"<译文>"}}]}}"""
+只输出 JSON：{{"items":[{{"id":"<原样的 id>","source_head":"<这一行原文的开头>","translation":"<译文>"}}]}}"""
 
 _KO_SYSTEM_PROMPT = """你是韩语游戏实况视频的字幕翻译。把韩语口语字幕翻译成自然、地道的{label}字幕。
 规则：
 1. 只翻译 lines 里 translate 为 true 的行：每个这样的 id 必须输出且只输出一条译文，按 output_ids 的顺序输出。translate 为 false 的行只是上下文（可能附已有译文 translation），不要输出它们。
 2. 不要合并、拆分或调换字幕。一句韩语被拆成几条时，每条只翻译它自己的原文对应的部分，语序可以按中文习惯在本条内调整。
-3. 不要输出时间码、序号、注释、解释、韩文原文或罗马字，只输出译文本身。
+3. translation 里只写译文本身，不要有时间码、序号、注释、解释、韩文原文或罗马字。
 4. 人名、角色名、技能名、道具名等专有名词按 glossary（韩文 → 中文）统一译法。glossary 只用于翻译，不表示韩文原文有错，不要改写或纠正韩文。没有对照的游戏名、角色名用通行中文译名，没有通行译名时音译。
 5. 保留说话人的语气和情绪（惊叹、吐槽、口头禅、梗），用简短的字幕口吻；敬语和语气词按语气意译，不逐词直译。
 6. 译文必须是{label}，不要保留韩文；GG、OK、HP、DPS 之类缩写可以保留。{script_rule}
 7. 带 reference 的行是由一条已翻译字幕拆分或合并而来：reference 给出原来那条（或几条）的韩文与译文，只用于保持用词一致；只翻译本行原文的意思，不要照抄整句译文。
-只输出 JSON：{{"items":[{{"id":"<原样的 id>","translation":"<译文>"}}]}}"""
+只输出 JSON：{{"items":[{{"id":"<原样的 id>","source_head":"<这一行原文的开头>","translation":"<译文>"}}]}}"""
 
 # 2026-10-19: Spanish / German / French / Portuguese / Italian / Russian -> Chinese.
 _WORD_SYSTEM_PROMPT = """你是{source_label}游戏实况视频的字幕翻译。把{source_label}口语字幕翻译成自然、地道的{label}字幕。
 规则：
 1. 只翻译 lines 里 translate 为 true 的行：每个这样的 id 必须输出且只输出一条译文，按 output_ids 的顺序输出。translate 为 false 的行只是上下文（可能附已有译文 translation），不要输出它们。
 2. 不要合并、拆分或调换字幕。一句话被拆成几条时，每条只翻译它自己的原文对应的部分，语序可以按中文习惯在本条内调整。
-3. 不要输出时间码、序号、注释、解释或{source_label}原文，只输出译文本身。
+3. translation 里只写译文本身，不要有时间码、序号、注释、解释或{source_label}原文。
 4. 人名、角色名、技能名、道具名等专有名词按 glossary（{source_label} → 中文）统一译法。glossary 只用于翻译，不表示原文有错，不要改写或纠正原文。没有对照的游戏名、角色名用通行中文译名，没有通行译名时保留原文。
 5. 保留说话人的语气和情绪（惊叹、吐槽、口头禅、梗），用简短的字幕口吻；俚语、脏话按语气意译，不逐词直译。
 6. 译文必须是{label}，不要输出{source_label}整句；GG、OK、HP、DPS 之类缩写和专有名词可以保留。{script_rule}
 7. 带 reference 的行是由一条已翻译字幕拆分或合并而来：reference 给出原来那条（或几条）的原文与译文，只用于保持用词一致；只翻译本行原文的意思，不要照抄整句译文。
-只输出 JSON：{{"items":[{{"id":"<原样的 id>","translation":"<译文>"}}]}}"""
+只输出 JSON：{{"items":[{{"id":"<原样的 id>","source_head":"<这一行原文的开头>","translation":"<译文>"}}]}}"""
 
 _SCRIPT_RULES = {
     "zh-Hans": "使用简体字。",
@@ -1499,12 +1504,12 @@ The original subtitles come from automatic speech recognition and may contain sm
 Rules:
 1. Translate only the lines whose "translate" is true: output exactly one translation for each such id, in the order of output_ids. Lines with "translate": false are context only (they may carry an existing "translation"); do not output them.
 2. Do not merge, split or reorder subtitles. When one sentence is split over several lines, translate only the part in each line's own text; word order may be adjusted inside a line.
-3. Output only the translation: no timecodes, numbers, notes, explanations, romanization or original text.
+3. Write only the translation itself in "translation": no timecodes, numbers, notes, explanations, romanization or original text.
 4. Use the glossary ({source_name} -> {target_name}) for names of people, characters, skills and items. It is only for translation; it does not mean the original is wrong, so never rewrite or correct the original. Without a glossary entry use the established {target_name} name; if there is none, keep the original name or transliterate it.
 5. Keep the speaker's tone and emotion (exclamations, banter, catchphrases, memes) in short, spoken subtitle style; translate slang by meaning, not word for word.
 6. Write the translation in {target_name}. {target_rule} Abbreviations such as GG, OK, HP, DPS may stay as they are.
 7. A line with "reference" was split from or merged with already translated subtitles: the reference gives the original line(s) and their translation only to keep the wording consistent. Translate only this line's own text; do not copy the whole reference translation.
-Output JSON only: {{"items":[{{"id":"<id unchanged>","translation":"<translation>"}}]}}"""
+Output JSON only: {{"items":[{{"id":"<id unchanged>","source_head":"<beginning of this line's own text>","translation":"<translation>"}}]}}"""
 
 _TARGET_RULES = {
     "en": "Do not leave Chinese, Japanese or Korean sentences untranslated.",
@@ -1642,6 +1647,7 @@ def build_messages(batch: TranslationBatch, *, target: str = DEFAULT_TARGET, gam
         'Never resegment or retime the source, pair by array position, or truncate meaning to meet a line width. '
         f'Target display wrapping uses {target_profile.unit}, at most {target_profile.lines} lines of {target_profile.line_max:g} units; '
         'the application handles display wrapping separately from timed-cue segmentation.')
+    system += HEAD_RULE
     system += ('\nPreserve speaker identity, referents, negation, intention, actions, tone and established names. '
                'Context lines are read-only evidence for understanding; never copy their extra facts into an output line. '
                'Do not reinterpret a name or intentional self-correction as filler or silently remove a meaningful repetition.')
@@ -1908,13 +1914,26 @@ def _payload_items(payload: Any) -> list | None:
     return None
 
 
+def answer_heads(batch: TranslationBatch, payload: Any, *, math=False) -> dict[str, str]:
+    """{answered id: own / other / unknown}: whose beginning each translation was given."""
+    from .math_text import mask_formulas
+    wanted = set(batch.target_ids)
+    heads: dict[str, Any] = {}
+    for raw in _payload_items(payload) or ():
+        if isinstance(raw, Mapping) and str(raw.get("id") or "").strip() in wanted:
+            heads.setdefault(str(raw["id"]).strip(), raw.get(HEAD_KEY))
+    return head_states([(line.id, mask_formulas(line.text)[0] if math else line.text) for line in batch.lines], heads)
+
+
 def validate_response(batch: TranslationBatch, payload: Any, target: str = DEFAULT_TARGET,
-                      source_language: str = "", *, terminology=None, math=False) -> tuple[dict[str, str], dict[str, str]]:
+                      source_language: str = "", *, terminology=None, math=False, merged=False,
+                      doubt=False) -> tuple[dict[str, str], dict[str, str]]:
     """``(accepted {id: text}, problems {id: reason})`` for one batch.
 
     Unknown ids are reported under their own id; batch-level notes (order,
     identical duplicates, malformed rows) under ``BATCH_PROBLEM_KEY``. A
-    reordered answer is accepted by id.
+    reordered answer is accepted by id. A translation that belongs to another line is
+    ``misaligned``; ``merged`` / ``doubt`` ask for more care (translation_alignment.out_of_place).
     """
     expected = list(batch.target_ids)
     expected_set = set(expected)
@@ -1967,6 +1986,9 @@ def validate_response(batch: TranslationBatch, payload: Any, target: str = DEFAU
                 problems[cue_id] = reason
             else:
                 accepted[cue_id] = clean_translation(seen[cue_id])
+    for cue_id in out_of_place(expected, answer_heads(batch, payload, math=math), merged=merged, doubt=doubt):
+        accepted.pop(cue_id, None)
+        problems[cue_id] = MISALIGNED
     if order != [cue_id for cue_id in expected if cue_id in seen]:
         notes.append("order_mismatch")
     if notes:
@@ -2189,6 +2211,14 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
     target = normalize_target(target)
     source_language = str(getattr(source, "language", "") or "")
     prompt_version = prompt_version_for(source_language, target)
+    from . import hymt_translation as hymt
+    plain = hymt.is_hymt(getattr(provider, "model", ""))
+    if plain:      # 2026-12-20: a translation-only model has its own prompt and takes no other instructions
+        provider = hymt.HyMTTranslator(provider)
+        prompt_version, style_prompt, mode = hymt.PROMPT_VERSION, "", "single"
+        official_terms = knowledge = False
+        max_items, workers = min(max_items, hymt.MAX_ITEMS), min(int(workers or 1), hymt.WORKERS)
+        timeout = max(timeout, hymt.TIMEOUT)
     from .translation_styles import clean_prompt, style_digest
     style_prompt = clean_prompt(style_prompt)
     style_key = style_digest(style_prompt)   # "" for the standard style: cache keys stay as they were
@@ -2341,18 +2371,26 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                 result.problems.append({"batch": batch_no, "id": cue_id, "reason": reason})
 
     batch_counter = [0]
+    fitting = [0]          # most captions per request once the service refused a bigger one; 0 = not known
     kept_failures = {cue_id:_kept_failure(source.records.get(cue_id), result.sources[cue_id]) for cue_id in work}
     validation_repairs = {cue_id:{'reason':str(source.records[cue_id].get('error') or kept_failures[cue_id] or 'previous_validation_failed'),
         'rejected_translation':str((source.records[cue_id].get('rejected_response') or {}).get('rejected_translation') or '')}
         for cue_id in work if source.records.get(cue_id,{}).get('status')==FAILED or kept_failures[cue_id]}
 
-    def run(batch: TranslationBatch, retries_left: int, output_floor: int = 0) -> None:
+    # Lines asked again because an answer stood on the wrong line: enough for the odd stumble, not
+    # for a model that stumbles everywhere (at most three times the ordinary number of requests).
+    recheck = [max(20, 2 * (-(-total // max(1, max_items))))]
+
+    def run(batch: TranslationBatch, retries_left: int, output_floor: int = 0, again: bool = False) -> None:
         if result.cancelled or result.fatal_error:
             return
         if check():
             result.cancelled = True
             return
         ids = list(batch.target_ids)
+        if 0 < fitting[0] < len(ids):
+            split(batch, ids, retries_left, "request_too_large")
+            return
         official_rows = (official.terms([line.text for line in batch.lines if line.translate])
                          if official is not None else ())
         messages = build_messages(batch, target=target, game_context=game_context, glossary_pairs=pairs,
@@ -2414,11 +2452,21 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                 if check():
                     result.cancelled = True
                 return
-            if category in _SPLIT_CATEGORIES:
-                split(batch, ids, retries_left, category)
-                return
             from ..providers.provider_diagnostics import redact_diagnostics
             reason = f"provider_error:{category}: {str(redact_diagnostics(str(exc)))[:600]}"
+            if category in _SPLIT_CATEGORIES and len(ids) > 1:
+                with lock:     # 2026-12-20: learned once, not refused again by every later batch
+                    fitting[0] = min(fitting[0] or len(ids), max(1, len(ids) // 2))
+                split(batch, ids, retries_left, category)
+                return
+            if category in _SPLIT_CATEGORIES:
+                # One ordinary caption and the rules do not fit: nothing smaller is left to send.
+                # An unusually long caption is its own problem; the others may still fit.
+                if len(result.sources[ids[0]]) <= 200:
+                    result.fatal_error = reason
+                result.failed[ids[0]] = reason
+                note(batch_no, {ids[0]: reason})
+                return
             if category in DETERMINISTIC_FAILURES:
                 result.fatal_error = reason
                 for cue_id in ids:
@@ -2436,8 +2484,10 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
             emit("response", batch=batch_no, output=payload,
                  elapsed_seconds=round(time.monotonic() - started, 3), **evidence())
             validation_started = time.monotonic()
-            accepted, problems = validate_response(batch, payload, target, source_language,
-                                                   terminology=terminology, math=math)
+            careful = recheck[0] > 0 and not plain      # Hy-MT answers numbered lines, without source_head
+            accepted, problems = validate_response(batch, payload, target, source_language, terminology=terminology,
+                                                   math=math, merged=careful, doubt=careful and not again)
+            heads = list(answer_heads(batch, payload, math=math).values())
             if math:
                 accepted, problems = _restore_formulas(source, accepted, problems)
             for cue_id, text in list(accepted.items()):
@@ -2448,6 +2498,7 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                     problems[cue_id] = 'terminology_mismatch:' + '; '.join(f"{r['source']} → {r['target']}" for r in missing)
                     accepted.pop(cue_id)
             emit("validated", batch=batch_no, accepted=len(accepted), problems=problems,
+                 heads={state: heads.count(state) for state in (OWN, OTHER, UNKNOWN)},
                  validation_seconds=time.monotonic()-validation_started)
             candidates={str(row.get('id')):str(row.get('translation',row.get('text',''))) for row in (_payload_items(payload) or ())
                         if isinstance(row,Mapping)}
@@ -2459,11 +2510,14 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
             with lock:
                 for cue_id in ids:
                     if cue_id not in problems:continue
-                    hint={'reason':problems[cue_id],'rejected_translation':candidates.get(cue_id,'')}
+                    stray=problems[cue_id]==MISALIGNED      # its text is another line's: nothing to repair or keep
+                    hint={'reason':problems[cue_id],'rejected_translation':'' if stray else candidates.get(cue_id,'')}
                     result.rejected_responses[cue_id]={**hint,'source_sha':source_sha(result.sources[cue_id]),
                         'validation_version':VALIDATION_VERSION,'request_key':keys[cue_id],
                         'response_scope':'final_translation_only; no_private_reasoning'}
-                    if validation_repairs.get(cue_id)==hint:
+                    if stray:
+                        validation_repairs.pop(cue_id,None)
+                    elif validation_repairs.get(cue_id)==hint:
                         result.failed[cue_id]=problems[cue_id]
                     else:validation_repairs[cue_id]=hint
         for cue_id, text in accepted.items():
@@ -2473,7 +2527,10 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
         report(f"已完成 {len(result.translations) + len(result.suggestions)}/{total} 条")
         if not remaining:
             return
-        if retries_left > 0:
+        # Out of step: the same lines in shorter requests, down to one line, without using up the
+        # retry that repairs a wrong number or name.
+        moved = MISALIGNED in problems.values() and len(ids) > 1 and recheck[0] > 0
+        if retries_left > 0 or moved:
             emit("retry", batch=batch_no, ids=remaining, wait_seconds=delay or 0,
                  output_floor=retry_output_floor)
             if delay:
@@ -2482,12 +2539,15 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
                     if check():
                         result.cancelled = True
                         return
-            size = max(1, len(ids) // 2)
+            size = 1 if plain else max(1, len(ids) // 2)      # a line alone is what it does best
             with lock:
                 known = dict(fresh)
             for sub in plan_batches(source, remaining, max_items=size, max_chars=max_chars,
                                     context_cues=context_cues, known_translations=known):
-                run(sub, retries_left - 1, retry_output_floor)
+                if moved:
+                    with lock:
+                        recheck[0] -= 1
+                run(sub, retries_left if moved else retries_left - 1, retry_output_floor, True)
             return
         for cue_id in remaining:
             result.failed[cue_id] = problems.get(cue_id) or "missing"
@@ -2501,7 +2561,8 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
             return
         with lock:
             known = dict(fresh)
-        for sub in plan_batches(source, ids, max_items=max(1, len(ids) // 2), max_chars=max_chars,
+        size = max(1, len(ids) // 2)
+        for sub in plan_batches(source, ids, max_items=min(size, fitting[0] or size), max_chars=max_chars,
                                 context_cues=context_cues, known_translations=known):
             run(sub, retries_left)
 

@@ -289,7 +289,6 @@ def start(window, output):
                     from ..exports.studio_render import load_encoder_capabilities
                     cached = load_encoder_capabilities(self.ui.ffmpeg) or {}
                     detail['capability_cache'] = {key: cached.get(key) for key in ('schema', 'scanned_at', 'available_by_codec', 'ffmpeg')}
-                    detail['advanced_checked'] = self.ui.advanced_button.isChecked()
                 return detail
             before = snapshot()
             self.result.setdefault('combo_events', []).append(dict(before=before))
@@ -324,8 +323,6 @@ def start(window, output):
             ui = self.ui
             self.combo(ui.codec, 'h264')
             self.combo(ui.quality, 'recommended')
-            if not ui.advanced_button.isChecked():
-                self.click(ui.advanced_button)
             self.combo(ui.encoder, encoder)
             self.combo(ui.rate_control, 'target')
             self.combo(ui.audio, inputs['audio'])
@@ -415,7 +412,7 @@ def start(window, output):
         def preferences(self):
             """Actual settings persist after submitting an export; save/reopen."""
             ui = self.ui
-            self.click(ui.findChild(QPushButton, 'exportBackButton'))
+            self.click(ui.back_button)
             self.ui = None
             yield .1
             self.click(self.page.save_button)

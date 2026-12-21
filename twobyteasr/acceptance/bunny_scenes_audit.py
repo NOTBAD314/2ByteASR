@@ -39,11 +39,34 @@ def audit(window, output, checks):
         if not condition:
             raise AssertionError(name)
 
+    def state():
+        chat = getattr(window, '_bunny_chat', None) or getattr(window, 'bunny_chat', None)
+        errands = getattr(chat, 'errands', None)
+        def read(get):
+            try:
+                return get()
+            except Exception as error:
+                return f'<{type(error).__name__}>'
+        return dict(front=read(lambda: errands._front), in_front=read(lambda: errands._in_front()),
+                    active=read(lambda: window.isActiveWindow()), suspended=read(lambda: chat._owner_suspended),
+                    collapsed=read(lambda: chat.collapsed), context=read(lambda: errands._context),
+                    scene=read(lambda: errands.scene()), errand=read(lambda: errands.name),
+                    held_still=read(lambda: chat.mascot.held_still))
+
     def wait(name, condition, seconds=12):
         deadline = time.monotonic() + seconds
         while not condition() and time.monotonic() < deadline:
             QTest.qWait(30)
+        if not condition():
+            checks.append(dict(name=name + ' (state)', passed=False, state=state()))
         check(name, condition())
+
+    def front():
+        # 2026-12-08 on: behind another program she starts nothing new (errands._in_front).
+        # A private or CI desktop does not always activate the audit window by itself.
+        window.raise_()
+        window.activateWindow()
+        QTest.qWait(80)
 
     def shot(name):
         check(name + ' screenshot saved', window.grab().save(str(output / (name + '.png'))))
@@ -58,6 +81,7 @@ def audit(window, output, checks):
     window.resize(1440, 900)
     window.show()
     QTest.qWait(1200)
+    front()
     chat = show_bunny(window)
     check('the resident rabbit is folded on the visible main window', chat is not None and chat.collapsed)
     errands, puck = chat.errands, chat.puck
@@ -141,6 +165,7 @@ def audit(window, output, checks):
             voice.play_effect = original_effect
             voice.set_enabled(old_enabled)
 
+    front()
     window._switch_page(window.pages.widget(1))
     window.progress_percent.setText('20%')
     window.progress_bar.setRange(0, 100)
@@ -165,6 +190,7 @@ def audit(window, output, checks):
          lambda: puck.window_point(SEAT).x() > seat.x() + 80, 6)
     errands.interrupt()
 
+    front()
     window._switch_page(window.pages.widget(2))
     window.result_title.setText('字幕已生成')
     window.result_ai_card.setEnabled(True)
@@ -247,6 +273,7 @@ def audit(window, output, checks):
     shot('04-proofreading-ai-complete')
     review.ai_stand_in = None
 
+    front()
     window._switch_page(studio)
     studio._open_render_dialog(skip_preflight=True)
     export = studio.export_workspace

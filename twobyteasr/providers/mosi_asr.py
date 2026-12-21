@@ -87,6 +87,8 @@ SHORT_PART_SECONDS = 5 * 60
 PIECE_SINGLE_SECONDS = 4 * 60
 PIECE_SECONDS = 3 * 60
 PIECE_SEARCH_SECONDS = 30
+# How far a cut may move from an equal split to reach a quiet second.
+SEAM_SEARCH_SECONDS = 120
 MAX_KEYTERMS = 20
 MAX_KEYTERM_CHARS = 30
 PRICE_CNY_PER_HOUR = 2.00
@@ -193,7 +195,7 @@ def plan_ranges(audio, *, single_seconds=None, max_seconds=None, search_seconds=
         audio,
         single_seconds=SINGLE_REQUEST_SECONDS if single_seconds is None else single_seconds,
         max_seconds=REQUEST_MAX_SECONDS if max_seconds is None else max_seconds,
-        search_seconds=120 if search_seconds is None else search_seconds,
+        search_seconds=SEAM_SEARCH_SECONDS if search_seconds is None else search_seconds,
     )
 
 
@@ -466,6 +468,11 @@ def result_rows(payload, *, offset: float, duration: float) -> list:
     return _api_transcription_rows(converted, dict(start=offset, end=offset + duration))
 
 
+# 安全取消 stopped the upload before MOSI had the whole request: nothing was
+# accepted, so the next run sends it again without asking.
+UPLOAD_CANCELLED = 'UPLOAD_CANCELLED'
+
+
 def submit(audio, endpoint, *, client, state_path: Path, state: dict, check=lambda: None,
            upload_progress=None) -> dict:
     """Upload one request's audio as multipart and create an async task.
@@ -498,7 +505,7 @@ def submit(audio, endpoint, *, client, state_path: Path, state: dict, check=lamb
         fields['keyterms'] = json.dumps(terms, ensure_ascii=False)
     # These are the actual non-secret multipart fields, not a UI promise.
     _save(state_path.parent / 'submission-parameters.json', fields)
-    form = _MultipartBody(list(fields.items()), 'audio.wav', wav, upload_progress, file_type='audio/wav')
+    form = _MultipartBody(list(fields.items()), 'audio.wav', wav, upload_progress, file_type='audio/wav', stop=check)
     check()
     state.update(status='SUBMITTING', bytes=len(wav), created_at=time.time())
     _save(state_path, state)
@@ -509,7 +516,18 @@ def submit(audio, endpoint, *, client, state_path: Path, state: dict, check=lamb
                                headers={**_auth(endpoint), 'Content-Type': form.content_type,
                                         'Content-Length': str(len(form))},
                                data=form, timeout=UPLOAD_TIMEOUT, allow_redirects=False)
-    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
+    except BaseException as exc:
+        if form.stopped:
+            # We ended the body ourselves and its closing boundary was never
+            # handed to the connection. Unlike a lost connection, this proves
+            # that MOSI has no complete request to accept or bill.
+            state.update(status=UPLOAD_CANCELLED, sent_bytes=form.tell(), body_bytes=len(form))
+            _save(state_path, state)
+            _record_event('remote_submission_withdrawn', request_key=state_path.parent.name,
+                          state_path=str(state_path), client_request_id=state['client_request_id'], status=UPLOAD_CANCELLED)
+            raise
+        if not isinstance(exc, (requests.exceptions.ConnectionError, requests.exceptions.Timeout)):
+            raise
         sent = form.tell()
         # Bytes consumed from the local stream are not a provider receipt.
         # No response means acceptance/billing is unknown even on a partial
@@ -863,6 +881,23 @@ class _Board:
                 self.progress(state, len(self.done), self.total, summary)
 
 
+def same_requests(endpoint) -> list:
+    """``endpoint`` as it was named under every other 识别语言 (2026-12-21).
+
+    MOSI has no language field: another language sends the same bytes, but it
+    is part of the saved job's name (the names of paid jobs are kept as they
+    are). Without this, changing the language and starting again uploaded and
+    billed the same audio once more. A repair or an explicit 重新云端转写 asks
+    for a new answer on purpose and never takes a saved one.
+    """
+    if endpoint.get('language_guard_repair') or endpoint.get('asr_request_generation'):
+        return []
+    from ..subtitle_rules.language_rules import TASK_LANGUAGES
+    plain = {key: value for key, value in endpoint.items() if key not in {'requested_language', 'strict_language'}}
+    return [plain, *(dict(plain, requested_language=language, strict_language=strict)
+                     for language in TASK_LANGUAGES for strict in (True, False))]
+
+
 def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, progress=lambda *a: None,
                sleep=time.sleep, max_wait=7200.0, restart_terminal=False, on_rows=None,
                parallel=PARALLEL_REQUESTS, resplit_blocked=False, on_timing=None,
@@ -893,7 +928,7 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
     if not prepared and (samples.ndim != 1 or not len(samples) or not np.isfinite(samples).all()):
         raise ASRProtocolError('MOSS Pro 云端输入必须是有效的 16kHz 单声道音频。', 'input_limit')
     endpoint = dict(endpoint, url=normalize_api_base(endpoint.get('url')))
-    root = job_root(audio, endpoint, cache_root)
+    root = job_root(audio, endpoint, cache_root, same_request=same_requests(endpoint))
     prior=[]
     if prepared:
         ranges=samples.ranges

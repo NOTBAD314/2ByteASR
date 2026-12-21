@@ -163,7 +163,6 @@ from twobyteasr.local_models.model_registry import ModelHealth, ModelRegistry, s
 from twobyteasr.recognition.recognition_profiles import ASR_CONFIG_KEYS, ProjectProfile, ProjectProfileStore, normalize_llm_config
 from twobyteasr.diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 from twobyteasr.recognition.recognition_plans import (
-    FOREIGN,
     lightweight_media_profile,
     matching_plan,
     plan_options,
@@ -230,7 +229,6 @@ from twobyteasr.app.updater import (
 )
 from twobyteasr.diagnostics.startup_trace import mark as _startup_mark
 from twobyteasr.app import ui_zoom
-from twobyteasr.app.ui_recognition import home_plan_height
 from twobyteasr.app.lazy_pages import existing_page
 from ..design.typography import emphasis_qss, weighted_font
 
@@ -271,7 +269,7 @@ from twobyteasr.glossary.glossary_binding import GlossaryBindingResolver
 from .completion_dialog import CompletionDialog
 from .guided_setup_dialog import _CudaProbeRelay, GuidedSetupDialog
 from .home_widgets import (
-    CollapsibleFrame, DropOverlay, FlowStage, MediaNameLabel, MediaPickCard, WorkflowStrip,
+    CollapsibleFrame, DropOverlay, FlowStage, MediaPickCard, WorkflowStrip,
 )
 from .main_ui_helpers import _active_theme_definition, _icon
 from .modal_host_widgets import _ModalBackdrop, ModalHost
@@ -1318,7 +1316,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         content_host.setObjectName("appContent")
         content = QVBoxLayout(content_host)
         self.content_layout = content
-        content.setContentsMargins(18, 12, 18, 14)
+        content.setContentsMargins(24, 14, 24, 12)     # the home page's; the others: _page_changed
         content.setSpacing(12)
         # Keep the existing task-state sink, but remove the obsolete hover
         # workflow strip from the visible layout.
@@ -1346,9 +1344,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # workshop_page / history_page / studio_page 属性）；被动检查用
         # built_page()，不会因此把整页建出来。
         self.term_library_page = sys.modules[__name__].TermLibraryPage(self)
-        self.term_library_page.recognition_requested.connect(self._return_to_settings)
-        self.term_library_page.workshop_requested.connect(lambda: self._open_model_workshop(defer=True))
-        self.term_library_page.history_requested.connect(self._open_recognition_history)
         self.pages.addWidget(self.term_library_page)
         self._studio_recognition_context = None
         content.addWidget(self.pages, 1)
@@ -1364,6 +1359,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         content.addWidget(self.bottom_bar, 0)
         self.bottom_bar.setVisible(True)
         root.addWidget(content_host, 1)
+        # The picture theme's picture lies behind Home and 识别记录; the other pages stay plain.
+        from .picture_ground import PictureGround
+        self.picture_ground = PictureGround(content_host, lambda: self.pages.currentWidget() in (
+            self.settings_scroll, self.__dict__.get("_history_page_instance"), self.__dict__.get("_film_page_instance")))
+        self.picture_ground.watch(self.settings_scroll.viewport())
+        self.pages.currentChanged.connect(self.picture_ground.refresh)
         self.pages.currentChanged.connect(self._page_changed)
         self.pages.currentChanged.connect(self._update_bottom_bar_visibility)
         # Apply sane default geometry once (after construction) to avoid tiny/offscreen windows.
@@ -1535,6 +1536,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 async_scan=True,
             )
             self._history_page_instance = page
+            self.picture_ground.watch(page)
             page.recognition_requested.connect(self._return_to_settings)
             page.workshop_requested.connect(lambda: self._open_model_workshop(defer=True))
             page.terms_requested.connect(self._open_terms_from_history)
@@ -1545,6 +1547,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             page.online_requested.connect(lambda: self._open_online_history(page))
             page.active_recognition_entry.requested.connect(self._open_active_recognition)
             self._sync_active_recognition_entries()
+        elif name == "film":
+            from .film_page import FilmPage
+            page = self._film_page_instance = FilmPage(self)
+            self.picture_ground.watch(page.viewport())
         elif name == "studio":
             # Imported on first use (or by the idle warm-up after startup):
             # the Studio module tree is ~0.5 s of the home page's start.
@@ -1650,6 +1656,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         history = self.built_page("history")
         if history is not None:
             history.refresh()
+        film = self.built_page("film")
+        if film is not None:
+            film.retranslate()
         if (
             hasattr(self, "term_library_page")
             and self.term_library_page.library is not None
@@ -1731,10 +1740,20 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 )
 
     def _header(self):
-        header = QFrame()
+        from .home_page import HeaderBar, HeaderLanguage
+        from .home_paint import ThickButton
+
+        def place(text, icon, name="softAction"):
+            """A place to go: the same button all along the header."""
+            button = ThickButton(text, role="nav", height=38, depth=3, radius=14, size=15.5, pad=15, playful=True,
+                                 ground="header")
+            button.setObjectName(name)
+            button.setProperty("homeNavigation", True)
+            install_themed_icon(button, icon)
+            return button
+        header = HeaderBar()
         header.setObjectName("appHeader")
         header.setFixedHeight(104)
-        header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.app_header = header
         outer = QHBoxLayout(header)
         outer.setContentsMargins(14, 6, 8, 6)
@@ -1766,8 +1785,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         header_content.setFixedHeight(58)
         self.header_content = header_content
         row = QHBoxLayout(header_content)
-        row.setContentsMargins(2, 0, 8, 0)
-        row.setSpacing(10)
+        row.setContentsMargins(2, 0, 16, 0)
+        row.setSpacing(11)
         self.header_status = QLabel("")
         self.header_status.setObjectName("headerStatus")
         bind_text(self.header_status, '当前任务状态', property='accessibleName')
@@ -1777,42 +1796,27 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         from ..exports.background_exports_ui import BackgroundExportButton
         self.background_export_button = BackgroundExportButton(header_content)
         row.addWidget(self.background_export_button)
-        from ..design.presentation import button_role
-        self.support_button = button_role(QPushButton(), "secondary", size="compact")
-        self.support_button.setObjectName("supportEntry")
+        self.support_button = place("", "fa5s.heart", "supportEntry")
         bind_text(self.support_button, "支持我！")
-        install_themed_icon(self.support_button, "fa5s.heart", "zone_studio")
         self.support_button.clicked.connect(self._open_support)
         row.addWidget(self.support_button)
         # After adoption: showing a parentless button made it a native
         # top-level window for a moment (~0.3 s at startup).
         self.support_button.setVisible(not _support_entry_hidden_now())
-        self.update_button = AnimatedButton("检查更新")
-        self.update_button.setObjectName("softAction")
-        install_themed_icon(self.update_button, "fa5s.sync-alt", "accent")
+        self.update_button = place("检查更新", "fa5s.sync-alt")
         bind_text(self.update_button, '当前版本 {value0} · 检查 GitHub Release', property='toolTip', value0=current_version())
         self.update_button.clicked.connect(self._check_updates)
         row.addWidget(self.update_button)
-        self.subtitle_studio_button = AnimatedButton("字幕工作台")
-        self.subtitle_studio_button.setObjectName("softAction")
-        install_themed_icon(self.subtitle_studio_button, "fa5s.closed-captioning", "accent")
+        self.subtitle_studio_button = place("字幕工作台", "fa5s.closed-captioning")
         self.subtitle_studio_button.clicked.connect(lambda _checked=False: self.open_studio_project(source='header', library=True))
         row.addWidget(self.subtitle_studio_button)
-        self.model_workshop_button = AnimatedButton("模型工坊")
-        self.model_workshop_button.setObjectName("softAction")
-        install_themed_icon(self.model_workshop_button, "fa5s.cubes", "accent")
+        self.model_workshop_button = place("模型工坊", "fa5s.cubes")
         self.model_workshop_button.clicked.connect(lambda: self._open_model_workshop(defer=True))
         # 2026-11-22 (user): 识别记录 one click from Home, styled like 模型工坊.
-        self.recognition_history_button = AnimatedButton("识别记录")
-        self.recognition_history_button.setObjectName("softAction")
-        install_themed_icon(self.recognition_history_button, "fa5s.history", "accent")
+        self.recognition_history_button = place("识别记录", "fa5s.history")
         bind_text(self.recognition_history_button, '查看每次识别的结果、耗时和原始报告', property='toolTip')
         self.recognition_history_button.clicked.connect(lambda _checked=False: self._open_recognition_history())
-        self.return_recognition_button = AnimatedButton("返回字幕识别")
-        # 2026-11-11 (user): the outlined button looked unlike every other
-        # header command; it is now one of the accent-tinted places to go.
-        self.return_recognition_button.setObjectName("softAction")
-        install_themed_icon(self.return_recognition_button, "fa5s.arrow-left", "accent")
+        self.return_recognition_button = place("返回字幕识别", "fa5s.arrow-left")
         self.return_recognition_button.clicked.connect(self._return_to_settings)
         # 2026-11-23 (user): 识别记录 and 模型工坊 swap places; on the workshop, term library and
         # history pages they become 返回字幕识别, which used to be shorter than the two, so every
@@ -1843,46 +1847,21 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         bind_text(self.ask_bunny_button, '不懂就问，也能陪你聊聊天', property='toolTip')
         self.ask_bunny_button.clicked.connect(self._open_bunny_chat)
         row.addWidget(self.ask_bunny_button)
-        self.app_settings_button = AnimatedButton("设置")
+        self.app_settings_button = place("设置", "fa5s.cog")
         # Submit the source button's pressed state before any synchronous Qt
         # layout or snapshot work that follows the release.
         for entry in (self.app_settings_button, self.model_workshop_button, self.recognition_history_button,
                       self.subtitle_studio_button, self.return_recognition_button):
             entry.pressed.connect(entry.repaint)
-        self.app_settings_button.setObjectName("softAction")
-        install_themed_icon(self.app_settings_button, "fa5s.cog", "accent")
         bind_text(self.app_settings_button, '应用设置（界面主题、工程库、自动保存）', property='toolTip')
         self.app_settings_button.clicked.connect(self._open_application_settings)
         row.addWidget(self.app_settings_button)
         # 2026-10-13: 说明 — guide, example, plan, API setup, search, shortcuts, diagnostics.
-        self.help_button = AnimatedButton("说明")
-        self.help_button.setObjectName("softAction")
-        install_themed_icon(self.help_button, "fa5s.question-circle", "accent")
+        self.help_button = place("说明", "fa5s.question-circle")
         bind_text(self.help_button, '新手引导、范例工程、功能搜索、快捷键与诊断信息', property='toolTip')
         self.help_button.clicked.connect(self._show_help_menu)
         row.addWidget(self.help_button)
-        from ..design.presentation import button_role
-        for button in (self.update_button, self.subtitle_studio_button, self.model_workshop_button,
-                       self.recognition_history_button,
-                       self.return_recognition_button, self.app_settings_button, self.help_button):
-            button_role(button, "secondary", size="default")
-            button.setProperty("homeNavigation", True)
-            button.setIconSize(QSize(18, 18))
-        # 2026-10-23 (home design A): the two places you go to carry the accent
-        # tint; update, settings and help a quiet neutral one.
-        for button, icon in ((self.update_button, "fa5s.sync-alt"), (self.app_settings_button, "fa5s.cog"),
-                             (self.help_button, "fa5s.question-circle")):
-            button.setProperty("homeTone", "quiet")
-            install_themed_icon(button, icon, "secondary")
-        # Keyboard users still Tab to every header command; a mouse click or
-        # window activation no longer leaves a focus ring on the support button.
-        for button in (self.support_button, self.update_button, self.subtitle_studio_button,
-                       self.model_workshop_button, self.recognition_history_button,
-                       self.return_recognition_button, self.app_settings_button,
-                       self.help_button):
-            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.language_combo = user_text(FramelessPopupCombo())
-        self.language_combo.setObjectName("headerLanguage")
+        self.language_combo = user_text(HeaderLanguage())
         self.language_combo.setMinimumWidth(100)
         self.language_combo.setMaximumWidth(160)  # soft for CN labels
         from twobyteasr.i18n import LANGUAGE_NATIVE_NAMES
@@ -1902,11 +1881,14 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         QTimer.singleShot(0, self._open_tutorial_menu)   # after the 说明 menu has closed
 
     def _open_tutorial_menu(self):
-        """Open the tutorial question cards and start the chosen chapter."""
-        from .tutorial_centre import open_tutorial_centre
-        chosen = open_tutorial_centre(self)
-        if chosen:
-            self._start_home_tour(chosen)
+        """新手教学 (2026-12-21): the page that starts from the film in the user's hands (``film_page``)."""
+        page = self.built_page("film") or self._construct_lazy_page("film")
+        page.show_now()
+        loading = self.__dict__.get('_studio_loading_session')
+        if loading is not None and (loading.active or loading.state == 'failed'):
+            loading.return_target = 'film'      # a demonstration left while its project was still opening
+            self._cancel_studio_construction()
+        self._switch_page(page)
 
     def _show_help_menu(self):
         """2026-11-11 (user): a rounder, friendlier card that keeps only what people open it for."""
@@ -1914,7 +1896,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         menu = CuteMenu(self)
         menu.add_hello()
         # 2026-11-14 (user): 「问问兔白」 gets its own entry, first: an AI plays 兔白 and answers.
-        menu.add_row("新手教学", "搜索问题，跟着示范练习", "fa5s.graduation-cap", self._show_tutorial_menu)
+        menu.add_row("新手教学", "照着你手上这支片，一步一步做", "fa5s.graduation-cap", self._show_tutorial_menu)
         menu.add_row("打开范例工程", "看看做好的字幕长什么样", "fa5s.folder-open", self._open_sample_project)
         menu.add_row("选择识别方式…", "云端还是本机，随时能换", "fa5s.cloud",
                      lambda: self._next_step_action("choose_plan"))
@@ -1955,6 +1937,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
     def showMaximized(self):
         from .window_constraints import maximize_window
         maximize_window(self)
+
+    def isFullScreen(self):
+        """Only real full screen, not a maximized window that covers its whole screen."""
+        from .window_constraints import settled_window_state
+        return bool(settled_window_state(self) & Qt.WindowState.WindowFullScreen)
 
     def normalGeometry(self):
         from .window_constraints import normal_restore_geometry, _special_window_state
@@ -2025,6 +2012,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             handle.setVisible(not hidden)
             handle.raise_()
 
+    def _page_margins(self, page) -> tuple:
+        """The room around ``page`` in the window; a hidden page is prepared for it
+        (``idle_prepare.future_page_rect``)."""
+        return (24, 14, 24, 12) if page is self.settings_scroll else (24, 12, 24, 14)
+
     @navigation_timed('navigation.refresh')
     def _page_changed(self, index: int):
         current = self.pages.widget(index)
@@ -2039,12 +2031,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         loading = self.__dict__.get('_studio_loading_session')
         in_studio = (studio is not None and current is studio) or bool(loading and loading.state in {'preparing', 'failed'})
         self.content_layout.setContentsMargins(*( (0, 0, 0, 0) if in_studio
-            else (18, 0, 18, 14) if completion else (18, 12, 18, 14) ))
+            else (24, 0, 24, 14) if completion else self._page_margins(current) ))
         self.content_layout.setSpacing(0 if in_studio else 12)
         self.app_header.setVisible(not in_studio)
         self.subtitle_studio_button.setVisible(not in_studio)
         workspace = (current is self.term_library_page
-                     or current in {existing_page(self, "workshop"), existing_page(self, "history")})
+                     or current in {existing_page(self, "workshop"), existing_page(self, "history"), existing_page(self, "film")})
         # One slot (see the header): the pair on Home, 返回字幕识别 on the sidebar pages.
         self.header_nav_slot.setVisible(current is self.settings_scroll or workspace)
         self.header_nav_stack.setCurrentWidget(self.return_recognition_button if workspace else self.header_nav_pair)
@@ -2138,8 +2130,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if widget is None or self.pages.currentWidget() is widget:
             return
         self._page_motion_generation = self.__dict__.get('_page_motion_generation', 0) + 1
-        if widget is self.settings_scroll and self.__dict__.pop("_home_inline_theme_pending", False):
-            self._style_media_summary()
         if widget is self.pages.widget(1) and self.__dict__.pop("_progress_inline_theme_pending", False):
             self._style_active_tasks_label()
             self._restyle_progress_page()
@@ -2239,6 +2229,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                     self.pages.layout().activate()
                     if hasattr(self, "content_layout"):
                         self.content_layout.activate()
+                # 2026-12-21 (user: the workshop and the term library look different when entered
+                # and when loaded): a page's queued layout passes run before its picture is taken.
+                settle = getattr(widget, 'settle_first_frame', None)
+                if callable(settle):
+                    with navigation_phase('navigation.settle_page'):
+                        settle()
                 if widget is self.settings_scroll:
                     self._place_home_studio_card()
             # Native pages have their own paint target. Repainting only the
@@ -2261,7 +2257,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 from ..design.transitions import start_page_hold
                 if bar_veil:
                     bar_veil = self._veil_until_motion(bar)
-                wait_for_cards = widget is self.built_page('workshop') and not self._page_settled(widget)
+                wait_for_cards = (widget is self.built_page('workshop') or widget is self.__dict__.get('term_library_page')
+                                  ) and not self._page_settled(widget)
                 start_page_hold(self.pages, old_page_picture, immediate=not wait_for_cards,
                                 settled=(lambda: self._page_settled(widget)) if wait_for_cards else None,
                                 on_settled=bar_veil.release if bar_veil else None,
@@ -2656,6 +2653,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             session.view.painted.connect(self._loading_surface_painted)
             session.view.geometry_changed.connect(self._queue_hidden_studio_geometry)
             session.view.part_source = self._loading_part
+            session.view.library_page = self._library_on_screen
             # Compatibility name for instrumentation, never a separate page.
             self._studio_entry_loading = session.view
             self._studio_entry_status = session.view.label
@@ -2671,7 +2669,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             from ..design.transitions import pressed_rect
             # 2026-12-18 (user: 「新建工程」 at the top right still opened from the left): the workbench
             # comes from what was clicked, whichever way led here.
-            session.view.motion_origin = options.get('motion_origin') or pressed_rect()
+            session.view.motion_origin = options.get('motion_origin') or (None if path else self._showcase_rect()) or pressed_rect()
             if session.uses_native_cover and not session.view.isVisible():
                 from ..design.transitions import enabled, stage_cover
                 in_editor = studio is not None and self.pages.currentWidget() is studio and studio.project is not None
@@ -2725,6 +2723,13 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if painted is not None:
             gate.painted = painted
         return picture
+
+    def _library_on_screen(self):
+        """The library page, while it is what the window shows."""
+        studio = self.built_page('studio')
+        if studio is None or studio.project is not None or self.pages.currentWidget() is not studio:
+            return None
+        return studio.studio_empty if studio.studio_empty.isVisible() else None
 
     def _keep_workbench_outline(self):
         studio = self.built_page('studio')
@@ -3083,7 +3088,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 studio.show_project_hub(skip_dirty_guard=True)
                 self._switch_page(studio)
             else:
-                self._switch_page(self.settings_scroll)
+                film = self.built_page('film') if destination == 'film' else None
+                self._switch_page(film or self.settings_scroll)
             # A same-page switch is a no-op, but cancelling loading still
             # restores Home's chrome before the native card can disappear.
             self._page_changed(self.pages.currentIndex())
@@ -3462,6 +3468,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 return
             QMessageBox.warning(self, tr('无法开始识别'), str(exc))
             return
+        if not range_ms and str(action) != "start_analysis":
+            snapshot["merge_in_studio"] = True
         self._studio_recognition_context["snapshot"] = snapshot
         self.media_paths = [str(media.resolve())]
         self._refresh_media_summary()
@@ -3508,17 +3516,19 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             loaded = getattr(studio.session, 'project_path', None)
             if (str(context.get('recognition_purpose') or 'final') != 'final'
                     or not adoptable_result_path(project_path, snapshot)
-                    or not studio.undo_stack.isClean()
-                    or getattr(studio, '_recovered_autosave_pending', False)
+                    or (not context.get("merge_saved") and not studio.undo_stack.isClean())
+                    or (not context.get('merge_saved') and getattr(studio, '_recovered_autosave_pending', False))
                     or not loaded or Path(loaded).resolve() != Path(snapshot['project_path']).resolve()):
                 return project_path, ''
             delivered = str(project_path)
             # A clean undo stack says nothing about another window's disk write.
-            # The result will reopen as a new document, so never advance the
-            # old editor's version to the replacement.
+            # Only advance the live editor for an in-place merge.
             from ..projects.project_disk import writing
-            with writing(loaded, getattr(studio.project, '_studio_disk_version', None)):
-                adopted_path, reference = adopt_timeline_result(delivered, snapshot)
+            with writing(loaded, getattr(studio.project, '_studio_disk_version', None)) as ticket:
+                merge = context.get("merge_saved")
+                adopted_path, reference = adopt_timeline_result(delivered, snapshot, merge_saved=merge)
+                if merge:
+                    studio.project._studio_disk_version = ticket.receipt()
         except Exception as exc:  # noqa: BLE001 - the delivered independent result stays usable
             import traceback
             studio._studio_trace('RECOGNITION_RESULT_KEPT_SEPARATE', project_path=str(project_path),
@@ -3601,6 +3611,21 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             from ..recognition.recognition_input import project_content_revision
             studio = self.studio_page
             current = getattr(studio, "project", None)
+            if snapshot.get("merge_in_studio"):
+                from ..studio.studio_full_recognition import merge_result
+                self._studio_recognition_context = None
+                try:
+                    merge_result(self, project_path, snapshot, context, expected_result_ref)
+                except Exception as exc:
+                    self._studio_completion_note = None
+                    studio.fail_recognition_runtime(f"未能合并字幕，结果保留在完成页。{exc}")
+                    if callable(done):
+                        done(False)
+                    return
+                loaded(self)
+                if callable(done):
+                    done(True)
+                return
             unchanged = (current is not None and current.project_id == snapshot["project_id"]
                          and project_content_revision(current.to_dict()) == snapshot["project_revision"])
             studio.note_recognition_kept_in_memory()
@@ -4146,6 +4171,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             if role == "primary"
             else (self.qwen_asr_backend if role == "qwen" else self.firered_asr_backend)
         )
+        # A choice made here replaces one that still waits for its download.
+        setting = {"primary": "primary_asr_backend", "qwen": "qwen_asr_backend"}.get(role, "firered_asr_backend")
+        self._missing_saved_asr_backends = tuple(item for item in self._missing_saved_asr_backends if item[0] != setting)
         index = combo.findData(value)
         if index < 0:
             QMessageBox.warning(self, tr('无法切换模型'), tr('不支持的识别后端：{value0} / {value1}', value0=role, value1=value))
@@ -4411,6 +4439,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 bunny_resident.install(self)
         except Exception as exc:  # noqa: BLE001 - never in the way of the app starting
             print(f'[bunny] resident not started: {type(exc).__name__}')
+        finally:
+            from .launch_picture import take_still
+            take_still(self, None)          # the launch screen's 兔白, when nobody took her over
 
     def _open_bunny_chat(self):
         """「问问兔白」 (2026-11-14): 兔白's chat card at the window's lower right."""
@@ -4459,8 +4490,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 done_parts = [item for item in state.get("chapters_done", []) if item not in finished]
                 onboarding.save_state(dict(state, chapters_done=done_parts + list(finished)))
             self._tutorial_finish(completed)
-            if completed and part == "first":
-                # The first subtitle is done: the tutorial centre suggests what to learn next.
+            if self.__dict__.pop("_tutorial_back_to_film", False) or (completed and part == "first"):
+                # Back to 新手教学: it was opened there, or the first subtitle is done and that page has what comes next.
                 QTimer.singleShot(700, self._show_tutorial_menu)
 
         # 2026-11-16 (user: stuck at step 15 of a required tutorial, the program unusable):
@@ -5002,130 +5033,42 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         """Build the Home page (recognition setup); the name predates the home redesign."""
         page = QWidget()
         page.setObjectName("settingsPage")
+        # 2026-12-20 (design round 9): app/home_page.py places and paints the frames, fit_home gives
+        # them their heights; the controls and what they mean stay here.
+        from .home_content import HomeContent
+        from .home_content_tiles import ContentPanel, ContentTiles
+        from .home_page import COLUMN_GAP, PlanPanel, material_row
+        from .home_paint import InkLabel, LinkButton, MiniSwitch, PlateFrame, ThickButton
         layout = QVBoxLayout(page)
         self.settings_page_widget = page
         self.settings_page_layout = layout
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
-        page_heading = QHBoxLayout()
-        page_heading.setSpacing(12)
-        # 2026-10-23 (user: the plan toolbar sat on the page's top edge): the
-        # same room above the heading row as below it, so the row sits midway.
-        # 2026-11-10 (user: 本批字幕 sat flush on the box edge): the title starts
-        # at the cards' inner padding instead of on their outer edge.
-        page_heading.setContentsMargins(14, 10, 0, 0)
-        title = QLabel("本批字幕")
-        title.setObjectName("sectionTitle")
-        # P0: allow natural width; CN text must not truncate. Max was causing squeeze on some locales.
-        title.setMaximumWidth(320)
-        page_heading.addWidget(title)
-        page_subtitle = QLabel("依次确认素材、当前内容、启用词库和识别方案")
-        page_subtitle.setObjectName("pageSubtitle")
-        page_heading.addWidget(page_subtitle)
-        page_heading.addStretch(1)
-        layout.addLayout(page_heading)
+        layout.setSpacing(0)
+        column = QVBoxLayout()
+        column.setContentsMargins(0, 0, 0, 0)
+        self.home_page_column = column
+        layout.addLayout(column)
+        stack = QVBoxLayout()
+        stack.setContentsMargins(0, 0, 0, 0)
+        self.home_stack = stack
+        column.addLayout(stack)
+        column.addStretch(1)
         from .progress_widgets import ActiveRecognitionEntry
         self.active_recognition_entry = ActiveRecognitionEntry(page)
         self.active_recognition_entry.requested.connect(self._open_active_recognition)
-        layout.addWidget(self.active_recognition_entry)
+        stack.addWidget(self.active_recognition_entry)
         # 2026-10-13: "现在先做什么" — one short card from the real state
         # (welcome for a fresh install, or what is missing). Hidden otherwise.
         from .onboarding import build_card
         self.next_step_card = build_card(page)  # styles itself from the current theme
         self.next_step_card.action_requested.connect(self._next_step_action)
-        layout.addWidget(self.next_step_card)
-        # 素材区放在最上方：整张卡片是选择/拖放主操作。空态是一块醒目的大投放区，
-        # 载入素材后收成一行（2026-10-08）；见 _apply_media_mode。
+        stack.addWidget(self.next_step_card)
+        # The whole bar is one way to choose or drop material; its state: _refresh_media_summary.
         self.media_frame = MediaPickCard()
         self.media_frame.setProperty("dropActive", False)
-        self.media_frame.setMinimumHeight(66)
         self.media_frame.activated.connect(self._choose_media)
-        media_row = QHBoxLayout(self.media_frame)
-        self.media_row_layout = media_row
-        media_row.setContentsMargins(12, 8, 12, 8)
-        self.media_lead_space = QSpacerItem(0, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
-        media_row.addSpacerItem(self.media_lead_space)
-        media_icon = QLabel()
-        media_icon.setObjectName("mediaIcon")
-        media_icon.setFixedSize(36, 36)
-        media_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.media_type_icon = media_icon
-        media_row.addWidget(media_icon)
-        media_row.addSpacing(4)
-        self.media_kind_label = QLabel("本地素材")
-        media_row.addWidget(self.media_kind_label)
-        self.media_kind_gap = QSpacerItem(20, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
-        media_row.addSpacerItem(self.media_kind_gap)
-        media_text = QVBoxLayout()
-        media_text.setSpacing(1)
-        media_text.addStretch(1)  # lines stay together, centred, at any drop-zone height
-        self.media_name = MediaNameLabel("")
-        self.media_name.setObjectName("mediaName")
-        self.media_drop_hint = QLabel("可把视频 / 音频拖到窗口，或按回车选择")
-        self.media_drop_hint.setObjectName("dropHint")
-        media_name_row = QHBoxLayout()
-        media_name_row.setSpacing(8)
-        media_name_row.addWidget(self.media_name)
-        self.media_ready_badge = QLabel()
-        self.media_ready_badge.setObjectName("mediaReadyBadge")
-        bind_text(self.media_ready_badge, '已就绪')
-        self.media_ready_badge.hide()
-        media_name_row.addWidget(self.media_ready_badge, 0, Qt.AlignmentFlag.AlignVCenter)
-        media_name_row.addStretch(1)
-        media_text.addLayout(media_name_row)
-        media_text.addWidget(self.media_drop_hint)
-        from ..media.media_intake import SUPPORTED_MEDIA_SUFFIXES
-        formats = sorted(suffix.lstrip(".").upper() for suffix in SUPPORTED_MEDIA_SUFFIXES)
-        self.media_formats = QLabel("  ·  ".join(formats))
-        self.media_formats.setObjectName("mediaFormats")
-        self.media_formats.hide()
-        media_text.addWidget(self.media_formats)
-        self.media_origin_label = QLabel("来自兔白字幕工程")
-        self.media_origin_label.setObjectName("studioOrigin")
-        self.media_origin_label.hide()
-        media_text.addWidget(self.media_origin_label)
-        media_text.addStretch(1)
-        media_row.addLayout(media_text, 1)
-        self._media_text_index = media_row.count() - 1
-        media_row.addSpacing(12)
-        self.choose_media_button = AnimatedButton("选择素材")
-        self.choose_media_button.setObjectName("softAction")
-        # 2026-12-08: beside a loaded source the three actions are small tinted
-        # pills (home_qss._media_ready_actions); 字幕工作台 is the prominent one.
-        self.choose_media_button.setProperty("mediaAction", "quiet")
-        install_themed_icon(self.choose_media_button, "fa5s.folder-open")
-        self.choose_media_button.clicked.connect(self._choose_media)
-        media_row.addWidget(self.choose_media_button)
-        # 2026-11-20 (user): a dropped video goes straight into 字幕工作台,
-        # without the bottom-left entry → 新建工程 → dropping it again.
-        self.media_studio_button = AnimatedButton("字幕工作台")
-        self.media_studio_button.setObjectName("softAction")
-        bind_text(self.media_studio_button, "字幕工作台")
-        bind_text(self.media_studio_button, "用这个素材新建工程，直接在字幕工作台里编辑", property="toolTip")
-        self.media_studio_button.setProperty("mediaAction", "primary")
-        install_themed_icon(self.media_studio_button, "fa5s.film", "accent")
-        self.media_studio_button.clicked.connect(self._open_media_in_studio)
-        self.media_studio_button.hide()
-        media_row.addWidget(self.media_studio_button)
-        self.link_download_button = AnimatedButton("链接下载")
-        self.link_download_button.setObjectName("softAction")
-        bind_text(self.link_download_button, "链接下载")
-        self.link_download_button.setProperty("mediaAction", "quiet")
-        install_themed_icon(self.link_download_button, "fa5s.link")
-        def open_link_download():
-            from .link_download_controller import show_link_download
-            show_link_download(self)
-        self.link_download_button.clicked.connect(open_link_download)
-        media_row.addWidget(self.link_download_button)
-        self.clear_single_media_button = QToolButton()
-        self.clear_single_media_button.setAutoRaise(True)
-        install_themed_icon(self.clear_single_media_button, "fa5s.times")
-        bind_text(self.clear_single_media_button, '移除素材', property='toolTip')
-        self.clear_single_media_button.clicked.connect(self._clear_media_paths)
-        media_row.addWidget(self.clear_single_media_button)
-        self.media_tail_space = QSpacerItem(0, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
-        media_row.addSpacerItem(self.media_tail_space)
-        layout.addWidget(self.media_frame)
+        material_row(self)
+        stack.addWidget(self.media_frame)
         # A visible input list keeps multi-file ingestion reversible. The drop
         # card remains the primary action; rows expose type/status and removal.
         self.media_input_list = QFrame()
@@ -5134,153 +5077,57 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self.media_input_list_layout.setContentsMargins(8, 4, 8, 4)
         self.media_input_list_layout.setSpacing(4)
         self.media_input_list.hide()
-        layout.addWidget(self.media_input_list)
-        # Grows on tall windows (_fit_home_rhythm) so the cards sit between
-        # even gaps instead of above an empty strip.
-        self._home_mid_space = QSpacerItem(0, 2, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
-        layout.addSpacerItem(self._home_mid_space)
-        # 2026-10-08 (user): the left third is the project entrance — one
-        # cover of the latest project with its name and info, a few other
-        # recent project names, and the way into the Studio. A cover or row
-        # opens that project; the button or card background opens the library.
+        stack.addWidget(self.media_input_list)
+        # 2026-10-08 (user): the left third is the project entrance. 2026-12-21 (user): its name in large
+        # words, pictures (covers of recent projects or the user's own, changing by themselves), and two
+        # ways in: the project library and the workbench. A project's picture opens that project; the card
+        # itself opens the library.
+        from .home_showcase import Showcase
         from .home_studio_entry import RecentProjectHero, RecentProjectList, StudioEntryCard
         studio_entry = StudioEntryCard()
         studio_entry.setObjectName("studioEntryCard")
-        studio_entry.show_backdrop = False
         studio_entry.clicked.connect(lambda: self.open_studio_project(library=True))
-        entry_layout = QVBoxLayout(studio_entry)
-        entry_layout.setContentsMargins(20, 18, 20, 18)
-        self._home_studio_layout = entry_layout
-        entry_layout.setSpacing(12)
-        entry_head = QHBoxLayout()
-        entry_head.setSpacing(14)
-        entry_icon = QLabel()
-        entry_icon.setObjectName("homeCardIcon")
-        entry_icon.setFixedSize(40, 40)
-        entry_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.studio_entry_icon = entry_icon
-        entry_head.addWidget(entry_icon, 0, Qt.AlignmentFlag.AlignVCenter)
-        entry_text = QVBoxLayout()
-        entry_text.setSpacing(2)
-        entry_eyebrow = QLabel("字幕与视频编辑")
-        entry_eyebrow.setObjectName("studioEntryEyebrow")
-        entry_eyebrow.setParent(studio_entry)
-        entry_eyebrow.hide()
-        entry_title = QLabel("字幕工作台")
-        entry_title.setObjectName("homeSectionTitle")
-        entry_text.addWidget(entry_title)
-        entry_hint = QLabel("校对字幕、剪辑片段、调整样式并压制成片")
-        entry_hint.setObjectName("homeSectionHint")
-        entry_hint.setWordWrap(True)
-        entry_text.addWidget(entry_hint)
-        # Kept for callers/audits; the gallery below shows the same project.
+        entry_title = InkLabel("", 26, heavy=True)
+        bind_text(entry_title, "字幕工作台")
+        # Kept for callers/audits; the cover shows the same project.
         self.studio_entry_recent = QLabel("最近：暂无工程")
         self.studio_entry_recent.setObjectName("studioEntryHint")
         self.studio_entry_recent.setParent(studio_entry)
         self.studio_entry_recent.hide()
-        for label in (entry_icon, entry_title, entry_hint):
-            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        entry_head.addLayout(entry_text, 1)
-        # Keep the entrance in the card footer at every interface scale.
-        entry_open = AnimatedButton("进入字幕工作台")
-        entry_open.setObjectName("studioEntryPrimary")
-        install_themed_icon(entry_open, "fa5s.closed-captioning")
-        entry_open.clicked.connect(lambda: self.open_studio_project(library=True))
-        from ..design.presentation import button_role
-        button_role(entry_open, "secondary", size="default")
-        self.studio_entry_open = entry_open
-        entry_head.setContentsMargins(0, 0, 0, 0)
-        entry_layout.addLayout(entry_head)
+        entry_title.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+        def way_in(text, icon, tip, slot):
+            button = ThickButton(text, role="enter", height=46, depth=5, width=120, ground="work")
+            bind_text(button, text)
+            bind_text(button, tip, property="toolTip")
+            button.setObjectName("studioEntryPrimary")
+            install_themed_icon(button, icon)
+            button.clicked.connect(slot)
+            return button
+        self.studio_entry_open = way_in("进入工程库", "fa5s.th-large", "看全部工程，找到要做的那一个",
+                                        lambda: self.open_studio_project(library=True))
+        self.studio_entry_workbench = way_in("进入字幕工作台", "fa5s.film", "直接打开最近做的那个工程",
+                                             self._enter_workbench)
 
         def open_recent(path):
             self.open_studio_project(path) if path else self.open_studio_project(library=True)
 
-        self.studio_recent_hero = RecentProjectHero(studio_entry)
+        self.studio_recent_hero = RecentProjectHero()
         self.studio_recent_hero.open_requested.connect(open_recent)
-        entry_layout.addWidget(self.studio_recent_hero, 1)
-        self.studio_recent_caption = QLabel("最近工程")
-        self.studio_recent_caption.setObjectName("homeFactCaption")
-        entry_layout.addWidget(self.studio_recent_caption)
-        self.studio_recent_list = RecentProjectList(studio_entry, limit=2)
+        self.studio_recent_list = RecentProjectList()
         self.studio_recent_list.open_requested.connect(open_recent)
-        self.studio_recent_list.preview_requested.connect(self._preview_recent_project)
-        entry_layout.addWidget(self.studio_recent_list)
-        # The cover caps at 16:10; any spare height stays below the list.
-        entry_layout.addStretch(0)
-        entry_layout.addWidget(entry_open)
-        studio_entry.set_recent_layout(entry_head, self.studio_recent_hero,
-                                      self.studio_recent_caption, self.studio_recent_list, entry_open)
+        self.home_showcase = Showcase(self.studio_recent_hero, self.studio_recent_list, studio_entry)
+        studio_entry.set_parts(entry_title, self.studio_recent_hero, self.studio_recent_list,
+                               (self.studio_entry_open, self.studio_entry_workbench))
         self.studio_entry_card = studio_entry
         studio_entry.refresh_requested.connect(self._refresh_studio_entry_card)
         self._refresh_studio_entry_card()
-        surface = QFrame()
-        surface.setObjectName("settingsSurface")
-        # P0 Resize: allow vertical growth on tall windows; keep a sensible minimum for density.
-        surface.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.MinimumExpanding)
-        surface.setMinimumHeight(320)
-        self.settings_surface = surface
-        # 2026-10-17 home C′ (user): left = the Studio card; right = one
-        # settings card in hairline-divided sections — recognition plan (three
-        # model cards level with the cover), AI segmentation, content & terms,
-        # subtitle language & output. Each section carries its zone colour.
-        surface_layout = QHBoxLayout(surface)
-        # The bottom gap matches the left card's gap above the action bar.
-        surface_layout.setContentsMargins(0, 2, 0, 6)
-        surface_layout.setSpacing(16)
-        left = QVBoxLayout()
-        left.setSpacing(16)
-        self.settings_left_column = left
-        settings_card = QFrame()
-        settings_card.setObjectName("homeSettingsCard")
-        self.home_settings_card = settings_card
-        content_profile = QFrame()
-        content_profile.setObjectName("homeContentProfile")
-        self.content_profile_card = content_profile
-        profile_layout = QVBoxLayout(content_profile)
-        profile_layout.setContentsMargins(22, 12, 22, 12)
-        self._home_content_layout = profile_layout
-        profile_layout.setSpacing(8)
-        # 2026-10-08: the content name lives once, in the combo; the term
-        # switch and its state line live once, in the term column.
-        content_head = QHBoxLayout()
-        content_head.setSpacing(12)
-        self.content_icon = QLabel()
-        self.content_icon.setObjectName("homeCardIcon")
-        self.content_icon.setFixedSize(30, 30)
-        self.content_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        content_head.addWidget(self.content_icon, 0, Qt.AlignmentFlag.AlignVCenter)
-        current_eyebrow = QLabel("内容与术语")
-        current_eyebrow.setObjectName("homeSectionTitle")
-        content_head.addWidget(current_eyebrow)
-        content_head.addStretch(1)
-        profile_layout.addLayout(content_head)
-        # Three columns divided by hairlines: content name and recent chips |
-        # glossary correction | the optional web check. One widget, so the
-        # frosted lock can cover exactly these columns (2026-10-22).
-        self.content_terms_body = QWidget()
-        self.content_terms_body.setObjectName("homeContentBody")
-        content_body = QHBoxLayout(self.content_terms_body)
-        content_body.setContentsMargins(0, 0, 0, 0)
-        content_body.setSpacing(20)
-        choice_panel = QWidget()
-        choice_panel.setObjectName("homeContentPlain")
-        self.content_choice_panel = choice_panel
-        content_choice = QVBoxLayout(choice_panel)
-        content_choice.setContentsMargins(0, 0, 0, 0)
-        content_choice.setSpacing(10)
-        content_body.addWidget(choice_panel, 16)
-        # Label + 46 px box: its size hint is taken before the QSS fonts apply.
-        ui_zoom.set_size(choice_panel, min_h=68)
-        profile_layout.addWidget(self.content_terms_body)
-        self.current_content_title = QLabel("通用内容")
-        self.current_content_title.setObjectName("contentHeroTitle")
-        self.current_content_title.setParent(content_profile)
-        self.current_content_title.hide()
-        name_label = QLabel("游戏 / 内容名称")
-        name_label.setObjectName("homeFieldLabel")
-        content_choice.addWidget(name_label)
-        bind_text(self.content_profile_card, '游戏 / 内容名称', property='accessibleDescription')
+
+        # ---- 内容与术语: the name and the glossaries of this batch. game_box keeps the name.
+        self.content_tiles = ContentTiles()
         self.game_box = EditableHistoryCombo()
+        self.game_box.setParent(page)
+        self.game_box.hide()
         choices = []
         seen = set()
         for value in (*term_library_game_names(self.legacy), *self.legacy.load_runtime_game_history()):
@@ -5291,257 +5138,77 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 seen.add(identity)
         self.game_box.addItems(choices)
         self.game_box.setCurrentIndex(-1)
-        bind_text(self.game_box, '选择历史记录或内置游戏，也可以直接输入；留空为通用模式', property='placeholderText')
-        bind_text(self.game_box, '点击右侧箭头选择历史记录或内置游戏；输入新名称也会自动保存', property='toolTip')
-        self.game_box.setObjectName("homeContentCombo")
-        ui_zoom.set_size(self.game_box, min_h=40)  # its QSS height; the row must reserve it
-        content_choice.addWidget(self.game_box)
-        # Recent content names as one-click chips (same history as the combo).
-        from .home_widgets import QuickPickRow
-        self.content_quick_picks = QuickPickRow("最近")
-        self.content_quick_picks.picked.connect(self._pick_recent_content)
-        content_choice.addWidget(self.content_quick_picks)
-        self.game_box.currentTextChanged.connect(self._sync_content_quick_picks)
-        self.terms = SwitchControl("原文校对术语库")
+        self.terms = MiniSwitch("")
         self.terms.setObjectName("homeSwitch")
+        bind_text(self.terms, "用词库校对原文")
+        self.term_search = MiniSwitch("")
+        self.term_search.setObjectName("homeSwitch")
+        bind_text(self.term_search, "上网再查一遍")
+        self.term_search.setChecked(False)
+        self.add_glossary_button = LinkButton("")
+        bind_text(self.add_glossary_button, "管理词库")
+        self.add_glossary_button.clicked.connect(self._manage_terms)
+        self.content_profile_card = ContentPanel(self.terms, self.term_search, (self.add_glossary_button,),
+                                                 self.content_tiles)
+        self.term_hint = self.content_profile_card.receipt
+        # What the switches and the glossaries amount to, in words: the tooltips read them.
+        self.batch_glossary_status = QLabel("术语增强 OFF", self.content_profile_card)
+        self.batch_glossary_status.hide()
+        self.term_state_label = QLabel("", self.content_profile_card)
+        self.term_state_label.hide()
+        # The tutorial points at the tiles for the name and at the switch for the glossary.
+        self.content_choice_panel, self.batch_glossary_card = self.content_tiles, self.terms
+        self.home_content = HomeContent(self, self.content_tiles)
+        self.pick_glossary_button = self.home_content.many
         self._restore_glossary_switch()
-        bind_text(self.terms, '使用本批已确认词库进行本地匹配和文字校对；联网核验独立选择', property='toolTip')
         self.game_box.currentTextChanged.connect(self._auto_enable_terms)
         # 2026-11-11 (user): choosing a game / content switches 原文校对术语库 on by default. Only the
-        # user's own choice does (picked from the list, a recent chip, or a typed name confirmed);
-        # restoring the saved name at start keeps a saved OFF.
+        # user's own choice does; restoring the saved name at start keeps a saved OFF.
         self.game_box.activated.connect(lambda _index: self._content_chosen())
-        self.content_quick_picks.picked.connect(lambda _name: self._content_chosen())
         if self.game_box.lineEdit() is not None:
             self.game_box.lineEdit().editingFinished.connect(self._content_chosen)
         self.terms.toggled.connect(lambda _checked: self._resolve_glossary_binding())
-        self.game_box.currentTextChanged.connect(self._refresh_asr_summary)
-        self.game_box.currentTextChanged.connect(
-            lambda value: bind_text(self.current_content_title, value.strip() or '通用内容')
-        )
-        # The term panel: switch, real state line and the enabled libraries.
-        batch_glossary = QFrame()
-        batch_glossary.setObjectName("homeBatchGlossary")
-        self.batch_glossary_card = batch_glossary
-        batch_layout = QVBoxLayout(batch_glossary)
-        batch_layout.setContentsMargins(0, 2, 0, 0)
-        batch_layout.setSpacing(6)
-        terms_row = QHBoxLayout()
-        terms_row.setSpacing(8)
-        terms_row.addWidget(self.terms, 1)
-        terms_help = AnimatedButton("")
-        terms_help.setObjectName("flat")
-        terms_help.setFixedSize(30, 30)
-        install_themed_icon(terms_help, "fa5s.info-circle", "secondary")
-        bind_text(terms_help, '已确认词库可直接参与校对，不需要每次重新联网。', property='toolTip')
-        terms_help.clicked.connect(
-            lambda: QMessageBox.information(
-                self,
-                tr('术语增强说明'),
-                tr('本批已确认的术语库可直接参与文字校对。\n\n联网补充核验是独立的可选步骤，需要实际搜索能力；未配置时仍保留已完成的字幕和本地词库修改。\n\n网页信息只证明术语和语境，无法替代原音复核。'),
-            )
-        )
-        terms_row.addWidget(terms_help)
-        self.pick_glossary_button = AnimatedButton("选择词库")
-        self.pick_glossary_button.setObjectName("homeHeaderAction")
-        self.pick_glossary_button.clicked.connect(self._pick_glossaries)
-        content_head.addWidget(self.pick_glossary_button)
-        manage = AnimatedButton("管理术语库")
-        manage.setObjectName("homeHeaderAction")
-        manage.setProperty("homeZone", "content")
-        install_themed_icon(manage, "fa5s.book-open", "zone_content")
-        manage.clicked.connect(self._manage_terms)
-        manage.setMaximumWidth(260)  # soft; EN/JA/RU labels must not truncate (bolder since 10-23)
-        content_head.addWidget(manage)
-        self.add_glossary_button = manage
-        batch_layout.addLayout(terms_row)
-        self.term_state_label = QLabel("")
-        self.term_state_label.setObjectName("homeTermState")
-        self.term_state_label.setWordWrap(True)
-        # Indented to the switch label (track 46px + gap) so the panel reads
-        # as one statement: switch, its state, the enabled libraries.
-        self.term_state_label.setContentsMargins(46, 0, 0, 0)
-        batch_layout.addWidget(self.term_state_label)
-        # 2026-10-22: shown while the AI is not connected (the switch is locked).
-        self.terms_unlock_button = AnimatedButton("去设置 AI")
-        self.terms_unlock_button.setObjectName("linkButton")
-        self.terms_unlock_button.setIcon(_icon("fa5s.key"))
-        self.terms_unlock_button.clicked.connect(
-            lambda: self._manage_terms() if self.terms_unlock_button.property('addTerms') else self._open_ai_settings_dialog())
-        self.terms_unlock_button.hide()
-        unlock_row = QHBoxLayout()
-        unlock_row.setContentsMargins(40, 0, 0, 0)
-        unlock_row.addWidget(self.terms_unlock_button)
-        unlock_row.addStretch(1)
-        batch_layout.addLayout(unlock_row)
-        self.term_search = SwitchControl('联网补充核验（可选）')
-        self.term_search.setObjectName("homeSwitch")
-        self.term_search.setChecked(False)
-        bind_text(self.term_search, '仅本次任务启用；需可验证的搜索能力。当前文字校对服务保持不变，未配置搜索时不会发送请求。', property='toolTip')
+        self.game_box.currentTextChanged.connect(lambda *_: self._refresh_asr_summary())
         # 手动添加术语：入口收敛到术语库；首页不再常驻添加框（批准图 #1/#2）。
-        self.term_input = QLineEdit()
+        self.term_input = QLineEdit(page)
         bind_text(self.term_input, '添加专名（角色名 / 技能名 / 物品名），回车确认', property='placeholderText')
-        bind_text(self.term_input, '手动确认的专名会作为强参考参与本地校对，也会进入联网复核候选', property='toolTip')
         self.term_input.returnPressed.connect(self._add_custom_term)
         self.term_input.hide()
-        # 术语添加反馈行（平时为空，添加后由 _add_custom_term 填充）
-        term_hint = QLabel("")
-        term_hint.setObjectName("muted")
-        term_hint.setWordWrap(True)
-        content_choice.addWidget(term_hint)
-        term_hint.hide()
-        self.term_hint = term_hint
-        # The ON/OFF status text stays the switch-state contract (tests and
-        # audits); the visible state line above avoids repeating the switch.
-        self.batch_glossary_status = QLabel("术语增强 OFF")
-        self.batch_glossary_status.setObjectName("homeGlossaryStatus")
-        self.batch_glossary_status.setParent(batch_glossary)
-        self.batch_glossary_status.hide()
-        self.glossary_chips_layout = QHBoxLayout()
-        self.glossary_chips_layout.setSpacing(6)
-        self.glossary_chips_layout.setContentsMargins(46, 0, 0, 0)
-        batch_layout.addLayout(self.glossary_chips_layout)
-        batch_layout.addStretch(1)
 
-        def column_rule():
-            rule = QFrame()
-            rule.setObjectName("homePanelRule")
-            rule.setFixedWidth(1)
-            return rule
-
-        content_body.addWidget(column_rule())
-        content_body.addWidget(batch_glossary, 8)
-        # The optional web check is its own column (home C′).
-        search_panel = QWidget()
-        search_panel.setObjectName("homeTermSearchPanel")
-        self.term_search_panel = search_panel
-        search_layout = QVBoxLayout(search_panel)
-        search_layout.setContentsMargins(0, 2, 0, 0)
-        search_layout.setSpacing(6)
-        search_layout.addWidget(self.term_search)
-        self.term_search_note = QLabel("仅本次任务启用；需可验证的搜索能力")
-        self.term_search_note.setObjectName("homeTermState")
-        self.term_search_note.setProperty("tone", "off")
-        self.term_search_note.setWordWrap(True)
-        self.term_search_note.setContentsMargins(46, 0, 0, 0)
-        search_layout.addWidget(self.term_search_note)
-        search_layout.addStretch(1)
-        content_body.addWidget(column_rule())
-        content_body.addWidget(search_panel, 7)
-        content_choice.addStretch(1)
-        # Subtitle language and output: one row under a hairline.
-        language_rule = QFrame()
-        language_rule.setObjectName("homePanelRule")
-        language_rule.setFixedHeight(1)
-        profile_layout.addWidget(language_rule)
-        self._build_subtitle_language_row(profile_layout)
-        # AI segmentation section; filled once the AI tile exists.
-        self.home_process_card = QFrame()
-        self.home_process_card.setObjectName("homeProcessCard")
-        process_layout = QVBoxLayout(self.home_process_card)
-        # The AI card fills its band edge to edge (2026-10-23: no frame in a frame).
-        process_layout.setContentsMargins(0, 0, 0, 0)
-        self._home_ai_layout = process_layout
-        process_layout.setSpacing(0)
-
-        plan_block = QWidget()
-        plan_block.setObjectName("homePlanBlock")
-        right = QVBoxLayout(plan_block)
-        # The three model cards are the card's first band, edge to edge (C′).
-        right.setContentsMargins(0, 0, 0, 0)
-        self._home_plan_layout = right
-        right.setSpacing(0)
-        recognition_header = QHBoxLayout()
-        recognition_header.setContentsMargins(0, 0, 0, 0)
-        recognition_header.setSpacing(10)
-        recognition_heading = QLabel("识别方案")
-        recognition_heading.setObjectName("homeSectionTitle")
-        # 2026-11-09 home B: on the 本批字幕 row it is a label, one size down.
-        recognition_heading.setProperty("headingRow", True)
-        recognition_header.addWidget(recognition_heading)
-        self.home_task_settings_button = AnimatedButton("高级设置")
-        self.home_task_settings_button.setObjectName("homeHeaderAction")
-        install_themed_icon(self.home_task_settings_button, "fa5s.cog")
-        bind_text(self.home_task_settings_button, '设置对白覆盖、说话人数、复核轨与缓存策略', property='toolTip')
-        self.home_task_settings_button.clicked.connect(
-            self._open_task_settings_from_workshop
-        )
-        recognition_note = QLabel("三个角色协作，可点击任一模型卡进行更换")
-        recognition_note.setObjectName("pageSubtitle")
-        recognition_note.hide()
-        profile_row = QHBoxLayout()
-        profile_row.setSpacing(7)
-        profile_label = QLabel("当前方案")
-        profile_label.setObjectName("fieldLabel")
-        profile_row.addWidget(profile_label)
+        # ---- 推荐搭配: the pairing row over the three model cards.
+        # The two dropdowns are kept without being shown: they hold which plan the models are and which
+        # saved set is active, for the assistant, the tutorial and the Studio sheet.
         self.project_profile_combo = FramelessPopupCombo()
         self.project_profile_combo.setObjectName("projectProfileCombo")
-        bind_text(self.project_profile_combo, '保存并复用模型、词库、样式、输出与审核设置', property='toolTip')
         self.project_profile_combo.currentIndexChanged.connect(self._project_profile_selected)
-        profile_row.addWidget(self.project_profile_combo, 1)
-        self.project_profile_manage = AnimatedButton("")
-        self.project_profile_manage.setObjectName("softAction")
-        self.project_profile_manage.setProperty("homeTool", True)
-        install_themed_icon(self.project_profile_manage, "fa5s.ellipsis-h")
-        bind_text(self.project_profile_manage, '管理 Project / Game Profile', property='toolTip')
-        self.project_profile_manage.setFixedSize(38, 38)
-        self.project_profile_manage.clicked.connect(self._show_project_profile_menu)
-        profile_row.addWidget(self.project_profile_manage)
         self.profile_recommendation = QLabel("")
-        self.profile_recommendation.setObjectName("muted")
-        self.profile_recommendation.setWordWrap(True)
         self.profile_recommendation.hide()
         self._refresh_project_profile_combo()
-        plan_row = QHBoxLayout()
-        plan_row.setSpacing(7)
-        plan_label = QLabel("先选目标")
-        plan_label.setObjectName("fieldLabel")
-        plan_row.addWidget(plan_label)
         self.recognition_mode_combo = FramelessPopupCombo()
         self.recognition_mode_combo.setObjectName("recognitionPlanCombo")
         for plan in plan_options():
             self.recognition_mode_combo.addItem(plan.label, plan.key)
-        bind_text(self.recognition_mode_combo, '选一个目标即可；在下面的模型卡换了模型时，这里显示「自定义」', property='toolTip')
         self.recognition_mode_combo.currentIndexChanged.connect(self._apply_recognition_plan_from_ui)
-        plan_row.addWidget(self.recognition_mode_combo)
         self.recognition_plan_hint = QLabel("")
-        self.recognition_plan_hint.setObjectName("muted")
-        self.recognition_plan_hint.setWordWrap(True)
         self.recognition_plan_hint.hide()
-        plan_row.addSpacing(6)
-        plan_row.addLayout(profile_row)
-        # 2026-10-08 (user): the plan toolbar sits on the 本批字幕 heading row;
-        # 2026-10-17 (home C′): its dropdowns keep a natural width instead of
-        # stretching across the row.
-        for combo, length, widest in ((self.recognition_mode_combo, 7, 220), (self.project_profile_combo, 11, 300)):
-            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            combo.setMinimumContentsLength(length)
-            combo.setMaximumWidth(widest)
-        plan_row.setContentsMargins(0, 0, 0, 0)
-        self.plan_controls = QWidget()
-        self.plan_controls.setLayout(plan_row)
-        self.plan_header_layout = recognition_header
-        recognition_header.addWidget(self.plan_controls)
-        recognition_header.addWidget(self.home_task_settings_button)
-        page_heading.addLayout(recognition_header)
-        self.page_subtitle = page_subtitle
-        # 识别方案：三张角色模型卡（批准图核心区）
-        from twobyteasr.app.ui_recognition import RecognitionPlanWidget
-
+        from .home_pairing import PairingStrip, StripButton
+        from .pairing_desk import PairingDesk
+        from .ui_recognition import RecognitionPlanWidget
+        self.home_task_settings_button = StripButton("高级设置", "fa5s.cog")
+        bind_text(self.home_task_settings_button, '设置对白覆盖、说话人数、复核轨与缓存策略', property='toolTip')
+        self.home_task_settings_button.clicked.connect(self._open_task_settings_from_workshop)
+        self.plan_controls = PairingStrip(self.home_task_settings_button)
+        for kept in (self.project_profile_combo, self.recognition_mode_combo):
+            kept.setParent(self.plan_controls)
+            kept.hide()
+        self.pairing = PairingDesk(self, self.plan_controls)
         self.recognition_plan = RecognitionPlanWidget()
-        # Its height band is set per window tier (and zoom) in apply_density.
-        self.recognition_plan.setProperty("uiZoomOwnSize", True)
-        self.recognition_plan.role_requested.connect(self._open_model_picker)
+        self.recognition_plan.role_requested.connect(self.pairing.open_models)
         self.recognition_plan.recovery_requested.connect(self._recognition_recovery)
-        # Three equal columns divided by hairlines (home QSS), no gaps.
-        plan_columns = self.recognition_plan.layout()
-        plan_columns.setSpacing(0)
-        policy = self.recognition_plan.sizePolicy()
-        policy.setVerticalPolicy(QSizePolicy.Policy.Expanding)  # the tier height plus the card's spare height
-        self.recognition_plan.setSizePolicy(policy)
-        for index in range(plan_columns.count()):
-            plan_columns.setStretch(index, 1)
-        right.addWidget(self.recognition_plan)
+        self.recognition_plan.restore_requested.connect(self.pairing.restore)
+        self.recognition_plan.switched.connect(lambda _role, on: self.pairing.switch_review(on))
+        plan_block = PlanPanel(self.plan_controls, self.recognition_plan)
+        plan_block.zoomed.connect(self._schedule_home_fit)
         # 兼容属性：旧测试/逻辑引用（内容由 _refresh_asr_summary 同步）
         self.recognition_summary = QLabel("")
         self.recognition_summary.hide()
@@ -5551,28 +5218,36 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self.run_next_action.hide()
         self.recognition_action = AnimatedButton("")
         self.recognition_action.hide()
-        # Right two thirds: one card — plan, AI, content & terms, language —
-        # and the left project card takes exactly that height.
+
+        from .home_ai_widgets import HomeAiCard
+        self.home_process_card = HomeAiCard()
+        language_panel = self._build_subtitle_language_row()
+        # The four frames stand on the same lines (home_paint.columns); the project card at the left
+        # takes exactly their height.
+        settings_card = QWidget()
+        settings_card.setObjectName("homeSettingsCard")
+        self.home_settings_card = settings_card
         produce = QVBoxLayout(settings_card)
         produce.setContentsMargins(0, 0, 0, 0)
-        produce.setSpacing(0)
-        # 2026-11-10 (user: the right card ended above the left one): the card
-        # reaches the same bottom as the Studio card; spare height goes to the
-        # model cards, 内容与术语 keeps its compact height.
-        produce.addWidget(plan_block, 1)
-        produce.addWidget(self.home_process_card)
-        produce.addWidget(content_profile)
         self.settings_right_column = produce
-        # The slot preserves the original left-column width. The whole card
-        # stays inside the visible scroll viewport, including its own footer.
+        self.home_frames = (plan_block, self.home_process_card, self.content_profile_card, language_panel)
+        for frame in self.home_frames:
+            produce.addWidget(frame)
+        surface = QWidget()
+        surface.setObjectName("settingsSurface")
+        self.settings_surface = surface
+        surface_layout = QHBoxLayout(surface)
+        ui_zoom.set_layout(surface_layout, (0, 0, 0, 0), COLUMN_GAP)
+        # The slot keeps the left column's width. The card itself stays inside the visible scroll
+        # viewport, with its own button (StudioEntryPin).
         self.studio_entry_slot = QWidget()
         self.studio_entry_slot.setObjectName('studioEntrySlot')
-        self.studio_entry_slot.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.studio_entry_slot.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+        settings_card.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         studio_entry.setParent(self.studio_entry_slot)
-        left.addWidget(self.studio_entry_slot, 1)
-        surface_layout.addLayout(left, 1)
-        surface_layout.addWidget(settings_card, 2)
-        layout.addWidget(surface, 1)
+        surface_layout.addWidget(self.studio_entry_slot, 43)      # 516 : 1056 at the drawn size
+        surface_layout.addWidget(settings_card, 88)
+        stack.addWidget(surface)
 
         settings = self.legacy.RUNTIME_SETTINGS
         self.asr_panel = CollapsibleFrame(
@@ -6043,15 +5718,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # ------------------------------------------------------------
         # 首页只保留直接影响本批任务的 AI 智能断句入口。
         # ------------------------------------------------------------
-        from .home_ai_widgets import HomeAiCard
-
         self._tile_panels = [
             ("ai", self.ai_panel, "AI 智能断句", "fa5s.project-diagram"),
         ]
-        # 2026-10-22 (design B): one card under the recognition plan; it
-        # opens the AI settings dialog (_build_home_process_card).
-        self.setting_tiles = {"ai": HomeAiCard()}
-        self._build_home_process_card(self.setting_tiles["ai"])
+        self.setting_tiles = {"ai": self.home_process_card}
+        self._connect_ai_block(self.home_process_card)
         self._refresh_ai_summary()
         for key, panel, _t, _i in self._tile_panels:
             if key == "ai":
@@ -6167,7 +5838,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             records = home_records(self, studio)
         except (OSError, ValueError) as exc:
             bind_text(self.studio_entry_recent, '工程记录读取失败：{exc}', exc=exc)
-            self.studio_entry_card.set_cover_path("")
             return
         entries = checked_entries(self, records)
         by_path = {str(r.get("path")): r for r in records if isinstance(r, dict)}
@@ -6177,81 +5847,44 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         first = entries[0] if entries else {}
         name = first.get("name", "")
         bind_text(self.studio_entry_recent, "最近：{name}", name=name) if name else bind_text(self.studio_entry_recent, "最近：暂无工程")
-        card = getattr(self, "studio_entry_card", None)
-        if card is not None:
-            card.set_cover_image(first.get("cover_image"))
         hero = getattr(self, "studio_recent_hero", None)
         if hero is not None:
             key = (entries, current_language())
             if key != getattr(self, "_studio_recent_key", None):
                 self._studio_recent_key = key
                 self._studio_recent_entries = entries
-                hero.set_entry(entries[0] if entries else None)
-                # The cover is the current project; the list holds the other
-                # recent ones (2–4 by window height), and hovering a row previews it.
-                self.studio_recent_list.set_entries(entries[1:])
-                self.studio_recent_caption.setVisible(len(entries) > 1)
+                showcase = self.__dict__.get("home_showcase")
+                if showcase is not None:
+                    showcase.set_entries(entries)
+                else:
+                    hero.set_entry(entries[0] if entries else None)
+                    self.studio_recent_list.set_entries(entries)
 
-    def _sync_home_plan(self, tier: int) -> None:
-        """Compact model cards at a fixed height per window-height tier (home
-        C′, 2026-10-17); taller windows list one more recent project."""
-        height = ui_zoom.px(home_plan_height(tier) + getattr(self, "_home_plan_extra", 0))
-        # A recovery button wrapped under the badges may need a little more.
-        self.recognition_plan.setMinimumHeight(height)
-        self.recognition_plan.setMaximumHeight(height + ui_zoom.px(240))
-        ai_card = getattr(self, "setting_tiles", {}).get("ai")
-        if ai_card is not None:
-            ai_card.set_compact(tier == 0)  # short windows: one row, no feature tags
-        card = getattr(self, "studio_entry_card", None)
-        if card is not None:
-            card.schedule_recent_fit()
+    def _enter_workbench(self) -> None:
+        """进入字幕工作台: the project that is still open, else the one worked on last, else the library,
+        where a first one is made."""
+        studio = self.built_page("studio")
+        entries = self.__dict__.get("_studio_recent_entries") or []
+        if studio is not None and studio.project is not None:
+            self.open_studio_project()
+        elif entries:
+            self.open_studio_project(entries[0]["path"])
+        else:
+            self.open_studio_project(library=True)
 
     def _schedule_home_fit(self) -> None:
+        """Once more when the page has its real size (a row above the frames came or went)."""
         timer = getattr(self, "_home_fit_timer", None)
         if timer is None:
             timer = self._home_fit_timer = QTimer(self)
             timer.setSingleShot(True)
-            timer.setInterval(60)
+            timer.setInterval(0)
             timer.timeout.connect(self._fit_home_rhythm)
         timer.start()
 
     def _fit_home_rhythm(self) -> None:
-        """Share a tall window's spare height a little at a time — a roomier
-        drop zone (+40 px), taller model cards (+40 px) and up to 10 px more
-        room around the sections — instead of an empty strip under the cards
-        or one stretched card (home C′, 2026-10-17)."""
-        page = getattr(self, "settings_page_widget", None)
-        if page is None or not page.isVisible() or not hasattr(self, "_home_plan_layout"):
-            return
-        area = page.parentWidget()
-        while area is not None and not hasattr(area, "viewport"):
-            area = area.parentWidget()
-        viewport = area.viewport().height() if area is not None else page.height()
-        # Rate the page with the drop zone at its empty height: loading media
-        # only shrinks the drop zone and never re-flows the cards (the tutorial
-        # points at the language row right after its demo video loads).
-        frame = self.media_frame
-        drop_now = max(frame.minimumHeight(), min(frame.sizeHint().height(), frame.maximumHeight()))
-        drop_base = ui_zoom.px(88 if ui_zoom.logical(self.height()) >= 900 else 82)
-        natural = (page.layout().sizeHint().height() - (drop_now - drop_base)
-                   - getattr(self, "_home_room_px", 0))
-        room = max(0, min(40, round(ui_zoom.logical(viewport - natural) / 3.1)))  # 0..40 ≈ 0..125 px
-        # What is still left is shared above and below the cards (≤ 40 px above).
-        middle = max(0, min(40, round((ui_zoom.logical(viewport - natural) - room * 3.1) / 2)))
-        if (room, middle) == getattr(self, "_home_room", None):
-            return
-        self._home_room = (room, middle)
-        self._home_mid_space.changeSize(0, ui_zoom.px(2 + middle), QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
-        # 2026-11-10: 内容与术语 keeps its compact height; the model cards take its share.
-        step, self._home_drop_extra, self._home_plan_extra = room // 4, room, room + (room // 4) * 3
-        # Everything added outside the drop zone (its own extra is in drop_now).
-        self._home_room_px = ui_zoom.px(step + self._home_plan_extra + middle)
-        ui_zoom.set_layout(self._home_studio_layout, (20, 18 + step, 20, 18 + step), 12)
-        ui_zoom.set_layout(self._home_ai_layout, (0, step // 2, 0, step // 2), 0)
-        ui_zoom.set_layout(self._home_content_layout, (22, 12, 22, 12), 8)
-        self._sync_home_plan(getattr(self, "_home_tier", (1,))[0])
-        if not getattr(self, "media_paths", None):
-            self._apply_media_mode(False)
+        from .home_page import fit_home
+        fit_home(self, settled=True)
 
     def _refresh_readiness_bar(self, plan_items) -> None:
         """Missing items as buttons that open their fix, and the reason the
@@ -6259,11 +5892,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         layout = getattr(self, "readiness_chips_layout", None)
         if layout is None:
             return
+        from .home_paint import ThickButton
         from .ui_recognition import _ROLE_LABELS
         language = getattr(self, "_ui_language", current_language())
         self._last_plan_items = list(plan_items)
-        # Narrow windows name the role only; the tooltip keeps the detail.
-        compact = ui_zoom.logical(self.width()) < 1600
         media_missing = not getattr(self, "media_paths", None)
         items = []
         if media_missing:
@@ -6278,7 +5910,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # 2026-11-20 (user: while a model is opened on Home, 选择素材 at the bottom left keeps
         # twitching and flashing): the plan is re-checked many times then, and every check deleted
         # and rebuilt the same chips. Unchanged chips stay as they are.
-        signature = (compact, language, tuple((kind, text) for kind, text, _handler in items), tuple(actions))
+        signature = (language, tuple((kind, text) for kind, text, _handler in items), tuple(actions))
         if signature == self.__dict__.get("_readiness_signature") and layout.count() == len(items):
             self._refresh_start_tooltip(media_missing, language)
             return
@@ -6288,19 +5920,18 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             if item.widget() is not None:
                 item.widget().hide()  # never left visible until the deferred delete
                 item.widget().deleteLater()
+        self.action_bar.chips = []
         for kind, text, handler in items:
-            chip = QPushButton(text.split(" · ")[0] if compact else text)
+            chip = ThickButton(text, role="script", height=34, depth=4, size=14.5, pad=14)
+            chip.whole, chip.brief = text, text.split(" · ")[0]
+            self.action_bar.chips.append(chip)
             chip.setToolTip(text)
-            chip.setProperty("uiZoomOwnSize", True)  # minimum follows its (zoomed) size hint
-            chip.setMinimumWidth(chip.sizeHint().width())
             chip.setObjectName("readinessChip")
             chip.setProperty("kind", kind)
-            chip.setProperty("flexibleWidth", True)
-            chip.setCursor(Qt.CursorShape.PointingHandCursor)
-            install_themed_icon(chip, "fa5s.file-import" if kind == "media" else "fa5s.exclamation-circle",
-                                "accent" if kind == "media" else "warning")
+            install_themed_icon(chip, "fa5s.file-import" if kind == "media" else "fa5s.exclamation-circle")
             chip.clicked.connect(handler)
             layout.addWidget(chip)
+        self.action_bar.fit_chips()     # a narrow bar names the role only; the tooltip keeps the detail
         self._refresh_start_tooltip(media_missing, language)
 
     def _refresh_start_tooltip(self, media_missing: bool, language) -> None:
@@ -6314,33 +5945,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             key=keys.display(start_key) if start_key else translate("未绑定", language))
         self.start_button.setToolTip(reason or start_tip)
 
-    def _preview_recent_project(self, index: int) -> None:
-        timer = getattr(self, "_studio_preview_timer", None)
-        if timer is None:
-            timer = self._studio_preview_timer = QTimer(self)
-            timer.setSingleShot(True)
-            timer.setInterval(140)
-            timer.timeout.connect(lambda: self._show_recent_project(0))
-        if index < 0:
-            timer.start()
-            return
-        timer.stop()
-        self._show_recent_project(index + 1)
-
-    def _show_recent_project(self, index: int) -> None:
-        """index 0 is the current project (cover); rows are 1 and 2."""
-        entries = getattr(self, "_studio_recent_entries", [])
-        if 0 <= index < len(entries):
-            self.studio_recent_hero.set_entry(entries[index])
-            self.studio_recent_list.set_current(index - 1)
-
-    def _build_home_process_card(self, tile) -> None:
-        """The AI card under the recognition plan (2026-10-22, design B): only
-        the way to set the AI up while it is not connected (the card and
-        内容与术语 turn blue-grey, the content columns go under frosted glass),
-        who does the work once it is. Settings open in a dialog."""
-        card = self.home_process_card
-        card.layout().addWidget(tile)
+    def _connect_ai_block(self, tile) -> None:
+        """The home page's AI block: the way in, the test and, without a key, what a key is."""
         self.ai_settings_button = tile.settings_button
         # 2026-10-15: the picture explainer for people who never heard of a key.
         self.ai_key_help_button = tile.help_button
@@ -6353,9 +5959,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         tile.settings_requested.connect(lambda: self._open_ai_settings_dialog())
         tile.test_requested.connect(self._test_ai_connection_from_home)
         tile.help_requested.connect(lambda: self._open_api_key_explainer())
-        from .home_ai_widgets import FrostOverlay
-        self.content_frost = FrostOverlay(self.content_terms_body, self.content_profile_card)
-        self.content_frost.activated.connect(lambda: self._open_ai_settings_dialog(enable_grouping=True))
         self._refresh_home_process_facts()
 
     def _open_api_key_explainer(self) -> None:
@@ -6430,28 +6033,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                               polish_on=polish_on, group_on=group_on,
                               auxiliary_ready=record.service_gate(saved) == record.READY)
         tile.set_view(view)
-        self._apply_ai_zone_lock(view.locked, record.service_gate(saved))
-
-    def _apply_ai_zone_lock(self, locked: bool, gate: str) -> None:
-        """Blue-grey AI card and 内容与术语 while the AI is not connected; the
-        content columns under frosted glass (2026-10-22, user)."""
-        frames = ((self.__dict__.get("home_process_card"), locked),
-                  (self.__dict__.get("content_profile_card"), False))
-        for frame, frame_locked in frames:
-            if frame is None or frame.property("aiLock") == frame_locked:
-                continue
-            frame.setProperty("aiLock", frame_locked)
-            for widget in (frame, *frame.findChildren(QWidget)):
-                widget.style().unpolish(widget)
-                widget.style().polish(widget)
-        frost = self.__dict__.get("content_frost")
-        if frost is not None:
-            frost.set_gate(gate)
-            # Local glossary/name fields remain available; online controls own their gates.
-            frost.set_active(False)
-            if gate != self.__dict__.get("_ai_zone_gate"):
-                frost.refresh()  # the columns' lock lines change with the gate
-        self._ai_zone_gate = gate
 
     def _primary_ai_editor(self):
         """The service form AI 设置 shows first: the shared one when both stages use one service."""
@@ -6516,8 +6097,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             with QSignalBlocker(terms):
                 terms.setChecked(saved)
             terms.setEnabled(True)
-            bind_text(terms, '使用本批已确认词库进行本地匹配；不需要启用 AI 断句。AI 校对与联网核验独立选择',
-                      property='toolTip')
         search, search_line = self.__dict__.get("term_search"), ''
         if search is not None:
             # 2026-12-11: with a service that cannot search, the switch could be
@@ -6530,15 +6109,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 with QSignalBlocker(search):
                     search.setChecked(False)
             search.setEnabled(searchable)
-        note = self.__dict__.get("term_search_note")
-        if note is not None:
-            bind_text(note, line or search_line or '仅本次任务启用；需可验证的搜索能力')
-            note.setProperty("tone", "warn" if line else "off")
-            note.style().unpolish(note)
-            note.style().polish(note)
-        unlock = self.__dict__.get("terms_unlock_button")
-        if unlock is not None:
-            unlock.setVisible(not ready or bool(unlock.property('addTerms')))
+            # Why it cannot be switched on, or what it does: the words the page has no room for.
+            bind_text(search, line or search_line or '仅本次任务启用；需可验证的搜索能力', property='toolTip')
         self._sync_translation_lock(ready)
         if was != gate:
             self._refresh_glossary_chips()
@@ -6565,39 +6137,15 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if index >= 0 and combo.currentIndex() != index:
             with QSignalBlocker(combo):
                 combo.setCurrentIndex(index)
-        # User (10-23): locked shut, in the lock colour with a lock, on 「只显示原文」
-        # (the saved choice is untouched and comes back once the AI is connected).
+        # User (10-23): locked on 「只显示原文」; the saved choice is untouched and comes back once the
+        # AI is connected. The segments show the lock, and a click on one opens the AI settings.
         combo.setEnabled(ready)
         combo.setProperty("aiLock", not ready)
-        original = combo.findData("original")
-        if original >= 0:
-            from PySide6.QtGui import QIcon
-            icon = QIcon()
-            if not ready:
-                import qtawesome as qta
-                from ..design.home_qss import ai_lock_palette
-                side = ui_zoom.px(14)
-                pixmap = qta.icon("fa5s.lock", color=ai_lock_palette(_active_theme_definition())["title"]).pixmap(
-                    QSize(side, side))
-                for mode in (QIcon.Mode.Normal, QIcon.Mode.Disabled):
-                    icon.addPixmap(pixmap, mode)
-            combo.setItemIcon(original, icon)
         bind_text(combo, '译文/双语：识别完成后用已配置的 AI 文字服务把字幕翻成所选语言（只发送字幕文字，不发送音频）；原文、说话人和时间保持不变。'
                   if ready else '连上 AI 才能翻译字幕；现在只显示原文，连上后恢复你选的', property='toolTip')
-        caption = self.__dict__.get("subtitle_output_caption")
-        if caption is not None:
-            bind_text(caption, '字幕显示' if ready else '字幕显示 · 连上 AI 才能翻译')
-            caption.setProperty("aiLock", not ready)
-        field = combo.parentWidget()
-        field = field if hasattr(field, "refresh_theme") else None
-        if field is not None:
-            field.setProperty("aiLock", not ready)   # the whole field takes the lock look (design A)
-        for widget in (field, combo, caption, getattr(field, "chevron", None)):
-            if widget is not None:
-                widget.style().unpolish(widget)
-                widget.style().polish(widget)
-        if field is not None:
-            field.refresh_theme()
+        choice = self.__dict__.get("subtitle_output_fields")
+        if choice is not None:
+            choice.refresh_theme()
 
     def _ai_settings_snapshot(self) -> dict:
         names = ("ai_polish", "ai_grouping", "prefer_arabic_numbers", "unified_glm", "share_key")
@@ -6882,84 +6430,22 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._ai_form_window = dialog
         return dialog
 
-    def _apply_media_mode(self, ready: bool) -> None:
-        """Empty: a one-row dashed drop zone (title, hint and formats, the
-        button at the right; home C′ 2026-10-17). Loaded: the compact row."""
-        layout = getattr(self, "media_row_layout", None)
-        if layout is None:
-            return
-        hero = not ready
-        for spacer in (self.media_lead_space, self.media_tail_space):
-            spacer.changeSize(0, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
-        self.media_kind_gap.changeSize(0 if hero else 20, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
-        layout.setStretch(self._media_text_index, 1)
-        self.media_kind_label.setVisible(not hero)
-        self.media_formats.setVisible(hero)
-        tall = ui_zoom.logical(self.height()) >= 900
-        icon = (48 if tall else 44) if hero else 36
-        self.media_type_icon.setFixedSize(icon, icon)
-        layout.setContentsMargins(*((24, 8, 24, 8) if hero else (12, 8, 12, 8)))
-        layout.setSpacing(16 if hero else 6)
-        if hero:
-            height = (88 if tall else 82) + getattr(self, "_home_drop_extra", 0)
-            self.media_frame.setMinimumHeight(height)
-            self.media_frame.setMaximumHeight(height)
-        else:
-            self.media_frame.setMinimumHeight(66)
-            self.media_frame.setMaximumHeight(16777215)
-        self.choose_media_button.setProperty("heroAction", hero)
-        install_themed_icon(self.choose_media_button, "fa5s.folder-open", "on_accent" if hero else "secondary")
-        install_themed_icon(self.link_download_button, "fa5s.link", "primary" if hero else "secondary")
-        # The row's state (empty / loaded) picks these buttons' rules.
-        for button in (self.choose_media_button, self.media_studio_button, self.link_download_button):
-            button.style().unpolish(button)
-            button.style().polish(button)
-        layout.invalidate()
-
-    def _style_home_icons(self) -> None:
-        icon = getattr(self, "studio_entry_icon", None)
-        if icon is None:
-            return
-        import qtawesome as qta
-        theme = _active_theme_definition()
-        zones = theme.zone_colors
-        icon.setPixmap(qta.icon("fa5s.closed-captioning", color=zones["studio"]).pixmap(QSize(20, 20)))
-        content_icon = getattr(self, "content_icon", None)
-        if content_icon is not None:
-            content_icon.setPixmap(qta.icon("fa5s.tags", color=zones["content"]).pixmap(QSize(18, 18)))
-        tile = getattr(self, "setting_tiles", {}).get("ai")
-        if tile is not None:
-            tile.refresh_theme()
-        # 2026-10-23 (home design A): the language row's chevrons and arrow chip.
-        arrow = self.__dict__.get("home_language_arrow")
-        if arrow is not None:
-            side = ui_zoom.px(14)
-            arrow.setPixmap(qta.icon("fa5s.arrow-right", color=zones["content"]).pixmap(QSize(side, side)))
-        for name in ("spoken_language_field", "translation_field", "punctuation_field"):
-            field = self.__dict__.get(name)
-            if field is not None and hasattr(field, "refresh_theme"):
-                field.refresh_theme()
-        output = self.__dict__.get("subtitle_output")
-        if output is not None and hasattr(output.parentWidget(), "refresh_theme"):
-            output.parentWidget().refresh_theme()
-
-
     def _action_bar(self):
-        from ..design.presentation import button_role
+        from .home_page import ActionBar, BAR, StatusLine
+        from .home_paint import ThickButton
         # Idle only exposes actions that can be performed in the current
         # state. Closing the application remains the window close action;
         # a task-running stop control is owned by the progress page.
-        bar = QFrame()
-        bar.setObjectName("actionBar")
+        bar = ActionBar()
+        ui_zoom.set_size(bar, fixed_h=BAR)
         bar_layout = QHBoxLayout(bar)
-        bar_layout.setContentsMargins(16, 10, 16, 10)
-        self.action_status = QLabel("")
-        self.action_status.setObjectName("statusGood")
+        ui_zoom.set_layout(bar_layout, (28, 0, 12, 0), 0)
+        self.action_status = StatusLine()
         bar_layout.addWidget(self.action_status)
         # 2026-10-08: what is missing, as clickable items that open the fix.
         self.readiness_chips_layout = QHBoxLayout()
-        self.readiness_chips_layout.setSpacing(6)
-        bar_layout.addSpacing(6)
+        self.readiness_chips_layout.setSpacing(8)
+        bar_layout.addSpacing(14)
         bar_layout.addLayout(self.readiness_chips_layout)
         bar_layout.addStretch(1)
         # Why start is unavailable, as a link to the fix (start stays disabled).
@@ -6971,34 +6457,20 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self.start_hint.hide()
         bar_layout.addWidget(self.start_hint)
         bar_layout.addSpacing(10)
-        studio_button = AnimatedButton("字幕工作台")
-        studio_button.setObjectName("studioFooterButton")
-        studio_button.setIcon(_icon("fa5s.closed-captioning"))
-        bind_text(studio_button, '进入已有字幕工程与后期工作台', property='toolTip')
-        studio_button.clicked.connect(lambda: self.open_studio_project(library=True))
-        self.studio_footer_button = studio_button
-        button_role(studio_button, "secondary", size="default")
-        self.start_button = AnimatedButton("开始生成字幕")
+        self.start_button = ThickButton("开始生成字幕", role="main", height=46, depth=5, size=18, width=336)
+        bind_text(self.start_button, "开始生成字幕")
         self.start_button.setObjectName("primary")
-        install_themed_icon(self.start_button, "fa5s.play-circle", "on_accent")
-        self.start_button.setIconSize(QSize(24, 24))
-        self.start_button.setMinimumWidth(220)
-        button_role(self.start_button, "primary", size="large")
-        self.start_button.setProperty("homeGenerate", True)
-        self.start_button.setMinimumWidth(320)
+        install_themed_icon(self.start_button, "fa5s.play-circle")
         self.start_button.setShortcut(QKeySequence("Ctrl+Return"))
         bind_text(self.start_button, '开始生成字幕 (Ctrl+Enter)', property='toolTip')
         _bind_home_shortcuts(self, bar)
         self.start_button.clicked.connect(self._start_run)
-        # The dedicated Studio card owns this entrance; retain the attribute
-        # for callers without a second competing footer action.
-        studio_button.setParent(bar)
-        studio_button.hide()
         # 2026-10-14 匹配文稿: the user's own line-broken script, timed by the
         # character-timestamp model only (no other model, no AI).
-        self.script_match_button = AnimatedButton("匹配文稿")
+        self.script_match_button = ThickButton("匹配文稿", role="script", height=46, depth=5, size=17, width=170)
+        bind_text(self.script_match_button, "匹配文稿")
         self.script_match_button.setObjectName("homeScriptMatch")
-        button_role(self.script_match_button, "secondary", size="large", icon="fa5s.align-left")
+        install_themed_icon(self.script_match_button, "fa5s.align-left")
         bind_text(self.script_match_button, '已有断好句的文稿：只用字级时间对齐，不跑其他识别模型或 AI', property='toolTip')
 
         def open_script_match():
@@ -7006,8 +6478,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             open_home_script_match(self)
         self.script_match_button.clicked.connect(open_script_match)
         bar_layout.addWidget(self.script_match_button)
-        bar_layout.addSpacing(10)
+        bar_layout.addSpacing(12)
         bar_layout.addWidget(self.start_button)
+        bar.others = [self.action_status, self.script_match_button, self.start_button]
         self.action_bar = bar
         return bar
 
@@ -8970,8 +8443,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if not hasattr(self, "media_frame"):
             return
         self.media_frame.setProperty("dropActive", bool(active))
-        self.media_frame.style().unpolish(self.media_frame)
-        self.media_frame.style().polish(self.media_frame)
+        self.media_frame.update()
         if hasattr(self, "drop_overlay"):
             self.drop_overlay.set_active(bool(active))
 
@@ -8992,6 +8464,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 button.setText(tr(label))
                 button.setMinimumWidth(0)
             ui_zoom.set_size(self.language_combo, min_w=100)
+            # The nested rows still hold the width of the words before these.
+            self.header_nav_pair.layout().invalidate()
+            self.header_nav_stack.invalidate()
+            self.header_nav_slot.updateGeometry()
             self.header_content.layout().invalidate()
             compact = (ui_zoom.logical(self.width()) < 1050 or self.header_content.width()
                        < self.header_content.layout().sizeHint().width())
@@ -9029,17 +8505,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         studio = self.built_page("studio")
         if studio is None or self.pages.currentWidget() is not studio:
             self.apply_density()
-        # The model cards fit their names and status line in a 0 ms pass after a resize (and the
-        # names to the cards' new height): run those now too, or the picture shows the old names.
-        plan = self.__dict__.get("recognition_plan")
-        if plan is not None:
-            try:
-                for card in getattr(plan, "cards", {}).values():
-                    if getattr(card, "_resize_layout_pending", False):
-                        card._settle_resize_layout()
-                plan._sync_identity_height()
-            except Exception:  # noqa: BLE001 - a picture slightly off is better than no start
-                pass
         timer = getattr(self, "_home_fit_timer", None)
         if timer is not None and timer.isActive():
             timer.stop()
@@ -9358,51 +8823,25 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if studio is not None and self.pages.currentWidget() is studio:
             return
         # Breakpoints in 100% pixels: a zoomed page takes the smaller window's layout.
-        width, height = ui_zoom.logical(self.width()), ui_zoom.logical(self.height())
-        comfortable = width >= 1600
-        tier = 2 if height >= 1150 else 1 if height >= 900 else 0
-        zoom = ui_zoom.zoom_percent()
-        if hasattr(self, "recognition_plan") and getattr(self, "_home_tier", None) != (tier, comfortable, zoom):
-            previous = getattr(self, "_home_tier", None)
-            self._home_tier = (tier, comfortable, zoom)
-            # 2026-10-17 (user, home C′): compact model cards at their natural
-            # height per tier; the card profile follows that height.
-            self._sync_home_plan(tier)
-            if hasattr(self, "media_row_layout") and (previous or (None,))[0] != tier:
-                self._apply_media_mode(bool(getattr(self, "media_paths", None)))
-                if not self.media_paths:
-                    self._style_media_summary()
-        if hasattr(self, "_home_plan_layout"):
+        comfortable = ui_zoom.logical(self.width()) >= 1600
+        if "home_frames" in self.__dict__:
+            from .home_page import fit_home
+            fit_home(self)
             self._schedule_home_fit()
-        # Recognition cards also depend on their current height, so let that
-        # lightweight cached path run on every resize.
-        if hasattr(self, "recognition_plan"):
-            self.recognition_plan.apply_density(comfortable)
-        if hasattr(self, "page_subtitle"):
-            # Narrow windows give the heading row to the plan toolbar.
-            self.page_subtitle.setVisible(comfortable)
         if getattr(self, "_density_comfortable", None) is not comfortable and hasattr(self, "_last_plan_items"):
             self._refresh_readiness_bar(self._last_plan_items)
         if self._density_comfortable is comfortable:
             return
         self._density_comfortable = comfortable
-        if hasattr(self, "settings_surface"):
-            # Use a minimum; allow layout-driven growth on tall windows.
-            self.settings_surface.setMinimumHeight(320 if comfortable else 300)
-        if hasattr(self, "setting_tiles"):
-            for tile in self.setting_tiles.values():
-                tile.apply_density(comfortable)
         workshop = self.built_page("workshop")
         if workshop is not None:
             workshop.apply_density(comfortable)
 
     def refresh_theme_palette(self) -> None:
         """Refresh MainWindow-owned inline colors after a global theme switch."""
-        if hasattr(self, "media_name") and hasattr(self, "media_drop_hint"):
-            if self.settings_scroll.isVisible():
-                self._style_media_summary()
-            else:
-                self._home_inline_theme_pending = True
+        tile = self.__dict__.get("home_process_card")
+        if tile is not None:
+            tile.refresh_theme()
         # The runtime-page active-tasks box is styled inline (not via the global
         # QSS), so it must be re-styled here too. A second same-name definition
         # used to shadow this call and left the box on its build-time theme.
@@ -9411,49 +8850,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self._restyle_progress_page()
         else:
             self._progress_inline_theme_pending = True
-        frost = self.__dict__.get("content_frost")
-        if frost is not None:
-            frost.refresh()  # the frosted picture and its tint follow the theme
-
-    def _style_media_summary(self) -> None:
-        theme = _active_theme_definition()
-        ready = bool(getattr(self, "media_paths", None))
-        if hasattr(self, "media_type_icon"):
-            import qtawesome as qta
-
-            # Ready: check on the success chip; empty: brand import glyph.
-            icon = (qta.icon("fa5s.check", color=theme.on_vivid) if ready
-                    else qta.icon("fa5s.file-import", color=theme.accent_text))
-            self.media_type_icon.setPixmap(icon.pixmap(QSize(18, 18)))
-            # Descendant rules keyed on the card's [empty] state need a re-polish.
-            self.media_type_icon.style().unpolish(self.media_type_icon)
-            self.media_type_icon.style().polish(self.media_type_icon)
-        if hasattr(self, "media_ready_badge"):
-            self.media_ready_badge.setVisible(ready)
-        self._apply_media_mode(ready)
-        if hasattr(self, "media_type_icon") and not ready:
-            glyph = max(24, round(self.media_type_icon.width() * 0.42))
-            self.media_type_icon.setPixmap(
-                qta.icon("fa5s.file-import", color=theme.accent_text).pixmap(QSize(glyph, glyph)))
-        self.media_name.setStyleSheet(
-            emphasis_qss(f"font-size: {16 if ready else 19}px; font-weight: 600; color: {theme.text};")
-        )
-        self.media_drop_hint.setStyleSheet(
-            f"color: {theme.text_secondary}; font-size: 13px;"
-        )
-        self._style_home_icons()
-        if hasattr(self, "media_origin_label"):
-            self.media_origin_label.setStyleSheet(
-                emphasis_qss(f"color:{theme.accent}; font-size:12px; font-weight:700;")
-            )
 
     def _refresh_media_summary(self):
         language = getattr(self, "_ui_language", current_language())
         ready = bool(self.media_paths)
         self._render_next_step()
         self.media_frame.setProperty("empty", not ready)
-        self.media_frame.style().unpolish(self.media_frame)
-        self.media_frame.style().polish(self.media_frame)
         # P1-4：运行期间（含准备/取消）开始按钮保持禁用，
         # 避免切页重选素材等路径重新启用它。
         self.start_button.setEnabled(ready and not self._run_in_progress)
@@ -9474,7 +8876,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         else:
             bind_text(self.media_name, '把视频或音频拖到这里')
             self.media_name.setToolTip("")
-            bind_text(self.media_drop_hint, '支持多选；也可以点击右侧“选择素材”')
+            from ..media.media_intake import SUPPORTED_MEDIA_SUFFIXES
+            formats = sorted(suffix.lstrip(".").upper() for suffix in SUPPORTED_MEDIA_SUFFIXES)
+            bind_text(self.media_drop_hint, '支持多选，也可以点右边选择。{formats}', formats="、".join(formats))
             bind_text(self.header_status, '● {status}', status=tr('等待素材'))
         if hasattr(self, "media_origin_label"):
             self.media_origin_label.setVisible(
@@ -9482,7 +8886,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             )
         from ..glossary.auto_domain_matcher import sync_intake
         sync_intake(self)
-        self._style_media_summary()
+        from .home_page import show_material_state
+        show_material_state(self, ready)
         self.start_button.setEnabled(ready and not self._run_in_progress)
         if hasattr(self, "_refresh_asr_summary"):
             self._refresh_asr_summary()
@@ -9628,13 +9033,20 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self.project_profile_combo.blockSignals(True)
         self.project_profile_combo.clear()
         self.project_profile_combo.addItem(tr("自定义方案"), "")
-        for profile in self.profile_store.list():
+        self._project_profiles = self.profile_store.list()
+        for profile in self._project_profiles:
             label = profile.name + (' · ' + tr('自定义方案') if profile.recognition_plan == 'custom' else '')
             self.project_profile_combo.addItem(label, profile.id)
             self.project_profile_combo.setItemData(self.project_profile_combo.count()-1, True, Qt.ItemDataRole.UserRole+175)
         index = self.project_profile_combo.findData(selected_id)
         self.project_profile_combo.setCurrentIndex(max(0, index))
         self.project_profile_combo.blockSignals(False)
+        self._refresh_pairing()
+
+    def _refresh_pairing(self) -> None:
+        """推荐搭配 over the model cards: which set is in use and what differs from it."""
+        if self.__dict__.get("pairing") is not None and self.__dict__.get("recognition_plan") is not None:
+            self.pairing.refresh()
 
     @navigation_timed('home.profile_snapshot')
     def _profile_configuration(self) -> dict:
@@ -9648,17 +9060,18 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             llm_config_ref = str(self.group_editor.model.currentText() or "")
         except Exception:
             pass
+        asr = self._asr_values_to_keep()
         return {
             "recognition_plan": str(self.recognition_mode_combo.currentData() or "custom"),
-            "primary_asr": str(self.primary_asr_backend.currentData() or ""),
-            "timestamp_model": str(self.firered_asr_backend.currentData() or ""),
-            "evidence_model": str(self.qwen_asr_backend.currentData() or ""),
+            "primary_asr": str(asr["primary_asr_backend"] or ""),
+            "timestamp_model": str(asr["firered_asr_backend"] or ""),
+            "evidence_model": str(asr["qwen_asr_backend"] or ""),
             "llm_enabled": llm_enabled,
             "llm_config_ref": llm_config_ref,
             "llm_config": self._llm_profile_configuration(),
             # 2026-09-19 方案独立轮：ASR 细参数（provider/protocol/model/url/风格等）
             # 随方案深拷贝快照保存——此前只有一个全局槽，改 A 必改 B。
-            "asr_config": copy.deepcopy(self._asr_values()),
+            "asr_config": asr,
             "glossary_ids": self._enabled_glossary_ids(),
             "language": current_language(),
             "subtitle_mode": str(studio.get("subtitle_mode", "monolingual")),
@@ -9844,6 +9257,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self._apply_profile_controls(profile, persist=False)
         finally:
             self._applying_profile = False
+        if self.__dict__.get("pairing") is not None:
+            self.pairing.show_saved()       # also the models whose files are still to be downloaded
         usage_warning = ''
         if mark_used:
             try:
@@ -9939,13 +9354,13 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._refresh_workshop_after_asr_change()
 
     def _new_project_profile(self) -> None:
-        name, accepted = QInputDialog.getText(self, tr('新建方案'), tr('方案名称：'))
+        name, accepted = QInputDialog.getText(self, tr('新建一套'), tr('给这套起个名字：'))
         if not accepted or not name.strip():
             return
         try:
             profile = self.profile_store.create(name.strip(), **self._profile_configuration())
-        except ValueError as exc:
-            QMessageBox.information(self, tr('无法新建方案'), str(exc))
+        except ValueError:
+            QMessageBox.information(self, tr('没有存成'), tr('已经有一套叫这个名字了。'))
             return
         # 用户显式创建/采用 = 全局上次使用（2026-09-20：否则重启回旧方案）。
         self.profile_store.set_last_selected(profile.id)
@@ -9953,7 +9368,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
 
     def _save_project_profile_as(self) -> None:
         source = self.current_project_profile
-        name, accepted = QInputDialog.getText(self, tr('另存为方案'), tr('新方案名称：'))
+        name, accepted = QInputDialog.getText(self, tr('存成我的搭配'), tr('给这套起个名字：'))
         if not accepted or not name.strip():
             return
         try:
@@ -9961,26 +9376,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 profile = self.profile_store.create(name.strip(), **self._profile_configuration())
             else:
                 profile = self.profile_store.save_as(source.id, name.strip(), **self._profile_configuration())
-        except (KeyError, ValueError) as exc:
-            QMessageBox.information(self, tr('无法另存方案'), str(exc))
+        except (KeyError, ValueError):
+            QMessageBox.information(self, tr('没有存成'), tr('已经有一套叫这个名字了。'))
             return
         self.profile_store.set_last_selected(profile.id)
         self._apply_project_profile(profile, mark_used=False)
-
-    def _rename_project_profile(self) -> None:
-        profile = self.current_project_profile
-        if profile is None:
-            return
-        name, accepted = QInputDialog.getText(self, tr('重命名方案'), tr('方案名称：'), text=profile.name)
-        if not accepted or not name.strip():
-            return
-        try:
-            profile = self.profile_store.rename(profile.id, name.strip())
-        except ValueError as exc:
-            QMessageBox.information(self, tr('无法重命名'), str(exc))
-            return
-        self.current_project_profile = profile
-        self._refresh_project_profile_combo(profile.id)
 
     def _update_project_profile(self) -> bool:
         profile = self.current_project_profile
@@ -9998,40 +9398,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._refresh_project_profile_combo(profile.id)
         bind_text(self.profile_recommendation, translate('已更新方案：', getattr(self, '_ui_language', current_language())) + profile.name)
         return True
-
-    def _delete_project_profile(self) -> None:
-        profile = self.current_project_profile
-        if profile is None:
-            return
-        answer = QMessageBox.question(self, tr('删除方案'), tr('删除“{value0}”？模型文件不会被删除。', value0=profile.name))
-        if answer != QMessageBox.StandardButton.Yes:
-            return
-        self.profile_store.delete(profile.id)
-        self.current_project_profile = None
-        self._refresh_project_profile_combo()
-        bind_text(self.profile_recommendation, translate('方案已删除；当前配置仍保留。', getattr(self, '_ui_language', current_language())))
-
-    def _show_project_profile_menu(self) -> None:
-        menu = QMenu(self)
-        new_action = menu.addAction(_icon("fa5s.plus"), "新建")
-        save_as_action = menu.addAction(_icon("fa5s.copy"), "另存为")
-        update_action = menu.addAction(_icon("fa5s.save"), "更新当前 Profile")
-        rename_action = menu.addAction(_icon("fa5s.pen"), "重命名")
-        delete_action = menu.addAction(_icon("fa5s.trash-alt"), "删除")
-        has_profile = self.current_project_profile is not None
-        for action in (update_action, rename_action, delete_action):
-            action.setEnabled(has_profile)
-        chosen = menu.exec(self.project_profile_manage.mapToGlobal(self.project_profile_manage.rect().bottomLeft()))
-        callbacks = {
-            new_action: self._new_project_profile,
-            save_as_action: self._save_project_profile_as,
-            update_action: self._update_project_profile,
-            rename_action: self._rename_project_profile,
-            delete_action: self._delete_project_profile,
-        }
-        callback = callbacks.get(chosen)
-        if callback:
-            callback()
 
     def _apply_recognition_plan_from_ui(self, _index: int = -1) -> None:
         if getattr(self, "_applying_recognition_plan", False) or getattr(self, "_applying_profile", False):
@@ -10055,11 +9421,15 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 self._set_backend_combo(self.primary_asr_backend, primary)
                 self._set_backend_combo(self.firered_asr_backend, timeline)
                 self._set_backend_combo(self.qwen_asr_backend, review)
-                if plan.api_provider and self.__dict__.get("qwen_asr_api_provider") is not None:
-                    provider_index = self.qwen_asr_api_provider.findData(plan.api_provider)
+                if plan.cloud and self.__dict__.get("qwen_asr_api_provider") is not None:
+                    desk = self.__dict__.get("pairing")
+                    service = desk.service_for(plan.cloud) if desk is not None else plan.api_provider
+                    provider_index = self.qwen_asr_api_provider.findData(service)
                     if provider_index >= 0:
                         self.qwen_asr_api_provider.setCurrentIndex(provider_index)
-                    self._apply_asr_preset_fields(plan.api_provider)
+                    self._apply_asr_preset_fields(service)
+                    if not plan.cloud_model.is_it(service, self.qwen_asr_api_model.text()):
+                        self.qwen_asr_api_model.setText(ASR_API_PRESETS[service]["model"])
             finally:
                 self._applying_recognition_plan = False
             self._mark_asr_configuration_dirty()
@@ -10093,13 +9463,17 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         「使用后要提醒配置」). Once per plan and session; a saved key stays silent."""
         from ..providers.llm_config import read_asr_api_key
         url = self.qwen_asr_api_url.text().strip() if self.__dict__.get("qwen_asr_api_url") is not None else ""
-        if read_asr_api_key(plan.api_provider, url)[0]:
+        chosen = self.__dict__.get("qwen_asr_api_provider")
+        service = str(chosen.currentData() or "") if chosen is not None else ""
+        if plan.cloud_model is None or not plan.cloud_model.is_it(service):
+            service = plan.api_provider
+        if read_asr_api_key(service, url)[0]:
             return
         reminded = self.__dict__.setdefault("_plan_key_reminded", set())
         if plan.key in reminded:
             return
         reminded.add(plan.key)
-        QTimer.singleShot(0, lambda: self._open_api_setup_guide(plan.api_provider))
+        QTimer.singleShot(0, lambda: self._open_api_setup_guide(service))
 
     def _refresh_recognition_recommendation(self) -> None:
         if not hasattr(self, "recognition_mode_combo"):
@@ -10109,7 +9483,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                     if self.__dict__.get("recognition_language") is not None else "")
         provider = (str(self.qwen_asr_api_provider.currentData() or "")
                     if self.__dict__.get("qwen_asr_api_provider") is not None else None)
-        key = matching_plan(primary, timeline, review, language, provider=provider)
+        model = self.qwen_asr_api_model.text() if self.__dict__.get("qwen_asr_api_model") is not None else None
+        key = matching_plan(primary, timeline, review, language, provider=provider, model=model)
         blocker = bool(getattr(self, "_applying_recognition_plan", False))
         if not blocker:
             self._show_plan_choice(key)
@@ -10131,6 +9506,13 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                     bind_text(self.profile_recommendation, '这套自定义配置可从右侧菜单保存为方案。')
                 else:
                     self.profile_recommendation.clear()
+
+    def _showcase_rect(self):
+        """The picture on Home's workbench card, on the desktop: the library's cards come from it."""
+        hero = self.__dict__.get('studio_recent_hero')
+        if hero is None or not hero.isVisible() or not hero.entry:
+            return None
+        return QRect(hero.mapToGlobal(QPoint()), hero.size())
 
     def _home_page_active(self) -> bool:
         stack = getattr(self, "pages", None)
@@ -10300,56 +9682,23 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         refresh_summary = getattr(self, '_refresh_asr_summary', None)
         if callable(refresh_summary):
             refresh_summary()
-        refresh_picks = getattr(self, "_refresh_content_quick_picks", None)
-        if callable(refresh_picks):
-            refresh_picks()
+        content = self.__dict__.get("home_content")
+        if content is not None:
+            content.reload()
 
-    def _refresh_content_quick_picks(self) -> None:
-        """Reload the recent content names (library / history mutations)."""
-        try:
-            self._content_quick_names = list(self.legacy.load_runtime_game_history())[:6]
-        except (OSError, ValueError, TypeError, AttributeError):
-            self._content_quick_names = []
-        self._sync_content_quick_picks()
+    def _build_subtitle_language_row(self):
+        """字幕语言与输出: the spoken language, what the subtitles show and their punctuation.
 
-    def _sync_content_quick_picks(self, *_args) -> None:
-        picks = getattr(self, "content_quick_picks", None)
-        if picks is None:
-            return
-        current = self.legacy.canonicalize_runtime_game_name(self.game_box.currentText())
-        picks.set_items(getattr(self, "_content_quick_names", []), current)
-
-    def _build_subtitle_language_row(self, layout):
-        """Spoken language and subtitle output, chosen before a task starts.
-
-        2026-10-21 (user: three dropdowns that all pick a language, and none
-        says which is the speech and which the subtitles): every dropdown has a
-        caption — 视频里说的话 → 字幕显示 (翻译成 only while translating), 标点 —
-        the output choices name no language, and one line under the row says
-        what the subtitles will show.
-
-        2026-10-23 (home design A): each dropdown is a filled field with its
-        caption inside and a round chevron; an arrow chip joins the spoken
-        language to the subtitles, and the summary is a pill with an eye.
+        2026-12-20 (丙2): the two choices of three are segments, the three languages filled fields on the
+        same lines (home_language_panel). 译成 and 语气 stay in their places while nothing is translated
+        and say so, instead of appearing and moving the rest. The dropdowns stay the data.
         """
-        from .home_widgets import LanguageField
-        label = QLabel("字幕语言与输出")
-        label.setObjectName("homeLanguageTitle")
-        label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        row = QHBoxLayout()
-        row.setSpacing(10)
-
-        def column(caption, widget, stretch=0, into=None):
-            """One filled field: the caption inside, over its dropdown."""
-            box = LanguageField(caption, widget)
-            (into if into is not None else row).addWidget(box, stretch)
-            return box
-
-        # One row with its own title (home C′, 2026-10-17).
-        row.addWidget(label, 0, Qt.AlignmentFlag.AlignVCenter)
-        row.addSpacing(6)
+        from .home_language_panel import LanguageField, LanguagePanel, PlainCombo, SegmentedChoice, refilled_combo
+        host = QWidget(self.settings_page_widget)       # for the parts that are only kept, never shown
+        host.hide()
+        layout = QVBoxLayout(host)
         saved = dict((self.legacy.RUNTIME_SETTINGS or {}).get("subtitle_language") or {})
-        self.recognition_language = FramelessPopupCombo()
+        self.recognition_language = PlainCombo()
         # 简体中文 / 繁体中文 (2026-10-19): one Chinese recognition; "zh-Hant" is
         # saved as recognition_language "zh" + chinese_script "zh-Hant".
         for text, value in (("自动识别语言", "auto"), ("简体中文", "zh"), ("繁体中文", "zh-Hant"),
@@ -10363,7 +9712,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self.subtitle_output.addItem(tr(text), value)
         # Translation target (any language other than the source, 2026-10-14);
         # native names like the UI language menu. Refilled by _sync_translation_targets.
-        self.translation_script = user_text(FramelessPopupCombo())
+        self.translation_script = user_text(PlainCombo())
         from ..subtitle_rules.subtitle_translation import TARGET_LABELS, TARGETS
         for value in TARGETS:
             self.translation_script.addItem(TARGET_LABELS[value], value)
@@ -10371,53 +9720,31 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                                     (self.subtitle_output, "output", "original"),
                                     (self.translation_script, "translation_script", "zh-Hans")):
             combo.setCurrentIndex(max(0, combo.findData(saved.get(key, default))))
-            combo.setObjectName("homeLanguageCombo")
-        self.spoken_language_field = column("视频里说的话", self.recognition_language, 1)
-        arrow = QLabel()
-        arrow.setObjectName("homeLanguageArrow")
-        arrow.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        ui_zoom.set_size(arrow, fixed_w=30, fixed_h=30)
-        self.home_language_arrow = arrow
-        row.addWidget(arrow, 0, Qt.AlignmentFlag.AlignVCenter)
-        # 字幕显示 and 翻译成 in one box (the tutorial points at both at once).
-        self.subtitle_output_fields = QWidget()
-        self.subtitle_output_fields.setObjectName("homeLanguageGroup")
-        output_row = QHBoxLayout(self.subtitle_output_fields)
-        output_row.setContentsMargins(0, 0, 0, 0)
-        output_row.setSpacing(10)
-        output_box = column("字幕显示", self.subtitle_output, 1, output_row)
-        self.subtitle_output_caption = output_box.caption
-        self.translation_field = column("翻译成", self.translation_script, 1, output_row)
+        self.spoken_language_field = LanguageField("视频里说", self.recognition_language)
+        self.translation_field = LanguageField("译成", self.translation_script, idle="翻译时才用")
         # 2026-12-08: the tone of the translation (built-in styles, the user's own, or 自己写…).
         # It is the style the translation window last used; recognition reads it when it translates.
-        from .home_widgets import refilled_combo
         self.translation_style = user_text(refilled_combo(self._sync_translation_styles))
-        self.translation_style.setObjectName("homeLanguageCombo")
-        self.translation_style_field = column("译文语气", self.translation_style, 1, output_row)
+        self.translation_style_field = LanguageField("语气", self.translation_style, idle="翻译时才用")
         self.translation_style.activated.connect(self._translation_style_picked)
         bind_text(self.translation_style, '翻译出来的语气：选一套，或选「自己写…」写提示词', property='toolTip')
-        row.addWidget(self.subtitle_output_fields, 2)
-        self._subtitle_language_row = row
         # 2026-10-13: punctuation default for new tasks (display/export only).
         from ..subtitle_rules.punctuation_style import MODE_ADD, MODE_NONE, MODE_ORIGINAL, default_mode_for_new_tasks
         self.subtitle_punctuation = FramelessPopupCombo()
-        self.subtitle_punctuation.setObjectName("homeLanguageCombo")
         for text, value in (("不添加标点（去问叹号）", MODE_ORIGINAL), ("添加标点", MODE_ADD), ("纯文字（去标点）", MODE_NONE)):
             self.subtitle_punctuation.addItem(tr(text), value)
         self.subtitle_punctuation.setCurrentIndex(max(0, self.subtitle_punctuation.findData(
             default_mode_for_new_tasks(self.legacy.RUNTIME_SETTINGS))))
         bind_text(self.subtitle_punctuation, '新任务的字幕标点；文稿不变，工作台里随时能换', property='toolTip')
-        self.punctuation_field = column("字幕标点", self.subtitle_punctuation, 1)
+        # The tutorial points at this choice for "what do the subtitles show".
+        self.subtitle_output_fields = SegmentedChoice(
+            self.subtitle_output, {"original": "原文", "bilingual": "双语", "translation": "只要翻译"}, name="字幕显示")
+        self.subtitle_output_fields.blocked.connect(lambda: self._open_ai_settings_dialog(enable_grouping=True))
+        self.punctuation_field = SegmentedChoice(
+            self.subtitle_punctuation, {MODE_ORIGINAL: "不加标点", MODE_ADD: "加标点", MODE_NONE: "纯文字"}, name="字幕标点")
         bind_text(self.recognition_language, '自动：按转写里的文字判断说的是哪种语言（只有汉字不算日语证据）。中文以外的语言都改用 Qwen3-ForcedAligner 对齐字词时间，需在模型工坊下载。', property='toolTip')
         bind_text(self.subtitle_output, '译文/双语：识别完成后用已配置的 AI 文字服务把字幕翻成所选语言（只发送字幕文字，不发送音频）；原文、说话人和时间保持不变。', property='toolTip')
         bind_text(self.translation_script, '译文语言', property='toolTip')
-        # Long choices (German, Russian…) must not widen the page: the dropdowns may shrink and
-        # elide in a narrow window; the open list always shows the whole text.
-        for combo in (self.recognition_language, self.subtitle_output, self.translation_script, self.translation_style,
-                      self.subtitle_punctuation):
-            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            combo.setMinimumContentsLength(6)
-        layout.addLayout(row)
         # 2026-11-26 (user: nobody can tell what these three do): the language
         # guard row (严格语言模式 / 自动修复异常语言 / 备用模型复核 + 修复档位)
         # is no longer shown. Strict + auto repair stay on, backup review off,
@@ -10481,13 +9808,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         layout.addWidget(self._language_repair_limits)
         self._language_repair_limits.hide()   # 2026-11-26: hidden with the guard row
         self._language_repair_profile.currentIndexChanged.connect(self._subtitle_language_changed)
-        from .home_widgets import MarkedPill
         # 2026-11-10 (user: the lines under the row are only hints, remove them
-        # for a cleaner home): the "字幕会显示" pill and the hint line are no
+        # for a cleaner home): the "字幕会显示" line and the hint line are no
         # longer shown. Their texts are still kept up to date (tests, audits).
-        self.subtitle_language_summary = MarkedPill(mark="fa5s.eye")
-        self.subtitle_language_summary.setObjectName("homeLanguageSummary")
-        layout.addWidget(self.subtitle_language_summary, 0, Qt.AlignmentFlag.AlignLeft)
+        self.subtitle_language_summary = QLabel("")
+        layout.addWidget(self.subtitle_language_summary)
         self.subtitle_language_summary.hide()
         self.subtitle_language_hint = QLabel("")
         self.subtitle_language_hint.setObjectName("homeTermState")
@@ -10516,8 +9841,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         layout.addWidget(self.aligner_download_button)
         for combo in (self.recognition_language, self.subtitle_output, self.translation_script, self.subtitle_punctuation):
             combo.currentIndexChanged.connect(self._subtitle_language_changed)
+        panel = LanguagePanel(self.subtitle_output_fields, self.punctuation_field,
+                              (self.spoken_language_field, self.translation_field, self.translation_style_field))
         self._subtitle_language_changed(save=False)
-
+        return panel
 
     def _subtitle_language_options(self):
         if self.__dict__.get("recognition_language") is None:
@@ -10598,17 +9925,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self._refresh_asr_summary()   # the timeline card names the model for this language
         translating = options["subtitle_output"] != "original"
         self.translation_script.setEnabled(translating)
-        style_field = self.__dict__.get("translation_style_field")
-        if style_field is not None:
-            style_field.setVisible(translating)
-            if translating:
-                self._sync_translation_styles()
-        # 2026-10-21: 翻译成 shows only while translating; the output choices name
-        # no language — the line under the row says it in words.
-        field = self.__dict__.get("translation_field")
-        if field is not None:
-            field.setVisible(translating)
-            self._subtitle_language_row.setStretchFactor(self.subtitle_output_fields, 3 if translating else 1)
+        style = self.__dict__.get("translation_style")
+        if style is not None:
+            style.setEnabled(translating)
+            self._sync_translation_styles()
         summary = self.__dict__.get("subtitle_language_summary")
         if summary is not None:
             from ..subtitle_rules.subtitle_translation import TARGET_LABELS
@@ -11006,6 +10326,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         return (shown("primary_asr_backend", "none"), shown("firered_asr_backend", "off"),
                 shown("qwen_asr_backend", "off"))
 
+    def _asr_values_to_keep(self) -> dict:
+        """The models to save: one whose files are still to be downloaded stays chosen, although its
+        selector shows 已关闭 / 未选择 until they are there."""
+        keys = ("primary_asr_backend", "firered_asr_backend", "qwen_asr_backend")
+        return {**self._asr_values(), **dict(zip(keys, self._shown_asr_backends()))}
+
     def recognition_role_state(self, backends=None, provider=None) -> dict:
         """Per role what the home card shows: effective backend, name, readiness and model.
 
@@ -11045,8 +10371,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         }
         timeline_short = {
             "local": "FireRedASR2-AED",
-            "qwen_aligner": "Aligner",
-            "mlx_qwen_aligner": "Aligner",
+            "qwen_aligner": "Qwen3 对齐 Ultra",
+            "mlx_qwen_aligner": "Qwen3 对齐",
             "mfa_aligner": "MFA",
             "cohere_aligner": "Cohere Transcribe 2",
             "cohere_aligner_nano": "Cohere 2 Nano",
@@ -11054,6 +10380,13 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             "paraformer": "Paraformer",
             "off": translate("已关闭", language),
         }
+        from ..providers.mai_transcribe import display_name as mai_display_name
+        from ..recognition.recognition_plans import CLOUD_MODELS
+
+        def cloud_name(models) -> str:
+            service, model = str(models.get("qwen_asr_api_provider") or ""), str(models.get("qwen_asr_api_model") or "")
+            return (next((cloud.name for cloud in CLOUD_MODELS.values() if model and cloud.is_it(service, model)), "")
+                    or mai_display_name(model))
         models_cfg = dict(self.legacy.RUNTIME_SETTINGS.get("models", {}) or {})
         typed_key = self.qwen_asr_api_key.text()
         if provider and provider != str(models_cfg.get("qwen_asr_api_provider") or ""):
@@ -11080,12 +10413,15 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             primary_short["api"] = api_label
             # 2026-12-09 (user): the card names the model, not the service it is
             # bought through: "MAI 2.5" large, "OpenRouter" under it.
-            from ..providers.mai_transcribe import display_name as mai_display_name
-            mai_title = mai_display_name(models_cfg.get("qwen_asr_api_model"))
-            if mai_title:
+            # 2026-12-20: the same for every cloud model the pairings name (Qwen-Audio 3.1, MOSS Pro).
+            cloud_title = cloud_name(models_cfg)
+            if cloud_title:
                 channel = ASR_API_PRESETS.get(str(models_cfg.get("qwen_asr_api_provider") or "")) or {}
                 service = translate(str(channel.get("short") or ""), language)
-                primary_short["api"] = f"{mai_title} · {service}" if service else mai_title
+                service = service.replace(cloud_title, "").strip(" ·")      # 「MOSS Pro 云端」 under 「MOSS Pro」
+                primary_short["api"] = f"{cloud_title} · {service}" if service else cloud_title
+        if qwen_backend == "api":
+            review_short["api"] = cloud_name(models_cfg) or review_short["api"]
         from ..recognition.recognition_choices import cloud_asr_readiness
         key_ready, block_reason = cloud_asr_readiness(models_cfg, typed_key=typed_key)
         # 2026-10-14: the timeline card names what really runs for the spoken
@@ -11122,8 +10458,14 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                                         "ko": "字幕语言是韩语，{value0} 只用于中文"}.get(
                                            spoken, "字幕语言是英语，{value0} 只用于中文"), value0=timeline_name)
             timeline_name = translate(language_stage["name"], language)
-        timeline_short = dict(timeline_short, **{timeline_backend: timeline_name})
         installed = self._cached_home_model_keys()
+        if timeline_backend == "qwen_aligner":
+            # One name for the aligner, whatever the language: Ultra, unless only the first version is here.
+            first_only = (models_cfg.get("qwen_alignment_profile") != "ultra-v5" and "qwen_aligner" in installed
+                          and "qwen_ultra_aligner" not in installed)
+            timeline_name = translate("Qwen3 对齐" if sys.platform == "darwin" else "Qwen3 对齐（兼容）" if first_only
+                                      else "Qwen3 对齐 Ultra", language)
+        timeline_short = dict(timeline_short, **{timeline_backend: timeline_name})
         # The files each choice needs, from the selectors' own lists. A copy
         # kept here lacked the Apple Silicon (MLX) choices, so on a Mac the
         # downloaded Qwen3 aligner always said 需要下载 (2026-10-28).
@@ -11195,9 +10537,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 # The sheet's thin rows name the service only; the model id stays in the tooltip.
                 preset = ASR_API_PRESETS.get(str(models_cfg.get("qwen_asr_api_provider") or "qwen31_filetrans")) or {}
                 short = str(preset.get("short") or short)
-                if role == "primary":
-                    from ..providers.mai_transcribe import display_name as mai_display_name
-                    short = mai_display_name(models_cfg.get("qwen_asr_api_model")) or short
+                short = cloud_name(models_cfg) or short
             roles[role] = {
                 "backend": backend, "name": translate(labels.get(backend, backend), language),
                 "short": translate(short, language),
@@ -11238,6 +10578,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                         '当前采用 CPU 路线；MPS 设备可用性与模型算子支持分开验证，模型 MPS 适配尚未验证。',
                         'CPU is selected. MPS device availability and model/operator support require separate validation; model MPS support is not verified.',
                         '現在は CPU を使用します。MPS の利用可否とモデル／演算子の対応は別々に検証します。モデルの MPS 対応は未検証です。'))
+            self._refresh_pairing()
 
         feedback = self._refresh_glossary_chips()
         if hasattr(self, "action_status"):
@@ -11253,30 +10594,22 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 refresh_bar(plan_items)
             glossary_on = bool(feedback and self.terms.isChecked())
             glossary_warning = glossary_on and feedback.warns
+            self.action_status.setToolTip(feedback.description() if glossary_on else "")
             if problems or glossary_warning:
                 self.action_status.setObjectName("statusWarn")
                 if glossary_warning:
-                    message = (tr('词库未生效（0 词）') if not feedback.effective
-                               else tr('词库可用 {count} 词', count=feedback.effective))
-                    text = "⚠ " + message
-                    if problems:
-                        text += " · " + translate("开始前还需处理：", language)
+                    text = (tr('词库未生效（0 词）') if not feedback.effective
+                            else tr('词库可用 {count} 词', count=feedback.effective))
                 else:
-                    text = "⚠ " + translate("开始前还需处理：", language)
+                    text = tr("开始前还需处理：")
             elif self._home_scan_status and any(
                     role["status_key"] == self._home_scan_status for role in state["roles"].values()):
                 self.action_status.setObjectName("statusWarn")
                 text = tr("正在检查本地模型…") if self._home_scan_status == "检查中" else tr("本地模型检查失败，请打开模型工坊重试")
             else:
                 self.action_status.setObjectName("statusGood")
-                text = "✔ " + tr('识别方案已就绪')
-                if glossary_on:
-                    text += " · " + feedback.description()
-                if not getattr(self, "media_paths", None):
-                    text += " · " + translate("开始前还需：", language)
+                text = (tr('识别模型与 {count} 个词库已就绪', count=feedback.selected) if glossary_on else tr('识别模型已就绪'))
             self.action_status.setText(text)
-            self.action_status.style().unpolish(self.action_status)
-            self.action_status.style().polish(self.action_status)
 
     # ------------------------------------------------------------ P0 background preload (after first paint, never on click)
     def _scan_export_encoders(self):
@@ -11897,13 +11230,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
 
     @navigation_timed('home.glossary')
     def _refresh_glossary_chips(self, *, selection_receipt=False):
-        if not hasattr(self, "glossary_chips_layout"):
+        if self.__dict__.get("home_content") is None:
             return
-        while self.glossary_chips_layout.count():
-            item = self.glossary_chips_layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
         enabled = self._enabled_glossary_ids()
         terms_on = bool(getattr(getattr(self, "terms", None), "isChecked", lambda: False)())
         hint = getattr(self, 'term_hint', None)
@@ -11921,17 +11249,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 self._home_term_feedback = SelectionFeedback.from_summary(summary, legacy=self.legacy)
                 self._home_term_summary_key = key
             feedback = self._home_term_feedback
-        for identity in enabled:
-            chip = AnimatedButton("")
-            chip.setObjectName("glossaryChip")
-            display = self._glossary_display_name(identity)
-            chip.setText(f"{display}  ×")
-            bind_text(chip, translate('点击移出本批词库', current_language()), property='toolTip')
-            chip.clicked.connect(
-                lambda _checked=False, value=identity: self._remove_glossary(value)
-            )
-            self.glossary_chips_layout.addWidget(chip)
-        self.glossary_chips_layout.addStretch(1)
+        self.home_content.refresh()
         if hasattr(self, "batch_glossary_status"):
             if feedback and terms_on:
                 names = [self._glossary_display_name(identity) for identity in enabled[:3]]
@@ -11944,7 +11262,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 bind_text(self.batch_glossary_status, '术语增强 ON · 未选择词库，本次暂不应用')
             else:
                 bind_text(self.batch_glossary_status, translate('术语增强 OFF', current_language()))
-            bind_text(self.add_glossary_button, '管理术语库')
         state = getattr(self, "term_state_label", None)
         if state is not None:
             if feedback and terms_on:
@@ -11960,16 +11277,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 bind_text(state, '启用后用于专名、角色名与错词修正')
                 tone = "off"
             state.setProperty("tone", tone)
-            state.style().unpolish(state)
-            state.style().polish(state)
-        quick_action = getattr(self, 'terms_unlock_button', None)
-        if quick_action is not None:
-            add_terms = bool(terms_on and feedback and feedback.empty and not feedback.effective)
-            if quick_action.property('addTerms') != add_terms:
-                quick_action.setProperty('addTerms', add_terms)
-                bind_text(quick_action, '去术语库加词' if add_terms else '去设置 AI')
-                quick_action.setIcon(_icon("fa5s.book-open" if add_terms else "fa5s.key"))
-            quick_action.setVisible(add_terms or getattr(self, '_ai_gate_state', '') != 'ready')
+            bind_text(self.terms, '使用本批已确认词库进行本地匹配；不需要启用 AI 断句。AI 校对与联网核验独立选择。\n{summary}',
+                      property='toolTip', summary=state.text())
+        # A chosen glossary without a single word: the link says what to do about it.
+        empty = bool(terms_on and feedback and feedback.empty and not feedback.effective)
+        bind_text(self.add_glossary_button, '去词库加词' if empty else '管理词库')
         if show_receipt:
             self._show_glossary_selection_hint(feedback)
         return feedback
@@ -12082,7 +11394,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             return False
         try:
             qk = self.qwen_asr_api_key.text().strip()
-            av = self._asr_values()
+            av = self._asr_values_to_keep()
             # Provider-scoped ASR key persistence: key belongs to provider+base_url, not to model id.
             try:
                 if qk:
@@ -12118,6 +11430,14 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self.asr_save_status.style().unpolish(self.asr_save_status)
         self.asr_save_status.style().polish(self.asr_save_status)
         self._asr_config_dirty = False
+        self._keep_in_active_profile(av)
+        if self.__dict__.get("pairing") is not None:
+            self.pairing.keep_base_of_change()
+        self._refresh_workshop_after_asr_change()
+        self._refresh_asr_summary()
+        return True
+
+    def _keep_in_active_profile(self, av) -> None:
         # 隐式保存（保存按钮/工坊应用/API 预设/识别启动/Studio 弹窗回写）同步
         # 当前方案的 ASR 快照——只更新激活方案，其他方案不受影响。
         active = getattr(self, "current_project_profile", None)
@@ -12132,9 +11452,6 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                     self._refresh_project_profile_combo()
             except Exception:
                 pass
-        self._refresh_workshop_after_asr_change()
-        self._refresh_asr_summary()
-        return True
 
     def _refresh_ai_summary(self):
         if getattr(self, '_recognition_page_deferred', False):
@@ -12523,9 +11840,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._interaction_busy_until = time.perf_counter() + .35
         # Full CRUD is a resident page. The lightweight per-batch selector
         # remains in _pick_glossaries().
-        self.term_library_page.workspace_navigation.set_active("terms")
-        self._switch_page(self.term_library_page)
-        self._after_page_motion(self.term_library_page, self.term_library_page.prepare_for_show)
+        page = self.term_library_page
+        self._switch_page(page)
+        if page.page_settled():
+            self._after_page_motion(page, page.prepare_for_show)
+        else:
+            page.prepare_for_show()    # 2026-12-21: built under the old page's picture, which waits for it
 
     def _ensure_runtime_environment(self):
         """Offer Repair Mode when preflight fails.  Versions stay in details."""
@@ -13973,6 +13293,13 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                     or payload.get('state') != prior.get('state'))
         return False
 
+    def _announce_cloud_reuse(self, event):
+        told = (self.__dict__.get('_active_job_id'), event.media_index)
+        if self.__dict__.get('_cloud_reuse_told') == told:
+            return  # once per file: short requests for gaps report it too
+        self._cloud_reuse_told = told
+        self._append_feed("缓存", '沿用上次的云端转写，没有重新上传，不会重复计费', BLUE)
+
     def _handle_event(self, event):
         active_job = getattr(self, '_active_job_id', '')
         if active_job and str(getattr(event, 'job_id', '') or '') != active_job:
@@ -14165,7 +13492,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             # must not stand in for the captions of the others meanwhile.
             guard = context.get('handoff_guard') if context else None
             if (context and (not callable(guard) or guard()) and not context.get("audio_lanes")
-                    and not context.get("recognition_range_ms")):
+                    and not context.get("recognition_range_ms")
+                    and not (context.get("snapshot") or {}).get("merge_in_studio")):
                 self.studio_page.apply_recognition_cue_delta(event.payload)
             cue_count = len(event.payload.get("cues", ()) or ())
             label = "最终字幕" if event.payload.get("state") == "final" else "临时转写（待校对）"
@@ -14229,6 +13557,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 self._feed_stage(event)
             else:
                 self._append_feed("失败", join_text((tr(event.label) if event.label else Path(event.media_path).name, tr(event.error))), CORAL)
+        elif event.kind == "cloud_transcript_reused" or (
+                event.kind == "cache_hit" and event.payload.get("stage") == "primary_api"):
+            self._announce_cloud_reuse(event)
         elif event.kind == "cache_hit":
             stage = event.payload.get("stage", "")
             self._append_feed("缓存", tr('复用 {stage}，跳过重复计算', stage=tr(stage)), BLUE)
@@ -14866,7 +14197,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 if prepared is not None:
                     self._pending_update = prepared
                 self.close()
-            return guard is None or guard.confirm('退出应用', on_saved=resume_close)
+            on_saved = self.close if sys.platform == 'darwin' else resume_close
+            return guard is None or guard.confirm('退出应用', on_saved=on_saved)
 
     def _finish_repair_close(self):
         self._repair_close_pending = False

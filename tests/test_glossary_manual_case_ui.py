@@ -48,21 +48,28 @@ def page(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("old,canonical", [("berlin", "BerLIN"), ("s0pp", "S0pp"), ("zhe", "Zhe")])
-@pytest.mark.parametrize("action", ["add", "edit"])
-def test_forms_persist_case_revision_and_reopen_same_canonical(page, old, canonical, action):
+def test_the_box_keeps_the_confirmed_case_and_says_the_word_is_there(page, old, canonical):
+    """Another case of a confirmed word is no new word: the card changes it (the test below)."""
+    library_id = page._library_key()
+    legacy.add_learned_mapping(library_id, old, old)
+    page.refresh_current_game()
+    page.word_box.take_text(canonical)
+    assert [(word.target, word.state, word.on) for word in page.word_box.found.words] == [(old, "known", False)]
+    page.word_box.remember_now()
+    assert page.word_box.text.toPlainText() == canonical
+    assert page._unified_term_rows()[0]["term_text"] == old
+
+
+@pytest.mark.parametrize("old,canonical", [("berlin", "BerLIN"), ("s0pp", "S0pp"), ("zhe", "Zhe")])
+def test_the_edited_case_is_saved_and_reopens_the_same(page, old, canonical):
     library_id = page._library_key()
     legacy.add_learned_mapping(library_id, old, old)
     original = snapshot_glossaries(legacy, [library_id])
     page.refresh_current_game()
-    if action == "add":
-        page.term_editor.setText(canonical)
-        page.add_term_button.click()
-    else:
-        page._show_edit_sheet(legacy.learned_mappings_for_game(library_id)[0])
-        page.edit_canonical.setText(canonical)
-        page.edit_save_button.click()
+    page._show_edit_sheet(legacy.learned_mappings_for_game(library_id)[0])
+    page.edit_canonical.setText(canonical)
+    page.edit_save_button.click()
     APP.processEvents()
-    assert page.term_editor.text() == ""
     assert page._unified_term_rows()[0]["term_text"] == canonical
     reopened = TermLibraryDialog(page.owner, page_mode=True)
     try:

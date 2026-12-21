@@ -54,6 +54,7 @@ class SidePanelCombo(QComboBox):
 class FontFamilyCombo(QComboBox):
     def __init__(self, faces, parent=None):
         super().__init__(parent)
+        self._opening = False
         self.setEditable(True)
         self.setInsertPolicy(QComboBox.NoInsert)
         fit_side_panel_combo(self)
@@ -88,14 +89,37 @@ class FontFamilyCombo(QComboBox):
         widen_popup(self)
         super().showPopup()
 
+    def _popup_click(self, event):
+        # Windows can deliver the opening release outside the new popup.
+        # Finish the click on its original widget before giving the list focus.
+        kind = event.type()
+        if kind not in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease) or event.button() != Qt.LeftButton:
+            return False
+        if kind == QEvent.MouseButtonPress:
+            self._opening = True
+            self.setFocus(Qt.MouseFocusReason)
+        elif self._opening:
+            self._opening = False
+            if self.rect().contains(self.mapFromGlobal(event.globalPosition().toPoint())) and self.isEnabled():
+                self.showPopup()
+        else:
+            return False
+        event.accept()
+        return True
+
+    def mousePressEvent(self, event):  # noqa: N802
+        if not self._popup_click(event):
+            super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        if not self._popup_click(event):
+            super().mouseReleaseEvent(event)
+
     def eventFilter(self, watched, event):  # noqa: N802 - Qt override
         kind = event.type()
-        if watched is self.lineEdit() and kind == QEvent.Type.MouseButtonPress                 and event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
-            if not self.view().isVisible():
-                self.lineEdit().setFocus(Qt.FocusReason.MouseFocusReason)
-                self.showPopup()
-                return True
-        elif watched is self.view() and kind == QEvent.Type.KeyPress and self.view().isVisible():
+        if watched is self.lineEdit() and self._popup_click(event):
+            return True
+        if kind == QEvent.Type.KeyPress and watched is self.view() and watched.isVisible():
             text = event.text()
             if text and text.isprintable() and not event.modifiers() & (
                     Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier):

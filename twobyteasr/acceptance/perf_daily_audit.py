@@ -15,6 +15,7 @@ def run(window, output, check, wait_for):
     from ..projects.timing_journal import _encode
     from ..timeline.studio_clip_edit import ripple_ranges_command
     from ..test_isolation import require_isolated_paths
+    from .glossary_page_steps import remember
 
     require_isolated_paths("performance daily")
     path = Path(os.environ["TWOBYTEASR_STARTUP_PROJECT"]).resolve()
@@ -58,9 +59,7 @@ def run(window, output, check, wait_for):
     yield from wait_for(lambda: model.rowCount()==1 and model.data_for_row(0)["target"]=="紫藤", "search hits saved word")
     check("glossary search", library.listing.isVisible() and library.listing.isEnabled(), model.data_for_row(0)["target"])
     check("glossary paints", window.grab().save(str(output/"glossary.png")))
-    library.term_editor.setText("路标")
-    library.term_alias_editor.setText("路表")
-    library.add_single_term()
+    remember(library, "路标", "路表")
     library.search.setText("路标")
     yield from wait_for(lambda: model.rowCount()==1 and model.data_for_row(0)["target"]=="路标", "edited term readback")
     check("edited word persisted", any(r["to"]=="路标" for r in legacy.learned_mappings_for_game(identity)))

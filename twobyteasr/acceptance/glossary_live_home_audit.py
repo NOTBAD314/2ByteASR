@@ -386,8 +386,6 @@ def start(window, output):
             self.enter(ui.filename, 'ordinary-live-15-28')
             self.enter(ui.filename_prefix, ''); self.enter(ui.filename_suffix, '')
             self.enter(ui.directory, str(evidence/'video'))
-            if not ui.advanced_panel.isVisible():
-                self.click(ui.advanced_button)
             for control, value in ((ui.preset, 'custom'), (ui.quality, 'custom'), (ui.extension, 'mp4'), (ui.codec, 'h264'),
                     (ui.rate_control, 'crf'), (ui.encoder_preset, 'balanced'), (ui.audio, 'aac'), (ui.encoder, 'libx264')):
                 self.choose(control, value)

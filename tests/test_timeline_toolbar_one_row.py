@@ -104,7 +104,8 @@ def test_studio_bar_moves_tracks_media_and_transitions_into_more_and_adds_plus(a
     page = SubtitleStudioPage()
     app.processEvents()
     try:
-        assert page.add_subtitle_button.text() == ""
+        # 2026-12-20 (toolbar layout 甲): 「新增」 says what each button makes.
+        assert page.add_subtitle_button.text() == "字幕"
         for button in (page.media_pool_button, page.add_video_track_button, page.add_subtitle_track_button,
                        page.transition_button):
             assert button.isHidden() and button.parentWidget() is page
@@ -113,7 +114,7 @@ def test_studio_bar_moves_tracks_media_and_transitions_into_more_and_adds_plus(a
         texts = [action.text() for action in more.actions()]
         # 2026-11-10 (user): 编辑当前字幕 / 排版 / 素材与转场; new tracks only from "+",
         # AI commands only from「AI 工具」.
-        assert texts[-2:] == ["打开媒体池", page.transition_button.toolTip()]
+        assert texts[-3:] == ["打开媒体池", "镜头检测…", page.transition_button.toolTip()]
         assert "新建字幕轨" not in texts and not any("AI 断句" in text or "所有字幕操作" in text for text in texts)
         assert "排版" in texts and any("重新排版全部字幕" in text for text in texts)
         assert more.actions()[-1].menu() is page.transition_button.menu()
@@ -130,13 +131,18 @@ def test_studio_bar_moves_tracks_media_and_transitions_into_more_and_adds_plus(a
         options = page.timeline_options_button.menu()
         options.aboutToShow.emit()
         names = [action.text() for action in options.actions()]
-        assert names == [page.selection_center_toggle.accessibleName(), "波形", "缩略图", "跟随播放头", "自动吸附"]
+        # 2026-12-20 (toolbar layout 甲): every display switch left the bar and is listed here, then 次要角色.
+        assert [name for name in names if name] == [
+            "时间轴上显示", "波形", "缩略图", "频谱", "词时码", "待核时码", "声音事件", "编辑声音事件…",
+            "播放头与吸附", page.selection_center_toggle.accessibleName(), "跟随播放头", "自动吸附", "精细打轴",
+            "次要角色", "没有次要角色分组"]
         # Zoom commands appear only while folded off the bar; layout moved out.
         assert not any("缩小时间轴" in name or "排版" in name or "避让" in name for name in names)
         # Unchecking in the menu unchecks the switch.
         options.actions()[names.index("自动吸附")].setChecked(False)
         assert not page.snap_toggle.isChecked()
-        assert set(page._timeline_command_bar._fold_groups) == {"display", "layers", "cue"}
+        # No group folds away any more: a narrow bar shortens its buttons instead (timeline_bar_jia.STEPS).
+        assert page._timeline_command_bar._fold_groups == {} and page._timeline_bar_fit is not None
     finally:
         page.close_page()
         page.deleteLater()
@@ -192,18 +198,21 @@ def test_new_layers_are_made_from_the_bar_and_the_group_only_shrinks(app, monkey
     page.media_pool_panel._generate = lambda kind, **how: made.append((kind, how))
     try:
         bar = page._timeline_command_bar
-        group = bar._fold_groups["layers"]
+        group = page.new_layer_button.parentWidget()
+        assert group.property("commandGroup") == "layers"
         quick = [page.new_text_button, page.new_shape_button, page.new_paint_button]
         bar.resize(2600, bar.height())
         bar.refit()
         assert not any(button.isHidden() for button in (*quick, page.new_layer_button)) and not group.isHidden()
         answers = {}
-        for width in (1700, 2600, 1300, 1700, 1300):   # the same answer every time, whatever was folded before
+        for width in (1700, 2600, 900, 1700, 900):     # the same answer every time, whatever was folded before
             bar.resize(width, bar.height())
             bar.refit()
             answers.setdefault(width, [button.isHidden() for button in quick])
             assert [button.isHidden() for button in quick] == answers[width]
             assert not page.new_layer_button.isHidden() and not group.isHidden()
+        # 2026-12-20 (toolbar layout 甲): they are the last to give way, and only where one row needs it.
+        assert answers[1700] == [False, False, False] and answers[900] == [True, True, True]
         page.new_text_button.click()
         assert made == []                               # no project: told, nothing made
         monkeypatch.setattr(type(page), "project", object())

@@ -151,11 +151,23 @@ def close_pools():
             _retire(_pools.popitem()[1])
 
 
+def _this_computer(url) -> bool:
+    host = (urlsplit(url).hostname or '').lower()
+    return host in ('localhost', '::1') or host.startswith('127.')
+
+
 class _RequestSession(requests.Session):
     # Requests modifies cookie jars and redirect state. Do not share these
     # between callers. send is entered again with the actual redirected origin.
     def get_adapter(self, url):
         return self._current_adapter
+
+    def merge_environment_settings(self, url, proxies, stream, verify, cert):
+        direct = not proxies and _this_computer(url)        # requests fills ``proxies`` in place
+        settings = super().merge_environment_settings(url, proxies, stream, verify, cert)
+        if direct:
+            settings['proxies'] = {}        # a proxy elsewhere cannot reach back into this computer
+        return settings
 
     def send(self, request, **kwargs):
         adapter = _acquire(request, kwargs)

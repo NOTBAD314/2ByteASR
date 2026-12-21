@@ -83,9 +83,8 @@ def test_home_recovery(tmp_path, monkeypatch, built):
     layout = QVBoxLayout(card)
     win.studio_entry_recent = QLabel()
     win.studio_recent_hero = RecentProjectHero()
-    win.studio_recent_caption = QLabel("最近工程")
     win.studio_recent_list = RecentProjectList()
-    for w in (win.studio_entry_recent, win.studio_recent_hero, win.studio_recent_caption, win.studio_recent_list):
+    for w in (win.studio_entry_recent, win.studio_recent_hero, win.studio_recent_list):
         layout.addWidget(w)
     win.resize(440, 580)
     win.show()
@@ -97,7 +96,8 @@ def test_home_recovery(tmp_path, monkeypatch, built):
             time.sleep(.01)
         QTest.qWait(160)
         assert win.studio_recent_hero.entry["name"] == "工程 168"
-        assert win.studio_recent_list.entries[0]["name"] == "工程 167"
+        # The row starts with the one the cover shows (it has the ring), then the ones before it.
+        assert [entry["name"] for entry in win.studio_recent_list.entries[:2]] == ["工程 168", "工程 167"]
         assert len(win._loading_recent_entries()) == 12
         assert settings.exists() == built
         if os.environ.get("RECOVERY_SCREEN"):

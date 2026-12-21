@@ -94,13 +94,19 @@ def test_font_boxes_fill_the_panel_and_the_list_widens(app):
         _close(editor)
 
 
-def test_click_anywhere_in_the_font_box_opens_the_list_and_typing_searches(app):
+@pytest.mark.parametrize("arrow", [False, True])
+def test_click_anywhere_in_the_font_box_opens_the_list_and_typing_searches(app, arrow):
     editor = _editor(app)
     try:
         combo = editor.font_family
         edit = combo.lineEdit()
         assert not combo.view().isVisible()
-        QTest.mouseClick(edit, Qt.MouseButton.LeftButton, pos=QPoint(edit.width() // 3, edit.height() // 2))
+        target = combo if arrow else edit
+        pos = QPoint(combo.width() - 9, combo.height() // 2) if arrow else edit.rect().center()
+        QTest.mousePress(target, Qt.MouseButton.LeftButton, pos=pos)
+        app.processEvents()
+        assert not combo.view().isVisible()
+        QTest.mouseRelease(target, Qt.MouseButton.LeftButton, pos=pos)
         app.processEvents()
         assert combo.view().isVisible()
         QTest.keyClick(combo.view(), Qt.Key.Key_A)

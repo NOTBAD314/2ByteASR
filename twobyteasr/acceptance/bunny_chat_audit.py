@@ -282,6 +282,9 @@ def audit(win, output: Path, theme: str) -> int:
               standing.collapsed and not standing.isVisible() and puck.carrier.isVisible()
               and standing.fold_reason == 'start' and not standing._greeted)
         shot('00-bunny-standing')
+        # The walk goes through the small dialog box, then the column (what everyone starts with, 2026-12-21).
+        check('the column is the default view', standing.mode == 'thread')
+        standing.set_mode('dialog')
         from twobyteasr.app.bunny_head_bubble import reading_ms
         folded = puck._bubble()
         folded.reset()
@@ -419,15 +422,19 @@ def audit(win, output: Path, theme: str) -> int:
         card = chat()
         card.reveal_all()
         yield 0.3
-        check('the card floats above the window', card.floating and card.isWindow(), card.windowFlags())
-        inside = win.geometry().contains(card.geometry())
-        corner = win.geometry().right() - card.geometry().right()
+        expected_floating = sys.platform == 'win32'
+        check('the card uses the platform overlay', card.floating == expected_floating
+              and (card.isWindow() if expected_floating else card.parentWidget() is win), card.windowFlags())
+        window_rect = QRect(win.mapToGlobal(QPoint()), win.size())
+        card_rect = QRect(card.mapToGlobal(QPoint()), card.size())
+        inside = window_rect.contains(card_rect)
+        corner = window_rect.right() - card_rect.right()
         check('at the right inside the window', inside and 0 <= corner < 60,
-              [card.geometry().getRect(), win.geometry().getRect()])
+              [card_rect.getRect(), window_rect.getRect()])
         start = win.start_button
         start_rect = QRect(start.mapToGlobal(QPoint(0, 0)), start.size())
-        check('it leaves 「开始生成字幕」 uncovered', not start.isVisible() or not card.geometry().intersects(start_rect),
-              [card.geometry().getRect(), start_rect.getRect(), start.isVisible()])
+        check('it leaves 「开始生成字幕」 uncovered', not start.isVisible() or not card_rect.intersects(start_rect),
+              [card_rect.getRect(), start_rect.getRect(), start.isVisible()])
         check('兔白 stands beside the card', card.mascot is not None and card.mascot.isVisible())
         check('no AI: she says so and offers the AI settings',
               '找功能在哪里' in ''.join(lines(card)) and card.go_button.isVisible(), [lines(card), card.go_button.text()])
@@ -617,7 +624,7 @@ def audit(win, output: Path, theme: str) -> int:
         check('crossed-out words get a drawn line', bool(notes['joke_strike_lines']), notes['joke_strike_lines'])
         check('her words use the larger Maoken face', joke.font().family() == MAOKEN_FAMILY and joke.font().pixelSize() >= 18,
               notes['joke_font'])
-        check('the dialog box is the default view', card.mode == 'dialog' and card.box.isVisible())
+        check('the small dialog box is shown when chosen', card.mode == 'dialog' and card.box.isVisible())
         # She floated over to 「模型工坊」 when pointing at it, and comes back after a moment.
         check('pointing, she floats over to the place', card.puck is None or not card.puck.docked)
         yield lambda: card.puck is None or card.puck.docked
@@ -628,9 +635,9 @@ def audit(win, output: Path, theme: str) -> int:
         yield 0.3
         shot('05-thread')
         shot('05-thread-card', card)
-        painted = card.mascot.geometry().adjusted(card.mascot.pad_x, 0, -card.mascot.pad_x, 0)
-        check('in the thread 兔白 covers no words', not card.thread.geometry().intersects(painted),
-              [card.thread.geometry().getRect(), painted.getRect()])
+        order = card.thread.children()          # she looks over the page from behind it
+        check('in the thread 兔白 covers no words', card.mascot.parent() is card.thread
+              and order.index(card.mascot) < order.index(card.thread.page), card.mascot.geometry().getRect())
         from twobyteasr.app.tour_mascot import MarkedLabel
         bubbles = [label.source_html.replace(chr(0x2060), '') for label in card.thread.body.findChildren(MarkedLabel)]
         check('the thread shows the whole talk', any('模型去哪里下载' in text for text in bubbles)
@@ -825,11 +832,12 @@ def audit(win, output: Path, theme: str) -> int:
         bunny_chat.IDLE_DOZE_S = original_idle
         bunny_chat.ai_readiness = monkey_ready
 
-        before = card.pos() - win.pos()
+        before = card.mapToGlobal(QPoint()) - win.mapToGlobal(QPoint())
         win.move(win.pos() + QPoint(-40, -30))
         yield 0.5
-        check('the card follows the window', (card.pos() - win.pos() - before).manhattanLength() <= 2,
-              [(card.pos() - win.pos()).toTuple(), before.toTuple()])
+        relative = card.mapToGlobal(QPoint()) - win.mapToGlobal(QPoint())
+        check('the card follows the window', (relative - before).manhattanLength() <= 2,
+              [relative.toTuple(), before.toTuple()])
         from PySide6.QtCore import QEvent
         from PySide6.QtGui import QKeyEvent
         app.sendEvent(card, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))

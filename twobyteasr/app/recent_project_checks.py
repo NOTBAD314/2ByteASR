@@ -25,8 +25,8 @@ def read_project_cover(project, cover=''):
     reader = QImageReader(str(candidate))
     reader.setAutoTransform(True)
     size = reader.size()
-    if size.isValid():
-        reader.setScaledSize(size.scaled(640, 360, Qt.AspectRatioMode.KeepAspectRatio))
+    if size.width() > 960 or size.height() > 540:      # the home page shows it large
+        reader.setScaledSize(size.scaled(960, 540, Qt.AspectRatioMode.KeepAspectRatio))
     return str(candidate), reader.read()
 
 

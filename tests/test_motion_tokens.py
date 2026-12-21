@@ -32,7 +32,8 @@ def test_calm_springs_never_overshoot_and_settle_quickly():
 def test_nothing_runs_longer_than_the_plan_allows():
     for name, value in m.as_dict().items():
         if isinstance(value, dict) and 'ms' in value:
-            assert 100 <= value['ms'] <= 400, name
+            # The launch screen's end is a flight across the whole window, seen once per start (draft picked 2026-12-21).
+            assert 100 <= value['ms'] <= (650 if name == 'LAUNCH_LAND' else 400), name
 
 
 @pytest.fixture(scope='module')

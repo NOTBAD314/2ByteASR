@@ -9,9 +9,10 @@ from __future__ import annotations
 import os
 import sys
 import threading
+import time
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QRect, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout,
     QWidget,
@@ -243,8 +244,6 @@ TERM_LIBRARY_PAGE_QSS = NAVIGATION_QSS + f"""
 QWidget#termLibraryPage {{
     background: transparent;
 }}
-QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionModelName {{ font-size: 18px; }}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionModelName {{ font-size: 22px; }}
 QFrame#termWorkspaceSidebar {{
     background: #f4f1ea;
     border: 1px solid #ded7ca;
@@ -285,11 +284,8 @@ _VISIT_SLICE_MS = 25   # construction work per event-loop turn on a first visit
 
 
 class TermLibraryPage(QWidget):
-    """Resident workbench shell around the existing high-performance library."""
-
-    recognition_requested = Signal()
-    workshop_requested = Signal()
-    history_requested = Signal()
+    """The resident page round the library: a placeholder until it is built, then the library alone
+    (2026-12-21, draft 甲: its own two cards fill the page; 「返回字幕识别」 is in the header)."""
 
     def __init__(self, owner: "MainWindow", parent=None):
         super().__init__(parent or owner)
@@ -299,22 +295,7 @@ class TermLibraryPage(QWidget):
 
         outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(12)
-
-        from twobyteasr.design.ui_navigation import WorkspaceSidebar
-        sidebar = WorkspaceSidebar("terms", object_name="termWorkspaceSidebar")
-        side = sidebar.body
-        self.workspace_navigation = sidebar.navigation
-        self.workspace_navigation.recognition_requested.connect(self.recognition_requested)
-        self.workspace_navigation.workshop_requested.connect(self.workshop_requested)
-        self.workspace_navigation.history_requested.connect(self.history_requested)
-        # 2026-11-23 (user): the same sidebar as the workshop and the history - the current bundle
-        # and the model health (``bundle_summary``) - so the left column never changes between them.
-        from twobyteasr.local_models.bundle_summary import BundleSummaryPanel
-        self.bundle_panel = BundleSummaryPanel()
-        side.addWidget(self.bundle_panel, 1)
-        outer.addWidget(sidebar)
-
+        outer.setSpacing(0)
         self._content_layout = outer
         self.library = None
         self._placeholder = QFrame()
@@ -331,7 +312,6 @@ class TermLibraryPage(QWidget):
 
     def refresh_theme_palette(self) -> None:
         self.setStyleSheet(build_term_library_page_qss())
-        self.bundle_panel.refresh_theme_palette()
 
     def _pending(self):
         """The library widget under construction (2026-11-18); ``library`` stays
@@ -377,6 +357,9 @@ class TermLibraryPage(QWidget):
         def interrupted():
             return not isValid(self) or self.isVisible() or self.library is not None
 
+        def interrupted_by_visit():
+            return not isValid(self) or self.isVisible()
+
         if interrupted():
             return
         for name in _LIBRARY_MODULES:
@@ -407,6 +390,12 @@ class TermLibraryPage(QWidget):
         if os.environ.get('TWOBYTEASR_TERMS_PRESELECT', '1') != '0' and library.game_list.currentItem() is None:
             self._select_initial()
             yield
+        for _ in self._first_view_steps(library):
+            if interrupted_by_visit():
+                return
+            yield
+        if interrupted_by_visit():
+            return
         budget = GuiSlice(12)
         for widget in reversed(self.findChildren(QWidget)):
             if not isValid(self) or self.isVisible():
@@ -426,6 +415,39 @@ class TermLibraryPage(QWidget):
         library = self._pending()
         yield
         yield from library.construction_steps()
+        # 2026-12-21 (user: the page is not the same when entered and when loaded): the library
+        # takes the placeholder's place once, with its cards and counts, not part by part.
+        if library.game_list.currentItem() is None:
+            self._select_initial(library)
+            yield True
+        yield from self._first_view_steps(library)
+
+    def _first_view_steps(self, library):
+        """The selected library's cards, every sidebar count and the line about this batch; True
+        while a worker has them."""
+        from shiboken6 import isValid
+        yield from library.sidebar_count_steps()
+        deadline = time.monotonic() + 2.0
+        while (isValid(library) and time.monotonic() < deadline
+               and not (library.first_view_ready() and library.__dict__.get('_batch_shown') is not None)):
+            library._start_batch_summary()       # without the wait for a quiet moment of a seen page
+            yield True
+
+    def settle_first_frame(self):
+        """Called by the main window before this page's picture is taken (``_switch_page``)."""
+        if self.library is not None:
+            self.library.settle_first_frame()
+
+    def settle_hidden_page(self):
+        """The same on the hidden, prepared page (``idle_prepare.prerender_hidden_page``). Hidden
+        widgets are laid out only by a grab."""
+        if self.library is None:
+            return
+        # The texts of the selected library came after the language pass of ``_attach_library``.
+        apply_ui_language(self, getattr(self.owner, "_ui_language", current_language()))
+        for _ in range(3):
+            self.grab(QRect(0, 0, 1, 1))
+            self.library.settle_first_frame()
 
     def _build_after_first_frame(self):
         """A visit before the idle preparation finished: build in turns."""
@@ -443,33 +465,38 @@ class TermLibraryPage(QWidget):
                     self._select_initial()
                 return
             budget.resume()
-            for _ in steps:
-                if budget.due():
-                    QTimer.singleShot(0, self, run)
+            for waiting in steps:
+                if waiting or budget.due():
+                    QTimer.singleShot(8 if waiting else 0, self, run)
                     return
             self._building_queued = False
-            self._attach_library()
-            if self.isVisible():
-                self._select_initial()
+            self._show_built_library()
 
         run()
 
+    def _show_built_library(self):
+        """Replace the placeholder, if the page is already seen with one fade (``PageHold`` has its own)."""
+        from ..design.transitions import capture_page, is_held, start_page_crossfade
+        picture = capture_page(self) if self.isVisible() and not is_held(self) else None
+        self._attach_library()
+        self.library.settle_first_frame()
+        start_page_crossfade(self, picture)
+
     def page_settled(self) -> bool:
-        """The library is built and in place (the main window shows a page only then:
-        ``design.transitions.PageHold``), not the 「正在载入术语库…」 placeholder."""
-        return self.library is not None and not self.__dict__.get('_building_queued', False)
+        """The library is built and in place with its cards and counts (the main window shows a
+        page only then: ``design.transitions.PageHold``), not the 「正在载入术语库…」 placeholder."""
+        return (self.library is not None and not self.__dict__.get('_building_queued', False)
+                and self.library.first_view_ready())
 
     def prepare_for_show(self):
-        self.workspace_navigation.set_active("terms")
-        pending = self.__dict__.get('_pending_library')
-        if self.library is None and (pending is None or pending.construction_pending):
+        if self.library is None:
             # The placeholder (正在载入术语库…) stays up while the rest is built.
             self._build_after_first_frame()
             return
         self._select_initial()
 
-    def _select_initial(self):
-        library = self._ensure_library()
+    def _select_initial(self, library=None):
+        library = library or self._ensure_library()     # given: still out of sight (_visit_steps)
         current = library.game_list.currentItem()
         target = library._canonical(library.game_box_text())
         if target and (current is None or library._game_identity(

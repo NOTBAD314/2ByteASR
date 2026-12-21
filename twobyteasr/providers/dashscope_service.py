@@ -232,8 +232,11 @@ class TemporaryObject:
 class _MultipartBody(io.RawIOBase):
     """Form fields then the file, with a known length and a progress callback."""
 
-    def __init__(self, fields, filename, payload: bytes, progress=None, file_type='application/octet-stream'):
+    def __init__(self, fields, filename, payload: bytes, progress=None, file_type='application/octet-stream', stop=None):
         super().__init__()
+        # ``stop`` raises to end the upload before the next block is handed
+        # out; ``stopped`` then proves the closing boundary never left.
+        self._stop, self.stopped = stop, False
         self.boundary = '----2ByteASR' + uuid.uuid4().hex
         head = io.BytesIO()
         for name, value in fields:
@@ -269,6 +272,12 @@ class _MultipartBody(io.RawIOBase):
     def read(self, size=-1):
         if size is None or size < 0:
             size = self._total
+        if self._stop is not None and self._sent < self._total:
+            try:
+                self._stop()
+            except BaseException:
+                self.stopped = True
+                raise
         out = bytearray()
         while size > 0 and self._index < len(self._parts):
             part = self._parts[self._index]

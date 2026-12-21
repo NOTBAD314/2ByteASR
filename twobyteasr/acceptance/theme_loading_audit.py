@@ -430,7 +430,10 @@ def start(window, out):
             dialog = window._application_settings_dialog
             dialog.ensure_section('外观')
             yield .1
-            card = dialog.theme_gallery.card('grape')
+            QTimer.singleShot(0, dialog, dialog.theme_now.button.click)
+            yield lambda: any(w.objectName() == 'themePicker' and w.isVisible() for w in QApplication.topLevelWidgets())
+            picker = next(w for w in QApplication.topLevelWidgets() if w.objectName() == 'themePicker' and w.isVisible())
+            card = picker.gallery.card('grape')
             from PySide6.QtWidgets import QScrollArea
             node = card.parentWidget()
             while node is not None and not isinstance(node, QScrollArea):
@@ -446,10 +449,12 @@ def start(window, out):
             self.case['theme_stable_ms'] = (time.perf_counter()-self.case['start'])*1000
             self.end()
             for key in ('sand','graphite','warm','grape','sand'):
-                QTest.mouseClick(dialog.theme_gallery.card(key), Qt.MouseButton.LeftButton)
+                QTest.mouseClick(picker.gallery.card(key), Qt.MouseButton.LeftButton)
             yield lambda: theme_key() == 'sand' and not getattr(QApplication.instance(),'_theme_update_pending',False)
             self.check('rapid theme final selection wins', theme_key() == 'sand')
-            dialog.grab().save(str(out/'settings-theme.png'))
+            picker.grab().save(str(out/'settings-theme.png'))
+            picker.accept()
+            yield .1
             dialog.done(0)
             yield lambda: not dialog.isVisible()
             if self.result['font'] is not None:

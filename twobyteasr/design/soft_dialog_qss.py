@@ -17,13 +17,15 @@ def _tone(t, color, light, dark):
 
 @emphasized
 def build_settings_qss(t) -> str:
+    from .picture_theme import choice_of, glass
     selected = _tone(t, t.accent, 0.2, 0.3)
     hover = _tone(t, t.text, 0.05, 0.08)
     chip_hover = _tone(t, t.text, 0.06, 0.1)
     return f"""
 QDialog#applicationSettings {{ background: transparent; color: {t.text}; }}
 QWidget#settingsRoot {{ background: {t.surface}; border: 0; }}
-QFrame#settingsSidebar {{ background: transparent; border: 0; }}
+QFrame#settingsSidebar {{ background: {glass(t.key, t.surface, t.text) if choice_of(t.key) else "transparent"}; border: 0;
+    border-radius: 22px; }}
 QLabel#settingsSidebarTitle {{ font-family: {TITLE_FONT_STACK}; font-size: 22px; font-weight: 900;
     color: {t.text}; background: transparent; padding: 4px 10px 8px; }}
 QListWidget#settingsNavigation {{ background: transparent; border: 0; outline: 0; padding: 0; }}
@@ -31,7 +33,7 @@ QListWidget#settingsNavigation::item {{ min-height: 46px; padding: 0 8px; margin
     border-radius: 16px; color: {t.text_secondary}; font-size: 14px; }}
 QListWidget#settingsNavigation::item:hover {{ background: {hover}; color: {t.text}; }}
 QListWidget#settingsNavigation::item:selected {{ background: {selected}; color: {t.text}; }}
-QWidget#settingsSheet {{ background: {t.surface_elevated}; border: 0; border-radius: 22px; }}
+QWidget#settingsSheet {{ background: {glass(t.key, t.surface_elevated, t.text)}; border: 0; border-radius: 22px; }}
 QFrame#settingsHeader {{ background: transparent; border: 0; }}
 QLabel#settingsTip {{ background: {t.input_surface}; color: {t.text_secondary}; border-radius: 16px;
     padding: 9px 14px; font-size: 13px; font-weight: 400; }}

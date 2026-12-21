@@ -5,11 +5,14 @@ Split out of ``app/ui.py`` on 2026-10-15; ``ui`` still exports these names.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
+from ..design.home_colours import home_colours
 from ..design.themed_icons import install_themed_icon
 from ..i18n import bind_text
+from .home_paint import draw_glyph
 
 
 class BrandLabel(QLabel):
@@ -23,6 +26,28 @@ class BrandLabel(QLabel):
     def leaveEvent(self, event):
         self.hover_left.emit()
         super().leaveEvent(event)
+
+
+class HeaderWindowButton(QPushButton):
+    """Minimise, maximise or close, in the header's own ink."""
+
+    def paintEvent(self, _event):  # noqa: N802 - Qt override
+        home = home_colours()
+        closes = self.objectName() == "windowControlClose"
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        ink = home.header_ink
+        if self.underMouse() or self.isDown():
+            ground = QColor("#d13a3a" if closes else ink)
+            ground.setAlphaF(1.0 if closes else 0.26 if self.isDown() else 0.16)
+            ink = "#ffffff" if closes else ink
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(ground)
+            painter.drawRoundedRect(QRectF(self.rect()), 7, 7)
+        spec = self.property("_themed_icon")
+        if spec:
+            draw_glyph(painter, str(spec[0]), ink, QRectF(self.rect()).center(), self.iconSize().width())
+        painter.end()
 
 
 class WindowTitleBar(QFrame):
@@ -65,7 +90,7 @@ class WindowTitleBar(QFrame):
         row.addWidget(self.close_button)
 
     def _control_button(self, icon_name: str, tooltip: str, callback, *, close: bool = False):
-        button = QPushButton()
+        button = HeaderWindowButton()
         button.setObjectName("windowControlClose" if close else "windowControl")
         install_themed_icon(button, icon_name, "window_control")
         button.setIconSize(QSize(12, 12))

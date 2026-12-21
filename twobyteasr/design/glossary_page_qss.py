@@ -1,14 +1,13 @@
-"""Stylesheet of the redesigned term library page (2026-10-17, v2).
+"""Stylesheet of the term library page (2026-10-17; 2026-12-21: draft 甲「一个框」).
 
-v2 after the user found v1 unbalanced: one accent (the theme's), neutral
-surfaces in three steps, hairlines instead of nested boxes, underline tabs
-(painted by ``glossary_page_parts.PageTab``), a flat library list and a quiet
-table.  Every color is a role of the active theme.  Appended to the window
-sheet by ``theme_manager.apply_theme``, so its rules also override the older
-page rules in ``main_ui_theme.APP_QSS``.
+The page's own frames, buttons, fields and rows are painted (``glossary_plates``); here are the text
+fields inside them, the online libraries, the submission pages, the names drawer and the sheets. Every
+color is a role of the active theme or of ``home_colours``.  Appended to the window sheet by
+``theme_manager.apply_theme``, so its rules also override the older page rules in ``main_ui_theme.APP_QSS``.
 """
 from __future__ import annotations
 
+from .home_colours import home_colours, mix
 from .ui_theme import ThemeDefinition, hex_luminance
 from .typography import emphasized
 
@@ -21,7 +20,10 @@ def _mix(first: str, second: str, amount: float) -> str:
 
 @emphasized
 def build_glossary_page_qss(theme: ThemeDefinition) -> str:
-    t = theme
+    t, home = theme, home_colours(theme)
+    # What is written into, as ``glossary_plates.field_colour`` paints it.
+    quiet = mix(home.calm.ground, home.calm.cell, 0.5)     # ``glossary_plates.quiet_ground``
+    field = mix(home.calm.ground, "#ffffff", 0.6) if home.light else mix(home.window, home.calm.ground, 0.5)
     hair = _mix(t.surface, t.border, 0.55)
     hover = _mix(t.surface, t.selected, 0.5)
     on_accent = "#ffffff" if hex_luminance(t.accent) < 0.45 else t.app_background
@@ -33,75 +35,55 @@ def build_glossary_page_qss(theme: ThemeDefinition) -> str:
     title_stack = TITLE_FONT_STACK
     # Translation state blue (draft C): soft fill, ink and a faint row wash.
     info = "#2b5c9a" if t.is_light else "#7aa7e0"
-    # Near-white "paper" for boxes inside the drawer and the strip (draft C).
-    paper = _mix(t.surface, "#ffffff", 0.82) if t.is_light else t.surface_elevated
     info_base = "#ffffff" if t.is_light else t.surface
     info_soft = _mix(info_base, info, 0.13 if t.is_light else 0.22)
-    info_wash = _mix(info_base, info, 0.05 if t.is_light else 0.10)
     info_ink = _mix(info, t.text, 0.25)
     pending_ink = _mix(t.warning, t.text, 0.4)
-    foot = _mix(t.panel, t.border, 0.25)
-    strip_edge = _mix(t.accent_soft, t.accent, 0.28)
-    strip_dash = _mix(t.accent_soft, t.accent, 0.45)
-    pending_title = _mix(t.accent, t.text, 0.3)
-    pending_hint = _mix(t.text_muted, t.accent, 0.3)
     return f"""
-QLabel#termPageIntro {{ color: {t.text_muted}; font-size: 14px; padding-bottom: 4px; background: transparent; }}
-QFrame#termTabBar {{ background: transparent; border: 0; border-bottom: 1px solid {t.border}; }}
-
-QFrame#termLibrarySidebar {{ background: transparent; border: 0; }}
-QLineEdit#termSidebarSearch, QLineEdit#termToolSearch, QLineEdit#termHubSearch {{
-    background: {t.input_surface}; color: {t.text}; border: 1px solid {t.border}; border-radius: 8px;
-    padding: 0 10px; min-height: 32px; font-size: 13px;
-}}
-QLineEdit#termSidebarSearch:focus, QLineEdit#termToolSearch:focus, QLineEdit#termHubSearch:focus {{ border-color: {t.border_strong}; }}
-QListWidget#termGameList {{ background: transparent; border: 0; outline: 0; padding: 0; }}
-QListWidget#termGameList::item, QListWidget#termGameList::item:hover, QListWidget#termGameList::item:selected {{
+QWidget#termLibraryInside, QScrollArea#termContentScroll, QScrollArea#termContentScroll > QWidget,
+QStackedWidget#termPageStack, QWidget#termMappingEmpty, QScrollArea#wordBoxChips, QScrollArea#wordBoxChips > QWidget {{
     background: transparent; border: 0;
 }}
-QFrame#termGameRow {{ background: transparent; border: 0; border-left: 3px solid transparent; border-radius: 12px; }}
-QFrame#termGameRow:hover {{ background: {hover}; }}
-QFrame#termGameRow[selected="true"] {{ background: {t.selected}; border: 0; border-left: 3px solid {t.accent}; }}
-QLabel#termGameRowName {{ color: {t.text}; font-size: 14px; font-weight: 500; background: transparent; }}
-QFrame#termGameRow[selected="true"] QLabel#termGameRowName {{ color: {t.text}; font-weight: 600; }}
-QLabel#termGameRowCount {{ color: {t.text_muted}; font-size: 12px; font-weight: 400; background: transparent; }}
-QFrame#termNewLibrary {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 10px; }}
-
+QPlainTextEdit#wordBoxText {{
+    background: transparent; border: 0; padding: 0; color: {home.ink}; font-size: 17px;
+    selection-background-color: {home.chosen.face}; selection-color: {home.chosen.ink};
+}}
+QLineEdit#glossaryField {{
+    background: transparent; border: 0; padding: 0; min-height: 0; max-height: 16777215px;
+    color: {home.ink}; font-size: 15px;
+    selection-background-color: {home.chosen.face}; selection-color: {home.chosen.ink};
+}}
+QLineEdit#glossaryField[big="true"] {{ font-size: 18px; font-weight: 800; }}
+QLineEdit#glossaryField:disabled {{ color: {home.calm.soft}; }}
+QComboBox#glossaryCombo, QComboBox#termAiNoteExamples {{
+    background: {field}; color: {home.ink}; border: 1px solid {home.calm.line}; border-radius: 12px;
+    padding: 0 12px; min-height: 36px; max-height: 36px; font-size: 14px;
+}}
+QComboBox#glossaryCombo:focus, QComboBox#glossaryCombo:hover {{ border-color: {home.calm.link}; }}
+QComboBox#glossaryCombo QLineEdit {{ background: transparent; border: 0; color: {home.ink}; }}
+QLabel#glossaryRichLine {{ background: transparent; border: 0; font-size: 22px; }}
+QLabel#glossaryRichLine[big="true"] {{ font-size: 30px; font-weight: 800; }}
+QLabel#glossarySheetTitle {{ background: transparent; border: 0; color: {home.ink}; font-size: 20px; font-weight: 800; }}
+QPlainTextEdit#termAiNoteEditor {{
+    background: {field}; border: 1px solid {home.calm.line}; border-radius: 14px; padding: 8px 10px; color: {home.ink}; font-size: 15px;
+    selection-background-color: {home.chosen.face}; selection-color: {home.chosen.ink};
+}}
+QPlainTextEdit#termAiNoteEditor:focus {{ border-color: {home.calm.link}; }}
+QLabel#glossaryNote {{ background: transparent; border: 0; color: {home.calm.soft}; font-size: 14px; }}
+QListView#termCardView {{ background: transparent; border: 0; outline: 0; padding: 0; margin: 0; }}
+QFrame#glossaryMenu {{ background: transparent; border: 0; }}
+QWidget#termHubGrid, QScrollArea#termHubScroll {{ background: transparent; border: 0; }}
+QFrame#termHubCard {{ background: {home.calm.cell}; border: 1px solid {home.calm.cell}; border-radius: 18px; }}
+QFrame#termHubCard:hover {{ border-color: {home.calm.soft}; }}
+QFrame#termHubAddCard {{ background: transparent; border: 1px dashed {home.calm.soft}; border-radius: 18px; }}
+QListWidget#termGameList {{ background: transparent; border: 0; outline: 0; padding: 0; }}
+QListWidget#termGameList::item, QListWidget#termGameList::item:hover, QListWidget#termGameList::item:selected {{
+    background: transparent; border: 0; padding: 0; margin: 0;
+}}
 QFrame#termLibraryContent {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 18px; }}
-QFrame#termLibraryContentHeader {{ background: transparent; border: 0; }}
-QWidget#termQuickAdd {{ background: transparent; }}
-QFrame#termLibraryBody {{ background: transparent; border: 0; }}
-QFrame#termLibraryFooter {{
-    background: {t.panel}; border: 0; border-top: 1px solid {t.border};
-    border-bottom-left-radius: 18px; border-bottom-right-radius: 18px;
-}}
 QLabel#termLibraryName {{ color: {t.text}; font-size: 19px; font-weight: 800; background: transparent; }}
-QLabel#termTypeTag {{
-    background: {notice}; color: {t.text_secondary}; border-radius: 6px;
-    padding: 1px 8px; font-size: 12px; font-weight: 500;
-}}
 QLabel#termMeta {{ color: {t.text_muted}; font-size: 13px; font-weight: 400; background: transparent; }}
 QLabel#termHint {{ color: {t.text_muted}; font-size: 12px; font-weight: 400; background: transparent; }}
-QLabel#termTableTitle {{ color: {t.text_secondary}; font-size: 12px; font-weight: 600; background: transparent; padding-top: 4px; }}
-
-QFrame#termQuickAdd {{ background: {t.panel}; border: 1px solid {t.border}; border-radius: 14px; }}
-QWidget#termAddHead, QWidget#termAddHint {{ background: transparent; border: 0; }}
-QLabel#termAddHeadLabel {{ color: {t.text_muted}; font-size: 12px; font-weight: 600; background: transparent; }}
-QWidget#termComposer {{ background: {t.accent_soft}; border: 0; border-radius: 0; }}
-QLabel#termAddPlus {{
-    background: {t.accent}; color: {on_accent}; border-radius: 9px; font-size: 16px; font-weight: 700;
-}}
-QLineEdit#termComposerInput {{
-    background: {t.surface}; border: 1px solid {accent_edge}; border-radius: 10px; color: {t.text};
-    padding: 0 10px; min-height: 32px; font-size: 13px;
-}}
-QLineEdit#termComposerInput:focus {{ border-color: {t.accent}; }}
-QComboBox#termComposerCombo {{
-    background: {t.surface}; border: 1px solid {accent_edge}; border-radius: 10px; color: {t.text_secondary};
-    padding: 0 10px; min-height: 32px; font-size: 13px;
-}}
-QFrame#termTryPanel {{ background: {t.panel}; border: 1px solid {t.border}; border-radius: 12px; }}
-QFrame#termSegment {{ background: {t.input_surface}; border: 1px solid {t.border}; border-radius: 17px; }}
 QPushButton#termSegmentButton {{
     background: transparent; color: {t.text_muted}; border: 0; border-radius: 14px;
     padding: 0 12px; min-height: 28px; font-size: 13px; font-weight: 600;
@@ -110,260 +92,116 @@ QPushButton#termSegmentButton:hover {{ color: {t.text}; }}
 QPushButton#termSegmentButton::menu-indicator {{ image: none; width: 0; }}
 QPushButton#termSegmentButton:checked {{ background: {t.accent}; color: {on_accent}; }}
 QPushButton#termSegmentButton:disabled {{ color: {t.disabled}; }}
-QFrame#termGuide {{ background: transparent; border: 1px dashed {accent_edge}; border-radius: 12px; }}
-QFrame#termGuide QLabel {{ background: transparent; }}
-QLabel#termGuideTitle {{ color: {t.text}; font-size: 13px; font-weight: 700; }}
-QLabel#termGuideText {{ color: {t.text_secondary}; font-size: 12px; }}
-QLabel#termGuideNumber {{
-    background: {t.accent_soft}; color: {accent_text}; border-radius: 9px; font-size: 11px; font-weight: 700;
-}}
-QListView#termCardView {{ background: {t.surface}; border: 0; outline: 0; }}
-QListView#termCardView > QFrame#termNotice {{
-    background: {t.surface_elevated}; border: 1px solid {t.border_strong}; border-radius: 18px;
-}}
 QListView#termCardView::item, QListView#termCardView::item:hover, QListView#termCardView::item:selected {{
     background: transparent; border: 0;
 }}
-QLabel#termGameInUse {{
-    color: {t.success}; background: {notice}; border-radius: 7px; padding: 0 6px; font-size: 11px; font-weight: 700;
-}}
-
 QPushButton#termAccentButton {{
-    background: {t.accent}; color: {on_accent}; border: 0; border-radius: 8px;
-    padding: 0 18px; min-height: 34px; font-size: 14px; font-weight: 600;
+    background: {home.main.face}; color: {home.main.ink}; border: 0; border-radius: 12px;
+    padding: 0 18px; min-height: 36px; font-size: 14px; font-weight: 700;
 }}
 QPushButton#termAccentButton:hover {{ background: {t.accent_hover}; }}
-QPushButton#termAccentButton:pressed {{ background: {t.accent_pressed}; }}
-QPushButton#termAccentButton:disabled {{ background: {t.surface_elevated}; color: {t.disabled}; }}
-QPushButton#termToolButton, QPushButton#termIconButton {{
-    background: transparent; color: {t.text_secondary}; border: 1px solid {t.border}; border-radius: 8px;
-    padding: 0 12px; min-height: 32px; font-size: 13px; font-weight: 500;
+QPushButton#termAccentButton:pressed {{ background: {home.main.side}; }}
+QPushButton#termAccentButton:disabled {{ background: {home.calm.cell}; color: {home.calm.soft}; }}
+QPushButton#termToolButton {{
+    background: {home.calm.cell}; color: {home.ink}; border: 1px solid {home.calm.cell}; border-radius: 12px;
+    padding: 0 14px; min-height: 34px; font-size: 14px; font-weight: 600;
 }}
-QPushButton#termIconButton {{ padding: 0; font-size: 16px; }}
-QPushButton#termToolButton:hover, QPushButton#termIconButton:hover {{ background: {hover}; color: {t.text}; border-color: {t.border_strong}; }}
-QPushButton#termToolButton:disabled, QPushButton#termIconButton:disabled {{ color: {t.disabled}; border-color: {t.border}; background: transparent; }}
+QPushButton#termToolButton:hover {{ border-color: {home.calm.soft}; }}
+QPushButton#termToolButton:disabled {{ color: {home.calm.soft}; }}
 QPushButton#termGhostButton {{
     background: transparent; color: {t.text_secondary}; border: 0; border-radius: 8px;
     padding: 0 10px; min-height: 32px; font-size: 13px; font-weight: 500;
 }}
 QPushButton#termGhostButton:hover {{ background: {hover}; color: {t.text}; }}
 QPushButton#termGhostButton:disabled {{ color: {t.disabled}; }}
-QPushButton#termLinkButton {{
-    background: transparent; color: {accent_text}; border: 0; padding: 2px 6px; font-size: 13px; font-weight: 600;
-}}
-QPushButton#termLinkButton:hover {{ text-decoration: underline; }}
-QPushButton#termLinkButton:disabled {{ color: {t.disabled}; }}
 QPushButton#termDangerButton {{
     background: transparent; color: {t.danger}; border: 1px solid {t.danger}; border-radius: 8px;
     padding: 0 12px; min-height: 32px; font-size: 13px; font-weight: 600;
 }}
 QPushButton#termDangerButton:hover {{ background: {t.danger_soft}; }}
 QPushButton#termDangerButton:disabled {{ color: {t.disabled}; border-color: {t.border}; }}
-QComboBox#termToolCombo {{
-    background: transparent; color: {t.text_secondary}; border: 1px solid {t.border}; border-radius: 8px;
-    padding: 0 10px; min-height: 30px; font-size: 13px;
-}}
-QComboBox#termToolCombo:hover {{ border-color: {t.border_strong}; }}
-
-QFrame#termNotice {{ background: {notice}; border: 0; border-radius: 8px; }}
-QFrame#termNotice QLabel {{ background: transparent; color: {t.text}; }}
-QFrame#termNotice QLabel#termHint {{ color: {t.text_muted}; }}
-QLabel#termNoticeStrong {{ color: {t.text}; font-size: 13px; font-weight: 600; background: transparent; }}
-QFrame#termNotice QLabel#termDot {{ background: {t.accent}; border-radius: 4px; }}
-QFrame#termPendingStrip {{ background: {t.accent_soft}; border: 0; border-radius: 12px; }}
-QFrame#termPendingStrip QLabel {{ background: transparent; color: {t.text}; }}
-QFrame#termPendingChips {{ background: transparent; border: 0; }}
-QLabel#termPendingTitle {{ color: {pending_title}; font-size: 13px; font-weight: 700; padding: 0 4px 0 2px; }}
-QLabel#termPendingHint {{ color: {pending_hint}; font-size: 12px; }}
-QFrame#termStripChip {{ background: {paper}; border: 1px solid {strip_edge}; border-radius: 8px; }}
-QFrame#termStripChip:hover {{ border-color: {t.accent}; }}
-QFrame#termStripChip[dashed="true"] {{ border: 1px dashed {strip_dash}; }}
-QFrame#termStripChip[checked="true"] {{ background: {t.accent}; border-color: {t.accent}; }}
-QFrame#termPendingStrip QLabel#termStripChipText {{ color: {t.text}; font-size: 13px; background: transparent; }}
-QFrame#termStripChip[checked="true"] QLabel#termStripChipText {{ color: {on_accent}; font-weight: 600; }}
-QFrame#termPendingStrip QLabel#termStripDot {{ border-radius: 3px; background: {t.accent}; }}
-QFrame#termPendingStrip QLabel#termStripDot[tone="info"] {{ background: {info}; }}
-QFrame#termPendingStrip QLabel#termStripDot[tone="warning"] {{ background: {t.warning}; }}
-QFrame#termStripChip[checked="true"] QLabel#termStripDot {{ background: {on_accent}; }}
-QFrame#termPendingStrip QLabel#termPendingChip {{
-    background: {t.surface}; color: {t.text}; border: 1px solid {accent_edge}; border-radius: 8px;
-    padding: 0 10px; min-height: 28px; font-size: 13px;
-}}
-QPushButton#termPendingFilter {{
-    background: {t.surface}; color: {t.text}; border: 1px solid {accent_edge}; border-radius: 8px;
-    padding: 0 10px; min-height: 28px; font-size: 13px;
-}}
-QPushButton#termPendingFilter:hover {{ border-color: {t.accent}; }}
-QPushButton#termPendingFilter:checked {{ background: {t.accent}; color: {on_accent}; border-color: {t.accent}; font-weight: 600; }}
-QPushButton#termPendingAction {{
-    background: {t.accent}; color: {on_accent}; border: 0; border-radius: 8px;
-    padding: 0 14px; min-height: 30px; font-size: 13px; font-weight: 600;
-}}
-QPushButton#termPendingAction:hover {{ background: {t.accent_hover}; }}
-QPushButton#termPendingAction:disabled {{ background: {t.surface_elevated}; color: {t.disabled}; }}
-QComboBox#termDisplayLanguage {{
-    background: {t.input_surface}; color: {t.text}; border: 1px solid {t.border}; border-radius: 8px;
-    padding: 0 10px; min-height: 30px; font-size: 13px;
-}}
-QComboBox#termDisplayLanguage:hover {{ border-color: {t.border_strong}; }}
-QComboBox#termInputLanguage {{
-    background: {t.surface}; border: 1px solid {accent_edge}; border-radius: 10px; color: {t.text_secondary};
-    padding: 0 10px; min-height: 32px; font-size: 13px;
-}}
-QFrame#termNamesDrawer {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 18px; }}
 QDialog#multilingualNamesEditor {{ background: {t.panel}; }}
-QDialog#multilingualNamesEditor[embedded="true"] {{ background: transparent; }}
-QWidget#termDrawerHead {{ background: transparent; border: 0; border-bottom: 1px solid {t.border}; }}
+QDialog#multilingualNamesEditor[embedded="true"] {{ background: transparent; border: 0; border-radius: 0; }}
+QWidget#termDrawerHead {{ background: transparent; border: 0; border-bottom: 1px solid {home.calm.line}; }}
 QDialog#multilingualNamesEditor QWidget#termDrawerBody, QScrollArea#termDrawerScroll {{ background: transparent; border: 0; }}
-QLabel#termDrawerCaption {{ color: {t.text_muted}; font-size: 12px; background: transparent; }}
+QLabel#termDrawerCaption {{ color: {home.calm.soft}; font-size: 12px; background: transparent; }}
 QPushButton#termDrawerNav {{
-    background: {t.surface}; color: {t.text_secondary}; border: 1px solid {t.border}; border-radius: 8px;
+    background: {field}; color: {home.calm.soft}; border: 1px solid {home.calm.line}; border-radius: 8px;
     padding: 0; font-size: 15px;
 }}
-QPushButton#termDrawerNav:hover {{ border-color: {t.border_strong}; color: {t.text}; }}
-QLabel#termDrawerTitle {{ color: {t.text}; font-family: {title_stack}; font-size: 27px; font-weight: 800; background: transparent; }}
-QPushButton#termDrawerCategory {{ border: 0; border-radius: 9px; padding: 2px 10px; font-size: 12px; font-weight: 600; }}
+QPushButton#termDrawerNav:hover {{ border-color: {home.calm.soft}; color: {home.ink}; }}
+QLabel#termDrawerTitle {{ color: {home.ink}; font-family: {title_stack}; font-size: 27px; font-weight: 800; background: transparent; }}
+QPushButton#termDrawerCategory {{ background: {home.calm.cell}; color: {home.ink}; border: 0; border-radius: 9px; padding: 2px 10px; font-size: 12px; font-weight: 600; }}
 QPushButton#termDrawerCategory::menu-indicator {{ width: 0; image: none; }}
 QWidget#termDrawerBanner {{ background: {info_soft}; border: 0; border-radius: 10px; }}
 QWidget#termDrawerBanner[state="confirmed"] {{ background: {notice}; }}
 QLabel#termDrawerBannerText {{ color: {info_ink}; font-size: 13px; background: transparent; }}
-QWidget#termDrawerBanner[state="confirmed"] QLabel#termDrawerBannerText {{ color: {t.text_secondary}; }}
+QWidget#termDrawerBanner[state="confirmed"] QLabel#termDrawerBannerText {{ color: {home.calm.soft}; }}
 QPushButton#termDrawerBannerButton {{
     background: {info_ink}; color: #ffffff; border: 0; border-radius: 8px; padding: 0 14px; min-height: 32px;
     font-size: 13px; font-weight: 600;
 }}
 QPushButton#termDrawerBannerButton:hover {{ background: {info}; }}
-QLabel#termDrawerSection {{ color: {t.text_muted}; font-size: 13px; font-weight: 700; background: transparent; }}
-QLabel#termDrawerCount {{ color: {t.text_muted}; font-size: 12px; background: transparent; }}
+QLabel#termDrawerSection {{ color: {home.calm.soft}; font-size: 13px; font-weight: 700; background: transparent; }}
+QLabel#termDrawerCount {{ color: {home.calm.soft}; font-size: 12px; background: transparent; }}
 QLabel#termDrawerBadge {{
-    background: {t.accent}; color: {on_accent}; border-radius: 8px; padding: 0 7px; font-size: 11px; font-weight: 700;
+    background: {home.calm.link}; color: {on_accent}; border-radius: 8px; padding: 0 7px; font-size: 11px; font-weight: 700;
 }}
-QLabel#termDrawerChipLabel {{ color: {t.text_muted}; font-size: 13px; background: transparent; padding: 0 4px 0 0; }}
+QLabel#termDrawerChipLabel {{ color: {home.calm.soft}; font-size: 13px; background: transparent; padding: 0 4px 0 0; }}
 QPushButton#termDrawerChip {{
-    background: {paper}; color: {t.text}; border: 1px solid {t.border}; border-radius: 7px;
+    background: {field}; color: {home.ink}; border: 1px solid {home.calm.line}; border-radius: 7px;
     padding: 0 12px; font-size: 13px;
 }}
 QPushButton#termDrawerChip:hover {{ border-color: {t.danger}; color: {t.danger}; text-decoration: line-through; }}
 QPushButton#termDrawerChipAdd {{
-    background: transparent; color: {t.text_muted}; border: 1px dashed {t.border_strong}; border-radius: 7px;
+    background: transparent; color: {home.calm.soft}; border: 1px dashed {home.calm.soft}; border-radius: 7px;
     padding: 0; font-size: 14px;
 }}
-QPushButton#termDrawerChipAdd:hover {{ color: {accent_text}; border-color: {t.accent}; }}
+QPushButton#termDrawerChipAdd:hover {{ color: {home.calm.link}; border-color: {home.calm.link}; }}
 QLineEdit#termDrawerInlineInput, QLineEdit#termDrawerField, QLineEdit#termStandardName, QLineEdit#termDrawerNote {{
-    background: {paper}; color: {t.text}; border: 1px solid {t.border}; border-radius: 8px;
+    background: {field}; color: {home.ink}; border: 1px solid {home.calm.line}; border-radius: 8px;
     padding: 0 10px; min-height: 30px; font-size: 13px;
 }}
-QLineEdit#termDrawerInlineInput:focus, QLineEdit#termDrawerField:focus, QLineEdit#termStandardName:focus,
-QLineEdit#termDrawerNote:focus {{ border-color: {t.accent}; }}
-QFrame#termDrawerList {{ background: {paper}; border: 1px solid {t.border}; border-radius: 12px; }}
-QFrame#termDrawerRow {{ background: {paper}; border: 0; border-top: 1px solid {hair}; }}
+QLineEdit#termDrawerInlineInput:focus, QLineEdit#termDrawerField:focus, QLineEdit#termStandardName:focus, QLineEdit#termDrawerNote:focus {{ border-color: {home.calm.link}; }}
+QFrame#termDrawerList {{ background: {field}; border: 1px solid {home.calm.line}; border-radius: 12px; }}
+QFrame#termDrawerRow {{ background: {field}; border: 0; border-top: 1px solid {home.calm.line}; }}
 QFrame#termDrawerRow[first="true"] {{ border-top: 0; border-top-left-radius: 11px; border-top-right-radius: 11px; }}
 QFrame#termDrawerRow[last="true"] {{ border-bottom-left-radius: 11px; border-bottom-right-radius: 11px; }}
-QFrame#termDrawerRow[display="true"] {{ background: {info_wash}; }}
-QFrame#termDrawerRow[selected="true"] {{ background: {t.selected}; }}
-QFrame#termDrawerRow:hover {{ background: {hover}; }}
+QFrame#termDrawerRow[display="true"] {{ background: {field}; }}
+QFrame#termDrawerRow[selected="true"] {{ background: {home.calm.cell}; }}
+QFrame#termDrawerRow:hover {{ background: {quiet}; }}
 QFrame#termDrawerRow QLabel {{ background: transparent; }}
-QLabel#termDrawerTag {{ color: {t.text_muted}; font-size: 11px; font-weight: 700; }}
-QLabel#termDrawerTagSource {{ color: {accent_text}; font-size: 11px; font-weight: 700; }}
+QLabel#termDrawerTag {{ color: {home.calm.soft}; font-size: 11px; font-weight: 700; }}
+QLabel#termDrawerTagSource {{ color: {home.calm.link}; font-size: 11px; font-weight: 700; }}
 QLabel#termDrawerTagShown {{ color: {info_ink}; font-size: 11px; font-weight: 700; }}
-QLabel#termDrawerRowSource {{ color: {t.text}; font-size: 15px; font-weight: 700; }}
-QLabel#termDrawerRowName {{ color: {t.text}; font-size: 15px; }}
-QLabel#termDrawerRowEmpty {{ color: {t.text_muted}; font-size: 14px; }}
-QLabel#termDrawerRowLang {{ color: {t.text_muted}; font-size: 11px; }}
+QLabel#termDrawerRowSource {{ color: {home.ink}; font-size: 15px; font-weight: 700; }}
+QLabel#termDrawerRowName {{ color: {home.ink}; font-size: 15px; }}
+QLabel#termDrawerRowEmpty {{ color: {home.calm.soft}; font-size: 14px; }}
+QLabel#termDrawerRowLang {{ color: {home.calm.soft}; font-size: 11px; }}
 QLabel#termDrawerCheck {{ color: {t.success}; font-size: 15px; font-weight: 800; }}
 QLabel#termDrawerPending {{ background: {t.warning_soft}; color: {pending_ink}; border-radius: 8px; padding: 1px 7px; font-size: 11px; font-weight: 600; }}
 QLabel#termDrawerAI {{ background: {info_soft}; color: {info_ink}; border-radius: 8px; padding: 1px 7px; font-size: 11px; font-weight: 600; }}
 QPushButton#termDrawerSmall {{
-    background: {paper}; color: {t.text}; border: 1px solid {t.border}; border-radius: 7px;
+    background: {field}; color: {home.ink}; border: 1px solid {home.calm.line}; border-radius: 7px;
     padding: 0 10px; min-height: 26px; font-size: 12px;
 }}
-QPushButton#termDrawerSmall:hover {{ border-color: {t.border_strong}; }}
-QFrame#termDrawerEdit {{ background: {paper}; border: 1px solid {t.border_strong}; border-radius: 10px; }}
-QFrame#termDrawerEdit QLabel {{ background: transparent; color: {t.text_secondary}; font-size: 12px; }}
-QLabel#termDrawerEditTitle {{ color: {t.text}; font-size: 13px; font-weight: 700; }}
+QPushButton#termDrawerSmall:hover {{ border-color: {home.calm.soft}; }}
+QFrame#termDrawerEdit {{ background: {field}; border: 1px solid {home.calm.soft}; border-radius: 10px; }}
+QFrame#termDrawerEdit QLabel {{ background: transparent; color: {home.calm.soft}; font-size: 12px; }}
+QLabel#termDrawerEditTitle {{ color: {home.ink}; font-size: 13px; font-weight: 700; }}
 QPushButton#termDrawerLink {{
-    background: transparent; color: {accent_text}; border: 0; padding: 2px 0; font-size: 13px; font-weight: 600; text-align: left;
+    background: transparent; color: {home.calm.link}; border: 0; padding: 2px 0; font-size: 13px; font-weight: 600; text-align: left;
 }}
 QPushButton#termDrawerLink:hover {{ text-decoration: underline; }}
-QFrame#termDrawerCandidate {{ background: {paper}; border: 1px solid {t.border}; border-radius: 10px; }}
+QFrame#termDrawerCandidate {{ background: {field}; border: 1px solid {home.calm.line}; border-radius: 10px; }}
 QFrame#termDrawerCandidate QLabel {{ background: transparent; }}
-QLabel#termDrawerCandidateName {{ color: {t.text}; font-size: 14px; }}
-QLabel#termDrawerCandidateNote {{ color: {t.text_muted}; font-size: 12px; }}
+QLabel#termDrawerCandidateName {{ color: {home.ink}; font-size: 14px; }}
+QLabel#termDrawerCandidateNote {{ color: {home.calm.soft}; font-size: 12px; }}
 QWidget#termDrawerFoot {{
-    background: {foot}; border: 0; border-top: 1px solid {t.border};
-    border-bottom-left-radius: 18px; border-bottom-right-radius: 18px;
+    background: transparent; border: 0; border-top: 1px solid {home.calm.line};
 }}
-QLabel#termDrawerStatus {{ color: {t.text_muted}; font-size: 12px; background: transparent; }}
-QFrame#termPendingStrip {{ background: {t.accent_soft}; border: 0; border-radius: 12px; }}
-QFrame#termPendingStrip QLabel {{ background: transparent; color: {t.text}; }}
-QFrame#termPendingChips {{ background: transparent; border: 0; }}
-QLabel#termPendingTitle {{ color: {pending_title}; font-size: 13px; font-weight: 700; padding: 0 4px 0 2px; }}
-QLabel#termPendingHint {{ color: {pending_hint}; font-size: 12px; }}
-QFrame#termStripChip {{ background: {paper}; border: 1px solid {strip_edge}; border-radius: 8px; }}
-QFrame#termStripChip:hover {{ border-color: {t.accent}; }}
-QFrame#termStripChip[dashed="true"] {{ border: 1px dashed {strip_dash}; }}
-QFrame#termStripChip[checked="true"] {{ background: {t.accent}; border-color: {t.accent}; }}
-QLabel#termStripChipText {{ color: {t.text}; font-size: 13px; background: transparent; }}
-QFrame#termStripChip[checked="true"] QLabel#termStripChipText {{ color: {on_accent}; font-weight: 600; }}
-QLabel#termStripDot {{ border-radius: 3px; background: {t.accent}; }}
-QLabel#termStripDot[tone="info"] {{ background: {info}; }}
-QLabel#termStripDot[tone="warning"] {{ background: {t.warning}; }}
-QFrame#termStripChip[checked="true"] QLabel#termStripDot {{ background: {on_accent}; }}
-QFrame#termPendingStrip QLabel#termPendingChip {{
-    background: {t.surface}; color: {t.text}; border: 1px solid {accent_edge}; border-radius: 8px;
-    padding: 0 10px; min-height: 28px; font-size: 13px;
-}}
-QPushButton#termPendingFilter {{
-    background: {t.surface}; color: {t.text}; border: 1px solid {accent_edge}; border-radius: 8px;
-    padding: 0 10px; min-height: 28px; font-size: 13px;
-}}
-QPushButton#termPendingFilter:hover {{ border-color: {t.accent}; }}
-QPushButton#termPendingFilter:checked {{ background: {t.accent}; color: {on_accent}; border-color: {t.accent}; font-weight: 600; }}
-QPushButton#termPendingAction {{
-    background: {t.accent}; color: {on_accent}; border: 0; border-radius: 8px;
-    padding: 0 14px; min-height: 30px; font-size: 13px; font-weight: 600;
-}}
-QPushButton#termPendingAction:hover {{ background: {t.accent_hover}; }}
-QPushButton#termPendingAction:disabled {{ background: {t.surface_elevated}; color: {t.disabled}; }}
-QComboBox#termDisplayLanguage {{
-    background: {t.input_surface}; color: {t.text}; border: 1px solid {t.border}; border-radius: 8px;
-    padding: 0 10px; min-height: 30px; font-size: 13px;
-}}
-QComboBox#termDisplayLanguage:hover {{ border-color: {t.border_strong}; }}
-QComboBox#termInputLanguage {{
-    background: {t.surface}; border: 1px solid {accent_edge}; border-radius: 10px; color: {t.text_secondary};
-    padding: 0 10px; min-height: 32px; font-size: 13px;
-}}
-QListWidget#termLearningList {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 8px; }}
-
-QTableView#termMappingTable {{
-    background: transparent; border: 0; outline: 0; font-size: 14px;
-    selection-background-color: {t.selected}; selection-color: {t.text};
-}}
-QTableView#termMappingTable::item {{ background: transparent; border: 0; border-bottom: 1px solid {hair}; padding: 0 8px; }}
-QTableView#termMappingTable::item:hover {{ background: {hover}; }}
-QTableView#termMappingTable::item:selected {{ background: {t.selected}; color: {t.text}; }}
-QTableView#termMappingTable QHeaderView {{ background: transparent; border: 0; }}
-QTableView#termMappingTable QHeaderView::section, QTableView#termMappingTable QTableCornerButton::section {{
-    background: transparent; color: {t.text_muted}; border: 0; border-bottom: 1px solid {t.border};
-    padding: 0 8px; font-size: 12px; font-weight: 600;
-}}
-QTableView#termMappingTable QHeaderView::section:hover {{ background: transparent; color: {t.text_secondary}; }}
-QLabel#termEmptyTitle {{ color: {t.text}; font-size: 17px; font-weight: 700; background: transparent; }}
-QLabel#termEmptyHint {{ color: {t.text_muted}; font-size: 13px; background: transparent; }}
-QFrame#termStartCardHub {{ background: {t.accent_soft}; border: 1px solid {accent_edge}; border-radius: 12px; }}
-QFrame#termStartCard {{ background: {t.panel}; border: 1px solid {t.border}; border-radius: 12px; }}
-QLabel#termStartTitle {{ color: {t.text}; font-size: 16px; font-weight: 700; background: transparent; }}
-QLabel#termStartText {{ color: {t.text_secondary}; font-size: 13px; background: transparent; }}
-QLabel#termStartPill {{
-    background: {t.accent}; color: {on_accent}; border-radius: 9px; padding: 1px 8px; font-size: 12px; font-weight: 600;
-}}
-
+QLabel#termDrawerStatus {{ color: {home.calm.soft}; font-size: 12px; background: transparent; }}
 QWidget#termHubPanel {{ background: transparent; }}
-QWidget#termHubGrid, QScrollArea#termHubScroll {{ background: {t.app_background}; }}
-QFrame#termHubCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 12px; }}
-QFrame#termHubCard:hover {{ border-color: {t.border_strong}; }}
-QFrame#termHubAddCard {{ background: transparent; border: 1px dashed {t.border_strong}; border-radius: 12px; }}
 QFrame#termHubCard QLabel, QFrame#termHubAddCard QLabel {{ background: transparent; }}
 QLabel#termHubCardTitle {{ color: {t.text}; font-size: 16px; font-weight: 700; }}
 QLabel#termHubCardNote {{ color: {t.text_secondary}; font-size: 13px; }}
@@ -374,16 +212,19 @@ QLabel#termHubPillUpdate {{
     background: {t.accent_soft}; color: {accent_text}; border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 600;
 }}
 QPushButton#termHubAction {{
-    background: transparent; color: {t.text}; border: 1px solid {t.border_strong}; border-radius: 8px;
-    padding: 0 14px; min-height: 30px; font-size: 13px; font-weight: 600;
+    background: {home.calm.cell}; color: {home.ink}; border: 1px solid {home.calm.cell}; border-radius: 12px;
+    padding: 0 16px; min-height: 34px; font-size: 14px; font-weight: 600;
 }}
-QPushButton#termHubAction:hover {{ background: {hover}; }}
-QPushButton#termHubAction:disabled {{ color: {t.disabled}; border-color: {t.border}; }}
+QFrame#termHubCard QPushButton#termHubAction {{ background: {home.calm.ground}; border-color: {home.calm.line}; }}
+QPushButton#termHubAction:hover {{ border-color: {home.calm.soft}; }}
+QPushButton#termHubAction:disabled {{ color: {home.calm.soft}; }}
 QPushButton#termHubActionStrong {{
-    background: {t.accent}; color: {on_accent}; border: 0; border-radius: 8px;
-    padding: 0 14px; min-height: 30px; font-size: 13px; font-weight: 600;
+    background: {home.main.face}; color: {home.main.ink}; border: 0; border-radius: 12px;
+    padding: 0 16px; min-height: 34px; font-size: 14px; font-weight: 700;
 }}
 QPushButton#termHubActionStrong:hover {{ background: {t.accent_hover}; }}
+QPushButton#termHubActionStrong:pressed {{ background: {home.main.side}; }}
+QPushButton#termHubActionStrong:disabled {{ background: {home.calm.cell}; color: {home.calm.soft}; }}
 QPushButton#termHubQuiet {{
     background: transparent; color: {t.text_muted}; border: 0; border-radius: 8px;
     padding: 0 8px; min-height: 30px; font-size: 13px;
@@ -391,35 +232,34 @@ QPushButton#termHubQuiet {{
 QPushButton#termHubQuiet:hover {{ color: {t.text}; background: {hover}; }}
 QPushButton#termHubLink {{ background: transparent; color: {accent_text}; border: 0; padding: 2px 0; font-size: 13px; font-weight: 600; }}
 QPushButton#termHubLink:hover {{ text-decoration: underline; }}
-
 QStackedWidget#termSubmitStack, QWidget#termSubmitPage {{ background: transparent; }}
 QPushButton#termSubmitLink {{
-    background: transparent; color: {accent_text}; border: 0; padding: 0; min-width: 0; min-height: 0;
+    background: transparent; color: {home.calm.link}; border: 0; padding: 0; min-width: 0; min-height: 0;
     font-size: 13px; font-weight: 600; text-align: left;
 }}
 QPushButton#termSubmitLink:hover {{ text-decoration: underline; }}
-QLabel#termSubmitTitle {{ color: {t.text}; font-size: 16px; font-weight: 700; background: transparent; }}
-QLabel#termSubmitText {{ color: {t.text_secondary}; font-size: 13px; background: transparent; }}
+QLabel#termSubmitTitle {{ color: {home.ink}; font-size: 16px; font-weight: 700; background: transparent; }}
+QLabel#termSubmitText {{ color: {home.calm.soft}; font-size: 13px; background: transparent; }}
 QLabel#termSubmitStepNumber {{
-    background: transparent; color: {t.text_muted}; border: 1px solid {t.border_strong}; border-radius: 10px;
+    background: transparent; color: {home.calm.soft}; border: 1px solid {home.calm.soft}; border-radius: 10px;
     font-size: 11px; font-weight: 600;
 }}
 QFrame#termSubmitStep {{ background: transparent; border: 0; }}
-QFrame#termSubmitStep[state="on"] QLabel#termSubmitStepNumber {{ background: {t.accent}; color: {on_accent}; border-color: {t.accent}; }}
-QFrame#termSubmitStep[state="done"] QLabel#termSubmitStepNumber {{ background: {t.selected}; color: {t.success}; border-color: {t.selected}; }}
-QLabel#termSubmitStepText {{ color: {t.text_muted}; font-size: 13px; background: transparent; }}
-QFrame#termSubmitStep[state="on"] QLabel#termSubmitStepText {{ color: {t.text}; font-weight: 700; }}
-QFrame#termSubmitStep[state="done"] QLabel#termSubmitStepText {{ color: {t.text_secondary}; text-decoration: underline; }}
-QFrame#termSubmitStepLine {{ background: {t.border_strong}; border: 0; }}
-QFrame#termSubmitLibrary {{ background: {t.panel}; border: 1px solid {t.border}; border-radius: 10px; }}
-QFrame#termSubmitLibrary[available="true"]:hover {{ border-color: {t.border_strong}; }}
+QFrame#termSubmitStep[state="on"] QLabel#termSubmitStepNumber {{ background: {home.main.face}; color: {home.main.ink}; border-color: {home.main.face}; }}
+QFrame#termSubmitStep[state="done"] QLabel#termSubmitStepNumber {{ background: {home.calm.cell}; color: {t.success}; border-color: {home.calm.cell}; }}
+QLabel#termSubmitStepText {{ color: {home.calm.soft}; font-size: 13px; background: transparent; }}
+QFrame#termSubmitStep[state="on"] QLabel#termSubmitStepText {{ color: {home.ink}; font-weight: 700; }}
+QFrame#termSubmitStep[state="done"] QLabel#termSubmitStepText {{ color: {home.calm.soft}; text-decoration: underline; }}
+QFrame#termSubmitStepLine {{ background: {home.calm.soft}; border: 0; }}
+QFrame#termSubmitLibrary {{ background: {quiet}; border: 1px solid {home.calm.line}; border-radius: 10px; }}
+QFrame#termSubmitLibrary[available="true"]:hover {{ border-color: {home.calm.soft}; }}
 QFrame#termSubmitLibrary[selected="true"] {{ background: {t.accent_soft}; border-color: {accent_edge}; }}
 QFrame#termSubmitLibrary QLabel, QFrame#termSubmitLibrary QRadioButton {{ background: transparent; }}
-QRadioButton#termSubmitLibraryName {{ color: {t.text}; font-size: 14px; font-weight: 600; spacing: 8px; }}
+QRadioButton#termSubmitLibraryName {{ color: {home.ink}; font-size: 14px; font-weight: 600; spacing: 8px; }}
 QRadioButton#termSubmitLibraryName:disabled {{ color: {t.disabled}; }}
-QLabel#termSubmitLibraryMeta {{ color: {t.text_muted}; font-size: 12px; }}
-QLabel#termSubmitPill {{ color: {accent_text}; border: 1px solid {accent_edge}; border-radius: 9px; padding: 0 8px; font-size: 12px; }}
-QLabel#termSubmitPillQuiet {{ color: {t.text_secondary}; border: 1px solid {t.border_strong}; border-radius: 9px; padding: 0 8px; font-size: 12px; }}
+QLabel#termSubmitLibraryMeta {{ color: {home.calm.soft}; font-size: 12px; }}
+QLabel#termSubmitPill {{ color: {home.calm.link}; border: 1px solid {accent_edge}; border-radius: 9px; padding: 0 8px; font-size: 12px; }}
+QLabel#termSubmitPillQuiet {{ color: {home.calm.soft}; border: 1px solid {home.calm.soft}; border-radius: 9px; padding: 0 8px; font-size: 12px; }}
 QFrame#termSubmitNotice {{ background: {t.warning_soft}; border: 0; border-radius: 10px; }}
 QFrame#termSubmitNotice[level="block"] {{ background: {t.danger_soft}; }}
 QFrame#termSubmitNotice QLabel {{ background: transparent; }}
@@ -427,38 +267,36 @@ QFrame#termSubmitNotice QLabel#termSubmitNoticeIcon {{
     background: {t.warning}; color: {t.warning_soft}; border-radius: 9px; font-size: 12px; font-weight: 700;
 }}
 QFrame#termSubmitNotice[level="block"] QLabel#termSubmitNoticeIcon {{ background: {t.danger}; color: {t.danger_soft}; }}
-QLabel#termSubmitNoticeText {{ color: {t.text}; font-size: 13px; font-weight: 600; }}
-QLabel#termSubmitNoticeMore {{ color: {t.text_secondary}; font-size: 13px; }}
+QLabel#termSubmitNoticeText {{ color: {home.ink}; font-size: 13px; font-weight: 600; }}
+QLabel#termSubmitNoticeMore {{ color: {home.calm.soft}; font-size: 13px; }}
 QPushButton#termSubmitChip {{
-    background: transparent; color: {t.text_secondary}; border: 1px solid {t.border}; border-radius: 13px;
+    background: transparent; color: {home.calm.soft}; border: 1px solid {home.calm.line}; border-radius: 13px;
     padding: 0 12px; min-height: 26px; font-size: 12px;
 }}
-QPushButton#termSubmitChip:hover {{ border-color: {t.border_strong}; color: {t.text}; }}
-QPushButton#termSubmitChip:checked {{ background: {t.selected}; color: {t.text}; border-color: {t.border_strong}; font-weight: 600; }}
+QPushButton#termSubmitChip:hover {{ border-color: {home.calm.soft}; color: {home.ink}; }}
+QPushButton#termSubmitChip:checked {{ background: {home.calm.cell}; color: {home.ink}; border-color: {home.calm.soft}; font-weight: 600; }}
 QTableView#termSubmitTable {{
-    background: {t.surface}; border: 1px solid {t.border}; border-radius: 10px; outline: 0; font-size: 13px;
-    selection-background-color: {t.selected}; selection-color: {t.text};
+    background: {field}; border: 1px solid {home.calm.line}; border-radius: 10px; outline: 0; font-size: 13px;
+    selection-background-color: {home.calm.cell}; selection-color: {home.ink};
 }}
-QTableView#termSubmitTable::item {{ background: transparent; border: 0; border-bottom: 1px solid {hair}; padding: 0 8px; }}
-QTableView#termSubmitTable::item:hover {{ background: {hover}; }}
-QTableView#termSubmitTable::item:selected {{ background: {t.selected}; color: {t.text}; }}
+QTableView#termSubmitTable::item {{ background: transparent; border: 0; border-bottom: 1px solid {home.calm.line}; padding: 0 8px; }}
+QTableView#termSubmitTable::item:hover {{ background: {quiet}; }}
+QTableView#termSubmitTable::item:selected {{ background: {home.calm.cell}; color: {home.ink}; }}
 QTableView#termSubmitTable QHeaderView {{ background: transparent; border: 0; }}
 QTableView#termSubmitTable QHeaderView::section, QTableView#termSubmitTable QTableCornerButton::section {{
-    background: {t.panel}; color: {t.text_muted}; border: 0; border-bottom: 1px solid {t.border};
+    background: {quiet}; color: {home.calm.soft}; border: 0; border-bottom: 1px solid {home.calm.line};
     padding: 4px 8px; font-size: 12px; font-weight: 600;
 }}
 QLabel#termSubmitStatus {{ color: {t.danger}; font-size: 12px; background: transparent; }}
-QFrame#termSubmitSummary {{ background: {t.panel}; border: 1px solid {t.border}; border-radius: 10px; }}
+QFrame#termSubmitSummary {{ background: {quiet}; border: 1px solid {home.calm.line}; border-radius: 10px; }}
 QFrame#termSubmitSummary QLabel {{ background: transparent; }}
-QLabel#termSubmitSummaryTitle {{ color: {t.text}; font-size: 14px; font-weight: 700; }}
+QLabel#termSubmitSummaryTitle {{ color: {home.ink}; font-size: 14px; font-weight: 700; }}
 QLineEdit#termSubmitField, QPlainTextEdit#termSubmitField {{
-    background: {t.input_surface}; color: {t.text}; border: 1px solid {t.border_strong}; border-radius: 8px;
+    background: {field}; color: {home.ink}; border: 1px solid {home.calm.soft}; border-radius: 8px;
     padding: 6px 10px; font-size: 13px;
 }}
 QLineEdit#termSubmitField:focus, QPlainTextEdit#termSubmitField:focus {{ border-color: {t.focus}; }}
-QCheckBox#termSubmitConsent {{ color: {t.text}; font-size: 13px; spacing: 8px; background: transparent; }}
-
-QFrame#termActionPopup {{ background: {t.surface_elevated}; border: 1px solid {t.border_strong}; border-radius: 10px; }}
+QCheckBox#termSubmitConsent {{ color: {home.ink}; font-size: 13px; spacing: 8px; background: transparent; }}
 QPushButton#termPopupItem, QPushButton#termPopupItemDanger {{
     text-align: left; padding: 7px 12px; border: 0; border-radius: 6px;
     background: transparent; color: {t.text}; font-weight: 500;
@@ -469,14 +307,9 @@ QPushButton#termPopupItem:disabled, QPushButton#termPopupItemDanger:disabled {{ 
 QLabel#termPopupCaption {{ color: {t.text_muted}; font-size: 12px; padding: 4px 8px 0 8px; background: transparent; }}
 QFrame#termPopupSeparator {{ background: {t.border}; border: 0; margin: 4px 2px; }}
 QPushButton#termAiEntry {{ background: transparent; border: 0; border-radius: 12px; text-align: left; padding: 0; }}
-QPushButton#termAiEntry:hover {{ background: {t.selected}; }}
+QPushButton#termAiEntry:hover {{ background: {quiet}; }}
 QPushButton#termAiEntry QLabel {{ background: transparent; }}
-QLabel#termAiEntryIcon {{ border-radius: 11px; background: {_mix(t.surface_elevated, t.accent, 0.12)}; }}
-QLabel#termAiEntryIcon[tone="new"] {{ background: {_mix(t.surface_elevated, t.success, 0.16)}; }}
-QLabel#termAiEntryIcon[tone="full"] {{ background: {_mix(t.surface_elevated, '#7b5aa6', 0.16)}; }}
-QLabel#termAiEntryIcon[tone="text"] {{ background: {_mix(t.surface_elevated, t.warning, 0.18)}; }}
-QLabel#termAiEntryIcon[tone="lang"] {{ background: {_mix(t.surface_elevated, '#3d6b8f', 0.16)}; }}
-QLabel#termAiEntryIcon[tone="ok"] {{ background: {t.accent_soft}; }}
+QLabel#termAiEntryIcon {{ border-radius: 11px; background: {home.calm.cell}; }}
 QLabel#termAiEntryTitle {{ color: {t.text}; font-size: 14px; font-weight: 700; }}
 QLabel#termAiEntrySub {{ color: {t.text_secondary}; font-size: 12px; }}
 QLabel#termAiEntryTitle[dim="true"], QLabel#termAiEntrySub[dim="true"] {{ color: {t.disabled}; }}
@@ -484,16 +317,8 @@ QLabel#termAiEntryBadge {{ border-radius: 9px; padding: 1px 8px; font-size: 11px
     color: {t.warning}; background: {t.warning_soft}; }}
 QLabel#termAiEntryBadge[tone="count"] {{ color: {t.text_on_accent if hasattr(t, 'text_on_accent') else '#ffffff'};
     background: {t.accent}; }}
-QFrame#termAiBar {{ background: {t.warning_soft}; border: 0; border-radius: 12px; }}
-QFrame#termAiBar[web="yes"] {{ background: {_mix(t.surface_elevated, t.success, 0.13)}; }}
+QFrame#termAiBar {{ background: {quiet}; border: 0; border-radius: 14px; }}
 QFrame#termAiBar QLabel {{ background: transparent; }}
 QLabel#termAiBarCaption {{ color: {t.text_muted}; font-size: 12px; font-weight: 600; }}
 QLabel#termAiCapability {{ color: {t.text_secondary}; font-size: 12px; }}
-QPushButton#termPopupLink {{ background: transparent; border: 0; border-radius: 8px; padding: 4px 8px;
-    color: {t.text_secondary}; font-size: 12px; }}
-QPushButton#termPopupLink:hover {{ background: {t.selected}; color: {t.text}; }}
-QPushButton#termPopupLink:disabled {{ color: {t.disabled}; }}
-QPushButton#termStripAction {{ background: {t.accent}; color: white; border: 0; border-radius: 10px;
-    padding: 5px 12px; font-size: 13px; font-weight: 700; min-height: 20px; }}
-QPushButton#termStripAction:hover {{ background: {t.accent_hover}; }}
 """

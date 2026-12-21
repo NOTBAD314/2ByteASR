@@ -2,15 +2,19 @@
 from pathlib import Path
 import json
 import os
+import sys
+import time
 import traceback
 
 
 def start(window, output):
-    from PySide6.QtCore import QItemSelectionModel, QTimer, Qt
+    from PySide6.QtCore import QEventLoop, QItemSelectionModel, QTimer, Qt
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtWidgets import QAbstractButton, QAbstractItemView, QAbstractSlider, QApplication, QMessageBox
     from ..design.theme_manager import apply_theme
+    from ..glossary.glossary_menu import PlateMenu
     from .blank_project_audit import _capture
+    from .glossary_page_steps import conflicts, show_status
 
     out = Path(output)
     app, legacy = QApplication.instance(), window.legacy
@@ -25,15 +29,24 @@ def start(window, output):
 
     def settle(ms=160):
         app.processEvents()
-        QTest.qWait(ms)
+        loop = QEventLoop()
+        QTimer.singleShot(ms, loop.quit)
+        loop.exec()
 
-    def wait_for(name, predicate):
-        for _ in range(160):
+    def wait_for(name, predicate, *, seconds=8):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
             settle(50)
             if predicate():
                 check(name, True)
                 return
-        check(name, False)
+        detail = ''
+        if page is not None:
+            detail = dict(rows=page._term_model.rowCount(), conflict=conflicts(page),
+                          game=page.state.get('game'), library_id=page.state.get('library_id'),
+                          mapping_count=len(page.state.get('mappings', ())), in_use=page.use_game.toolTip(),
+                          summary_running=page._batch_running)
+        check(name, False, detail)
 
     def click(button):
         check('visible enabled ' + button.text(), button.isVisible() and button.isEnabled())
@@ -45,15 +58,16 @@ def start(window, output):
         _capture(window, out / (name + '.png'))
         result['screenshots'].append(name + '.png')
         if 'conflicts' in name and 'resolved' not in name:
-            page.status_segment.grab().save(str(out / (name + '-segment.png')))
             region = page.library_content.rect()
-            region.setBottom(page.status_segment.mapTo(page.library_content,
-                             page.status_segment.rect().bottomLeft()).y() + 8)
+            region.setBottom(page.filter_button.mapTo(page.library_content,
+                             page.filter_button.rect().bottomLeft()).y() + 8)
             page.library_content.grab(region).save(str(out / (name + '-header.png')))
 
     def run():
         nonlocal page
         try:
+            from ..i18n import save_language
+            save_language('zh')  # The explicit segment-copy assertions below use Chinese.
             store = Path(legacy.LEARNED_TERMS_PATH).resolve()
             check('storage isolated', store.is_relative_to(out), store)
             own = legacy.create_learned_content('鸣潮 · 冲突筛选验收', create_new=True)
@@ -83,26 +97,30 @@ def start(window, output):
             page.state.update(game='鸣潮 · 冲突筛选验收', library_id=own)
             page._notify_library_changed()
             page.refresh_current_game()
+            started = time.monotonic()
+            # A cold frozen Mac worker starts a fresh native interpreter. Use
+            # the existing product's bounded 60-second worker deadline here;
+            # later ordinary UI operations keep their original 8-second bound.
             wait_for('858 cards and three participating conflicts', lambda:
-                     page.status_buttons['conflict'].text() == '有冲突 3' and page._term_model.rowCount() == 858)
-            check('same segment object names', {b.objectName() for b in page.status_buttons.values()} == {'termSegmentButton'})
-            check('hidden then conflict', list(page.status_buttons)[-2:] == ['hidden', 'conflict'])
+                     conflicts(page) == 3 and page._term_model.rowCount() == 858,
+                     seconds=60 if sys.platform == 'darwin' else 8)
+            result['initial_summary_seconds'] = round(time.monotonic() - started, 3)
+            menu = PlateMenu(page.filter_button)
+            page._fill_filter_menu(menu)
+            check('the filter menu names the conflicts', any('写法有冲突的　3' in row.text() for row in menu.findChildren(QAbstractButton)))
+            menu.deleteLater()
             for theme in ('cinema', 'warm'):
                 apply_theme(theme)
                 for width in (1760, 1100):
                     window.resize(width, 1000)
                     settle(300)
-                    display_rect = page.term_actions.rect()
-                    display_bottom = page.term_actions.mapTo(window, display_rect.bottomLeft()).y()
-                    status_top = page.status_segment.mapTo(window, page.status_segment.rect().topLeft()).y()
-                    check('card display above conflict segment', display_bottom < status_top)
-                    check('card display removed from filter toolbar', page.term_tools_layout.indexOf(page.term_actions) < 0)
-                    click(page.status_buttons[''])
+                    show_status(page)
                     shot(f'{theme}-{width}-all')
-                    click(page.status_buttons['conflict'])
+                    show_status(page, 'conflict')
+                    settle()
                     check('three cards in conflict filter', page._term_model.rowCount() == 3)
-                    check('single selected segment', sum(b.isChecked() for b in page.status_buttons.values()) == 1)
-                    check('segment fully reachable', page.status_segment.width() >= page.status_segment.minimumSizeHint().width())
+                    check('the button names the filter', '写法有冲突的' in page.filter_button.text())
+                    check('the button is fully reachable', page.filter_button.width() >= page.filter_button.sizeHint().width())
                     shot(f'{theme}-{width}-conflicts')
             page.search.setText('长离')
             settle()
@@ -124,15 +142,15 @@ def start(window, output):
             legacy.atomic_write_json(legacy.LEARNED_TERMS_PATH, payload)
             page.refresh_current_game()
             wait_for('resolved local conflict leaves cross-library one', lambda:
-                     page.status_buttons['conflict'].text() == '有冲突 1' and page._term_model.rowCount() == 1)
+                     conflicts(page) == 1 and page._term_model.rowCount() == 1)
             legacy.RUNTIME_SETTINGS['glossary']['enabled_glossary_ids'] = [own]
             page._refresh_batch_bar()
             wait_for('disabling other library resolves remaining conflict', lambda:
-                     page.status_buttons['conflict'].text() == '有冲突 0' and page._term_model.rowCount() == 0)
+                     conflicts(page) == 0 and page._term_model.rowCount() == 0)
             shot('conflicts-resolved')
             # Keep the exact first screenshot fixture; then cross the 1000-row
             # background-preparation threshold for the scroll regression.
-            click(page.status_buttons[''])
+            show_status(page)
             payload = legacy.load_learned_term_payload(strict=True)
             payload['games'][own]['mappings'].extend(
                 mapping(f'异步词条{i:04}', f'异步词条{i:04}') for i in range(400))
@@ -144,11 +162,24 @@ def start(window, output):
             settle(300)
             index = page._term_model.index(600, 0)
             identity = page._term_model.data_for_row(600)['concept_id']
-            page.listing.cancel_position_restore()
-            page.listing.scrollTo(index)
-            settle(200)
+            def establish_middle():
+                # Let native icon-mode batches complete and use the scrollbar
+                # action that cancels retained-position ownership for the user.
+                page.listing.verticalScrollBar().triggerAction(QAbstractSlider.SliderAction.SliderToMaximum)
+                page.listing.scrollTo(index, QAbstractItemView.ScrollHint.PositionAtCenter)
+                rect = page.listing.visualRect(index)
+                return (page.listing.verticalScrollBar().value() > 500 and rect.isValid()
+                        and rect.top() >= 0 and rect.bottom() < page.listing.viewport().height())
+            wait_for('native middle target actually visible', establish_middle, seconds=12)
+            settle(300)
             before_top = page.listing.visualRect(index).top()
-            check('editing starts in middle', page.listing.verticalScrollBar().value() > 500)
+            bar = page.listing.verticalScrollBar()
+            result['middle_geometry'] = dict(scroll=bar.value(), maximum=bar.maximum(),
+                top=before_top, bottom=page.listing.visualRect(index).bottom(),
+                height=page.listing.viewport().height(), row=index.row())
+            check('editing starts in middle', bar.value() > 500)
+            check('middle target remains visible after settling',
+                  before_top >= 0 and page.listing.visualRect(index).bottom() < page.listing.viewport().height())
             shot('position-before-click')
             QTest.mouseClick(page.listing.viewport(), Qt.MouseButton.LeftButton,
                             Qt.KeyboardModifier.NoModifier, page.listing.visualRect(index).center())

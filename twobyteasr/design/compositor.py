@@ -271,6 +271,10 @@ class _Holder:
         layer.visual.call(11, (c_int,), 0)
         return layer.put(sx=width, sy=height)
 
+    def turntable(self, width, height) -> 'Turntable':
+        """A group that turns around its middle: ``angle=`` in degrees, clockwise (it has no ``scale``)."""
+        return self._hold(Turntable(self.device, width, height))
+
     def drop(self, layer):
         if layer in self.layers:
             self.visual.call(17, (c_void_p,), layer.visual.pointer)
@@ -330,6 +334,20 @@ class Layer(_Holder):
         from .motion_tokens import easing_curve
         k = min(1.0, max(0.0, (time.perf_counter() - began) / seconds)) if seconds else 1.0
         return start + (end - start) * easing_curve(tween).valueForProgress(k)
+
+
+class Turntable(Layer):
+    """A layer with an angle instead of a scale: a visual carries one transform."""
+
+    def __init__(self, made: Device, width, height):
+        super().__init__(made, width, height)
+        self.turn = made.composition.make(14)
+        self.visual.call(7, (c_void_p,), self.turn.pointer)
+        self.turn.call(6, (c_float,), width / 2)
+        self.turn.call(8, (c_float,), height / 2)
+        self._parts = dict(x=self._parts['x'], y=self._parts['y'], angle=(self.turn, 3, 4),
+                           opacity=self._parts['opacity'])
+        self._plays['angle'] = (0.0, 0.0, None, 0.0, 0.0)
 
 
 class Stage(_Holder):
@@ -532,4 +550,4 @@ def cloak(hwnd: int, hidden: bool) -> bool:
         return False
 
 
-__all__ = ['Layer', 'Stage', 'available', 'cloak', 'device', 'pieces', 'prepare', 'window_image', 'window_rect']
+__all__ = ['Layer', 'Stage', 'Turntable', 'available', 'cloak', 'device', 'pieces', 'prepare', 'window_image', 'window_rect']

@@ -270,18 +270,15 @@ def start_studio_polish_acceptance(window, output):
             yield .3
             self.check('hub_no_orphan_dividers', all(not w.isVisible() for w in page.studio_toolbar.findChildren(QFrame, 'toolbarDivider')))
             self.shot('hub-grape')
-            rows = [w for w in page.project_list_host.findChildren(QToolButton, 'projectListRow') if w.isVisible()]
-            self.check('compact_rows_populated', len(rows) == 2)
-            self.check('compact_rows_stay_compact', rows[1].y() - rows[0].geometry().bottom() <= 10)
-            for row in rows:
-                status = row.findChild(QLabel, 'projectRowStatus')
-                button = row.findChild(QPushButton, 'projectRowOpen')
-                self.check('compact_row_alignment_' + status.property('status'), row.height() >= 76 and
-                    abs(status.geometry().center().y()-button.geometry().center().y()) <= 2 and
-                    status.geometry().right() < button.geometry().left())
+            # 2026-12-20: the library is a shelf; its rows are painted by one list view (hub_shelf), so the
+            # row is measured from the view and its parts are placed by the one painter.
+            shelf = page.project_shelf
+            rows = [shelf.visualRect(shelf.shelf.index(row)) for row in range(shelf.shelf.rowCount())]
+            self.check('compact_rows_populated', len(rows) == 2 and shelf.mode == 'list')
+            self.check('compact_rows_stay_compact', 0 <= rows[1].top() - rows[0].bottom() <= 10 and rows[0].height() >= 60)
             self.check('whole_window_stayed_visible', not self.results['window_events'])
             self.check('no_whole_black_sample', bool(self.results['screen_samples']) and max(self.results['screen_samples']) < .90)
-            QTest.mouseClick(rows[0].findChild(QPushButton, 'projectRowOpen'), Qt.MouseButton.LeftButton)
+            QTest.mouseDClick(shelf.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, rows[0].center())
             yield lambda: page.project is not None
             self.check('compact_continue_opens_fixture', Path(page.project_path).resolve() == fixture.resolve())
 

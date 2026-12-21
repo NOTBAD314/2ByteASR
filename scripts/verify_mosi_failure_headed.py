@@ -23,8 +23,13 @@ main runtime into the isolated profile, so the gap is filled locally.
 past a request's audio or with swapped times; the task finishes with them
 clipped or left out, and 查看原因 says where and how many.
 
+``--scenario mosi-resume`` (2026-12-21) runs
+``twobyteasr/acceptance/mosi_resume_audit.py``: a file is cancelled while it is
+being uploaded, while MOSI works on it and while proofreading hangs, then
+started again; MOSI must never get the same audio twice.
+
 usage: python scripts/verify_mosi_failure_headed.py --output tmp/<new dir> [--minutes 61.5] [--exe <frozen>]
-                                                    [--scenario mosi-failure|mosi-blocked|mosi-timing]
+                                                    [--scenario mosi-failure|mosi-blocked|mosi-timing|mosi-resume]
                                                     [--fill-model sensevoice --main-runtime <python>]
 """
 from __future__ import annotations
@@ -56,6 +61,22 @@ def build_media(output: Path, minutes: float) -> Path:
     return media
 
 
+def build_resume_media(output: Path) -> dict:
+    """One 6-minute file per cancel case, each with its own tone, so each is its own audio.
+    Tone bursts are enough: the stand-in answers with fixed sentences."""
+    from twobyteasr.acceptance.mosi_resume_audit import CASES
+    ffmpeg = ROOT / 'tools' / 'ffmpeg' / 'bin' / ('ffmpeg.exe' if os.name == 'nt' else 'ffmpeg')
+    ffmpeg = ffmpeg if ffmpeg.is_file() else 'ffmpeg'  # a source tree without tools/
+    files = {}
+    (output / 'media').mkdir(parents=True, exist_ok=True)
+    for index, case in enumerate(CASES):
+        files[case] = str(output / 'media' / f'resume-{case}.m4a')
+        tone = f'0.3*sin(2*PI*{180 + 40 * index}*t)*lt(mod(t,3),2.2)*(0.6+0.4*sin(2*PI*5*t))'
+        subprocess.run([str(ffmpeg), '-y', '-v', 'error', '-f', 'lavfi', '-i', f"aevalsrc='{tone}':s=16000:d={360 + index}",
+                        '-ac', '1', '-c:a', 'aac', '-b:a', '48k', files[case]], check=True)
+    return files
+
+
 JUNCTION = 0xA0000003
 
 
@@ -84,8 +105,9 @@ def main() -> int:
     parser.add_argument('--minutes', type=float, default=61.5)
     parser.add_argument('--scale', default='1')
     parser.add_argument('--exe', type=Path)
-    parser.add_argument('--scenario', choices=('mosi-failure', 'mosi-blocked', 'mosi-timing'), default='mosi-failure')
+    parser.add_argument('--scenario', choices=('mosi-failure', 'mosi-blocked', 'mosi-timing', 'mosi-resume'), default='mosi-failure')
     parser.add_argument('--fill-model', choices=('sensevoice',))
+    parser.add_argument('--cases', default='', help='mosi-resume: only these cases, comma separated')
     parser.add_argument('--main-runtime', type=Path, help='real main runtime python (read through a venv shim)')
     parser.add_argument('--models', type=Path, default=ROOT.parents[2] / 'models'
                         if (ROOT.parents[2] / 'models').is_dir() else ROOT / 'models')
@@ -94,7 +116,8 @@ def main() -> int:
     if not output.is_relative_to(ROOT / 'tmp') or output.exists():
         raise ValueError('Choose a fresh output directory under repository tmp')
     output.mkdir(parents=True)
-    media = build_media(output, args.minutes)
+    resume = args.scenario == 'mosi-resume'
+    media = build_resume_media(output) if resume else build_media(output, args.minutes)
     for key in [key for key in os.environ if re.search(r'(API_?KEY|_TOKEN|ACCESS_?KEY)', key, re.IGNORECASE)]:
         os.environ.pop(key)
     os.environ['TWOBYTEASR_TEST_ROOT'] = str(output)
@@ -105,12 +128,21 @@ def main() -> int:
     settings = copy.deepcopy(settings_module.DEFAULT_SETTINGS)
     settings['switches'].update(enable_ai_polish=False, use_ai_grouping=False)
     settings['models']['speaker_source'] = 'single'
+    delivery = dict(media=media if resume else str(media), minutes=args.minutes, fill_model=args.fill_model or '')
+    if resume:
+        import socket
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            delivery['port'] = probe.getsockname()[1]
+        delivery['cases'] = [case for case in args.cases.split(',') if case]
+        # Proofreading goes to the same loopback stand-in, where it hangs.
+        settings['switches']['enable_ai_polish'] = True
+        settings['models'].update(polish_provider='custom', polish_base_url=f"http://127.0.0.1:{delivery['port']}/v1",
+                                  polish_model='fixture', polish_api_key='fixture', firered_asr_backend='off')
     settings_path = settings_module.project_settings_path()  # <test root>/config in an isolated run
     settings_path.parent.mkdir(parents=True, exist_ok=True)
     settings_path.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding='utf-8')
-    (output / 'delivery.json').write_text(json.dumps(dict(media=str(media), minutes=args.minutes,
-                                                          fill_model=args.fill_model or ''),
-                                                     ensure_ascii=False, indent=2), 'utf-8')
+    (output / 'delivery.json').write_text(json.dumps(delivery, ensure_ascii=False, indent=2), 'utf-8')
     links = []
     if args.fill_model:
         # Only the model this check needs; the links are removed below.

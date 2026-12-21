@@ -187,7 +187,8 @@ def test_every_answer_ends_with_two_fresh_choices(app, monkeypatch):
         assert asked[1] == ('off', bunny_persona.SUGGEST_ONLY)            # quick, no thinking
         layout = chat.suggest_row.layout()
         labels = [layout.itemAt(i).widget().text() for i in range(layout.count()) if layout.itemAt(i).widget()]
-        assert labels == [f'{bunny_chat.CHOICE_MARK}帮我看看日志', f'{bunny_chat.CHOICE_MARK}为什么会失败？']
+        mark = bunny_chat.CHOICE_MARK if chat.mode == 'dialog' else ''        # (the column's are buttons)
+        assert labels == [f'{mark}帮我看看日志', f'{mark}为什么会失败？']
         assert chat.suggest_row.isVisibleTo(chat)
         assert bunny_persona.suggestions_from('{"suggest": ["a 选项", "b 选项", "c"]}') == ('a 选项', 'b 选项')
     finally:

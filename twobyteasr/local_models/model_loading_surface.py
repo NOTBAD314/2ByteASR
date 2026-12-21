@@ -152,6 +152,10 @@ class ModelListReveal(QObject):
         for card in self.cards.values():
             if card._card is None:
                 card.materialize()
+                # 2026-12-21: the list grows by this row below the visible part. Until its scroll
+                # area heard of it, the rows in view were squeezed by 8 px for a frame.
+                from ..design.ui_motion import flush_layout_requests
+                flush_layout_requests()
                 self.background.start(16)
                 return
         self.warming = False

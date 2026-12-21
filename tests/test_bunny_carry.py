@@ -27,6 +27,9 @@ def chat(app, monkeypatch):
     monkeypatch.setattr(bunny_chat.BunnyChat, 'FLOATING', False)
     monkeypatch.setattr(bunny_chat, 'ai_readiness', lambda settings: (True, 'DeepSeek · deepseek-chat'))
     monkeypatch.setattr(bunny_puck, 'REST_BEFORE_HOME_MS', 50)
+    # The small dialog box goes about with her; the column stays where it is (tests/test_bunny_side.py).
+    from twobyteasr.app.onboarding import load_state, save_state
+    save_state(dict(load_state(), **{bunny_chat.MODE_KEY: 'dialog'}))
     window = QWidget()
     window.resize(1100, 720)
     window.show()

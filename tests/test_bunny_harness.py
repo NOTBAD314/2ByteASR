@@ -119,7 +119,7 @@ def test_term_tools_find_check_change_and_undo(library):
         TOOLS['change_terms'].run(window, {'library': '没有这个库', 'changes': [{'to': 'x'}]})
 
 
-def test_term_changes_always_wait_for_the_click(library):
+def test_direct_term_changes_wait_for_the_click_and_file_actions_follow_permission(library):
     from twobyteasr.app import bunny_permissions
     from twobyteasr.app.bunny_tools import TOOLS, pending_summary
     auto = dict(bunny_permissions.DEFAULTS, level='auto', allow_paid=True, folders=['x'])

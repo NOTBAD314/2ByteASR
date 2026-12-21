@@ -488,10 +488,11 @@ def test_term_manager_is_searchable_complete_and_supports_batch_import():
     implementation = importlib.import_module(term_library_dialog.__module__)
     assert ui_module.TermLibraryDialog is implementation.TermLibraryDialog
     source = inspect.getsource(term_library_dialog)
-    assert "术语库与学习记录" in source
-    # 2026-11-03 card wall: the term search (it also matches categories) and 导入 sit in the tool row
-    assert "找词或分类" in source
-    assert 'AnimatedButton("导入")' in source and "self.show_import_dialog" in source
+    # 2026-12-21: one box takes words, lists and files; the page is put together in its own module
+    from twobyteasr.glossary import glossary_page_build
+    parts = inspect.getsource(glossary_page_build)
+    assert "WordBox(" in parts and "SearchField('找词'" in parts and "SearchField('找词库'" in parts
+    assert "def show_import_dialog" in source
     assert "builtin_names[:300]" not in source
 
 

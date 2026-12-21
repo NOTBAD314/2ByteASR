@@ -444,7 +444,7 @@ MODELS = (
         '日语专用本机语音识别', 'Windows · CPU / NVIDIA CUDA', '368 MiB–1.15 GiB',
         '固定 GGUF 权重与 CrispASR 0.8.55',
         '适合日语影片、游戏直播及文字复核。使用时请指定日语。说话人请另选分离模型，精确打轴可配 Qwen3 对齐。', (),
-        icon_name='fa5s.language',
+        logo_asset='third-intelligence.png', icon_name='fa5s.language',
         extra_roles=('review', 'timeline'), install_keys=('haas_ja_q8_0',), download_key='haas_ja_q8_0',
         runtime_roles=('primary', 'review', 'timeline'), languages=('日语',), platforms=('win32-x86_64',),
         asr_capabilities=('ASR_TEXT', 'TIMESTAMP'),
@@ -460,7 +460,7 @@ MODELS = (
         'Cohere 在 2026 年 12 月发布的语音识别模型。这里目前只用于日语：可以做主力转写、文字复核，'
         '也可以只给已有文字配字词时间（字幕时间轴）。使用时请指定日语。没有说话人区分，不支持热词。'
         '本机实测显存峰值约 4.8 GB。首次下载会准备独立的 Python 3.12 与 Transformers 5 运行库。', (),
-        icon_name='fa5s.microphone',
+        logo_asset='cohere.png', icon_name='fa5s.microphone',
         extra_roles=('review', 'timeline'), install_keys=('cohere_transcribe',), download_key='cohere_transcribe',
         runtime_roles=('primary', 'review', 'timeline'), languages=('日语',), platforms=('win32-x86_64',),
         asr_capabilities=('ASR_TEXT', 'TIMESTAMP', 'ALIGNMENT'),
@@ -475,7 +475,7 @@ MODELS = (
         'Cohere Transcribe 2 的轻量版：下载小、速度快，官方日语测试的错字率高于 2B 版。这里目前只用于日语：'
         '可以做主力转写、文字复核，也可以只给已有文字配字词时间（字幕时间轴）。使用时请指定日语。'
         '本机实测显存峰值约 1.6 GB。与 2B 版共用同一个独立运行库。', (),
-        icon_name='fa5s.microphone',
+        logo_asset='cohere.png', icon_name='fa5s.microphone',
         extra_roles=('review', 'timeline'), install_keys=('cohere_transcribe_nano',),
         download_key='cohere_transcribe_nano',
         runtime_roles=('primary', 'review', 'timeline'), languages=('日语',), platforms=('win32-x86_64',),
@@ -487,9 +487,7 @@ MODELS = (
         '讯飞原生 WSS · 中英听写 V2','在线 · AppID + APIKey + APISecret','不占本地空间',
         '协议接入；真实服务验证待完成',
         '单会话不超过 60 秒，长音频连续切块，动态修订替换。没有原生说话人能力；时间证据不足时由所选对齐模型补充。可保留已有字幕的说话人标签。',(),
-        # 2026-10-18: no logo file ships for iFlytek; a spark (星火) on iFlytek
-        # blue replaces the theme placeholder wave.
-        icon_name='mdi6.creation',icon_color='#ffffff',icon_background='#1f6fe5',
+        logo_asset='iflytek-spark.png', icon_name='mdi6.creation',
         api_preset='spark_asr_v2',asr_capabilities=('ASR_TEXT',),adapter_bindings=(('primary','api'),('review','api'))),
     # 2026-10-13: Qwen Cloud, the official international Qwen API (no workspace
     # host). 2026-10-28: audio goes to the provider's temporary space by default;
@@ -739,10 +737,8 @@ MODELS = (
         (),
         api_preset="openrouter_word",
         api_channels=("azure_speech_mai", "vercel_ai_gateway"),
-        logo_asset=None,
+        logo_asset="microsoft.png",
         icon_name="fa5b.microsoft",
-        icon_color="#ffffff",
-        icon_background="#0078d4",
         languages=("多语言",),
         recommended=True,  # 2026-12-04 (user): 主力转写首选推荐
         asr_capabilities=("ASR_TEXT", "TIMESTAMP", "DIARIZATION", "LANGUAGE_ID"),
@@ -2902,8 +2898,9 @@ QFrame#workshopComboCard {{ background: {t.timeline}; border: 0; border-radius: 
 QLabel#workshopComboHeading {{ color: {t.text}; font-size: 15px; }}
 QLabel#workshopComboRole {{ color: {t.text_muted}; font-size: 11px; font-weight: 600; }}
 QLabel#workshopComboModel {{ color: {t.text}; font-size: 13px; font-weight: 600; }}
-QLabel#workshopComboStatus {{ background: {t.success_soft}; color: {t.success}; border-radius: 6px; padding: 1px 7px;
+QLabel#workshopComboStatus {{ background: {t.warning_soft}; color: {t.warning}; border-radius: 6px; padding: 1px 7px;
     font-size: 11px; font-weight: 600; }}
+QLabel#workshopComboStatus[ready="true"] {{ background: {t.success_soft}; color: {t.success}; }}
 QFrame#workshopHealthCard {{ background: transparent; border: 0; }}
 QProgressBar#workshopHealthBar {{ background: {t.border}; border: 0; border-radius: 3px; }}
 QProgressBar#workshopHealthBar::chunk {{ background: {t.text_secondary}; border-radius: 3px; }}
@@ -3073,6 +3070,23 @@ class _ListHeader(QWidget):
                 sync(effective_factor(self))
 
 
+class _StatePill(PillLabel):
+    """The row's state badge, as wide as the widest usual state (2026-12-21).
+
+    User: entering the workshop, sizes and positions change a moment later. The pills beside it
+    (本地 / 在线, the size) moved whenever a check or a download changed this text."""
+
+    USUAL = ("当前使用", "已就绪", "未安装", "检查中")
+
+    def sizeHint(self):
+        from ..app.ui_zoom import px
+        hint = super().sizeHint()
+        metrics, language = self.fontMetrics(), current_language()
+        around = max(px(18, self), QLabel.sizeHint(self).width() - metrics.horizontalAdvance(self.text()))
+        width = max(metrics.horizontalAdvance(translate(text, language)) for text in self.USUAL) + around
+        return QSize(max(hint.width(), width), hint.height())
+
+
 class ModelCard(QFrame):
     selected = Signal(str)
     action_requested = Signal(str)
@@ -3118,7 +3132,7 @@ class ModelCard(QFrame):
         columns = QHBoxLayout(self.info_host)
         columns.setContentsMargins(0, 0, 0, 0)
         columns.setSpacing(WORKSHOP_COLUMN_SPACING)
-        text_host = QWidget(self.info_host)
+        text_host = self._text_host = QWidget(self.info_host)
         text_host.setObjectName("workshopCardText")
         text_host.setMinimumWidth(0)
         text_host.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -3163,7 +3177,7 @@ class ModelCard(QFrame):
         facts_host.setObjectName("workshopCardFacts")
         # Wraps instead of squeezing the pills in a narrow window.
         facts = _PillFlowLayout(facts_host, spacing=5)
-        self.state_badge = PillLabel("", "workshopStateBadge")
+        self.state_badge = _StatePill("", "workshopStateBadge")
         self.state_badge.setProperty("tone", "muted")
         facts.addWidget(self.state_badge)
         self.kind_badge = PillLabel(
@@ -3243,6 +3257,9 @@ class ModelCard(QFrame):
         self.action = QPushButton(self.action_controls)
         self.action.setObjectName("workshopAction")
         self.action.setMinimumWidth(82)
+        # The column has one width. Left to the language pass, the button kept the width of the text
+        # it had at its last showing and stood 9 px off for one frame after a tab change (2026-12-21).
+        self.action.setProperty("flexibleWidth", True)
         self.action.clicked.connect(lambda: self.action_requested.emit(model.key))
         action_controls.addWidget(self.action)
         self.download = bind_text(QPushButton(self.action_controls), "下载")
@@ -3254,6 +3271,7 @@ class ModelCard(QFrame):
         self.uninstall.setObjectName("workshopCardUninstall")
         bind_text(self.uninstall, '永久删除已确认归属的模型文件；再次使用需要下载', property='toolTip')
         self.uninstall.clicked.connect(lambda: self.uninstall_requested.emit(model.key))
+        self._uninstall_unknown = False
         self.uninstall.hide()
         action_controls.addWidget(self.uninstall)
         # 三十四轮：API 卡加显式「配置」入口——配置完成后用户没有任何办法
@@ -3293,6 +3311,9 @@ class ModelCard(QFrame):
         set_layout(self._root,margins=(12,8,12,8),spacing=6)
         set_layout(self._row,margins=(0,0,0,0),spacing=WORKSHOP_COLUMN_SPACING)
         set_layout(self.info_host.layout(),margins=(0,0,0,0),spacing=WORKSHOP_COLUMN_SPACING)
+        if os.environ.get('TWOBYTEASR_WORKSHOP_COLUMNS_ONLY') == '1':
+            from ..app.ui_zoom import effective_factor
+            self._column_sync_sample = dict(factor=effective_factor(self),language=self.language_row.width(),metrics=self.metrics_host.width(),action=self.action_host.width())
 
     def apply_ui_zoom(self,factor):
         self._set_wide_languages(_workshop_wide_languages(self.width()/factor))
@@ -3300,6 +3321,23 @@ class ModelCard(QFrame):
         self._apply_compact_layout(self.width()/factor<760)
         if getattr(self,'_logo_factor',None)!=factor:
             self._logo_factor=factor;self._paint_monogram()
+
+    def _queue_owner_columns(self):
+        parent = self.parentWidget()
+        while parent is not None:
+            if isinstance(parent, ModelWorkshopPage):
+                parent._queue_column_sync()
+                break
+            parent = parent.parentWidget()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._queue_owner_columns()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if hasattr(self, 'language_row') and event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange):
+            self._queue_owner_columns()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -3331,6 +3369,7 @@ class ModelCard(QFrame):
         from ..app.ui_zoom import logical
         self._set_wide_languages(_workshop_wide_languages(logical(self.width(),self)))
         self._apply_compact_layout(logical(available_width,self) < 760)
+        self._sync_column_sizes()
 
     def _set_wide_languages(self, wide: bool):
         if wide == self._wide_languages:
@@ -3382,9 +3421,26 @@ class ModelCard(QFrame):
         if self.configure.isHidden() == visible:
             self.configure.setVisible(visible)
 
-    def set_uninstall_available(self, visible: bool, enabled: bool = True):
+    def _keep_uninstall_room(self, keep: bool) -> None:
+        policy = self.uninstall.sizePolicy()
+        if policy.retainSizeWhenHidden() != keep:
+            policy.setRetainSizeWhenHidden(keep)
+            self.uninstall.setSizePolicy(policy)
+
+    def release_uninstall_room(self) -> None:
+        """Before the page is seen: a row without 「卸载」 has its main button in the middle again."""
+        self._keep_uninstall_room(self._uninstall_unknown)
+
+    def set_uninstall_available(self, visible: bool, enabled: bool = True, unknown: bool = False):
+        """``unknown``: the model files are still being read. 「卸载」 has its place then, and as long
+        as the row is in sight, so the main button does not move when the answer comes (2026-12-21)."""
         visible = bool(visible)
         enabled = bool(enabled)
+        self._uninstall_unknown = bool(unknown)
+        if unknown or not self.isVisible():
+            self._keep_uninstall_room(self._uninstall_unknown)
+        elif not self.uninstall.isHidden():
+            self._keep_uninstall_room(True)
         if self.uninstall.isHidden() == visible:
             self.uninstall.setVisible(visible)
         if self.uninstall.isEnabled() != enabled:
@@ -3396,6 +3452,12 @@ class ModelCard(QFrame):
 
     def refresh_theme_palette(self):
         self._paint_monogram()
+        parent = self.parentWidget()
+        while parent is not None:
+            if isinstance(parent, ModelWorkshopPage):
+                parent._queue_column_sync()
+                break
+            parent = parent.parentWidget()
 
     def set_state_badge(self, text: str, tone: str = "muted"):
         label = str(text or "").strip()
@@ -4114,6 +4176,8 @@ class ModelDownloadDialog(QDialog):
                     program=str(_main_worker_python())
                 if self.model.key != 'haas_ja':
                     arguments=['-I','-X','utf8',str(self.root/'scripts/validate_prepared_model.py'),'--root',str(self.root),'--model',str(self.model.download_key)]
+                    if sys.platform == 'darwin':
+                        arguments.insert(1, '-B')
                 self._phase='loading'
                 bind_text(self.headline,'验证 {value0}',value0=self.display_name)
                 bind_text(self.progress_status,'正在验证本机可用性…')
@@ -5974,7 +6038,7 @@ class _DeferredModelCard(QFrame):
     def set_action_state(self, text, enabled): self._apply('set_action_state', text, enabled)
     def set_reference_role(self, *args): self._apply('set_reference_role', *args)
     def sync_configure_button(self, state): self._apply('sync_configure_button', state)
-    def set_uninstall_available(self, visible, enabled=True): self._apply('set_uninstall_available', visible, enabled)
+    def set_uninstall_available(self, visible, enabled=True, unknown=False): self._apply('set_uninstall_available', visible, enabled, unknown)
     def set_state_badge(self, text, tone='muted'):
         self._state_badge_state = (text, tone)
         self._apply('set_state_badge', text, tone)
@@ -6240,6 +6304,7 @@ class ModelWorkshopPage(QWidget):
         self._registry_check_failed = False
         self._shown_once = False
         self._staged_registry = None
+        self._recheck_keys: set[str] = set()   # just downloaded or removed: unknown until checked again
         self.registry_checked.connect(self._registry_check_done)
         self._cards: dict[str, ModelCard] = {}
         self._removing: set[str] = set()
@@ -6340,11 +6405,73 @@ class ModelWorkshopPage(QWidget):
                 budget.resume()
         self.ensurePolished()
 
+    def settle_hidden_page(self) -> None:
+        """The list's final geometry while the page is still hidden (idle preparation, 2026-12-21).
+
+        The list is not laid out on a hidden page (see ``card_layout.setEnabled`` in
+        ``_build_content``), so the first visit laid all rows out in front of the user. Done once
+        here, at the size the page will have; a visit then finds rows, columns and wrapped texts
+        where they stay."""
+        layout = getattr(self, 'card_layout', None)
+        if layout is None or self.isVisible() or self.width() < 2 or self.height() < 2:
+            return
+        layout.setEnabled(True)
+        layout.invalidate()
+        corner = QRect(0, 0, 1, 1)
+        placed = None
+        try:
+            self._sync_list_columns()
+            for _ in range(6):
+                # Qt lays out a whole hidden page only to draw it: one pixel of it is drawn.
+                self.grab(corner)
+                self._settle_rows(every=True)
+                rows = [card.geometry() for card in self._cards.values() if not card.isHidden()]
+                if rows == placed:
+                    break
+                placed = rows
+        finally:
+            layout.setEnabled(False)
+        self._hidden_page_size = self.size()
+        self._hidden_cards_changed = False
+
+    def _settle_rows(self, *, every: bool = False) -> None:
+        """Apply the width a row got while it was hidden (names, columns) and pass its new height
+        on to the list. ``every`` row does the latter on a hidden page, where a layout tells its
+        parent only when it is activated, from the inside out."""
+        from shiboken6 import isValid
+        for wrapper in self._cards.values():
+            card = wrapper if isinstance(wrapper, ModelCard) else wrapper.__dict__.get('_card')
+            if card is None or wrapper.isHidden() or not isValid(card):
+                continue
+            late = getattr(card, '_resize_pending', False)
+            if late:
+                card._resize_pending = False
+                card._apply_resize()
+            if late or every:
+                for part in (card._text_host, card.info_host, card, wrapper):
+                    part.layout().activate()
+
+    def settle_first_frame(self) -> None:
+        """Nothing moves after the page's picture is taken (2026-12-21).
+
+        User: the workshop looks different when entered and when loaded - positions and sizes.
+        The rows' widths, the column widths and the header were finished by queued passes, one
+        event-loop turn after ``PageHold`` had taken the picture that slides in. They run here;
+        a page that did not change while it was hidden has nothing to do."""
+        if not self._ui_built or not self.isVisible():
+            return
+        if getattr(self, '_column_sync_pending', False):
+            self._sync_list_columns()
+        self._settle_rows()
+        from ..design.ui_motion import flush_layout_requests
+        flush_layout_requests()
+
     def refresh_theme_palette(self) -> None:
         from ..app.ui_zoom import set_sheet
         set_sheet(self, build_workshop_qss())
         if self._ui_built:
             self._refresh_detail_logo()
+        self._queue_column_sync()
 
     def _mac_cpu_runtime_checked(self, result):
         self._mac_cpu_probe_running = False
@@ -6459,6 +6586,9 @@ class ModelWorkshopPage(QWidget):
         split.setOrientation(Qt.Orientation.Horizontal)
         from ..app.ui_zoom import set_size
         set_size(self._responsive_detail,min_w=0 if compact_detail else 300,max_w=16777215 if compact_detail else 400)
+        # Qt drops a closed panel's handle only once the page shows: a page prepared while hidden
+        # was 4 px narrower and wrapped its texts again on the first visit (2026-12-21).
+        split.setHandleWidth(0 if compact_detail else 4)
         if not getattr(self, '_model_tools_hidden', False):  # 扩展组件 shown: optional_components_ui restores them
             if self._responsive_detail.parentWidget() is split:
                 self._responsive_detail.setVisible(not compact_detail)
@@ -6466,6 +6596,7 @@ class ModelWorkshopPage(QWidget):
         self.role_subtitle.setVisible(self.height() >= 480)
 
     def apply_ui_zoom(self,factor):
+        self._queue_column_sync()
         self._refresh_detail_logo()
 
     def _refresh_detail_logo(self):
@@ -6474,6 +6605,29 @@ class ModelWorkshopPage(QWidget):
             if model is not None:
                 self.detail_monogram.setPixmap(model_tile_pixmap(
                     model, self.detail_monogram.width(), self.devicePixelRatioF()))
+
+    def _queue_column_sync(self):
+        # Native style repolishing can restore old fixed widths after the
+        # zoom traversal. Finish the shared table geometry after that pass.
+        if getattr(self, '_column_sync_pending', False):
+            return
+        self._column_sync_pending = True
+        QTimer.singleShot(0, self._sync_list_columns)
+
+    def _sync_list_columns(self):
+        from shiboken6 import isValid
+        if not isValid(self):
+            return
+        self._column_sync_pending = False
+        header = getattr(self, 'list_header', None)
+        if header is None:
+            return
+        from ..app.ui_zoom import effective_factor
+        header.apply_ui_zoom(effective_factor(self))
+        for wrapper in getattr(self, '_cards', {}).values():
+            card = wrapper.__dict__.get('_card')
+            if card is not None and isValid(card):
+                card._sync_column_sizes()
 
     def _show_compact_details(self):
         if self._responsive_detail.parentWidget() is not self._responsive_split:
@@ -6581,6 +6735,7 @@ class ModelWorkshopPage(QWidget):
         top.addLayout(title_box, 1)
         self.available_badge = QLabel()
         self.available_badge.setObjectName("workshopBadge")
+        self.available_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         top.addWidget(self.available_badge, 0, Qt.AlignmentFlag.AlignTop)
         self.compact_details_button=QPushButton('模型详情')
         self.compact_details_button.clicked.connect(self._show_compact_details)
@@ -7066,6 +7221,24 @@ class ModelWorkshopPage(QWidget):
     def background_busy(self) -> bool:
         return self._registry_check_running
 
+    def _reading_files(self) -> bool:
+        """The model files are being read and no finished check is known yet (first run): counts
+        and 「未安装」 would only be what was read so far (2026-12-21)."""
+        registry = self._registry
+        if registry is None:
+            return self._async_status and not self._registry_check_failed
+        return bool(getattr(registry, 'pending_keys', ()))
+
+    def _holds_last_state(self, registry) -> bool:
+        """A check still running adds nothing to a finished one that is already on the page.
+
+        2026-12-21 (user: entering the workshop changes a lot of numbers a moment later): every
+        check starts with 'no model read yet', so a visit counted 已安装 6 -> 0 -> 1 -> 4 -> 6 and
+        blanked every badge. The last finished state stays until the new one is complete."""
+        known = self._registry
+        return (bool(getattr(registry, 'pending_keys', ())) and known is not None
+                and not getattr(known, 'pending_keys', ()) and not getattr(known, 'error', ''))
+
     def page_settled(self) -> bool:
         """The page and its model list are built (the main window shows a page only then:
         ``design.transitions.PageHold``). A status check still running only updates badges."""
@@ -7082,6 +7255,11 @@ class ModelWorkshopPage(QWidget):
                 layout.invalidate()
                 layout.activate()
             self._hidden_cards_changed = False
+        self._present_last_known()
+        for wrapper in self._cards.values() if self._ui_built else ():
+            card = wrapper if isinstance(wrapper, ModelCard) else wrapper.__dict__.get('_card')
+            if isinstance(card, ModelCard):
+                card.release_uninstall_room()
         # The home picker shares this controller, but the model it just used
         # may be filtered out of the workshop's last category.
         if self._ui_built and self._cards[self.detail_model_key].isHidden():
@@ -7096,6 +7274,19 @@ class ModelWorkshopPage(QWidget):
             # re-check the registry off the GUI thread; refresh only on change.
             QTimer.singleShot(0, self, self._check_after_entry_motion)
         self._shown_once = True
+
+    def _present_last_known(self):
+        """A check that finished while the page was hidden is shown with its first frame, not
+        after the page has arrived (2026-12-21)."""
+        if not (self._async_status and self._ui_built and self._shown_once):
+            return
+        if self._staged_registry is not None:
+            self._present_staged_registry(self._staged_registry)
+            return
+        from .model_status_cache import cached_registry
+        registry = cached_registry(self.root)
+        if registry is not None and registry is not self._registry and not getattr(registry, 'pending_keys', ()):
+            self._present_registry(registry)
 
     def _check_after_entry_motion(self):
         if self.isVisible():
@@ -7175,9 +7366,15 @@ class ModelWorkshopPage(QWidget):
     def _present_registry(self, registry):
         if registry is None:
             self._registry_check_failed = True
+            self._recheck_keys.clear()
             self.refresh(registry=self._registry, check_status=False)
             return
-        if _registry_fingerprint(registry) != _registry_fingerprint(self._registry):
+        if self._holds_last_state(registry):
+            return
+        answered = bool(self._recheck_keys) and not getattr(registry, 'pending_keys', ())
+        if answered:
+            self._recheck_keys.clear()
+        if answered or _registry_fingerprint(registry) != _registry_fingerprint(self._registry):
             self.refresh(registry=registry)
 
     def _realize_first_cards(self):
@@ -7269,6 +7466,8 @@ class ModelWorkshopPage(QWidget):
             if registry is None:
                 from .model_status_cache import cached_registry
                 registry = cached_registry(self.root)
+                if self._holds_last_state(registry):
+                    registry = self._registry
                 if check_status:
                     self._check_registry_in_background(force=True)
             self._registry = registry
@@ -7301,15 +7500,18 @@ class ModelWorkshopPage(QWidget):
             registry = scan_model_registry(install_root=Path(self.root))
         self._registry = registry
         self._installed = self._registry.installed_keys() if self._registry is not None else set()
-        bind_text(self.available_badge, f'{self._available_count()} ' + ('models available' if language == 'en' else ui_literal('个模型可用', language)))
+        reading = self._reading_files()
+        available = 'models available' if language == 'en' else ui_literal('个模型可用', language)
+        self._keep_badge_room(f'88 {available}')
+        bind_text(self.available_badge, tr('正在检查…') if reading else f'{self._available_count()} {available}')
         local_models = tuple(model for model in MODELS if model.install_keys)
         installed_count = sum(
             1
             for model in local_models
             if all(key in self._installed for key in model.install_keys)
         )
-        self.set_health(installed_count, len(local_models))
-        if self._registry is None:
+        self.set_health(0 if reading else installed_count, len(local_models))
+        if self._registry is None or reading:
             self.health_summary.setText(tr('模型检查失败，重新打开模型列表可重试。' if self._registry_check_failed else '正在检查模型文件…'))
         if self._registry is not None and self._registry.error:
             self.health_summary.setText(self._registry.error)
@@ -7317,8 +7519,20 @@ class ModelWorkshopPage(QWidget):
         self._refresh_combo()
         self._refresh_role_cards()
 
+    def _keep_badge_room(self, widest: str) -> None:
+        """「N 个模型可用」 is as wide while its number is not known yet, and with two digits.
+        The caller sets the badge's text after this."""
+        badge = self.available_badge
+        badge.ensurePolished()
+        measured = widest, badge.font().key()
+        if getattr(self, '_badge_room', None) != measured:
+            self._badge_room = measured
+            badge.setText(widest)
+            badge.setMinimumWidth(badge.sizeHint().width())
+
     def _refresh_role_cards(self, *, navigation=False):
         language = current_language()
+        reading = self._reading_files()
         for key, card in self._cards.items():
             model = card.model
             if navigation and self.browser_role not in _browser_groups(model):
@@ -7329,7 +7543,8 @@ class ModelWorkshopPage(QWidget):
             card.sync_configure_button(state)
             card.set_selected(state == "selected")
             manageable = self._has_managed_local_files(model)
-            card.set_uninstall_available(manageable, not self._model_is_current(model) and key not in self._removing)
+            card.set_uninstall_available(manageable, not self._model_is_current(model) and key not in self._removing,
+                                         unknown=reading and bool(model.download_key))
             if model.api_preset:
                 ready = state in {"configured", "selected"}
                 card.set_state_badge(
@@ -7346,7 +7561,7 @@ class ModelWorkshopPage(QWidget):
                     if state == "downloading"
                     else ("当前使用" if state=="selected" else "已就绪" if ready else "未安装")
                 )
-                if state=='checking':badge_text='检查可用性'
+                if state=='checking':badge_text='检查中'
                 if state=='check_failed':badge_text='模型检查失败'
                 if state=='runtime_missing':badge_text='权重已安装 · 环境未就绪'
                 if state=='inference_pending':badge_text='文件完整 · 待验证'
@@ -7467,6 +7682,7 @@ class ModelWorkshopPage(QWidget):
             if model.key in self._selection_pending:return 'checking'
             if model.key in self._selection_failures:return 'selection_failed'
             if model.download_key and self._active_download_dialog(model.download_key):return 'downloading'
+            if not self._recheck_keys.isdisjoint(model.install_keys):return 'checking'
             registry=getattr(self,'_registry',None)
             snapshots=getattr(registry,'alignment_readiness',None)
             if snapshots is None:
@@ -7497,6 +7713,8 @@ class ModelWorkshopPage(QWidget):
         if self._async_status and registry is None and model.install_keys:
             return 'check_failed' if self._registry_check_failed else 'checking'
         if registry is not None and any(key in getattr(registry,'pending_keys',()) for key in model.install_keys):
+            return 'checking'
+        if self._async_status and not self._recheck_keys.isdisjoint(model.install_keys):
             return 'checking'
         if registry and registry.error and model.install_keys:
             return 'unreadable'
@@ -7806,7 +8024,10 @@ class ModelWorkshopPage(QWidget):
             from ..i18n import translate as _iw_translate, current_language as _iw_lang
             combo_values["review"] = ("Qwen3-ASR", _iw_translate("已关闭", _iw_lang()), False)
 
+        reading = self._reading_files()
         for key, (model_name, status, ready) in combo_values.items():
+            if reading and status == "未安装":
+                status = "检查中"                # not read yet is not 未安装 (2026-12-21)
             self.combo_model_labels[key].setText(model_name)
             status_label = self.combo_status_labels[key]
             status_label.setText(translate(status, current_language()))
@@ -7863,6 +8084,8 @@ class ModelWorkshopPage(QWidget):
         }
         if qwen_backend in review_downloads:
             add_missing(*review_downloads[qwen_backend])
+        if reading and missing_sizes:
+            missing_sizes = [tr('正在检查…')]
         if current_language() == "en":
             sizes = ", ".join(label.replace("约", "≈") for label in missing_sizes)
             self.download_estimate.setText(
@@ -7913,6 +8136,9 @@ class ModelWorkshopPage(QWidget):
             self.refresh(registry=self._registry, check_status=False)
         if scroll is not None:
             scroll.verticalScrollBar().setValue(view.scroll)
+        if self.isVisible():
+            from ..design.ui_motion import flush_layout_requests
+            flush_layout_requests()
 
     def _refresh_role_subtitle(self):
         label = getattr(self, "role_subtitle", None)
@@ -8811,6 +9037,8 @@ class ModelWorkshopPage(QWidget):
         key, result, error, *rest = payload
         runtime = rest[0] if rest else None  # MFA's conda runtime, when its card asked for it (2026-10-19)
         self._removing.discard(key)
+        if self._async_status and key in self._cards:
+            self._recheck_keys.update(self._active_haas_variant(self._cards[key].model).install_keys)
         self.refresh()
         self.models_refreshed.emit()
         name = self._active_haas_variant(self._cards[key].model).name if key in self._cards else key
@@ -8827,6 +9055,7 @@ class ModelWorkshopPage(QWidget):
             self._mac_cpu_probe_result=None
             from ..system.runtime_registry import reset_runtime_registry_cache
             reset_runtime_registry_cache()
+        self._recheck_keys.update(str(key) for key in (getattr(dialog, 'download_keys', ()) or ()) if key)
         self._check_registry_in_background(force=True)
         self.refresh(registry=self._registry,check_status=False)
         self._sync_download_activity()

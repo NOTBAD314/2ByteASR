@@ -61,7 +61,7 @@ def test_the_card_keeps_line_breaks_and_shows_a_short_bubble(app, monkeypatch):
     from twobyteasr.app import bunny_chat
     from twobyteasr.app.bunny_chat import BUBBLE_CHARS, NOTICE_KEY, bubble_text
     from twobyteasr.app.onboarding import load_state, save_state
-    save_state(dict(load_state(), **{NOTICE_KEY: True}))
+    save_state(dict(load_state(), **{NOTICE_KEY: True, bunny_chat.MODE_KEY: 'dialog'}))
     monkeypatch.setattr(bunny_chat.BunnyChat, 'FLOATING', False)
     monkeypatch.setattr(bunny_chat, 'ai_readiness', lambda settings: (True, 'DeepSeek'))
     window = QWidget()
@@ -72,7 +72,8 @@ def test_the_card_keeps_line_breaks_and_shows_a_short_bubble(app, monkeypatch):
     try:
         assert isinstance(chat.input, bunny_chat.ChatInput)
         assert chat.input.geometry().width() > chat.send_button.geometry().width() * 6     # the input has its own row
-        assert chat.send_button.geometry().top() > chat.input.geometry().bottom() - 2       # buttons below it
+        send_top = chat.send_button.mapTo(chat.bar, chat.send_button.rect().topLeft()).y()
+        assert send_top > chat.input.geometry().bottom() - 2                                # buttons below it
         asked = []
         monkeypatch.setattr(chat, '_ask', lambda question, **_extra: asked.append(question))
         paste = '{\n  "status": "failed",   \n  "error": "' + '很长' * 400 + '"\n}\n'

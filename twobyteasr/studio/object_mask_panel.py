@@ -877,7 +877,7 @@ class MaskPanel(QFrame):
         self.engine_offer = OfferRow(controller.page, self)
         layout.addWidget(self.engine_offer)
         self.idle_hint = IdleCard(self, '在画面上拖框或点一下，选出第一个对象',
-                                  '工具在时间轴工具里（对象蒙版工具，快捷键 P）。Alt 换矩形 / 椭圆 / 钢笔；再拖一次就是重画。')
+                                  '工具在时间轴工具里（对象蒙版工具，快捷键 P）。轻按 Alt 换形状。拖框重画，Shift 加选，Alt 减选。')
         layout.addWidget(self.idle_hint)
 
         # ---- one card per mask. The combo stays hidden as the selection model.
@@ -984,8 +984,9 @@ class MaskPanel(QFrame):
         self.step_bar = Stops(page, ('超精', '标准 · 推荐', '极速'), STEP_HINTS)
         self.step_bar.set_index(self.step_box.currentIndex())
         self.step_bar.setAccessibleName('追踪步长')
-        self.step_bar.setToolTip('标准使用已下载的 EfficientTAM-S（缺少时用 Base+）：30 帧素材逐帧推理；48 帧以上的素材隔一帧推理，'
-                                 '中间那帧按前后轮廓插值，速度约为播放的两倍。超精固定使用 Base+，每一帧都推理，最慢。'
+        self.step_bar.setToolTip('标准使用 EfficientTAM-S，支持 NVDEC 时由显卡解码，随运动精校并双向补轮廓。'
+                                 '不支持时使用兼容追踪，48 帧以上的素材隔一帧推理。缺少轻模型时用 Base+。'
+                                 '超精固定使用 Base+，每一帧都推理，最慢。'
                                  '极速按运动量选帧，两键之间按轮廓距离插值；细小肢体请用超精。')
         self.step_bar.changed.connect(self.step_box.setCurrentIndex)
         self.step_box.currentIndexChanged.connect(self._step_chosen)
@@ -1018,6 +1019,9 @@ class MaskPanel(QFrame):
         line.addWidget(reg('to_use', _wide(Btn(self.done_row, '去选用途', 'pri', height=46, size=16, radius=11,
                                                icon_after='right', icon_size=17, pad=8)), lambda: self.set_tab('use')), 1)
         box.addWidget(self.done_row)
+        self.follow_jump = reg('follow_jump', Btn(page, '贴图 / 文字跟随此追踪', height=38, radius=9),
+                               self._show_motion)
+        box.addWidget(self.follow_jump)
         again = reg('track_again', Btn(page, '重新追踪', 'ghost', height=28, size=12.5, radius=7, pad=9, icon='refresh',
                                        icon_size=14), self._track_again, '回到「追踪整段」和精细度的选择')
         box.addWidget(again, 0, Qt.AlignHCenter)
@@ -1065,6 +1069,22 @@ class MaskPanel(QFrame):
         slider_row(page, box, 'strength', '打码强度', 1)
         box.addWidget(reg('choose_color', ColourRow(page, '色块颜色'), self.choose_color, '换一种颜色来盖住这个对象'))
         # 抠出到新轨道 makes a layer and 限制调整图层 belongs to adjustment clips: lines of their own.
+        self.motion_box, motion = _row(page, 6, direction=QVBoxLayout)
+        switches, options = _row(self.motion_box, 8)
+        from PySide6.QtWidgets import QCheckBox
+        self.motion_options = {}
+        for name, text in (('position', '位置'), ('scale', '缩放'), ('rotation', '旋转')):
+            check = QCheckBox(text, switches)
+            check.setChecked(name != 'rotation')
+            options.addWidget(check)
+            self.motion_options[name] = check
+        self.motion_options['rotation'].setToolTip('按轮廓主轴估算角度，接近圆形时保持上次方向')
+        motion.addWidget(switches)
+        motion.addWidget(reg('motion_control', Btn(self.motion_box, '新建追踪控制层', 'pri', height=38, radius=9),
+                             lambda: self._motion_action(False), '把勾选的变换写入控制层，再把贴图或文字的父级设为它'))
+        motion.addWidget(reg('motion_copy', Btn(self.motion_box, '复制追踪变换关键帧', height=34, radius=8),
+                             lambda: self._motion_action(True), '选中另一图层，在变换卡的时间轴按 Ctrl+V'))
+        box.addWidget(self.motion_box)
         row = UseRow(page, USE_ROW_TITLES['cutout'], USE_HINTS['cutout'], arrow=True, picture=QSize(118, 62))
         row.setAccessibleName(USE_TITLES['cutout'])
         row.setObjectName('objectMask_extract')
@@ -1178,6 +1198,39 @@ class MaskPanel(QFrame):
         self.set_tab('track')
 
     # ---- small actions
+    def _show_motion(self):
+        self.set_tab('use')
+        self._reveal_until = 0.
+        QTimer.singleShot(0, self.motion_box, self._reveal_motion)
+
+    def _reveal_motion(self):
+        from PySide6.QtWidgets import QScrollArea
+        parent = self.motion_box.parentWidget()
+        while parent:
+            if isinstance(parent, QScrollArea):
+                parent.ensureWidgetVisible(self.motion_box, 0, 6)
+                return
+            parent = parent.parentWidget()
+
+    def _motion_action(self, copy_only):
+        from ..timeline.mask_motion import transform_keys
+        from .tracking_control import create_control
+        controller = self.parent_controller
+        page, mask = controller.page, controller.current()
+        if not controller.target or not mask:
+            return
+        clip = controller.target[1]
+        try:
+            first, keys = transform_keys(page.project, clip.id, mask, **{
+                name: check.isChecked() for name, check in self.motion_options.items()})
+            if copy_only:
+                page._motion_key_clipboard = keys
+                controller.message('已复制追踪变换。在目标图层的变换时间轴按 Ctrl+V。')
+            else:
+                create_control(page, first, clip.timeline_out_ms, keys)
+        except (KeyError, ValueError) as error:
+            controller.message(str(error))
+
     def _turned(self):
         moving = [widget for widget in (self.banner, self.pending_mark) if widget.isVisible()]
         if self.state_card.isVisible() and self.state_card.tone == 'absent':
@@ -1513,6 +1566,9 @@ class MaskPanel(QFrame):
         self.controls['stop_here'].setVisible(looking)
         self.state_card.button_row.setVisible(info is not None)
         self.done_row.setVisible(summary is not None)
+        tracked = bool(selected and len(selected.keys) > 1)
+        self.follow_jump.setVisible(tracked and info is None)
+        self.motion_box.setVisible(tracked)
         self.controls['track_again'].setVisible(summary is not None)
         # While it runs, and right after, the page is only this (the draft's ⑧ ⑨ ⑩).
         for widget in (self.split, self.sides, self.step_bar, self.ends):
@@ -1625,6 +1681,7 @@ class MaskPanel(QFrame):
         self.step_box.setEnabled(not busy)
         self.controls['unload'].setVisible(controller.engine_loaded())
         self.controls['unload'].setEnabled(not busy and controller.seg_job is None)
+        self.motion_box.setEnabled(not busy)
         self.controls['extract'].setEnabled(bool(selected) and not cutout and not busy and not adjustment)
         for key in (*DIRECTIONS, 'track_menu', 'delete', 'positive', 'negative', 'reselect'):
             self.controls[key].setEnabled(bool(selected) and not busy)
@@ -1920,7 +1977,8 @@ class CanvasDock(QWidget):
         elif not active:
             words = c.mode_label()[0]
         else:
-            words = '再拖一次 = 重画这一帧 · 左键加选 · 右键减选 · Alt 换形状 · Esc 退出'
+            words = ('点击落锚 · 双击闭合 · 轻按 Alt 换形状 · Esc 退出' if shape == 'pen' else
+                     '拖框重画 · Shift 加选 · Alt 减选 · 轻按 Alt 换形状 · Esc 退出')
         self.hint_text = words
         for name in ('box', 'rect', 'ellipse', 'pen'):
             button = self.buttons['shape_' + name]

@@ -269,13 +269,16 @@ def test_ink_well_settles_like_a_liquid_and_stops(tmp_path, monkeypatch):
     _finish(page)
 
 
-def test_white_ink_gets_a_toned_sheet(tmp_path, monkeypatch):
+def test_ink_of_the_paper_s_own_tone_gets_a_toned_sheet(tmp_path, monkeypatch):
     from twobyteasr.caption_style.studio_style_widgets import ink_paper
     from twobyteasr.design.theme_manager import theme_key
     from twobyteasr.design.ui_theme import theme_definition
 
     theme = theme_definition(theme_key())
     plain, _edge = ink_paper(theme, QColor("#E8473C"))
-    toned, _edge = ink_paper(theme, QColor("#FFFFFF") if theme.is_light else QColor("#000000"))
+    toned, _edge = ink_paper(theme, QColor(plain))
     assert plain != toned
     assert abs(ink_wash.luminance(toned) - ink_wash.luminance(plain)) > 8
+    # 2026-12-20: white and black stay on the plate the other rows have.
+    for common in ("#FFFFFF", "#000000"):
+        assert ink_paper(theme, QColor(common))[0] == plain

@@ -1007,6 +1007,9 @@ class ParentCard(QObject):
         for button in (self.whip, self.control, self.object):
             actions.addWidget(button)
         body.addLayout(actions)
+        self.tracked = QPushButton(tr('跟随追踪对象…'))
+        self.tracked.clicked.connect(self._object_menu)
+        body.addWidget(self.tracked)
         # What follows: tags, the 大小 switch, and what does not follow.
         self.follows = QWidget()
         tags = QHBoxLayout(self.follows)
@@ -1157,6 +1160,8 @@ class ParentCard(QObject):
         for control in (self.chip, self.whip, self.header_whip, self.control, self.object, self.sized, self.follows,
                         self.track_line, self.summary):
             control.setEnabled(usable)
+        self.tracked.setEnabled(usable)
+        self.tracked.setVisible(len(family.clips) > (len(ids) if kind == 'clip' else 0))
         self.chip.clear.setEnabled(usable)
         bound = shown.state in ('clip', 'mask')
         self.follows.setVisible(bound)

@@ -12,9 +12,10 @@ def start(window, output):
     from PySide6.QtCore import QTimer, Qt
     from PySide6.QtGui import QInputMethodEvent
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QLineEdit
     from .blank_project_audit import _capture
     from ..diagnostics.build_identity import load_build_identity
+    from .glossary_page_steps import remember, use_library, write_word
     from ..glossary.terminology import snapshot_glossaries, TermResolver
 
     output = Path(output)
@@ -65,28 +66,31 @@ def start(window, output):
             before = snapshot_glossaries(window.legacy, (library_id,))
             if not restoring:
                 check('fresh isolated library', not before.canonical_terms, before.summary())
-                # 2026-11-03: the add row reads 正确写法 → 常被听成, and Tab follows it.
-                page.term_editor.setFocus()
-                QTest.keyClicks(page.term_editor, 'NoX7')
-                QTest.keyClick(page.term_editor, Qt.Key.Key_Tab)
-                check('normal Tab reaches alias field', page.term_alias_editor.hasFocus())
-                QTest.keyClicks(page.term_alias_editor, 'NoxMist')
-                QTest.keyClick(page.term_alias_editor, Qt.Key.Key_Return)
+                # 2026-12-21: one box, a word per line; Ctrl+Enter remembers what stands in it.
+                box = page.word_box
+                box.text.setFocus()
+                QTest.keyClicks(box.text, 'NoxMist -> NoX7')
+                QTest.qWait(500)                # the box reads a moment after the last key
+                check('the box reads the arrow as heard and written',
+                      [(word.target, tuple(word.heard)) for word in box.found.words] == [('NoX7', ('NoxMist',))])
+                QTest.keyClick(box.text, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
                 settle()
-                check('Return saves through original persistence',
+                check('Ctrl+Return saves through original persistence',
                       any(row['from'] == 'NoxMist' and row['to'] == 'NoX7'
                           for row in window.legacy.learned_mappings_for_game(library_id)))
-                page.term_editor.setText('Silent Hill')
-                click(page.add_term_button)
+                remember(page, 'Silent Hill')
+                settle()
                 # Qt composition carries spaces without generating mappings.
-                QApplication.sendEvent(page.term_editor, QInputMethodEvent('夜 星', []))
-                check('IME preedit does not write input or database', page.term_editor.text() == '')
+                QApplication.sendEvent(box.text, QInputMethodEvent('夜 星', []))
+                check('IME preedit does not write input or database', box.text.toPlainText() == '')
                 commit = QInputMethodEvent()
                 commit.setCommitString('夜星')
-                QApplication.sendEvent(page.term_editor, commit)
-                check('IME commit waits for explicit save', page.term_editor.text() == '夜星')
-                click(page.add_term_button)
-                click(page.quick_mapping_button)
+                QApplication.sendEvent(box.text, commit)
+                settle()
+                check('IME commit waits for explicit save', box.text.toPlainText() == '夜星')
+                click(box.remember_button)
+                page.show_import_dialog(mapping_mode=True)
+                settle()
                 text = '\n'.join(['SkyDust → SkY9', 'MoonAsh -> MooN6', 'StarMist - StaR5',
                     'BlueAsh Blue7', 'RedAsh    Red8', 'GoldAsh\tGoLD2', 'GreenAsh => GreeN3',
                     'common Alpha', 'common Beta', 'Spider-Man', 'one two three',
@@ -108,8 +112,9 @@ def start(window, output):
                     page.import_table.scrollToItem(cell)
                     page.import_table.editItem(cell)
                     settle()
-                    editor = QApplication.focusWidget()
-                    check('table opens editable field', hasattr(editor, 'setText'))
+                    # Off the user's desktop no window is active, so nothing has the focus there.
+                    editor = QApplication.focusWidget() or page.import_table.findChild(QLineEdit)
+                    check('table opens editable field', hasattr(editor, 'setText'), repr(editor))
                     editor.setText(value)
                     QTest.keyClick(editor, Qt.Key.Key_Return)
                     settle()
@@ -117,8 +122,8 @@ def start(window, output):
                 click(page.import_save_button)
                 # Existing draft guard saves a normal dual-field draft on
                 # batch enable; it never freezes an unsubmitted alias.
-                page.term_alias_editor.setText('GhostDust')
-                page.term_editor.setText('GhoST8')
+                use_library(page, False)        # a new library is in use already
+                write_word(page, 'GhoST8', 'GhostDust')
                 def save_draft():
                     dialog = page.pending_draft_dialog
                     if dialog is None:
@@ -126,12 +131,12 @@ def start(window, output):
                     button = next(button for button in dialog.buttons() if button.text() == '保存并继续')
                     QTest.mouseClick(button, Qt.MouseButton.LeftButton)
                 QTimer.singleShot(150, save_draft)
-                click(page.use_game)
-                check('draft saved before enable', not page.has_pending_edits())
+                use_library(page)
+                page.prepare_for_task()             # what starting a recognition does with words left in the box
+                check('words left in the box are saved before a recognition starts', not page.has_pending_edits())
                 check('library enabled for actual batch', library_id in window._enabled_glossary_ids())
                 shot('input-normal-save-and-enable')
-                page.term_alias_editor.setText('UnsubmittedNebula')
-                page.term_editor.setText('NeBula4')
+                write_word(page, 'NeBula4', 'UnsubmittedNebula')
                 def keep_draft():
                     dialog = page.pending_draft_dialog
                     if dialog is not None:
@@ -141,9 +146,8 @@ def start(window, output):
                 window.close()
                 settle()
                 check('close with draft can cancel and keep editing', window.isVisible()
-                      and page.term_editor.text() == 'NeBula4' and page.has_pending_edits())
-                page.term_alias_editor.clear()
-                page.term_editor.clear()
+                      and 'NeBula4' in box.text.toPlainText() and page.has_pending_edits())
+                box.clear()
             current = snapshot_glossaries(window.legacy, (library_id,))
             pairs = {(row['from'], row['to']) for row in window.legacy.learned_mappings_for_game(library_id)}
             check('canonical names, case and confirmed aliases survive persistence',
@@ -155,6 +159,7 @@ def start(window, output):
             check('real current snapshot performs replacements', resolved.text == expected, resolved.text)
             check('persisted enabled library restored', library_id in window._enabled_glossary_ids())
             if page.term_try_panel.isHidden():
+                click(page.more_button)
                 click(page.term_try_toggle)
             page.term_try_input.setText('NoxMist SkyDust MoonAsh GhostDust')
             QTest.keyClick(page.term_try_input, Qt.Key.Key_Return)

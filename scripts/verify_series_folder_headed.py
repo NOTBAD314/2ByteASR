@@ -205,10 +205,10 @@ def run_window(output, shots, media):
     QTest.mouseClick(tab(panel, 'new'), Qt.MouseButton.LeftButton)
     settle()
 
-    # The harvest window, from the toolbar badge.
+    # The harvest window, from the small 「术语」 button beside the list's title (in the title bar until 12-20).
     badge = harvest.badge
-    check('第7集: the toolbar badge counts the words', badge is not None and '4 个专名' in badge.text(),
-          badge.text() if badge is not None else None)
+    check('第7集: the 「术语」 button counts the words', badge is not None and getattr(badge, 'count', None) == 4
+          and '4' in badge.text(), badge.text() if badge is not None else None)
     if badge is not None:
         QTest.mouseClick(badge, Qt.MouseButton.LeftButton)
     else:
@@ -273,7 +273,7 @@ def run_window(output, shots, media):
     panel = show_folder_tab()
     texts = [label.text() for label in panel.findChildren(QLabel) if label.isVisible()]
     check('第8集: 「给这个系列建一份方案」 with the home-page note', '给这个系列建一份方案' in texts
-          and '首页「识别方案」管识别模型，不在这里' in texts)
+          and '首页「推荐搭配」管识别模型，不在这里' in texts)
     from twobyteasr.studio.series_folder_card import NewSchemeCard
     create_card = panel.findChild(NewSchemeCard)
     if create_card is not None:

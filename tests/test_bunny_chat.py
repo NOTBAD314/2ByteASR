@@ -72,6 +72,13 @@ def _ready(monkeypatch, bunny_chat, ready=True):
     monkeypatch.setattr(bunny_chat, 'ai_readiness', lambda settings: (ready, 'DeepSeek · deepseek-chat' if ready else ''))
 
 
+def _small_box():
+    """The small dialog box beside her instead of the column (2026-12-21: the column is what everyone starts with)."""
+    from twobyteasr.app import bunny_chat
+    from twobyteasr.app.onboarding import load_state, save_state
+    save_state(dict(load_state(), **{bunny_chat.MODE_KEY: 'dialog'}))
+
+
 def _shown_lines(chat):
     return chat.last_reply_html()
 
@@ -114,6 +121,7 @@ def test_first_notice_is_complete_in_the_initial_dialog_before_send(app, chat_en
     bunny_chat, window, _calls = chat_env
     from twobyteasr.app.onboarding import load_state, save_state
     save_state(dict(load_state(), **{bunny_chat.NOTICE_KEY: False}))
+    _small_box()
     _ready(monkeypatch, bunny_chat)
     chat = bunny_chat.open_bunny_chat(window)
     assert chat.mode == 'dialog'
@@ -254,6 +262,7 @@ def test_she_looks_up_the_last_task_before_answering(app, chat_env, monkeypatch)
 def test_the_dialog_box_goes_on_by_itself_and_keeps_the_answer_together(app, chat_env, monkeypatch):
     """2026-11-18 (user: a few words, then another click for the next sentence)."""
     bunny_chat, window, _calls = chat_env
+    _small_box()
     _ready(monkeypatch, bunny_chat)
     from twobyteasr.app import bunny_persona
     monkeypatch.setattr('twobyteasr.design.ui_motion.reduced_motion', lambda: False)
@@ -294,8 +303,9 @@ def test_the_dialog_box_goes_on_by_itself_and_keeps_the_answer_together(app, cha
     shown = _plain(chat.box.label.source_html)
     assert '甲' in shown and '丙' in shown and not chat._pending and chat._detail_card is not None
     # The thread view shows the same answer: bubbles, then the card; the saved chat brings it back.
+    from PySide6.QtWidgets import QFrame
     chat.set_mode('thread')
-    assert chat._detail_card is None and chat.thread.findChildren(bunny_chat.DetailCard)
+    assert chat._detail_card is None and chat.thread.findChildren(QFrame, 'bunnyDetail')
     history = bunny_chat.history_from(chat.transcript + [('user', '然后呢')])
     assert json.loads(history[-2]['content'])['detail'][-1] == '· 要点'   # (both answers, no question between)
     long_turn = bunny_chat.BunnyChat._reply_turn(bunny_persona.BunnyReply(lines=['好'], detail=('字' * 120,) * 6))
@@ -305,6 +315,7 @@ def test_the_dialog_box_goes_on_by_itself_and_keeps_the_answer_together(app, cha
 
 def test_a_long_answer_never_grows_the_box_without_end(app, chat_env, monkeypatch):
     bunny_chat, window, _calls = chat_env
+    _small_box()
     _ready(monkeypatch, bunny_chat)
     from twobyteasr.app import bunny_persona, ui_zoom
     chat = bunny_chat.open_bunny_chat(window)
@@ -325,6 +336,7 @@ def test_her_later_sentences_never_move_or_resize_the_card(app, chat_env, monkey
     height is taken at once, so later sentences change no geometry; when the card does change size
     it is placed in the same step, its bottom and 兔白 staying where they are."""
     bunny_chat, window, _calls = chat_env
+    _small_box()
     _ready(monkeypatch, bunny_chat)
     monkeypatch.setattr(bunny_chat.BunnyChat, 'FLOATING', floating)   # (offscreen: Qt's own geometry)
     monkeypatch.setattr(bunny_chat, 'LINE_PAUSE_MS', 10)
@@ -368,6 +380,7 @@ def test_her_later_sentences_never_move_or_resize_the_card(app, chat_env, monkey
 
 def test_the_dialog_box_says_one_sentence_at_a_time_when_asked_to(app, chat_env, monkeypatch):
     bunny_chat, window, _calls = chat_env
+    _small_box()
     _ready(monkeypatch, bunny_chat)
     bunny_chat.set_click_lines(True)                                   # 「兔白一句一句说，点一下才说下一句」
     from twobyteasr.app import bunny_persona
@@ -416,6 +429,7 @@ def test_the_thread_keeps_every_line_and_switching_keeps_the_talk(app, chat_env,
     _ready(monkeypatch, bunny_chat)
     from twobyteasr.app import bunny_persona
     from twobyteasr.app.onboarding import load_state
+    _small_box()
     chat = bunny_chat.open_bunny_chat(window)
     chat.reveal_all()
     chat.transcript.append(('user', '<b>你好</b>'))
@@ -429,9 +443,10 @@ def test_the_thread_keeps_every_line_and_switching_keeps_the_talk(app, chat_env,
     texts = [_plain(label.source_html) for label in labels]
     assert any('&lt;b&gt;你好' in text for text in texts)                # the user's words, escaped
     assert any('今天也做字幕吗' in text for text in texts)
-    # 兔白 stands beside the panel, never over its words
-    assert not chat.thread.geometry().intersects(
-        chat.mascot.geometry().adjusted(chat.mascot.pad_x, 0, -chat.mascot.pad_x, 0)) or chat.mascot is None
+    # 兔白 looks over the page from behind it, never over its words
+    if chat.mascot is not None:
+        behind = chat.thread.children()
+        assert chat.mascot.parent() is chat.thread and behind.index(chat.mascot) < behind.index(chat.thread.page)
     chat.set_mode('dialog')
     assert '今天也做字幕吗' in _plain(chat.box.label.source_html)
     chat.close_chat()
@@ -504,8 +519,10 @@ def _mouse(kind, widget, local, global_point):
 
 def test_she_can_be_thrown_bounces_off_the_edges_and_comes_home(app, chat_env, monkeypatch):
     bunny_chat, window, _calls = chat_env
+    _small_box()
     _ready(monkeypatch, bunny_chat)
     from twobyteasr.app import bunny_puck
+    from twobyteasr.design import bunny_physics
     monkeypatch.setattr(bunny_puck, 'REST_BEFORE_HOME_MS', 50)
     chat = bunny_chat.open_bunny_chat(window)
     chat.reveal_all()
@@ -521,7 +538,7 @@ def test_she_can_be_thrown_bounces_off_the_edges_and_comes_home(app, chat_env, m
     puck.velocity = QPointF(-3000, -1800)
     puck.started = puck.last = _time.perf_counter()
     puck.timer.start()
-    assert _until(app, lambda: puck.docked, seconds=12)
+    assert _until(app, lambda: puck.docked, seconds=bunny_physics.MAX_FLIGHT_S + 3)
     assert hits and set(hits) <= {'left', 'right', 'top', 'bottom'}
     assert chat.mascot.parent() is chat and chat.mascot_docked
     limits = puck.limits()

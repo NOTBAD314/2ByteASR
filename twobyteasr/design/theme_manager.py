@@ -198,6 +198,15 @@ def _settings() -> QSettings:
 # long a write by another process or settings object can go unseen.
 THEME_KEY_REUSE_S = 0.25
 _theme_key_memo: tuple = (None, 0.0, "")
+_decoration_memo: tuple = (None, 0.0, True)
+
+
+def _known(key: str) -> str:
+    """``key`` when there is such a theme, else "". The user's own picture is read when it is first asked for."""
+    if key in THEMES or not key.startswith("photo-"):
+        return key if key in THEMES else ""
+    from .picture_theme import stored_key
+    return stored_key()
 
 
 def theme_key() -> str:
@@ -209,7 +218,7 @@ def theme_key() -> str:
     settings = _settings()
     stored = settings.value("appearance/theme")
     value = str(stored or _volatile_theme_keys.get(settings.fileName(), DEFAULT_THEME_KEY))
-    value = value if value in THEMES else DEFAULT_THEME_KEY
+    value = _known(value) or DEFAULT_THEME_KEY
     _theme_key_memo = (_settings, now, value)
     return value
 
@@ -221,8 +230,7 @@ def _forget_theme_key() -> None:
 
 def save_theme_key(key: str) -> str:
     normalized = str(key or DEFAULT_THEME_KEY)
-    if normalized not in THEMES:
-        normalized = DEFAULT_THEME_KEY
+    normalized = _known(normalized) or DEFAULT_THEME_KEY
     _forget_theme_key()
     settings = _settings()
     if str(settings.value("appearance/theme") or "") != normalized:      # every start called this: write only a change
@@ -237,6 +245,31 @@ def save_theme_key(key: str) -> str:
         # QSettings backend used by tests or portable builds.
         _volatile_theme_keys[settings_id] = normalized
     return normalized
+
+
+# 2026-12-20 (user: 「主題裝飾主要是無或B」): the coloured home page and header, or the theme's plain surfaces.
+def theme_decorated() -> bool:
+    global _decoration_memo
+    factory, at, value = _decoration_memo
+    now = time.monotonic()
+    if factory is _settings and now - at < THEME_KEY_REUSE_S:
+        return value
+    settings = _settings()
+    stored = settings.value("appearance/decoration")
+    value = str(stored or _volatile_theme_keys.get(settings.fileName() + "#decoration", "colour")) != "none"
+    _decoration_memo = (_settings, now, value)
+    return value
+
+
+def save_theme_decoration(decorated: bool) -> None:
+    global _decoration_memo
+    _decoration_memo = (None, 0.0, True)
+    settings, value = _settings(), "colour" if decorated else "none"
+    if str(settings.value("appearance/decoration") or "colour") != value:
+        settings.setValue("appearance/decoration", value)
+        settings.sync()
+    if str(settings.value("appearance/decoration") or "colour") != value:      # see save_theme_key
+        _volatile_theme_keys[settings.fileName() + "#decoration"] = value
 
 
 def _palette(theme: ThemeDefinition) -> QPalette:
@@ -265,26 +298,6 @@ def _palette(theme: ThemeDefinition) -> QPalette:
 @emphasized
 def _global_qss(theme: ThemeDefinition) -> str:
     """Override semantic surfaces while retaining existing component geometry."""
-    from .tokens import WEIGHT_SCALE
-    from .ui_theme import blend_hex
-    rest, hover, edge = theme.role_wash
-    role_rules = "\n".join(
-        f'QFrame#recognitionRoleCard[role="{role}"] {{ background: {blend_hex(theme.surface, color, rest)};'
-        f' border: 1px solid {blend_hex(theme.surface, color, edge)}; border-radius: 14px; }}\n'
-        f'QFrame#recognitionRoleCard[role="{role}"]:hover {{ background: {blend_hex(theme.surface, color, hover)};'
-        f' border-color: {color}; }}\n'
-        f'QFrame#recognitionRoleCard[role="{role}"]:focus {{ border: 1px solid {theme.focus}; }}\n'
-        # Light themes fill the chip with the identity hue; dark ones keep a
-        # soft chip with the glyph in that hue (2026-10-17, calmer on dark).
-        f'QFrame#recognitionRoleCard[role="{role}"] QLabel#recognitionRoleIcon {{ background: '
-        f'{color if theme.is_light else blend_hex(theme.surface, color, 0.22)};'
-        f' color: {theme.on_vivid if theme.is_light else color}; }}\n'
-        f'QFrame#recognitionRoleCard[role="{role}"] QLabel#recognitionRoleLabel {{ color: {color}; }}'
-        for role, color in theme.role_colors.items()
-    )
-    media_ready = blend_hex(theme.surface, theme.success, 0.16)
-    media_ready_edge = blend_hex(theme.surface, theme.success, 0.55)
-    media_empty_edge = blend_hex(theme.surface, theme.accent_text, 0.45)
     return f"""
 /* Every dropdown opens a list, not Fusion's menu that centres the current row
    on the box and ignores the row limit (2026-10-26, see combo_popup). */
@@ -296,50 +309,24 @@ QAbstractScrollArea::viewport, QWidget#qt_scrollarea_viewport {{
 }}
 QWidget#appRoot {{ border-color: {theme.shell_border}; }}
 QFrame#appHeader, QFrame#windowTitleBar {{ background: {theme.shell}; border-color: {theme.shell_border}; }}
-QFrame#workflow, QFrame#accordion, QFrame#mediaRow, QFrame#actionBar,
-QFrame#modalFooter, QFrame#settingTile, QFrame#smartSourceCard {{
+QFrame#workflow, QFrame#accordion, QFrame#modalFooter, QFrame#settingTile, QFrame#smartSourceCard {{
     background: {theme.surface}; border-color: {theme.border}; color: {theme.text};
 }}
+/* On the home page the window buttons stand on the header itself. */
+QFrame#appHeader QFrame#windowTitleBar {{ background: transparent; }}
 QFrame#dropOverlay {{ background: {theme.overlay_scrim}; border: 0; }}
 QFrame#dropTarget {{
     background: {theme.drop_surface}; border: 3px dashed {theme.accent}; border-radius: 24px;
 }}
 QLabel#dropOverlayTitle {{ color: {theme.text}; }}
 QLabel#dropOverlayHint {{ color: {theme.text_muted}; }}
-/* 2026-10-07: each recognition role has its own identity hue (blue / teal /
-   orchid, theme.role_colors) on a light wash, icon chip and role label, so the
-   plan reads as three distinct steps. Identity hues are never status colours:
-   readiness stays in the success/warning chips below. */
-QLabel#recognitionRoleLabel, QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionRoleLabel,
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionRoleLabel,
-QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionRoleLabel {{
-    color: {theme.text_secondary}; font-size: 13px; font-weight: 700;
-}}
-{role_rules}
-QFrame#recognitionRoleCard[role="primary"] QLabel#recognitionModelName {{ color: {theme.text}; }}
-QLabel#recognitionModelDescription {{ color: {theme.text_secondary}; }}
-QLabel#recognitionKindBadge {{ background: {theme.surface_elevated}; color: {theme.text_secondary};
-    border: 0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500; }}
-QLabel#recognitionStatusGood {{ background: {theme.success_soft}; color: {theme.success};
-    border: 0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500; }}
-QLabel#recognitionStatusWarn {{ background: {theme.warning_soft}; color: {theme.warning};
-    border: 0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500; }}
-QLabel#recognitionStatusMuted {{ background: {theme.surface_elevated}; color: {theme.text_secondary};
-    border: 0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500; }}
-QPushButton#recognitionRecovery {{ background: {theme.surface_elevated}; color: {theme.text};
-    border: 1px solid {theme.border_strong}; border-radius: 8px; padding: 4px 12px; min-height: 26px;
-    font-size: 12px; font-weight: 500; }}
-QPushButton#recognitionRecovery:hover {{ background: {theme.selected}; border-color: {theme.text_muted}; }}
-QPushButton#recognitionRecovery:focus {{ border-color: {theme.focus}; }}
-QLabel#recognitionChangeHint {{ color: {theme.text_muted}; }}
 QFrame#settingTile[checked="true"], QFrame#settingTile:checked {{
     background: {theme.surface}; border: 1px solid {theme.border_strong};
 }}
 QFrame#settingTile:hover {{ background: {theme.surface_elevated}; border-color: {theme.border_strong}; }}
-QLabel#contentHeroTitle, QLabel#sectionTitle, QLabel#pageSubtitle,
-QLabel#termLibraryTitle, QLabel#termGameTitle, QLabel#smartDialogTitle,
-QLabel#headerSubtitle, QLabel#recognitionRoleLabel, QLabel#recognitionModelName,
-QLabel#settingTileTitle, QLabel#settingTileSummary {{ color: {theme.text}; }}
+QLabel#contentHeroTitle, QLabel#sectionTitle, QLabel#pageSubtitle, QLabel#termLibraryTitle,
+QLabel#termGameTitle, QLabel#smartDialogTitle, QLabel#headerSubtitle, QLabel#settingTileTitle,
+QLabel#settingTileSummary {{ color: {theme.text}; }}
 QLabel#pageSubtitle, QLabel#settingTileSummary {{ color: {theme.text_muted}; }}
 QLabel#headerStatus {{ color: {theme.success}; }}
 QLabel#brand {{ color: {theme.accent}; background: transparent; }}
@@ -353,30 +340,12 @@ QPushButton#outline, QPushButton#softAction {{
 QPushButton#outline:hover, QPushButton#softAction:hover {{
     background: {theme.selected}; border-color: {theme.accent}; color: {theme.text};
 }}
-QPushButton#studioFooterButton {{
-    background: {theme.surface_elevated}; color: {theme.text};
-    border: 1px solid {theme.border_strong}; border-radius: 8px;
-    padding: 11px 24px; min-width: 190px;
-    font-size: 15px; font-weight: 750;
-}}
-QPushButton#studioFooterButton:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
 QPushButton#primary {{
     background: {theme.accent}; color: {theme.text_on_accent}; border: 1px solid {theme.accent};
     border-radius: 8px; padding: 11px 28px; font-weight: 750;
 }}
 QPushButton#primary:hover {{ background: {theme.accent_hover}; color: {theme.text_on_accent}; }}
 QPushButton#primary:pressed {{ background: {theme.accent_pressed}; color: {theme.text_on_accent}; }}
-QFrame#homeContentProfile, QFrame#homeBatchGlossary {{
-    background: {theme.surface_elevated}; border: 1px solid {theme.border_strong}; border-radius: 10px;
-}}
-QFrame#homeContentProfile QFrame#homeBatchGlossary {{
-    background: transparent; border: 0; border-top: 1px solid {theme.border}; border-radius: 0;
-}}
-QFrame#homeContentProfile QLabel#muted, QFrame#homeBatchGlossary QLabel#muted {{
-    color: {theme.text_secondary};
-}}
-QLabel#homeCardTitle, QLabel#homeGlossaryStatus {{ color: {theme.text}; }}
-QFrame#actionBar {{ background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 8px; }}
 QPushButton:hover, QToolButton:hover {{ background: {theme.selected}; border-color: {theme.border_strong}; }}
 QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
     background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border};
@@ -401,33 +370,8 @@ QPushButton#windowControl:pressed {{ background: {theme.border}; color: {theme.t
 QPushButton#windowControl:disabled {{ color: {theme.disabled}; }}
 QPushButton#windowControlClose:hover {{ background: {theme.danger}; color: #ffffff; }}
 QPushButton#windowControlClose:pressed {{ background: {theme.danger}; color: #ffffff; }}
-QLabel#mediaName, QFrame#mediaRow QLabel#mediaName {{ color: {theme.text}; font-weight: 600; }}
-QLabel#dropHint, QFrame#mediaRow QLabel#dropHint {{ color: {theme.text_secondary}; }}
-QFrame#mediaRow QLabel {{ color: {theme.text}; }}
-/* Media card: an inviting dashed drop zone while empty; a green "ready" card
-   (real state: files are loaded) once media is chosen. */
-QFrame#mediaRow[empty="true"] {{ background: {theme.input_surface}; border: 2px dashed {media_empty_edge}; }}
-QFrame#mediaRow[empty="true"]:hover {{ border-color: {theme.accent_text}; }}
-QFrame#mediaRow[empty="false"] {{ background: {media_ready}; border: 1px solid {media_ready_edge}; }}
-QFrame#mediaRow[empty="false"]:hover {{ border-color: {theme.success}; }}
-QFrame#mediaRow:focus {{ border-color: {theme.focus}; }}
-QFrame#mediaRow[dropActive="true"] {{ background: {theme.accent_tint}; border: 2px dashed {theme.accent_text}; }}
-QFrame#mediaRow QLabel#mediaIcon {{ border-radius: 10px; background: {theme.accent_tint}; }}
-QFrame#mediaRow[empty="false"] QLabel#mediaIcon {{ background: {theme.success}; }}
-QFrame#mediaRow QLabel#mediaReadyBadge {{ background: {theme.success}; color: {theme.on_vivid};
-    border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; }}
 QLabel#muted {{ color: {theme.text_muted}; }}
 QLabel#pageSubtitle {{ color: {theme.text_secondary}; }}
-QFrame#studioEntryCard {{
-    background: {theme.warning_soft}; border: 1px solid {theme.warning}; border-radius: 8px;
-}}
-QLabel#studioEntryTitle {{ color: {theme.text}; font-size: 19px; font-weight: 800; }}
-QLabel#studioEntryHint {{ color: {theme.text_secondary}; }}
-QPushButton#studioEntryPrimary {{
-    background: {theme.warning_soft}; color: {theme.text}; border: 1px solid {theme.warning};
-    border-radius: 6px; min-height: 38px; padding: 0 14px; font-weight: 800;
-}}
-QPushButton#studioEntryPrimary:hover {{ background: {theme.selected}; }}
 QDialog, QMessageBox {{ background: {theme.surface}; color: {theme.text}; border-radius: 4px; }}
 /* Completion-page hierarchy: a solid elevated secondary CTA and readable
    soft action pills replace transparent outlines that vanish on dark themes. */
@@ -459,12 +403,15 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
     theme = theme_definition(normalized)
     from .popup_corners import install_rounded_popups
     install_rounded_popups(app, theme.border_strong)
-    if getattr(app, "_applied_theme_key", None) == normalized and getattr(app, "_theme_root_filter", None) is not None:
+    decorated = theme_decorated()
+    if (getattr(app, "_applied_theme_key", None) == normalized and getattr(app, "_applied_decoration", decorated) == decorated
+            and getattr(app, "_theme_root_filter", None) is not None):
         # Same theme already live: stylesheet churn would only re-polish
         # every widget for no visual change.
         return theme
     queue().reset()
     app._applied_theme_key = normalized
+    app._applied_decoration = decorated
     from .main_ui_theme import APP_QSS
     from .qss_retheme import retheme_qss
     # Dialog/menu/input surfaces are inherited from the owning window.

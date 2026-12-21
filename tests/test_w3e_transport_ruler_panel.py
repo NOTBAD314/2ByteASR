@@ -1,4 +1,5 @@
-"""2026-12-03 (user, design B): the ruler switches live in one 标尺 button on the transport bar."""
+"""2026-12-03 (user, design B): the ruler switches live in one 标尺 button (on the transport bar then; under the
+picture since 2026-12-20, toolbar layout 甲)."""
 import os
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -23,9 +24,13 @@ def page():
 def test_transport_ruler_button_panel_switches_and_shortcut(page):
     from twobyteasr.studio.canvas_rulers_guides import PRESETS
     rulers, button = page.canvas_guides, page.ruler_button
-    group = button.parentWidget()
-    assert group is not None and group.property('commandGroup') == 'output'
-    assert page.save_frame_button.parentWidget() is group
+    # 2026-12-20 (user, toolbar layout 甲): the button stands in the bar under the picture, beside 截图, which
+    # holds 保存当前帧 now; neither is on the timeline bar.
+    foot = page.preview_foot_bar
+    assert button.parentWidget().parentWidget() is foot and not button.isHidden()
+    assert page.capture_menu_button.parentWidget() is foot
+    assert page.save_frame_button.parentWidget() is page and page.save_frame_button.isHidden()
+    assert not page._timeline_command_bar.isAncestorOf(button)
     host = page.video_overlay_host.parentWidget()
     assert not [tool for tool in host.findChildren(type(button)) if tool.text() in ('px', '吸附', *PRESETS)]
     actions = rulers.actions

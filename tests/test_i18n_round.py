@@ -99,6 +99,8 @@ def test_no_cjk_left_in_english_translations():
         "动词重叠后不能再接补语（如“叠叠出”）",
         "动词重叠后不能再接“形容词+了”（如“学学聪明了”）",
         "识别原文里两次之间有“呃”等停顿，是起句重来",
+        "词都写进==这个框==：正确写法在前，常被听成的放在括号里：「派蒙（派门）」",
+        "点「==记住==」存进词库；以后识别成「派门」就会自动改成「派蒙」",
     }
     bad = [zh for zh, en in _TRANSLATIONS["en"].items()
            if re.search(r"[一-鿿]", en) and zh not in allowed and not zh.startswith("使用方式：")]

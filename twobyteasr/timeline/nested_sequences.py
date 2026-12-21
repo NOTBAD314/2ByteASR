@@ -169,7 +169,8 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     """
     from ..projects.studio_project import VideoClip
     from . import clip_matte, parenting
-    from .studio_media_pool import can_detach_clip_audio, detach_clip_audio, remove_video_clip, sync_linked_av_contract
+    from .studio_media_pool import (can_detach_clip_audio, detach_clip_audio, prune_emptied_tracks,
+                                    remove_video_clip, sync_linked_av_contract)
     reason = refusal(project, clip_ids)
     if reason:
         raise ValueError(reason)
@@ -197,10 +198,11 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
                   duration_ms=end - start, video_tracks=_inner_tracks(_with_mattes(found, mattes), start),
                   clip_transitions=_inner_transitions(working, ids))
     record["render"] = (render or _default_render)(working, record)
-    before = parenting.Family.of(working)
+    before, left = parenting.Family.of(working), set()
     for _index, track, clip in [*found, *(_located(working, mattes["remove"])[0])]:
         if clip.id not in mattes["keep"]:
-            remove_video_clip(working, track.id, clip.id)
+            remove_video_clip(working, track.id, clip.id, prune=False)      # ``found`` counts tracks: none may go yet
+            left.add(track.id)
     working.studio_state[TRANSITIONS] = [item for item in working.studio_state.get(TRANSITIONS) or ()
                                          if not (isinstance(item, dict) and _touches(item, ids))]
     parenting.release_orphans(working, before, playhead_ms)        # layers that followed a nested clip stay put
@@ -214,6 +216,7 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     track.clips.append(host)
     track.clips.sort(key=lambda item: (item.timeline_in_ms, item.id))
     sync_linked_av_contract(working)
+    prune_emptied_tracks(working, left)                            # the tracks the nest left empty, now that it has its own
     working.studio_state[KEY] = {**records(working), sequence_id: record}
     return _command(project, working, LABEL), dict(sequence_id=sequence_id, track_id=track.id, clip_id=host.id)
 

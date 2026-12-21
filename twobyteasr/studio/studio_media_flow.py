@@ -23,6 +23,7 @@ from ..timeline.studio_commands import MutationOrigin
 from .studio_helpers import probe_media_identity
 from ..projects.studio_project import (StudioCue, SubtitleProject, library_project_snapshot, load_project, parse_ass_dialogue_line, parse_subtitle_timecode_ms, project_library_root, repair_project_library_metadata, save_project, studio_settings_path)
 from .studio_reasr import (LocalReASRResult, run_local_reasr)
+from ..design.combo_items import set_choice_enabled
 from ..design.presentation import field_width
 from ..design.studio_theme import studio_message_box
 from ..playback.waveform_cache import WaveformCache, WaveformPublication, generate_progressive_waveform_cache
@@ -174,10 +175,8 @@ class StudioMediaFlowMixin:
                 if path_text in index:
                     index[path_text].update({k:v for k,v in data.items() if k!='path'})
                     save_library_index(index)
-            for card in (*getattr(self,'_hub_card_widgets',()),*getattr(self,'_hub_row_widgets',())):
-                if getattr(card,'_library_item_path','')!=path_text:continue
-                label=card.findChild(QLabel,'projectCardCover')
-                if label is not None:self._enqueue_library_cover(data,label.width(),label.height(),label)
+            shelf=getattr(self,'project_shelf',None)
+            if shelf is not None:shelf.shelf.refresh(path_text)   # painted again, it asks for the new picture
             if getattr(self,'_resume_target','')==path_text:
                 self._enqueue_library_cover(data,1280,720,self.resume_preview_image)
             self._start_library_cover_worker()
@@ -1006,21 +1005,21 @@ class StudioMediaFlowMixin:
 
         left_column, left, plan_row = card("recognitionPlanCard")
 
-        # ① 识别方案：最先看到。
-        plan_title = QLabel("识别方案")
+        # ① 推荐搭配（2026-12-20 前叫识别方案）：最先看到。
+        plan_title = QLabel("推荐搭配")
         plan_title.setObjectName("recognitionStepTitle")
         plan_row.addWidget(plan_title, 0, Qt.AlignmentFlag.AlignVCenter)
         plan = QComboBox()
-        # 四十二轮：方案与主页 plan_options() 对齐，另保留"当前主页方案"快捷项。
-        # 2026-10-23：本地识别 / API 转写 / 日语 / 外语；「自定义」只在换过模型时出现。
+        # 与主页 plan_options() 对齐，另有「和首页一样」。
+        # 「自己搭配的」只在换过模型时出现。
         for entry in plan_options():
             plan.addItem(entry.label, entry.key)
-        plan.addItem("当前主页方案", "home")
+        plan.addItem("和首页一样", "home")
         plan.setCurrentIndex(plan.findData("home"))
         for index in range(plan.count()):
-            plan.setItemData(index, plan.itemText(index), Qt.ItemDataRole.ToolTipRole)
-        plan.currentTextChanged.connect(plan.setToolTip)
-        plan.setToolTip(plan.currentText())
+            key = str(plan.itemData(index))
+            plan.setItemData(index, tr('沿用首页现在的模型') if key == "home" else tr(recognition_plan(key).description),
+                             Qt.ItemDataRole.ToolTipRole)
         field_width(plan, "expanding")
         plan_row.addWidget(plan, 1, Qt.AlignmentFlag.AlignVCenter)
 
@@ -1306,13 +1305,11 @@ class StudioMediaFlowMixin:
             gate = ai_gate() if callable(language_fn) else "no_key"
             ready = gate == "ready"
             translation_state["ready"] = ready
-            model = translation_output.model()
             for index in range(translation_output.count()):
                 value = str(translation_output.itemData(index) or "")
-                item = model.item(index) if hasattr(model, "item") else None
-                if value == "original" or item is None:
+                if value == "original":
                     continue
-                item.setEnabled(ready)
+                set_choice_enabled(translation_output, index, ready)
                 label = dict((v, t) for t, v in output_labels)[value]
                 translation_output.setItemText(index, str(tr(label)) if ready else str(tr("{value0}（文字服务未就绪）", value0=tr(label))))
             wanted = str(translation_output.currentData() or "original")
@@ -1420,6 +1417,8 @@ class StudioMediaFlowMixin:
             "timeline": getattr(getattr(host, "firered_asr_backend", None), "currentData", lambda: "local")(),
             "review": getattr(getattr(host, "qwen_asr_backend", None), "currentData", lambda: "local")(),
         }
+        if callable(getattr(host, "_shown_asr_backends", None)):
+            home_models = dict(zip(home_models, host._shown_asr_backends()))    # also what is still to be downloaded
 
         applying_plan = {"value": False}
 
@@ -1427,7 +1426,10 @@ class StudioMediaFlowMixin:
             key = str(plan.currentData() or "custom")
             if key in {"home", "custom"}:
                 return None
-            return recognition_plan(key).api_provider or None
+            chosen, desk = recognition_plan(key), getattr(host, "pairing", None)
+            if chosen.cloud and desk is not None:
+                return desk.service_for(chosen.cloud)       # the service that has a key
+            return chosen.api_provider or None
 
         def refresh_role_rows() -> None:
             backends = {role: str(combo.currentData() or "") for role, combo in
@@ -1456,7 +1458,7 @@ class StudioMediaFlowMixin:
         def update_plan_summary() -> None:
             key = str(plan.currentData() or "custom")
             if key == "home":
-                lead = tr('沿用主页当前的设置')
+                lead = tr('沿用首页现在的模型')
             elif key == "custom":
                 lead = tr('按左边选的模型')
             else:
@@ -1534,6 +1536,7 @@ class StudioMediaFlowMixin:
                     str(review_model.currentData() or ""),
                     spoken,
                     provider=str(provider_combo.currentData() or "") if isinstance(provider_combo, QComboBox) else None,
+                    model=getattr(getattr(host, "qwen_asr_api_model", None), "text", lambda: None)(),
                 )
                 select_plan(matched)
             update_plan_summary()
@@ -2375,8 +2378,9 @@ class StudioMediaFlowMixin:
             self._waveform_cancel_event.set()
             cancel_event = threading.Event()
             self._waveform_cancel_event = cancel_event
+        from ..runtime_paths import detect_install_root
         from ..system.platform_media import ffmpeg_tool
-        ffmpeg = ffmpeg_tool()
+        ffmpeg = ffmpeg_tool(root=detect_install_root())
         self._waveform_generation += 1
         generation = self._waveform_generation
         if not current_cache:

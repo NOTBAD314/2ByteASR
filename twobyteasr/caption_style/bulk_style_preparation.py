@@ -151,6 +151,13 @@ class BulkStylePreparation(QObject):
             page._style_publication_owned=True
             try:page.undo_stack.push(command)
             finally:page._style_publication_owned=False
+            failure=getattr(command,'error','')
+            if failure:
+                page._style_application_error='样式应用失败：'+failure
+                page._show_studio_hint(page._style_application_error)
+                page.save_state.setText(page._style_application_error)
+                page._load_style_inspector()
+                return
             page.ensure_active_subtitle_renderer(reason='prepared_style_application')
         if getattr(page,'_style_deferred_geometry_preview',False):
             page._style_deferred_geometry_preview=False;page._caption_transform_preview={}

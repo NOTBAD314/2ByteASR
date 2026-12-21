@@ -106,15 +106,22 @@ def test_the_software_opens_with_only_the_big_bunny_and_a_click_opens_her_box(ap
     chat.eventFilter(mascot, _mouse(QEvent.Type.MouseButtonRelease, face, origin))
     assert _until(app, lambda: chat.isVisible() and not chat.collapsed)
     assert chat._greeted and chat.transcript
-    assert _until(app, lambda: puck.docked, seconds=4), 'she floats back onto the box'
+    # 2026-12-21: the box is the column at the side of the window; she stays out on the page beside it.
+    assert _until(app, lambda: puck.mode == 'rest' and not chat.nest._body(puck.pos).intersects(
+        chat._side_frame().toRectF()), seconds=4), 'she steps aside for the column'
+    assert not puck.docked and mascot.parent() is puck.carrier
 
 
-def test_the_fold_button_folds_the_box_and_keeps_her(app, page):
+@pytest.mark.parametrize('look', ['dialog', 'thread'])
+def test_the_fold_button_folds_the_box_and_keeps_her(app, page, look):
     chat = _folded(page)
+    chat.set_mode(look)
     chat.expand()
-    assert _until(app, lambda: chat.puck.docked, seconds=4)
-    assert chat.fold_button.isVisibleTo(chat)
-    chat.fold_button.click()
+    if look == 'dialog':
+        assert _until(app, lambda: chat.puck.docked, seconds=4)
+    button = chat.fold_button if look == 'dialog' else chat.thread.fold_button
+    assert button.isVisibleTo(chat)
+    button.click()
     app.processEvents()
     assert chat.collapsed and chat.fold_reason == 'user' and not chat.isVisible()
     assert not chat.puck.docked and chat.puck.carrier.isVisible(), 'she stays out on the page'

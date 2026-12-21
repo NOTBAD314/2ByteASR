@@ -8,8 +8,11 @@ from PySide6.QtWidgets import QCheckBox, QScrollArea, QToolButton
 
 from tests.test_studio_style_controller import _finish, _page
 from twobyteasr.caption_design.visual_design_graph import apply_background_to_graph
+from twobyteasr.caption_style.studio_style_widgets import ink_paper
 from twobyteasr.caption_style.style_resolution import resolve_cue_visual
 from twobyteasr.caption_style.visual_snapshot import build_visual_cue_snapshot
+from twobyteasr.design.theme_manager import theme_key
+from twobyteasr.design.ui_theme import theme_definition
 
 
 def _panel(page, cue_id="a"):
@@ -154,44 +157,56 @@ def _shown_style_tab(page, app):
     return lambda item: item.mapTo(root, QPoint(0, 0)).x()
 
 
-def test_style_tab_labels_controls_and_checkboxes_share_one_grid(tmp_path, monkeypatch):
+def _plates(page):
+    """The plates of the 样式 tab, row by row, left to right (2026-12-20, 工具面板 B)."""
+    def plate(control):
+        while not (control.property("tile") or control.property("styleTile")):
+            control = control.parentWidget()
+        return control
+    rows = [[plate(page.style_scope)],
+            [plate(page.style_preset), plate(page.style_layer), page.findChild(QToolButton, "styleTileMore")],
+            [page.style_apply_mode],
+            [plate(page.style_font)], [plate(page.style_font_latin)],
+            [plate(page.style_font_size), plate(page.style_spacing)],
+            [plate(page.style_bold)]]
+    return rows + [[row.capsule] for row in page._appearance_rows.values()]
+
+
+def _edges(page, rows):
+    root = page.context_drawer
+    left = {row[0].mapTo(root, QPoint(0, 0)).x() for row in rows}
+    right = {row[-1].mapTo(root, QPoint(0, 0)).x() + row[-1].width() for row in rows}
+    return left, right
+
+
+def test_every_plate_of_the_style_tab_starts_and_ends_on_the_same_lines(tmp_path, monkeypatch):
+    # 2026-12-20 (user, 工具面板 B): the caption is inside its plate, so no
+    # column of captions leaves the rows with an empty left side.
     app, page = _page(tmp_path, monkeypatch)
     x = _shown_style_tab(page, app)
-    rows = page._appearance_rows
-    labels = [row.title_label for row in rows.values()]
-    column = page._style_label_column
-    section_labels = [label for label, extra in column._labels if extra == 0]
-    assert len({x(label) for label in section_labels}) == 1
-    assert len({label.width() for label in section_labels}) == 1
-    # Controls start in one column: font, size, swatches, scope, preset.
-    swatches = [page.style_fill_swatch, page.style_outline_swatch, page.style_back_swatch,
-                page.style_shadow_swatch, page.style_glow_swatch]
-    starts = {x(item) for item in swatches + [page.style_font, page.style_font_size,
-                                               page.style_scope, page.style_preset,
-                                               page.style_apply_mode,
-                                               page.style_alignment, page.style_position_x]}
-    assert len(starts) == 1, starts
-    # 2026-11-13: every row has a switch, all in the same trailing slot.
+    rows = _plates(page)
+    left, right = _edges(page, rows)
+    assert len(left) == 1 and len(right) == 1, (left, right)
+    assert all(not row.title_label.isVisibleTo(row) for row in page._appearance_rows.values())
+    switches = (page.style_fill_switch, page.style_outline_switch, page.style_background,
+                page.style_shadow_switch, page.style_glow)
     assert not page.style_shadow_switch.isHidden()
-    assert len({x(switch) for switch in (page.style_fill_switch, page.style_outline_switch, page.style_background,
-                                         page.style_shadow_switch, page.style_glow)}) == 1
-    assert all(label.objectName() == "stylePropertyRowTitle" for label in labels)
+    assert len({x(switch) for switch in switches}) == 1
+    assert all(page._appearance_rows[name].capsule.isAncestorOf(switch)
+               for name, switch in zip(("fill", "outline", "background", "shadow", "glow"), switches))
     checks = [box for box in page.findChildren(QCheckBox)
               if box.isVisibleTo(page) and box.text() and page.context_drawer.isAncestorOf(box)]
-    assert {box.objectName() for box in checks} == {"styleInlineCheck"}
+    assert {box.objectName() for box in checks} <= {"styleInlineCheck"}
     _finish(page)
 
 
-def test_label_column_grows_for_longer_translations(tmp_path, monkeypatch):
+def test_the_plate_writes_the_name_of_its_property_in_the_interface_language(tmp_path, monkeypatch):
     app, page = _page(tmp_path, monkeypatch)
-    x = _shown_style_tab(page, app)
-    column = page._style_label_column
-    background = page._appearance_rows["background"].title_label
-    background.setText("Background")
-    app.processEvents()
-    assert column.width >= column._text_width(background)
-    assert page._appearance_rows["fill"].title_label.width() == background.width()
-    assert x(page.style_fill_swatch) == x(page.style_font)
+    _shown_style_tab(page, app)
+    row = page._appearance_rows["background"]
+    assert page.style_back_button._ink_name() == row.title_label.text()
+    row.title_label.setText("Background")
+    assert page.style_back_button._ink_name() == "Background"
     _finish(page)
 
 
@@ -215,27 +230,24 @@ def test_preset_combo_ends_a_long_name_in_an_ellipsis(tmp_path, monkeypatch):
     _finish(page)
 
 
-def test_grid_holds_when_the_tool_panel_is_wider(tmp_path, monkeypatch):
-    # prepare_controls() caps combos at 360 px; the font and alignment rows then
-    # centred their label + combo once the panel was wider than ~480 px.
+def test_plates_fill_the_panel_at_every_width(tmp_path, monkeypatch):
+    # prepare_controls() caps combos at 360 px; the font row then stood in the
+    # middle of a panel wider than ~480 px.
     from PySide6.QtWidgets import QSplitter
 
     app, page = _page(tmp_path, monkeypatch)
-    x = _shown_style_tab(page, app)
+    _shown_style_tab(page, app)
     splitter = page.context_drawer.parentWidget()
     while not isinstance(splitter, QSplitter):
         splitter = splitter.parentWidget()
     page.resize(2400, 1000)
     app.processEvents()
-    controls = [page.style_scope, page.style_preset, page.style_font, page.style_font_size,
-                page.style_fill_swatch, page.style_glow_swatch, page.style_alignment, page.style_position_x]
     for width in (440, 560, 640):
         splitter.setSizes([320, 2400 - 320 - width, width])
         app.processEvents()
         app.processEvents()
-        assert len({x(item) for item in controls}) == 1, (width, [x(item) for item in controls])
-        labels = [label for label, extra in page._style_label_column._labels if extra == 0 and label.isVisibleTo(page)]
-        assert len({x(label) for label in labels}) == 1, width
+        left, right = _edges(page, _plates(page))
+        assert len(left) == 1 and len(right) == 1, (width, left, right)
     _finish(page)
 
 
@@ -297,10 +309,11 @@ def test_active_rows_show_their_color_in_the_well_without_a_row_fade(tmp_path, m
     page._set_style_color(page.style_back_color, "#FFFF0000")
     app.processEvents()
     assert rows["background"]._tint_colors == ["#FFFF0000"]
+    # Right of the switch the row is the plain plate again.
     image = rows["background"].grab().toImage()
-    right = image.pixelColor(image.width() - 3, image.height() // 2)
-    left = image.pixelColor(3, image.height() // 2)
-    assert abs(right.red() - left.red()) <= 6 and abs(right.green() - left.green()) <= 6
+    right = image.pixelColor(image.width() - 4, image.height() // 2)
+    paper, _edge = ink_paper(theme_definition(theme_key()), page.style_back_button.ink_color())
+    assert all(abs(a - b) <= 6 for a, b in zip(right.getRgb(), paper.getRgb()))
     # 2026-11-13: the colour is an ink wash, full strength in the pool at the left.
     well = page.style_back_swatch.grab().toImage()
     pool = well.pixelColor(5, well.height() // 2)

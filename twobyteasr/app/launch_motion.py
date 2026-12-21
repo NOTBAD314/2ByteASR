@@ -10,7 +10,7 @@ allowed outside the GUI thread) and copies the changed pixels straight into the 
 device context (``StretchDIBits``), which Windows allows from any thread. Python switches threads
 every few milliseconds, so the loading work is not held up noticeably (measured, see the plan).
 
-What moves is ``launch_screen.LaunchScreen`` (B2 「音波時間軸」, the user's pick of 2026-11-23,
+What moves is ``launch_screen.LaunchScreen`` (「掛在播放頭上」, the user's pick of 2026-12-21,
 replacing Home's glowing skeleton): the wordmark comes in glyph by glyph, the timeline card's
 playhead moves on as the start goes through its stages (catching up on the VALUE spring), the
 waveform lights up where it has passed and cues drop onto the timeline.
@@ -243,6 +243,7 @@ class LaunchMotion:
         import json
         import subprocess
         import tempfile
+        from .launch_art import save_covers
         if self.screen is None:
             return
         # The parent owns the directory and its cleanup. The worker receives
@@ -253,6 +254,7 @@ class LaunchMotion:
         if not self.base.save(base_path, 'BMP'):
             return
         self.screen.sprites.save(folder)
+        save_covers(self.screen.covers, folder)
         payload = dict(hwnd=self.hwnd, kind=self.kind, scale=self.scale, began=self._began, base=base_path,
                        colors=self.colors, language=self.language, background=self.background_name,
                        expected_s=self.expected_s, parent=os.getpid())
@@ -460,6 +462,7 @@ def child_main(payload_path: str) -> int:
         with open(payload_path, encoding='utf-8') as handle:
             payload = json.load(handle)
         from PySide6.QtGui import QImage
+        from .launch_art import load_covers
         from .launch_screen import LaunchScreen, Sprites
         base = QImage(payload['base'])
         if base.isNull():
@@ -468,7 +471,7 @@ def child_main(payload_path: str) -> int:
         colors = dict(payload.get('colors') or {})
         expected = payload.get('expected_s')
         screen = LaunchScreen(base.width() / scale, base.height() / scale, colors, Sprites.load(folder),
-                              payload.get('language'), expected)
+                              payload.get('language'), expected, scale=scale, covers=load_covers(folder))
         motion = LaunchMotion(int(payload['hwnd']), base, kind=str(payload.get('kind') or ''), scale=scale,
                               screen=screen, colors=colors, language=payload.get('language'),
                               background=payload.get('background'), began=float(payload['began']),
@@ -519,8 +522,8 @@ def child_main(payload_path: str) -> int:
 
 def theme_accent(meta: dict) -> str:
     try:
-        from ..design.ui_theme import DEFAULT_THEME_KEY, THEMES
-        theme = THEMES.get(str(meta.get('theme') or '')) or THEMES[DEFAULT_THEME_KEY]
+        from ..design.ui_theme import theme_definition
+        theme = theme_definition(str(meta.get('theme') or ''))
         return str(theme.accent)
     except Exception:  # noqa: BLE001
         return '#d9538f'

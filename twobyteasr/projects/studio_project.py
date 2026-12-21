@@ -3780,7 +3780,7 @@ def create_studio_outputs(
         if on_committed:
             on_committed(existing_job_project)
         return {"project": str(project_path), "txt": str(txt_path),
-                "result_ref_json": json.dumps(reference, ensure_ascii=False)}
+                "result_ref_json": json.dumps(reference, ensure_ascii=False, sort_keys=True)}
     if project_path.is_file() and not job_id:
         existing = load_project(project_path)
         existing_media = os.path.normcase(os.path.abspath(existing.media.path))
@@ -3893,7 +3893,8 @@ def create_studio_outputs(
     if job_id:
         from ..recognition.recognition_result import committed_result_reference
         reference = committed_result_reference(project, project_path)
-    if not (recognition_snapshot or {}).get("range_ms"):
+    if not ((recognition_snapshot or {}).get("range_ms")
+            or (recognition_snapshot or {}).get("merge_in_studio")):
         # A range run's result only feeds the open project's replacement
         # (2026-10-25); it is not another project in the library.
         try:
@@ -3916,7 +3917,7 @@ def create_studio_outputs(
             register_recent_project(project_path, source_media=str(Path(media_path).resolve()), cue_count=len(project.cues))
     outputs = {"project": str(project_path), "txt": str(txt_path)}
     if reference is not None:
-        outputs["result_ref_json"] = json.dumps(reference, ensure_ascii=False)
+        outputs["result_ref_json"] = json.dumps(reference, ensure_ascii=False, sort_keys=True)
     if on_committed:
         on_committed(project)
     return outputs

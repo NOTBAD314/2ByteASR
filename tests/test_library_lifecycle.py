@@ -8,7 +8,8 @@ from PySide6.QtGui import QImage,QResizeEvent
 from PySide6.QtWidgets import QApplication,QWidget
 from PySide6.QtTest import QTest
 
-from tests.test_page_open_library import library,_page_with_index,_wait_scan
+from tests.test_page_open_library import library,_page_with_index,_wait_scan,_until
+from twobyteasr.studio.hub_shelf import COVER_RADIUS
 from twobyteasr.studio.studio_ui import SubtitleStudioPage
 from twobyteasr.studio.studio_loading import StudioLoadingSession
 
@@ -23,11 +24,20 @@ def test_cover_container_exists_before_first_filter_and_survives_rebuild(library
         cover=library/'cover.png';assert image.save(str(cover))
         rows=[dict(r,cover_path=str(cover)) for r in page._hub_library_records]
         page._hub_library_records=rows;page._rebuild_project_library();_wait_scan(page)
-        assert page._hub_card_widgets and page._resume_has_cover
+        # 2026-12-20: the shelf paints the cards; their pictures and the details' come from the cover
+        # worker, asked for by what is on screen (nobody asks for them here).
+        view=page.project_shelf
+        def pictures():
+            if any(view.shelf.cover_request(card['path']) is None for card in view.shown()):return False
+            size,ratio=view.cover_size(),view.devicePixelRatioF()
+            return all(view.shelf.cover(row,size,COVER_RADIUS,ratio) is not None for row in range(len(rows)))
+        assert view.shelf.rowCount()==len(rows)>0
+        assert _until(lambda:page._resume_has_cover and pictures())
         labels=page._library_cover_labels
         page._hub_render_signature=None;page._rebuild_project_library();_wait_scan(page)
         assert page._library_cover_labels is labels
-        assert len(page._hub_card_widgets)==len(rows)
+        assert view.shelf.rowCount()==len(rows) and pictures()     # the pictures held survive the rebuild
+        assert _until(lambda:page._resume_has_cover)
     finally:page.close_page()
 
 
@@ -43,7 +53,9 @@ def test_failed_bind_is_not_cached_and_retry_really_populates(library,monkeypatc
         assert page._hub_render_signature is None and not page._hub_rebuilding
         monkeypatch.setattr(page,'_update_resume_project',original)
         page._rebuild_project_library();_wait_scan(page)
-        assert len(page._hub_card_widgets)==len(page._hub_display_records)>0
+        shown=page.project_shelf.shown()
+        assert len(shown)==len(page._hub_display_records)>0
+        assert page.shelf_detail.target==shown[0]['path']        # the details were bound too
     finally:page.close_page()
 
 
@@ -72,7 +84,7 @@ def test_presence_timeout_does_not_hold_list_and_late_result_ignored(library,mon
         page._start_library_presence(page._hub_library_records)
         token=page._library_presence_generation
         page._library_presence_timer.start(25);QTest.qWait(75)
-        assert page._library_presence_timed_out and page._hub_card_widgets
+        assert page._library_presence_timed_out and page.project_shelf.shelf.rowCount()==6
         values=dict(getattr(page,'_library_presence',{}));release.set();QTest.qWait(100)
         page._library_presence_ready({'old':(False,False)},token)
         assert page._library_presence==values
@@ -85,10 +97,11 @@ def test_empty_no_results_failure_are_distinct_and_failure_keeps_content(library
         page.show_project_hub();_wait_scan(page)
         generation=page._hub_scan_generation
         page._library_scan_ready({'error':'工程库读取失败：controlled'},generation)
-        assert page.hub_loading_label.isVisible() and page._hub_card_widgets
-        assert not page.project_library_empty.isVisible()
+        assert page.hub_loading_label.isVisible() and page.project_shelf.shelf.rowCount()==6
+        assert page.project_shelf.isVisible() and not page.project_library_empty.isVisible()
         page._library_scan_ready([],generation)
         assert page.project_library_empty.isVisible() and '还没有工程' in page.project_library_empty.text()
+        assert page.project_shelf.shelf.rowCount()==0
         page.project_search.setText('absent');QTest.qWait(50)
         assert '匹配' in page.project_library_empty.text()
     finally:page.close_page()

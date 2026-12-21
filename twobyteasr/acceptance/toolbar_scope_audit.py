@@ -270,15 +270,21 @@ def start(window, output):
                     self.result['dialog_capture_states'][-1]['after_printwindow']=widget_paint_state(dialog)
                     self.result["screenshots"].append(str(path))
                     if theme:
-                        # 2026-10-14: the theme combo became a card gallery.
-                        gallery = dialog.theme_gallery
-                        target = gallery.findData(theme)
-                        self.check("requested theme exists in settings", target >= 0, theme)
-                        card = gallery.card(theme)
-                        card.setFocus()
-                        QTest.keyClick(card, Qt.Key_Space)
-                        self.check("theme selected through actual card keyboard", gallery.currentData() == theme)
-                        self.click(dialog.buttons.button(QDialogButtonBox.StandardButton.Save))
+                        # 2026-12-20: the cards have a window of their own, opened from 外观.
+                        dialog.ensure_section("外观")
+
+                        def choose():
+                            picker = next(w for w in QApplication.topLevelWidgets() if w.isVisible() and w.objectName() == "themePicker")
+                            gallery = picker.gallery
+                            self.check("requested theme exists in the picker", gallery.findData(theme) >= 0, theme)
+                            card = gallery.card(theme)
+                            card.setFocus()
+                            QTest.keyClick(card, Qt.Key_Space)
+                            self.check("theme selected through actual card keyboard", gallery.currentData() == theme)
+                            picker.accept()
+                        QTimer.singleShot(400, choose)
+                        dialog.theme_now.button.click()
+                        dialog.reject()
                     else:
                         close = next((w for w in dialog.findChildren(QPushButton) if w.isVisible()
                                       and (w.toolTip() == "关闭设置" or w.text() == "关闭")), None)

@@ -131,6 +131,8 @@ DEFAULT_SETTINGS = {
     "ui": {
         "language": "zh",
         "reduce_motion": False,
+        # 2026-12-20: the recommended set of models (推荐搭配) the current models started from; "" = none.
+        "recognition_pairing": "",
     },
     # Spoken language of the media and the subtitles to produce (not the UI language).
     "subtitle_language": {

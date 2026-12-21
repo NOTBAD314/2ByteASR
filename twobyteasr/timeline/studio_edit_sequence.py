@@ -214,6 +214,17 @@ class HighlightCandidate:
             return self.clip_range
         left=self.context_in_ms or 0
         right=self.context_out_ms or self.source_out_ms
+        if (self.origin == 'ai' and self.subtitle_evidence
+                and left <= self.source_in_ms < self.source_out_ms <= right):
+            return self.source_in_ms, self.source_out_ms
+        if self.origin == 'ai' and self.danmaku_evidence:
+            # Viewer reactions can lag the setup. Keep the full context accessible
+            # separately, and never turn this viewing interval into a cut.
+            times = [r['start_ms'] for r in self.evidence if r.get('kind') == 'danmaku'
+                     and r.get('text') in self.danmaku_evidence and isinstance(r.get('start_ms'), int)
+                     and left <= r['start_ms'] < right]
+            if len(times) >= 2:
+                return max(left, min(times) - 12000), min(right, max(times) + 6000)
         peak=self.danmaku_signal.get('peak_in_ms')
         if isinstance(peak,int):
             return max(left,peak-20000),min(right,peak+40000)

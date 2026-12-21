@@ -101,36 +101,29 @@ def test_hidden_home_header_is_measured_once_on_return_from_studio(monkeypatch):
         app.processEvents()
 
 
-def _expected_cover(card) -> int:
-    """What the queued pass would give the cover for the card's size now (run on a twin card state)."""
-    hero = card._recent_layout_parts[1]
-    before = hero.maximumHeight()
-    card._fit_recent_rows()
-    wanted = hero.maximumHeight()
-    hero.setMaximumHeight(before)
-    return wanted
-
-
 def _check_left_cover_fits_at_once(window, app):
     """2026-11-27 (user: every start the left card's cover is squashed for a second or two): the
-    cover was sized by a queued pass, first from the card's default size before it was placed and
-    again only after Home's busy first moments; the launch picture caught the squashed one. A new
-    card size, and the pre-picture settle, now size the cover at once (no event loop in between)."""
+    cover was sized by a queued pass. A new card size, and the pre-picture settle, place the
+    cover at once (no event loop in between)."""
+    from PySide6.QtCore import QRect
+    from twobyteasr.app import launch_picture
     card = window.studio_entry_card
     hero = window.studio_recent_hero
+    card.resize(card.width(), 640)
+    placed = QRect(hero.geometry())
+    assert placed.height() > 150
     card.resize(card.width(), 400)
-    hero.setMaximumHeight(150)                     # the squashed cover from a too-small first pass
     card.resize(card.width(), 640)                 # placed at its real size: fitted in resizeEvent
-    assert hero.maximumHeight() == _expected_cover(card) > 150
-    hero.setMaximumHeight(150)
-    window.home_studio_pin._sync_timer.start(0)    # queued, as at start
-    from twobyteasr.app import launch_picture
+    assert hero.geometry() == placed
     launch_picture.settle_layout(window)           # the picture's settle places the card and fits now
-    assert hero.maximumHeight() == _expected_cover(card) > 150
+    wanted = QRect(hero.geometry())
+    hero.setGeometry(placed.x(), placed.y(), placed.width(), 60)    # the squashed cover of a too-small first pass
+    window.home_studio_pin._sync_timer.start(0)    # queued, as at start
+    launch_picture.settle_layout(window)
+    assert hero.geometry() == wanted, (hero.geometry(), wanted)
     pin = window.home_studio_pin
     pin.sync()
-    settled_geometry = card.geometry()
-    hero.setMaximumHeight(150)
+    settled = (card.geometry(), QRect(hero.geometry()))
+    hero.setGeometry(placed.x(), placed.y(), placed.width(), 60)
     pin.sync(fit_now=True)
-    assert card.geometry() == settled_geometry
-    assert hero.maximumHeight() == _expected_cover(card) > 150
+    assert (card.geometry(), hero.geometry()) == settled

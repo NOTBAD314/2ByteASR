@@ -14,7 +14,7 @@ its parameters, chips and cards together; the 画面效果 list scrolls by itsel
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QFrame, QGridLayout, QLabel, QSizePolicy
 
 HEIGHT = 58
@@ -82,8 +82,8 @@ class CardInfo(QFrame):
 
     @staticmethod
     def _chip(t):
-        from .ui_theme import blend_hex
-        return blend_hex(t.panel, t.text, .07)
+        from .soft_qss import tile_tokens
+        return tile_tokens(t).well
 
     def show_card(self, name, english='', sentence='', tag='', key=None):
         """Tell this card (``key`` is kept as ``shown`` for callers and checks)."""
@@ -133,13 +133,12 @@ class CardInfo(QFrame):
         box = QRectF(self.rect()).adjusted(.5, .5, -.5, -.5)
         path = QPainterPath()
         path.addRoundedRect(box, 10, 10)
-        painter.fillPath(path, QColor(t.surface))
+        from .soft_qss import tile_tokens
+        painter.fillPath(path, QColor(tile_tokens(t).plate))
         painter.save()
         painter.setClipPath(path)
         painter.fillRect(QRectF(0, 0, STRIPE, self.height()), QColor(t.accent))
         painter.restore()
-        painter.setPen(QPen(QColor(t.border), 1))
-        painter.drawPath(path)
 
 
 class StickyCardInfo(QObject):

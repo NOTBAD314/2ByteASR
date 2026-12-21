@@ -126,6 +126,11 @@ class ThemeDefinition:
         return hex_luminance(self.app_background) > 0.35
 
     @property
+    def collection(self) -> str:
+        """The heading it stands under in the picker (``THEME_COLLECTIONS``); ``photo`` is the user's picture."""
+        return self.traits.collection
+
+    @property
     def family(self) -> str:
         """Picker group: ``light`` / ``dark`` / ``contrast``."""
         return self.traits.family or ("light" if self.is_light else "dark")
@@ -584,6 +589,8 @@ class ThemeTraits:
     """
 
     family: str = ""
+    # Where the theme picker shows it (2026-12-20): "" is the fifteen themes the app already had.
+    collection: str = ""
     text_on_accent: str = ""
     accent_text: str = ""
     info: str = ""
@@ -613,7 +620,20 @@ THEME_FAMILIES = (
                   "ja": "ハイコントラスト・高可読", "ko": "고대비 · 고가독성",
                   "es": "Alto contraste y legibilidad", "de": "Hoher Kontrast & Lesbarkeit", "fr": "Contraste élevé et lisibilité", "pt": "Alto contraste e legibilidade", "it": "Alto contrasto e leggibilità", "ru": "Контраст и читаемость"}),
 )
-THEME_ORDER = ("frost", "sand", "warm", "grape", "obsidian", "midnight", "verdant", "neon", "cinema",
+# The picker's headings since 2026-12-20, in display order ("" = the themes from before).
+THEME_COLLECTIONS = (
+    ("bunny", {"zh": "兔白", "zh-Hant": "兔白", "en": "Tubai", "ja": "兎白", "ko": "투바이",
+               "es": "Tubai", "de": "Tubai", "fr": "Tubai", "pt": "Tubai", "it": "Tubai", "ru": "Тубай"}),
+    ("classic", {"zh": "经典配色", "zh-Hant": "經典配色", "en": "Classics", "ja": "クラシック", "ko": "클래식",
+                 "es": "Clásicos", "de": "Klassiker", "fr": "Classiques", "pt": "Clássicos", "it": "Classici", "ru": "Классика"}),
+    ("card", {"zh": "色卡", "zh-Hant": "色卡", "en": "Colour cards", "ja": "カラーカード", "ko": "색상 카드",
+              "es": "Muestras de color", "de": "Farbkarten", "fr": "Nuancier", "pt": "Cartela de cores", "it": "Campioni di colore", "ru": "Цветовые карты"}),
+    ("", {"zh": "原来就有的 15 款", "zh-Hant": "原來就有的 15 款", "en": "The original 15", "ja": "これまでの 15 種", "ko": "기존 15종",
+          "es": "Los 15 de siempre", "de": "Die bisherigen 15", "fr": "Les 15 d'origine", "pt": "Os 15 originais", "it": "I 15 originali", "ru": "Прежние 15"}),
+)
+THEME_ORDER = ("bunny_day", "bunny_night", "bunny_ear", "old_plum", "grape_red",
+               "vermilion", "crimson", "sakura", "emerald", "peacock", "royal", "taro", "mint", "sky", "lemon", "matcha",
+               "frost", "sand", "warm", "grape", "obsidian", "midnight", "verdant", "neon", "cinema",
                "graphite", "plum", "lavender", "slate", "paper", "contrast")
 
 THEME_TRAITS: dict[str, ThemeTraits] = {
@@ -727,6 +747,15 @@ THEME_TRAITS: dict[str, ThemeTraits] = {
 }
 
 
+def _add_palettes() -> None:
+    from .theme_palettes import PALETTES, TRAITS
+    THEMES.update(PALETTES)
+    THEME_TRAITS.update(TRAITS)
+
+
+_add_palettes()
+
+
 def ordered_themes() -> tuple[ThemeDefinition, ...]:
     """Every theme in picker order (THEME_ORDER first, then any others)."""
     ordered = [THEMES[key] for key in THEME_ORDER if key in THEMES]
@@ -772,6 +801,9 @@ def contrast_ratio(first: str, second: str) -> float:
 
 
 def theme_definition(key: str | None = None) -> ThemeDefinition:
+    if key and str(key).startswith("photo-") and key not in THEMES:
+        from .picture_theme import ensure          # the user's own picture, not asked for yet in this process
+        ensure(str(key))
     return THEMES.get(str(key or DEFAULT_THEME_KEY), THEMES[DEFAULT_THEME_KEY])
 
 
@@ -815,9 +847,17 @@ def theme_display_label(theme: ThemeDefinition, language: str | None = None) -> 
 
 
 def theme_family_label(family: str, language: str | None = None) -> str:
+    return _group_label(THEME_FAMILIES, family, language)
+
+
+def theme_collection_label(collection: str, language: str | None = None) -> str:
+    return _group_label(THEME_COLLECTIONS, collection, language)
+
+
+def _group_label(groups, key: str, language: str | None) -> str:
     if language is None:
         from ..i18n import current_language
 
         language = current_language()
-    labels = dict(THEME_FAMILIES).get(family, {})
-    return labels.get(str(language)) or labels.get("en", family)
+    labels = dict(groups).get(key, {})
+    return labels.get(str(language)) or labels.get("en", key)

@@ -33,6 +33,8 @@ from PySide6.QtCore import QEvent, QEasingCurve, QPoint, QPointF, QRect, QRectF,
 from PySide6.QtGui import QColor, QPainter, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
+from ..i18n import tr
+
 FLASH_MS = 180
 SHAKE_MS = 160
 HIT_SPEED = 240.0            # px/s into an edge that gives feedback
@@ -387,14 +389,15 @@ class BunnyPuck:
         return QPointF(chat._home_rect().topLeft() + chat.mascot_slot)
 
     def limits(self) -> QRectF:
-        """Where her card-sized top-left may go: the drawn bunny (not its margins) stays inside the window."""
+        """Where her card-sized top-left may go: the drawn bunny (not its margins) stays inside the window,
+        and beside the column while that is open (bunny_nest)."""
         mascot = self.mascot
         size = mascot.docked_size()
         bottom = round(mascot.mascot_height * 0.06)
         m = 4
         top = m - mascot.pad_top
-        return QRectF(m - mascot.pad_x, top, self.window.width() - size.width() + 2 * mascot.pad_x - 2 * m,
-                      self.window.height() - size.height() + bottom - m - top)
+        return self.chat.nest.outside(QRectF(m - mascot.pad_x, top, self.window.width() - size.width() + 2 * mascot.pad_x - 2 * m,
+                                             self.window.height() - size.height() + bottom - m - top))
 
     def _clamp(self, at: QPointF) -> QPointF:
         limits = self.limits()
@@ -479,11 +482,13 @@ class BunnyPuck:
             bubble = HeadBubble(self.carrier, self.chat.theme, getattr(self.chat, 'family', ''))
             bubble.clicked.connect(self.chat.expand)
             self.carrier.bubble = bubble
-        bubble.dots_when_idle = getattr(self.chat, 'fold_reason', 'carry') in ('carry', '')
+        folded = self.chat.collapsed
+        bubble.dots_when_idle = folded and getattr(self.chat, 'fold_reason', 'carry') in ('carry', '')
+        bubble.setToolTip(str(tr('点一下打开对话框')) if folded else '')      # (the column may be open already)
         return bubble
 
     def bubble_line(self, text: str):
-        """A few words over her head while the card is folded (keeps a waiting dot)."""
+        """A few words over her head while she is out on the page (keeps a waiting dot)."""
         bubble = self._bubble()
         bubble.raise_()
         bubble.show_line(text)
@@ -548,6 +553,7 @@ class BunnyPuck:
             return
         self.home_timer.stop()
         start = self.home_point() if start is None else self._clamp(start)
+        self.chat.nest.left()
         self.docked = False
         self.chat.mascot_docked = False
         self.mascot.set_roomy(True)
@@ -605,11 +611,16 @@ class BunnyPuck:
         self.chat.relayout()
 
     def go_home(self):
-        """Float back beside the card, then dock. While the card is folded away she stays put."""
-        if self.docked or self.chat.collapsed:
+        """Float back beside the card, then dock. While the card is folded away, or the column is open, she
+        stays put."""
+        if self.docked or self._on_page():
             return
         self.card_at = None                        # the card waits where it is; she floats to it
         self.glide_to(self.home_point(), then=self.dock, clamp=False)
+
+    def _on_page(self) -> bool:
+        """She has the page to herself: her card is folded away, or it is the column (2026-12-21)."""
+        return self.chat.collapsed or self.chat.nest.open
 
     def suspend(self):
         """Retire the native carrier and any transient motion with its owner."""
@@ -681,7 +692,7 @@ class BunnyPuck:
             self.floor_timer.stop()
             self.settle_timer.stop()
             touch = self._touch()
-            if region in ('earL', 'earR') and not caught and touch is not None:
+            if region in ('earL', 'earR') and not caught and touch is not None and not self.chat.nest.asleep:
                 self.press = dict(start=point, grab=local, region=region, moved=False, pointer=pointer, tug=True)
                 touch.start_tug(region, QPointF(event.position()))
                 return True
@@ -729,6 +740,9 @@ class BunnyPuck:
                     self.mascot.hop()
                     self.carrier.rest()
                     self.chat.expand()
+                    return True
+                if self.chat.nest.asleep:
+                    self.chat.nest.wake(startled=True)
                     return True
                 touch = self._touch()
                 if touch is not None:
@@ -815,7 +829,7 @@ class BunnyPuck:
             errands.interrupt()                    # 2026-12-08: a press kept a nuzzle going; a drag ends it
         self.card_at = None
         self.undock()
-        if not self.chat.collapsed:
+        if not self.chat.collapsed and self.chat.mode == 'dialog':      # the column at the side stays where it is
             self.card_at = QPointF(self.pos)
         life = self.mascot.life
         if life is not None:
@@ -978,13 +992,17 @@ class BunnyPuck:
             from ..design.bunny_physics import GRAVITY
             life.squash_goal = (0.0, None, (0.0, 0.0))
             life.gravity = GRAVITY
+        if self.chat.nest.holds(QPointF(self.phys.pose.x, self.phys.pose.y)):
+            self.glide_to(self.pos, then=self.chat.nest.go_to_bed, clamp=False)      # put down on the column: to bed
+            return
         self.glide_to(self.pos, then=self.go_home if carried else self._stay_here)
 
     def _stay_here(self):
         self.mode = 'rest'
         self.carrier.rest()
-        if self.chat.collapsed:
+        if self._on_page():
             self._folded_rest(put_down=True)
+            self.chat.nest.keep_clear()
         else:
             self.home_timer.start(REST_BEFORE_HOME_MS)
 
@@ -1056,7 +1074,7 @@ class BunnyPuck:
         self.carrier.rest()
         touch = self._touch()
         if touch is not None:
-            touch.settled(folded=self.chat.collapsed)
+            touch.settled(folded=self._on_page())
         life = self.mascot.life
         if life is not None:
             from ..design.bunny_physics import GRAVITY
@@ -1068,8 +1086,9 @@ class BunnyPuck:
             self.mascot.act('dizzy')
         self.hard_hits = 0
         self.shook = False
-        if self.chat.collapsed:
+        if self._on_page():
             self._folded_rest()                      # 2026-11-26: landed, busy there or the card comes back
+            self.chat.nest.keep_clear()              # (landed on the column: aside)
         else:
             self.home_timer.start(REST_BEFORE_HOME_MS)
 

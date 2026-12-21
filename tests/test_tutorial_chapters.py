@@ -191,26 +191,8 @@ def test_the_whole_tutorial_also_runs_as_three_chapters():
     assert len(first) - 1 + len(fix) - 2 + len(studio) - 1 == len(whole) - 1
 
 
-def test_the_centre_lists_the_chapters_and_suggests_the_next_one(monkeypatch):
-    _app()
-    from twobyteasr.app import onboarding, tutorial_centre
-    state = {'chapters_done': ['first'], 'tasks_done': ['export'], 'first_task_done': True}
-    monkeypatch.setattr(onboarding, 'load_state', lambda: dict(state))
-    window = QWidget()
-    window._ai_unlocked = lambda: False
-    centre = tutorial_centre.TutorialCentre(window)
-    assert tutorial_centre.recommended(centre.learned) == 'how'           # the first one not learned yet
-    # 2026-11-27 (draft B 「我想…」): every chapter is one question, a card or a pill.
-    assert sorted([*centre.cards, *centre.pills]) == sorted(chapter.id for chapter in tutorial_chapters.CATALOG)
-    assert not any(chapter.soon for chapter in tutorial_chapters.CATALOG)  # every listed chapter is built now
-    assert centre.tasks_done == {'export', 'first_subtitle'}               # still recorded, no longer listed
-    assert tutorial_centre.chapter_status(tutorial_chapters.BY_ID['first'], centre.learned) == 'done'
-    assert tutorial_centre.chapter_status(tutorial_chapters.BY_ID['editor'], centre.learned) == 'new'
-    centre.open_detail('editor')
-    assert centre.start_button.isEnabled()
-    centre.start_button.click()
-    assert centre.chosen == 'editor' and centre.result() == 1
-    centre.deleteLater()
+def test_every_listed_chapter_is_built():
+    assert not any(chapter.soon for chapter in tutorial_chapters.CATALOG)
 
 
 def test_tasks_tick_once_and_not_while_practising(monkeypatch):
@@ -221,7 +203,10 @@ def test_tasks_tick_once_and_not_while_practising(monkeypatch):
     monkeypatch.setattr(GuidedTour, 'live', 1)
     assert not newbie_tasks.mark('cut')                                    # practice in a tutorial
     monkeypatch.setattr(GuidedTour, 'live', 0)
+    told = []
+    monkeypatch.setattr(newbie_tasks, 'watchers', [told.append, lambda key: 1 / 0])
     assert newbie_tasks.mark('cut') and not newbie_tasks.mark('cut')
+    assert told == ['cut', 'cut']                                          # who watches hears it each time
     assert not newbie_tasks.mark('no-such-task')
     assert state['tasks_done'] == ['cut']
     window = SimpleNamespace(_ai_unlocked=lambda: True)
@@ -241,18 +226,16 @@ def test_every_centre_string_has_a_translation():
     assert not missing
 
 
-def test_the_help_menu_opens_the_centre_and_starts_the_chosen_chapter(monkeypatch):
-    _app()
-    from twobyteasr.app import tutorial_centre
+def test_the_help_menu_opens_the_page_with_the_film_read_anew(monkeypatch):
+    """2026-12-21: 新手教学 is a page of the window; each opening reads the film again."""
     from twobyteasr.app.ui import MainWindow
-    monkeypatch.setattr(tutorial_centre, 'open_tutorial_centre', lambda window, **kw: 'terms')
-    started = []
-    window = SimpleNamespace(_start_home_tour=started.append)
+    shown, built = [], []
+    page = SimpleNamespace(show_now=lambda: shown.append('read'))
+    window = SimpleNamespace(built_page=lambda name: page if built else None, _switch_page=shown.append,
+                             _construct_lazy_page=lambda name: built.append(name) or page)
     MainWindow._open_tutorial_menu(window)
-    assert started == ['terms']
-    monkeypatch.setattr(tutorial_centre, 'open_tutorial_centre', lambda window, **kw: '')
     MainWindow._open_tutorial_menu(window)
-    assert started == ['terms']
+    assert built == ['film'] and shown == ['read', page, 'read', page]
 
 
 def test_a_target_under_the_fixed_bottom_bar_is_scrolled_into_view(monkeypatch):
@@ -346,6 +329,50 @@ def test_the_speaker_chapter_closes_its_manager():
     assert closed == ['close', 'delete'] and '_tutorial_speakers' not in window.__dict__
     from twobyteasr.app import newbie_tasks
     assert newbie_tasks.BY_KEY['speakers'].chapter == 'speakers'
+
+
+@pytest.mark.parametrize('floating', [False, True])
+def test_speaker_practice_uses_a_host_the_tour_can_cover(monkeypatch, floating):
+    from PySide6.QtWidgets import QDialog, QLineEdit, QVBoxLayout
+    from twobyteasr.studio import studio_speaker_manager
+    _app()
+    monkeypatch.setattr(GuidedTour, 'FLOATING', floating)
+    window = QWidget()
+    window.resize(1280, 900)
+    page = QWidget(window)
+    page.setGeometry(window.rect())
+    page.project = SimpleNamespace(speakers=[SimpleNamespace(id='S00', name='主播')])
+    monkeypatch.setattr(tutorial_chapters._Studio, 'ready', lambda _self: True)
+    monkeypatch.setattr(tutorial_chapters._Studio, 'page', lambda _self: page)
+    class PracticeManager(QDialog):
+        def __init__(self, parent):
+            super().__init__(parent)
+            card = QWidget(self)
+            card.name_edit = QLineEdit('主播', card)
+            card_layout = QVBoxLayout(card)
+            card_layout.addWidget(card.name_edit)
+            layout = QVBoxLayout(self)
+            layout.addWidget(card)
+            self.cards = {'S00': card}
+            self.resize(700, 500)
+    monkeypatch.setattr(studio_speaker_manager, 'SpeakerManagerDialog', PracticeManager)
+    window.show()
+    steps = tutorial_chapters.speakers_steps(window)
+    steps[1].actions[0].run()
+    manager = window._tutorial_speakers
+    _until(lambda: manager.isVisible() and manager.cards['S00'].name_edit.isVisible())
+    tour = GuidedTour(window, steps)
+    assert tour._is_ready(2)
+    assert manager.isWindow() is floating
+    if not floating:
+        assert manager.parentWidget() is window and steps[2].host is None
+        assert manager.cards['S00'].name_edit.window() is window
+    else:
+        assert steps[2].host() is manager
+    tour.close_tour(False)
+    tutorial_chapters.cleanup(window, 'speakers')
+    assert '_tutorial_speakers' not in window.__dict__
+    window.close()
 
 
 def test_the_sound_chapter_tells_the_three_volumes_apart():

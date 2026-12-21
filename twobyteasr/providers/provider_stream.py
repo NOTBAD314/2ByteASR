@@ -470,6 +470,8 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                         message = str(redact_diagnostics(error.get('message', '')))[:500]
                         diagnostics['provider_error'] = {key: redact_diagnostics(error[key])
                             for key in ('type', 'code', 'param') if key in error}
+                    elif isinstance(error, str):      # LM Studio: {"error": "..."}
+                        message = str(redact_diagnostics(error))[:500]
                 except (ValueError, UnicodeError): pass
                 diagnostics['provider_error_message'] = message
                 if diagnostics.get('provider_error', {}).get('code') in {'insufficient_quota', 'billing_hard_limit_reached', 'quota_exceeded'}:
@@ -484,7 +486,11 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                     category = refine_error_category(category, str(diagnostics.get('provider_error', {}).get('type') or ''),
                                                      response.status_code)
                 from .reasoning_adapter import rejected_reasoning
-                if rejected_reasoning(response.status_code, error, diagnostics):
+                from .endpoint_limits import CONTEXT_HINT, context_overflow
+                if context_overflow(response.status_code, error):
+                    category = 'request_too_large'    # the caller sends less; the service is fine
+                    message = CONTEXT_HINT + '（' + message + '）'
+                elif rejected_reasoning(response.status_code, error, diagnostics):
                     diagnostics['thinking_compatibility'] = 'request_rejected'
                     category = 'reasoning_parameter_incompatible'
                     message = ''

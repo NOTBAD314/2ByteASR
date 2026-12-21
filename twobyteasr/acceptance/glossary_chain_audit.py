@@ -19,6 +19,7 @@ def start(window, output):
     from ..recognition.service import RunOptions
     from ..glossary.terminology import TermResolver, snapshot_glossaries
     from ..runtime_paths import user_data_root
+    from .glossary_page_steps import write_word
     output = Path(output)
     restoring = os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'glossary-chain-restore'
     receipt = output / ('chain-restore-result.json' if restoring else 'chain-result.json')
@@ -129,10 +130,9 @@ def start(window, output):
                         and row.get('to') == target and row.get('confirmed')
                         and row.get('provenance') == 'user_confirmed' for row in rows), rows[-2:])
                 alias, target = wanted[2]
-                enter(page.term_editor, target)
-                enter(page.term_alias_editor, alias)
-                check('pending third term has exact visible preview', alias in page.term_parse_preview.text()
-                      and target in page.term_parse_preview.text())
+                write_word(page, target, alias)
+                check('pending third term has exact visible preview',
+                      [(word.target, tuple(word.heard)) for word in page.word_box.found.words] == [(target, (alias,))])
                 def confirm():
                     dialog = getattr(page, 'pending_draft_dialog', None)
                     if dialog is None:
@@ -144,8 +144,8 @@ def start(window, output):
                     button = next(button for button in dialog.buttons() if button.text() == '保存并继续')
                     QTest.mouseClick(button, Qt.MouseButton.LeftButton)
                 QTimer.singleShot(20, confirm)
-                click(page.use_game)
-                check('pending draft saved on normal enable without losing unfocused editor text', not page.has_pending_edits())
+                page.prepare_for_task()             # what starting a recognition does with words left in the box
+                check('words left in the box are saved before a recognition starts', not page.has_pending_edits())
             snapshot = snapshot_glossaries(window.legacy, window._enabled_glossary_ids())
             check('normal enabled set persists actual library id', library_id in window._enabled_glossary_ids())
             check('terms enabled for actual batch', window.terms.isChecked())

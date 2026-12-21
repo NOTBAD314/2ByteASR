@@ -223,39 +223,58 @@ def big_library(tmp_path, monkeypatch):
         shutil.rmtree(root, ignore_errors=True)
 
 
-def test_library_builds_ten_projects_then_more_on_scroll_and_reads_names_off_thread(big_library):
+def test_library_lists_every_project_at_once_and_reads_names_off_thread(big_library, monkeypatch):
+    # Was test_library_builds_ten_projects_then_more_on_scroll_and_reads_names_off_thread. 2026-12-20: the
+    # library is a shelf whose cards are painted, so there is no "ten cards, then more on scroll" (that
+    # nothing is built on the way down is in test_hub_shelf_20261220). What stays: a project file is never
+    # read on the GUI thread for its name, and the exact name still reaches the card.
+    import threading
+    from PySide6.QtWidgets import QWidget
     from twobyteasr.projects import project_display_name
     project_display_name._read.cache_clear()
     project_display_name._READ_KEYS.clear()
+    read, readers = project_display_name._read, []
+
+    def recorded(path, modified, size):
+        readers.append((threading.current_thread().name, path))
+        return read(path, modified, size)
+    monkeypatch.setattr(project_display_name, "_read", recorded)
+    gui = threading.current_thread().name
     app = QApplication.instance()
     page = SubtitleStudioPage()
     page.resize(1500, 950)
     page.show()
     try:
         page.show_project_hub()
+        view = page.project_shelf
         end = time.monotonic() + 15
         # The first paint shows the recent projects; the library scan adds the rest.
-        while time.monotonic() < end and (len(page._hub_card_widgets) < 10 or getattr(page, "_hub_scan_pending", False)):
+        while time.monotonic() < end and (len(view.shown()) < 25 or getattr(page, "_hub_scan_pending", False)):
             app.processEvents()
             time.sleep(0.01)
         for _ in range(20):
             app.processEvents()
-        columns = page._hub_grid_metrics[0]
-        first = len(page._hub_card_widgets)
-        assert 10 <= first <= max(10, -(-10 // columns) * columns) < 25
-        # The renamed project's exact name arrives from the library-names thread.
-        renamed = next(card for card in page._hub_card_widgets if card._library_item_path.endswith("project-00.2byteproj"))
+        # Every project is on the shelf at once, and none of them is a widget.
+        assert len(view.shown()) == 25 == view.shelf.rowCount()
+        assert view.viewport().findChildren(QWidget) == []
+
+        def renamed():
+            return next(card for card in view.shown() if card["path"].endswith("project-00.2byteproj"))
+        # The renamed project's exact name arrives from a worker thread.
         end = time.monotonic() + 8
-        while time.monotonic() < end and "改过名字的工程" not in renamed.text():
+        while time.monotonic() < end and "改过名字的工程" not in renamed()["name"]:
             app.processEvents()
             time.sleep(0.01)
-        assert renamed.text().startswith("改过名字的工程")
+        assert renamed()["name"].startswith("改过名字的工程")
+        # Its card is the one in the details (the most recent): the name shows there too.
+        assert page.shelf_detail.target == renamed()["path"]
+        assert page.resume_title.toolTip().startswith("改过名字的工程")
         bar = page.project_library_scroll.verticalScrollBar()
         bar.setValue(bar.maximum())
-        page._library_scrolled()
         for _ in range(40):
             app.processEvents()
-        assert len(page._hub_card_widgets) > first
+        assert readers, "no project file was read for its name"
+        assert gui not in {name for name, _path in readers}, readers
     finally:
         page.close_page()
         page.deleteLater()

@@ -26,7 +26,8 @@ def start(window, output):
 
 
 def run(a,window,out):
-    from PySide6.QtCore import QPoint, QTimer, Qt
+    from PySide6.QtCore import QPoint, QRect, QTimer, Qt
+    from .glossary_page_steps import show_status
     from PySide6.QtGui import QColor, QFontMetrics, QPainter
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QDialogButtonBox, QScrollArea, QStyle, QStyleOptionTab
@@ -96,36 +97,32 @@ def run(a,window,out):
         reference_count=len(refs)
         alias_ref=next((r for r in reversed(refs) if (r.get('reference') or {}).get('aliases')),refs[-1])
         alias=((alias_ref.get('reference') or {}).get('aliases') or [alias_ref['target']])[0]
-        page.status_buttons['confirmed'].click();page.search.setText('哨兵听成')
+        show_status(page, 'confirmed');page.search.setText('哨兵听成')
         yield .1
         a.check('heard spelling search finds canonical card',page._term_model.rowCount()==1 and page._term_model.data_for_row(0)['target']=='统计哨兵')
         edits=[];page.listing.edit_requested.connect(lambda *_:edits.append(True))
         index=page._term_model.index(0,0)
-        rect=page.listing.card_delegate.category_rect(page.listing.visualRect(index),index,page.listing.font())
-        QTest.mouseClick(page.listing.viewport(),Qt.LeftButton,pos=rect.center())
+        page._set_filters(category='游戏术语')
         yield .1
-        a.check('category badge independent from edit',page.filter_category.currentData()=='游戏术语' and not edits)
+        a.check('category filter keeps the found card',page.filter_category.currentData()=='游戏术语' and page._term_model.rowCount()==1 and not edits)
         a.check('all category reset entry',page.filter_category.findData('')==0)
-        page.search.clear();page.status_buttons['reference'].click()
-        page._choose_category_filter(alias_ref['category']);page.search.setText(alias)
+        page.search.clear();show_status(page, 'reference')
+        page._set_filters(category=alias_ref['category']);page.search.setText(alias)
         yield .1
         shown=[page._term_model.data_for_row(i) for i in range(page._term_model.rowCount())]
         a.check('status category keyword intersection',bool(shown) and all(r['status']=='reference' and r['category']==alias_ref['category'] for r in shown) and alias_ref['target'] in [r['target'] for r in shown])
-        a.check('bulk count ignores filters',str(reference_count) in page.confirm_all_button.text() and len(shown)<reference_count)
+        a.check('waiting count ignores filters',len([q for q in page.waiting_questions() if q.kind=='reference'])==reference_count and len(shown)<reference_count)
         a.result['glossary_toolbar_layouts']=[]
         for size in ((1280,800),(1440,900),(1920,1080)):
             window.resize(*size);yield .5
             a.result.setdefault('card_layouts',[]).append(dict(size=size,columns=page.listing.columns(),viewport=page.listing.viewport().size().toTuple(),sidebar=page.library_sidebar.width()))
             a.check('six uniform cards '+str(size),page.listing.columns()==6)
-            controls=(page.search,page.filter_category,page.confirm_all_button,page.ai_menu_button,page.import_terms)
-            a.result['glossary_toolbar_layouts'].append(dict(size=size,page=list(page.size().toTuple()),narrow=page._term_toolbar_narrow,controls=[dict(name=w.objectName(),pos=list(w.mapTo(page,QPoint()).toTuple()),size=list(w.size().toTuple())) for w in controls]))
-            pair=page.term_filter_pair
-            a.result.setdefault('filter_row_geometry',[]).append(dict(size=size,pair=list(pair.geometry().getRect()),status=list(page.status_segment.geometry().getRect()),search=list(page.search.geometry().getRect()),category=list(page.filter_category.geometry().getRect()),pair_min=list(pair.minimumSizeHint().toTuple())))
-            a.check('search and category do not overlap '+str(size),not page.search.geometry().intersects(page.filter_category.geometry()))
-            a.check('filter children fit their row '+str(size),all(pair.rect().contains(w.geometry()) for w in (page.search,page.filter_category)))
-            a.check('filter pair does not overlap status '+str(size),not pair.geometry().intersects(page.status_segment.geometry()) if pair.parentWidget()==page.status_segment.parentWidget() else True)
+            controls=(page.search,page.filter_button,page.language_button,page.nod_button,page.word_box.web_button,page.more_button)
+            a.result['glossary_toolbar_layouts'].append(dict(size=size,page=list(page.size().toTuple()),controls=[dict(name=w.objectName(),pos=list(w.mapTo(page,QPoint()).toTuple()),size=list(w.size().toTuple())) for w in controls]))
+            row=[QRect(w.mapTo(page,QPoint()),w.size()) for w in (page.search,page.filter_button,page.language_button)]
+            a.check('search and filters do not overlap '+str(size),not any(one.intersects(two) for one,two in zip(row,row[1:])))
             _capture(window,out/('glossary-'+str(size[0])+'.png'))
-            a.check('compact toolbar inside main area '+str(size),all(w.isVisible() and page.rect().contains(w.mapTo(page,QPoint(0,0))) and page.rect().contains(w.mapTo(page,w.rect().bottomRight())) for w in controls))
+            a.check('page controls inside main area '+str(size),all(w.isVisible() and page.rect().contains(w.mapTo(page,QPoint(0,0))) and page.rect().contains(w.mapTo(page,w.rect().bottomRight())) for w in controls))
         window.resize(1440,900);yield .1
         _capture(window,out/'glossary-filtered.png')
         writes=[];atomic=legacy.atomic_write_json
@@ -134,26 +131,27 @@ def run(a,window,out):
             return atomic(path,*args,**kwargs)
         legacy.atomic_write_json=counted
         try:
-            QTest.mouseClick(page.confirm_all_button,Qt.LeftButton)
-            a.check('busy prevents duplicate confirmation',not page.confirm_all_button.isEnabled())
-            page.confirm_all_references()
-            yield a.wait(lambda:not page._confirming_references,'whole library confirmation',30)
+            QTest.mouseClick(page.nod_button,Qt.LeftButton);yield .2
+            questions=[q for q in page.ask_page.questions if q.kind=='reference']
+            page.ask_page.ask(questions);yield .1
+            QTest.mouseClick(page.ask_page.all_button,Qt.LeftButton)
+            yield a.wait(lambda:page._card_stats['reference']==0,'whole library confirmation',30)
         finally:legacy.atomic_write_json=atomic
         a.check('one atomic library save',len(writes)==1)
         a.check('all references confirmed despite filter',page._card_stats['reference']==0 and page._card_stats['hidden']==1)
         a.check('filtered reference view immediately empty',page._term_model.rowCount()==0)
         a.check('other library untouched',legacy.learned_mappings_for_game(other)==other_rows)
         a.check('pending learning unchanged',page._learning_store.load()==learning)
-        a.check('no reference button disabled',not page.confirm_all_button.isEnabled())
+        a.check('no reference left to ask about',not [q for q in page.waiting_questions() if q.kind=='reference'])
         canonical=legacy.user_confirmed_mappings_for_game(page._library_key())
         aliases=(alias_ref.get('reference') or {}).get('aliases') or []
         a.check('confirmed aliases preserved',all(any(r['from']==alias and r['to']==alias_ref['target'] for r in canonical) for alias in aliases if alias!=alias_ref['target']))
-        page.search.clear();page._choose_category_filter('');page.status_buttons[''].click();yield .1
+        page.search.clear();page._set_filters(category='');show_status(page, '');yield .1
         a.result['glossary']=dict(stats=page._card_stats,confirmed_count=reference_count,library_id=page._library_key(),hidden=hidden,alias_target=alias_ref['target'])
     else:
-        page.search.clear();page._choose_category_filter('');page.status_buttons[''].click();yield .1
+        page.search.clear();page._set_filters(category='');show_status(page, '');yield .1
         a.check('new process restores confirmation and hidden state',page._card_stats==old['glossary']['stats'])
-        a.check('new process has disabled bulk action',not page.confirm_all_button.isEnabled())
+        a.check('new process has no reference left to ask about',not [q for q in page.waiting_questions() if q.kind=='reference'])
         a.check('new process has pending learning',bool(page._learning_store.pending()))
         a.result['glossary']=old['glossary']
     stats=page._card_stats

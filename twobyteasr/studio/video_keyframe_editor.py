@@ -182,6 +182,20 @@ def batch_command(parts, label):
     return Batch(label)
 
 
+def edited_mask(mask, points, pasted=None):
+    """Keep prompts and tracked/manual provenance when keys change time."""
+    sources = {id(key.shape): key for key in mask.keys}
+    keys = []
+    for ms, shape, curve in points:
+        source = (pasted or {}).get(ms) or sources.get(id(shape))
+        keys.append(replace(source, ms=ms, ease=curve) if source else Key(ms, shape, True, curve))
+    updated = replace(mask, keys=tuple(keys))
+    if not mask.range_locked:
+        updated = replace(updated, start_ms=min(mask.start_ms, keys[0].ms),
+                          end_ms=max(mask.end_ms, keys[-1].ms + 1))
+    return updated
+
+
 def edited_property(clip, lane, *, points=None, span=None, partner_values=None):
     """(effects name, its value now, its value with the edit) of a motion / effect row.
 
@@ -238,12 +252,7 @@ def edit_command(project, track, clip, lane, *, points=None, span=None, label, p
         if span:
             updated = replace(mask, start_ms=span[0], end_ms=span[1], range_locked=True)
         elif points:
-            old = {key.ms: key for key in mask.keys}
-            keys = tuple(Key(ms, shape, old[ms].manual if ms in old and old[ms].shape == shape else True, curve)
-                         for ms,shape,curve in points)
-            updated = replace(mask, keys=keys)
-            if not mask.range_locked:
-                updated = replace(updated, start_ms=min(mask.start_ms, keys[0].ms), end_ms=max(mask.end_ms,keys[-1].ms+1))
+            updated = edited_mask(mask, points)
         else:
             return None
         return mask_command(project, track.id, clip.id, mask.id, updated, label)

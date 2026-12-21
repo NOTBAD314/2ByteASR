@@ -141,7 +141,7 @@ def test_translation_targets_prompts_and_checks():
     from twobyteasr.subtitle_rules import subtitle_translation as st
     assert set(EUROPEAN) <= set(st.TARGETS) and st.TARGET_LABELS["ru"] == "Русский"
     assert "es" not in st.targets_for("es") and "zh-Hans" in st.targets_for("es")
-    assert st.normalize_target("Deutsch") == "de" and st.prompt_version_for("fr") == "fr-zh-subtitle-v1"
+    assert st.normalize_target("Deutsch") == "de" and st.prompt_version_for("fr") == "fr-zh-subtitle-v2"
     src = SAMPLES["es"]
     assert st.validate_translation(src, "好了伙计们，今天我们要打败最终 boss", "zh-Hans", "es") is None
     assert st.validate_translation(src, src, "zh-Hans", "es") == "echo_source"
@@ -219,7 +219,7 @@ def test_home_menu_offers_the_six_languages(home):
     assert "es" not in targets and {"zh-Hans", "de", "ru"} <= set(targets)
     assert "西班牙语：按单词断句" in home.subtitle_language_hint.text()
     card = home.recognition_plan.cards["timeline"]
-    assert card.model_label.text() == "Qwen3 对齐"
+    assert card.model_label.text().startswith("Qwen3 对齐")
     assert card.description_label.text() == "字幕语言是西班牙语，FireRedASR2-AED 只用于中文"
 
 

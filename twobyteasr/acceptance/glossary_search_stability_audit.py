@@ -16,6 +16,7 @@ def start(window, output):
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
     from .blank_project_audit import _capture
+    from .glossary_page_steps import remember
     from ..diagnostics.build_identity import load_build_identity
 
     output = Path(output)
@@ -178,9 +179,7 @@ def start(window, output):
             shot('critical-width-idle')
             window.resize(1440, 900)
             page.search.clear()
-            page.term_editor.setText('新增验收角色')
-            page.term_alias_editor.setText('新增错字')
-            QTest.mouseClick(page.add_term_button, Qt.MouseButton.LeftButton)
+            remember(page, '新增验收角色', '新增错字')
             settle()
             page.search.setText('新增验收角色')
             settle()

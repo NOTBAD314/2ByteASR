@@ -6,7 +6,7 @@ from .tokens import CONTROL_HEIGHTS, FIELD_WIDTHS
 
 BUTTON_ALIASES = {
     "primary": ("primary", "studioPrimary", "hubPrimary", "projectCardOpen", "compactPrimary", "workshopPrimary"),
-    "secondary": ("outline", "softAction", "secondaryCTA", "studioButton", "hubSecondary", "studioFooterButton", "hubToolbarButton", "workshopSecondary"),
+    "secondary": ("outline", "softAction", "secondaryCTA", "studioButton", "hubSecondary", "hubToolbarButton", "workshopSecondary"),
     "ghost": ("flat", "projectCardMore", "dialogSurfaceClose", "toolDialogClose"),
     "danger": ("danger", "dangerButton"),
     "toolbar": ("studioTool", "windowControl", "studioWindowControl", "windowControlClose", "studioWindowControlClose"),

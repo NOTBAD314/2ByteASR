@@ -17,13 +17,14 @@ same undoable commands, so both views always agree.
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QKeySequence, QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel,
                                QLayout, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QToolButton,
                                QToolTip, QVBoxLayout, QWidget)
 
 import copy
 
+from ..timeline.object_masks import EFFECT_KEY
 from ..timeline import easing, keyframe_modifiers
 from ..timeline.clip_time_mapper import project_to_source, source_to_project
 from ..timeline.studio_clip_edit import video_track_locked
@@ -132,6 +133,7 @@ class PropertyLanes(MiniTimeline):
     def __init__(self, editor):
         super().__init__(editor)
         self.setToolTip('')
+        self.setFocusPolicy(Qt.StrongFocus)
         self.entries = []
         self.band = None
         self.head_index = {}
@@ -246,7 +248,31 @@ class PropertyLanes(MiniTimeline):
         return next(((kind, entry[1]) for kind, rect in self.row_buttons(lane, entry[2], entry[3])
                      if rect.adjusted(-1, 0, 1, 0).contains(point)), None)
 
+    def owns_shortcut(self, sequence):
+        return sequence in {'Ctrl+A', 'Ctrl+C', 'Ctrl+X', 'Ctrl+V', 'Del', 'Delete', 'Backspace'}
+
     def event(self, event):
+        if event.type() in (QEvent.ShortcutOverride, QEvent.KeyPress):
+            sequence = QKeySequence(event.keyCombination()).toString(QKeySequence.PortableText)
+            if self.owns_shortcut(sequence):
+                if event.type() == QEvent.KeyPress:
+                    editor = self.editor
+                    editor.refresh()
+                    if sequence == 'Ctrl+A':
+                        editor.box_select({(editor.rows[i].token, ms) for i in self.lane_rows()
+                                           if editor.selectable(editor.rows[i])
+                                           for ms, _, _ in editor.rows[i].points
+                                           if editor.bounds[0] <= ms < editor.bounds[1]})
+                    elif sequence == 'Ctrl+V':
+                        editor.paste_key()
+                    elif sequence in ('Ctrl+C', 'Ctrl+X'):
+                        if editor.copy_key() and sequence == 'Ctrl+X':
+                            editor.delete_key()
+                    else:
+                        editor.delete_key()
+                    self.setFocus(Qt.ShortcutFocusReason)
+                event.accept()
+                return True
         if event.type() == QEvent.ToolTip:
             point = QPointF(event.pos())
             hit = self.button_at(point)
@@ -254,7 +280,7 @@ class PropertyLanes(MiniTimeline):
             if hit is not None:
                 text = self.BUTTON_TIPS[hit[0]]
             elif entry is not None and entry[0] == 'head':
-                text = '点名字收起 / 展开这一组；点右边的菱形跳到那个关键帧'
+                text = '点名字收起 / 展开这一组；右侧可开始框选'
             elif entry is not None and entry[0] == 'lane':
                 text = ('点菱形选中它，下面展开缓动和时间 / 数值；拖动菱形改时间；空白处拖框可跨属性多选；'
                         'Ctrl / Shift 点菱形加减选取；Alt + 滚轮缩放时间')
@@ -431,8 +457,8 @@ class PropertyLanes(MiniTimeline):
             painter.setPen(QPen(QColor(theme.accent), 1))
             painter.setBrush(soft)
             painter.drawRect(QRectF(QPointF(min(x0, x1), min(y0, y1)), QPointF(max(x0, x1), max(y0, y1))))
-        if editor.ms is not None and editor.in_view(editor.ms):
-            pos = self.coordinate(editor.ms)
+        if editor.playhead_stamp is not None and editor.in_view(editor.playhead_stamp):
+            pos = self.coordinate(editor.playhead_stamp)
             painter.setPen(QPen(accent, 1.5))
             painter.drawLine(QPointF(pos, 0), QPointF(pos, self.height()))
         painter.end()
@@ -484,6 +510,7 @@ class PropertyLanes(MiniTimeline):
     def mousePressEvent(self, event):
         if event.button() != Qt.LeftButton:
             return
+        self.setFocus(Qt.MouseFocusReason)
         editor, point = self.editor, event.position()
         additive = bool(event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier))
         handle = self._stretch_handle(point)
@@ -501,9 +528,7 @@ class PropertyLanes(MiniTimeline):
                 self.relayout()
                 editor._fit_scroll()
             else:
-                near = [ms for ms in self.group_times(entry[1]) if abs(self.coordinate(ms) - point.x()) <= 7]
-                editor.seek(min(near, key=lambda ms: abs(self.coordinate(ms) - point.x())) if near
-                            else self.stamp(point.x()))
+                self.band = ('box', point.x(), point.y(), point.x(), point.y(), additive)
             return
         hit = self.button_at(point)
         if hit is not None:
@@ -516,8 +541,11 @@ class PropertyLanes(MiniTimeline):
         lane = editor.rows[index]
         if point.y() - top >= height - 10 and lane.span:
             candidates = list(zip(('in', 'out'), (max(editor.bounds[0], lane.span[0]), min(editor.bounds[1], lane.span[1]))))
-        else:
+        elif abs(point.y() - (top + height / 2)) <= 7:
             candidates = [('key', ms) for ms, _, _ in lane.points if editor.in_view(ms)]
+        else:
+            # Leave a clear strip for starting a marquee even at one key per pixel.
+            candidates = []
         kind, ms = min(candidates, key=lambda item: abs(self.coordinate(item[1]) - point.x()), default=('', 0))
         if kind and abs(self.coordinate(ms) - point.x()) <= 8:
             if kind == 'key' and editor.selectable(lane):
@@ -546,6 +574,10 @@ class PropertyLanes(MiniTimeline):
     def mouseReleaseEvent(self, event):
         if event.button() != Qt.LeftButton:
             return
+        self.finish_gesture(event)
+        self.setFocus(Qt.MouseFocusReason)
+
+    def finish_gesture(self, event):
         editor, point = self.editor, event.position()
         band, self.band = self.band, None
         if band and band[0] == 'box':
@@ -554,7 +586,7 @@ class PropertyLanes(MiniTimeline):
                 if not additive:
                     editor.selection = set()
                     editor.close_detail()
-                editor.seek(self.stamp(point.x()))
+                    editor.select_lane()
             else:
                 editor.box_select(self._boxed(x0, y0, point.x(), point.y()), additive)
             self.update()
@@ -566,16 +598,27 @@ class PropertyLanes(MiniTimeline):
             self.update()
             return
         gesture = self.gesture
-        if gesture and gesture[1] == 'key' and (gesture[0], gesture[2]) in editor.selection \
-                and len(editor.selection) > 1 and abs(gesture[4] - point.x()) >= 3:
-            self.gesture = None
-            if editor.clip_id == gesture[5]:
-                editor.shift_selection(self.stamp(point.x()) - gesture[2])
-            self.update()
+        self.gesture = None
+        if not gesture:
             return
-        super().mouseReleaseEvent(event)
-        if gesture and gesture[1] == 'key' and abs(gesture[4] - point.x()) < 3 and editor.clip_id == gesture[5]:
-            editor.open_detail(gesture[0])
+        token, kind, old, _, start, clip_id = gesture
+        editor.refresh()
+        if editor.clip_id != clip_id or not editor.lane or editor.lane.token != token:
+            return
+        if abs(start - point.x()) < 3:
+            if kind == 'key':
+                # The detail editor can address a diamond without moving the playhead.
+                editor.ms = old
+                editor.open_detail(token)
+        else:
+            new = self.stamp(point.x(), out=kind == 'out')
+            if kind == 'key' and (token, old) in editor.selection:
+                if editor.shift_selection(new - old) and editor.detail_token == token:
+                    editor.ms = new
+                    editor.select_lane()
+            else:
+                editor.move(kind, old, new)
+        self.update()
 
     def _boxed(self, x0, y0, x1, y1):
         """{(token, ms)} of the keys inside the dragged box."""
@@ -646,8 +689,8 @@ class TimeScale(QWidget):
         painter.setFont(font)
         metrics = painter.fontMetrics()
         _, clip = editor.page._selected_video_clip() if getattr(editor.page, 'project', None) is not None else (None, None)
-        if clip is not None and editor.ms is not None:
-            project_ms = source_to_project(clip, editor.ms)
+        if clip is not None and editor.playhead_stamp is not None:
+            project_ms = source_to_project(clip, editor.playhead_stamp)
             if project_ms is not None:
                 painter.setPen(QColor(theme.text_secondary))
                 painter.drawText(QRectF(8, 0, max(0, left - 12), self.height()), Qt.AlignVCenter,
@@ -658,8 +701,8 @@ class TimeScale(QWidget):
             width = metrics.horizontalAdvance(text)
             at = min(max(x - width / 2, left + 1), self.width() - width - 2)
             painter.drawText(QPointF(at, 11), text)
-        if editor.ms is not None and editor.in_view(editor.ms):
-            x = self._x(strip.coordinate(editor.ms))
+        if editor.playhead_stamp is not None and editor.in_view(editor.playhead_stamp):
+            x = self._x(strip.coordinate(editor.playhead_stamp))
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(theme.accent))
             marker = QPainterPath()
@@ -673,6 +716,7 @@ class TimeScale(QWidget):
         x = self._strip_x(event.position().x())
         if (editor.rows or editor.clip_id) and x >= editor.strip.label_width:
             editor.seek(editor.strip.stamp(x))
+            editor.strip.setFocus(Qt.MouseFocusReason)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
@@ -812,12 +856,6 @@ class KeyframePanel(VideoKeyframeEditor):
         self.target.setWordWrap(True)
         self.target.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         head.addWidget(self.target, 1)
-        self.pip_button = QToolButton()
-        self.pip_button.setObjectName('keyframeLink')
-        self.pip_button.setText('画中画路径…')
-        self.pip_button.setToolTip('打开画中画关键帧编辑器（位置、缩放沿路径变化）')
-        self.pip_button.clicked.connect(self.edit_pip)
-        head.addWidget(self.pip_button)
         outer.addLayout(head)
 
         nav = QHBoxLayout()
@@ -1228,7 +1266,14 @@ class KeyframePanel(VideoKeyframeEditor):
     def refresh(self):
         if getattr(self.page, 'project', None) is None or not hasattr(self.page, '_selected_video_clip'):
             return
+        detail_ms, clock, clip_id = self.ms, self.playhead_stamp, self.clip_id
         super().refresh()
+        if (self.detail_token and self.lane and self.lane.token == self.detail_token
+                and clip_id == self.clip_id and clock == self.playhead_stamp and detail_ms != self.ms
+                and (self.detail_token, detail_ms) in self.selection
+                and any(t == detail_ms for t, _, _ in self.lane.points)):
+            self.ms = detail_ms
+            self.select_lane()
         if self.signature is self._labelled:
             return
         self._labelled = self.signature
@@ -1243,7 +1288,7 @@ class KeyframePanel(VideoKeyframeEditor):
                 self.target.setText(f'蒙版与效果：{keyed} 个值有关键帧 · 点菱形在下面设缓动' if keyed
                                     else '蒙版和效果的关键帧显示在这里；变换的关键帧在上面的列表里')
             else:
-                self.target.setText(f'{keyed} 个值有关键帧 · 点时间刻度或菱形跳转' if keyed
+                self.target.setText(f'{keyed} 个值有关键帧 · 点时间刻度跳转，点菱形编辑' if keyed
                                     else '还没有关键帧：点上面每个值右边的 ◇，或在下面选一行再点「添加关键帧」')
             if self._auto_clip != clip.id:
                 # A newly selected clip opens on its first keyed property.
@@ -1255,7 +1300,6 @@ class KeyframePanel(VideoKeyframeEditor):
                     first = next((index for index, lane in enumerate(self.rows) if lane.points), None)
                     if first is not None:
                         self.selector.setCurrentIndex(first)
-        self.pip_button.setEnabled(clip is not None)
         layout_key = (tuple(lane.token for lane in self.rows), self.motion_hidden, frozenset(self.collapsed),
                       self.detail_token)
         if layout_key == getattr(self, '_strip_layout_key', None):
@@ -1308,7 +1352,12 @@ class KeyframePanel(VideoKeyframeEditor):
     def fit_view(self):
         self.set_view(*self.bounds)
 
+    @property
+    def playhead_stamp(self):
+        return self.paint_state[0] if self.paint_state else None
+
     def seek(self, source_ms):
+        self.ms = self.playhead_stamp
         if self.view is not None and not self.in_view(source_ms):
             first, last = self.view_range()
             half = (last - first) / 2
@@ -1328,7 +1377,7 @@ class KeyframePanel(VideoKeyframeEditor):
         return layout.totalSizeHint().height()
 
     def open_detail(self, token):
-        """Open the key detail below the row of ``token`` (the key under the playhead is edited)."""
+        """Open the key detail below the row of ``token`` (edit the selected key)."""
         lane = self.lane_for(token)
         if lane is None or not (lane.field or lane.mask):
             return self.close_detail()
@@ -1343,6 +1392,9 @@ class KeyframePanel(VideoKeyframeEditor):
         if self.detail_token is None:
             return
         self.detail_token = self._detail_shape = None
+        if self.ms != self.playhead_stamp:
+            self.ms = self.playhead_stamp
+            self.select_lane()
         self.strip.relayout()
         self._fit_scroll()
 
@@ -1438,6 +1490,8 @@ class KeyframePanel(VideoKeyframeEditor):
         return True
 
     def select_lane(self, *_):
+        if self.detail_token and self.lane and self.lane.token != self.detail_token:
+            self.ms = self.playhead_stamp
         super().select_lane()
         lane, stamp = self.lane, self.ms
         if lane and lane.field and lane.group == 'motion':
@@ -1485,9 +1539,10 @@ class KeyframePanel(VideoKeyframeEditor):
         picked = self.selected_keys()
         many = sum(len(keys) for keys in picked.values()) > 1
         locked = bool(self.signature and self.signature[-1])
-        self.copy_button.setEnabled(bool(exact))
-        self.paste_button.setEnabled(bool(self.clipboard and lane and stamp is not None and self.paste_fits(lane)))
-        self.delete_button.setEnabled(not locked and (many or bool(exact) and not (lane.mask and len(lane.points) <= 1)))
+        self.copy_button.setEnabled(bool(picked or exact))
+        self.paste_button.setEnabled(bool(not locked and self.clipboard and lane and stamp is not None
+                                          and self.paste_fits(lane)))
+        self.delete_button.setEnabled(not locked and (bool(picked) or bool(exact) and not (lane.mask and len(lane.points) <= 1)))
         self.ease_copy_button.setEnabled(bool(exact) and enabled)
         self.ease_paste_button.setEnabled(self.ease_clipboard is not None and not locked and (
             (bool(exact) and enabled and self.ease_fits(lane)) or many))
@@ -1737,7 +1792,7 @@ class KeyframePanel(VideoKeyframeEditor):
     # ---- multi-key selection, clone, stretch (2026-12-04 motion tools)
     @staticmethod
     def selectable(lane):
-        return bool(lane and lane.group in ('motion', 'effect') and lane.field)
+        return bool(lane and (lane.mask or lane.group in ('motion', 'effect') and lane.field))
 
     def lane_for(self, token):
         return next((lane for lane in self.rows if lane.token == token), None)
@@ -1781,6 +1836,21 @@ class KeyframePanel(VideoKeyframeEditor):
         for token, points, partner in edits:
             lane = next((item for item in merge_axes(lanes_for(working)) if item.token == token), None)
             if lane is None:
+                return False
+            if lane.mask:
+                from .video_keyframe_editor import edited_mask
+                if not points:
+                    self.status.setText('每个蒙版至少保留一个轮廓。要移除整个蒙版，请在蒙版工具中删除。')
+                    return False
+                old_times = {key.ms for key in lane.mask.keys}
+                if lane.mask.range_locked and any(
+                        not lane.mask.start_ms <= ms < lane.mask.end_ms and ms not in old_times
+                        for ms, _, _ in points):
+                    self.status.setText('轮廓超出锁定的蒙版区间，请先调整生效范围。')
+                    return False
+                updated = edited_mask(self.lane_for(token).mask, sorted(points), partner)
+                working.effects[EFFECT_KEY] = [updated.to_dict() if item['id'] == lane.identity else item
+                                               for item in working.effects[EFFECT_KEY]]
                 continue
             command = edit_command(project, track, working, lane, points=points, label=label,
                                    partner_values=partner if lane.partner is not None else None)
@@ -1794,7 +1864,7 @@ class KeyframePanel(VideoKeyframeEditor):
             else:
                 effects.pop(command.name, None)
             working.effects = effects
-        names = [name for name in (MOTION, FX) if working.effects.get(name) != original.get(name)]
+        names = [name for name in (MOTION, FX, EFFECT_KEY) if working.effects.get(name) != original.get(name)]
         if not names:
             return False
         parts = [property_command(project, track.id, clip.id, name, original.get(name), working.effects.get(name), label)
@@ -1874,11 +1944,11 @@ class KeyframePanel(VideoKeyframeEditor):
     def clone_keys(self, reverse=False):
         """Copy the source keys to the playhead, keeping their spacing (reversed for 倒序克隆)."""
         sources = self.clone_sources()
-        if not sources or self.ms is None:
+        if not sources or self.playhead_stamp is None:
             return False
         first = min(ms for keys in sources.values() for ms in keys)
         last = max(ms for keys in sources.values() for ms in keys)
-        at = self.ms
+        at = self.playhead_stamp
         if at + (last - first) >= self.bounds[1]:
             self.status.setText('播放头之后放不下这段关键帧（会超出片段结尾），把播放头往前移一点再试。')
             return False
@@ -1916,6 +1986,8 @@ class KeyframePanel(VideoKeyframeEditor):
 
     def move(self, kind, old, new):
         token = self.lane.token if self.lane else None
+        if kind == 'key' and (token, old) in self.selection and len(self.selection) == 1:
+            return self.shift_selection(new - old)
         moved = super().move(kind, old, new)
         if moved and kind == 'key' and (token, old) in self.selection:
             self.selection = (self.selection - {(token, old)}) | {(token, new)}
@@ -2038,31 +2110,82 @@ class KeyframePanel(VideoKeyframeEditor):
         return True
 
     def copy_key(self):
+        picked = self.selected_keys()
         lane = self.lane
-        exact = next((point for point in (lane.points if lane else ()) if point[0] == self.ms), None)
-        if exact:
-            other = sample(lane.partner.points, self.ms, lane.partner.base) if lane.partner else None
-            self.clipboard = (lane.group, lane.field.key if lane.field else '', exact[1], exact[2], other)
-            self.status.setText(f'已复制「{lane_heading(lane)[1]}」在这一帧的关键帧，可粘贴到同类属性。')
-            self.select_lane()
+        if not picked and lane and any(ms == self.ms for ms, _, _ in lane.points):
+            picked = {lane.token: [self.ms]}
+        if not picked:
+            return False
+        first = min(stamps[0] for stamps in picked.values())
+        rows = []
+        for token, stamps in picked.items():
+            lane = self.lane_for(token)
+            selected = set(stamps)
+            extras = {key.ms: key for key in lane.mask.keys} if lane.mask else {}
+            rows.append((token, lane.title, [(ms-first, value, curve,
+                                             extras.get(ms) if lane.mask else self._partner_value(lane, ms))
+                                            for ms, value, curve in lane.points if ms in selected]))
+        self.clipboard = rows
+        self.status.setText(f'已复制 {sum(map(len, picked.values()))} 个关键帧，粘贴时从播放头开始。')
+        self.select_lane()
+        return True
+
+    def paste_targets(self, current):
+        # Across clips, IDs differ. A single row follows the chosen compatible
+        # destination. Never silently collapse multiple masks onto one.
+        targets = []
+        for token, title, _ in self.clipboard:
+            matches = [row for row in self.rows if row.token[::2] == token[::2]
+                       and (row.mask or row.title == title)]
+            if len(self.clipboard) == 1 and current in matches:
+                target = current
+            else:
+                target = next((row for row in matches if row.token == token), None)
+                if target is None and len(matches) == 1:
+                    target = matches[0]
+            if target is None or target.token in targets:
+                return []
+            targets.append(target.token)
+        return targets
 
     def paste_fits(self, lane):
-        group, key, *_ = self.clipboard
-        if group == 'mask':
-            return lane.group == 'mask'
-        return bool(lane.field) and lane.field.key == key and lane.group == group
+        return bool(self.paste_targets(lane))
 
     def paste_key(self):
-        if self.clipboard and self.lane and self.paste_fits(self.lane):
-            _, _, value, curve, other = self.clipboard
-            self.put(value, curve, partner=other)
+        if not self.clipboard or self.playhead_stamp is None:
+            return False
+        targets = self.paste_targets(self.lane)
+        if not targets:
+            self.status.setText('请选中相同的效果属性或目标蒙版轮廓。')
+            return False
+        edits, chosen = [], set()
+        for token, (_, _, rows) in zip(targets, self.clipboard):
+            lane = self.lane_for(token)
+            points = {ms: (ms, value, curve) for ms, value, curve in lane.points}
+            extra = {}
+            for offset, value, curve, other in rows:
+                ms = self.playhead_stamp + offset
+                if not self.bounds[0] <= ms < self.bounds[1]:
+                    self.status.setText('粘贴后超出片段，请把播放头往前移。')
+                    return False
+                chosen.add((token, ms))
+                points[ms] = (ms, value, curve)
+                extra[ms] = other
+            edits.append((token, sorted(points.values()), extra))
+        if not self.apply_lanes('粘贴关键帧', edits):
+            return False
+        self.selection = chosen
+        self.select_lane()
+        return True
 
     def delete_key(self):
         picked = self.selected_keys()
-        if sum(len(keys) for keys in picked.values()) > 1:
-            edits = [(token, [point for point in self.lane_for(token).points if point[0] not in stamps],
-                      None) for token, stamps in picked.items()]
-            if self.apply_lanes('删除多个关键帧', edits):
+        if picked:
+            edits = []
+            for token, stamps in picked.items():
+                removed = set(stamps)
+                edits.append((token, [pt for pt in self.lane_for(token).points if pt[0] not in removed], None))
+            if self.apply_lanes('删除关键帧', edits):
                 self.status.setText(f'已删除 {sum(len(k) for k in picked.values())} 个关键帧。')
                 self.selection = set()
                 self.select_lane()

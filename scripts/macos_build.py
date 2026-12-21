@@ -44,7 +44,7 @@ def native_host_problem() -> str:
 
 def input_paths(root: Path) -> list[Path]:
     selected=[]
-    trees=("twobyteasr","scripts","packaging","renderer","assets","licenses","lexicons","third_party","docs/design","installer","native/twobyte_engine")
+    trees=("twobyteasr","scripts","packaging","renderer","assets","licenses","lexicons","third_party","docs/design","docs/api-setup","installer","native/twobyte_engine")
     for directory in trees:
         parent=root/directory
         if not parent.exists(): continue
@@ -140,11 +140,93 @@ def selected_media_libraries(ffmpeg: Path) -> list[Path]:
     return libraries
 
 
+SYSTEM_LIBRARY_PREFIXES=('/usr/lib/','/System/')
+LOAD_COMMANDS=('LC_LOAD_DYLIB','LC_LOAD_WEAK_DYLIB','LC_REEXPORT_DYLIB','LC_LOAD_UPWARD_DYLIB')
+
+
+def load_commands(binary: Path) -> tuple[list[tuple[str,bool]], list[str]]:
+    """The libraries one Mach-O loads (name, weak) and its LC_RPATH entries, as dyld reads them."""
+    text=subprocess.check_output(['/usr/bin/otool','-l',str(binary)],text=True)
+    libraries,rpaths,command=[],[],None
+    for line in text.splitlines():
+        field=line.strip()
+        if field.startswith('cmd '):command=field.split()[1]
+        elif command in LOAD_COMMANDS and field.startswith('name '):
+            libraries.append((field[5:].rsplit(' (offset',1)[0],command=='LC_LOAD_WEAK_DYLIB'))
+        elif command=='LC_RPATH' and field.startswith('path '):
+            rpaths.append(field[5:].rsplit(' (offset',1)[0])
+    return libraries,rpaths
+
+
+def resolve_load_name(name: str, binary: Path, executable: Path, rpaths: list[str]) -> Path | None:
+    def expand(value: str) -> Path:
+        return Path(value.replace('@loader_path',str(binary.parent)).replace('@executable_path',str(executable.parent)))
+    if name.startswith('@rpath/'):
+        candidates=[expand(rpath)/name[len('@rpath/'):] for rpath in rpaths]
+    else:
+        candidates=[expand(name)]
+    return next((path for path in candidates if path.is_file()),None)
+
+
+def media_tool_libraries(tools: list[Path], selected: list[Path], replacements: list[Path]) -> list[Path]:
+    """Every Homebrew library the bundled ffmpeg, ffprobe and mpv load, for the app's top level.
+
+    2026-12-18 (1.3.2 Mac build): opencv-python-headless, PyAV and Pillow wheels carry their own
+    gnutls, zmq, sodium, vpx, freetype ... PyInstaller gives each basename a single top-level
+    entry, and the wheel copies had taken names the Homebrew ffmpeg-full links, so the packaged
+    ffmpeg died in dyld (SIGABRT) on `-version`. Explicit inputs win that entry, as for the
+    selected FFmpeg libraries. The selected libraries and the rebuilt compatibility libraries
+    keep their names; the wheels keep using their own copies beside their extensions.
+    """
+    owner={path.name:path for path in [*replacements,*selected]}
+    chosen,visited=[],set()
+    queue=[(binary,binary,[]) for binary in [*tools,*selected,*replacements]]
+    while queue:
+        binary,executable,inherited=queue.pop(0)
+        if binary.resolve() in visited:continue
+        visited.add(binary.resolve())
+        libraries,own=load_commands(binary)
+        rpaths=own+inherited
+        for name,weak in libraries:
+            if name.startswith(SYSTEM_LIBRARY_PREFIXES):continue
+            base=Path(name).name
+            if base not in owner:
+                path=resolve_load_name(name,binary,executable,rpaths)
+                if path is None:
+                    if weak:continue
+                    raise RuntimeError(f'{binary} loads {name}, which is not on this Mac')
+                owner[base]=path
+                chosen.append(path)
+            queue.append((owner[base],executable,rpaths))
+    return chosen
+
+
+def force_top_level(binaries: list, datas: list, libraries: list[Path]) -> tuple[list, list]:
+    """Give each library its basename at the app's top level, replacing what Analysis chose there.
+
+    Analysis keeps one entry per destination and ranks a wheel's top-level SYMLINK (to
+    cv2/.dylibs/libgnutls.30.dylib) above an explicit BINARY, and every collected binary is
+    rewritten to load @rpath/<basename> from the top level. Analysis files those SYMLINK
+    entries under `datas` (the first try, which only filtered `binaries`, changed nothing).
+    The wheels' own files stay where they are; their extensions then load the (newer,
+    same-soname) Homebrew copy.
+    """
+    names={path.name:path for path in libraries}
+    kept=lambda toc:[entry for entry in toc if entry[0] not in names]
+    return kept(binaries)+[(name,str(path),'BINARY') for name,path in names.items()],kept(datas)
+
+
 def verify_packaged_media(app: Path, required_filters: list[str], environment: dict) -> dict:
     from scripts.macos_media_contract import verify_required_filters
     tool=app/'Contents/Frameworks/tools/ffmpeg/bin/ffmpeg'
-    version=subprocess.check_output([str(tool),'-version'],env=environment,text=True,stderr=subprocess.STDOUT,timeout=30)
-    filters=subprocess.check_output([str(tool),'-hide_banner','-filters'],env=environment,text=True,stderr=subprocess.STDOUT,timeout=30)
+    def output(*arguments: str) -> str:
+        # dyld writes the missing library or symbol to stderr; keep it in the failure.
+        done=subprocess.run([str(tool),*arguments],env=environment,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
+        if done.returncode:
+            raise RuntimeError(f'Packaged ffmpeg {" ".join(arguments)} ended with {done.returncode}:\n{done.stdout[-6000:]}')
+        return done.stdout
+    version=output('-version')
+    filters=output('-hide_banner','-filters')
     verify_required_filters(filters,required_filters)
     return dict(passed=True,path=str(tool),sha256=sha256(tool),version=version.splitlines()[0],
                 required_filters=required_filters,filter_listing=filters,

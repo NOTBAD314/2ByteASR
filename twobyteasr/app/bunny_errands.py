@@ -638,6 +638,8 @@ def _ease(k: float) -> float:
 
 def icon_centre(button, window) -> QPoint:
     """Where a button's icon is drawn (its content is centred: icon, a gap, the text), in window coordinates."""
+    if callable(getattr(button, 'icon_spot', None)):       # the buttons of Home draw their icon themselves
+        return button.mapTo(window, button.icon_spot().toPoint())
     size = button.iconSize()
     text = button.text() if hasattr(button, 'text') else ''
     text_w = button.fontMetrics().horizontalAdvance(text) if text else 0
@@ -732,13 +734,15 @@ class Resize(Step):
 class _Move(Step):
     """Shared by Hop and Leap: she is out of 'rest' while moving, and lands softly."""
 
+    clamp = True                      # to a place inside BunnyPuck.limits()
+
     def __init__(self, errands, to: QPointF, face: bool = True):
         self.e, self.to, self.face = errands, QPointF(to), face
 
     def _begin(self):
         puck, mascot = self.e.puck, self.e.mascot
         self.a = QPointF(puck.pos)
-        self.b = puck._clamp(QPointF(self.to))
+        self.b = puck._clamp(QPointF(self.to)) if self.clamp else QPointF(self.to)
         dx = self.b.x() - self.a.x()
         if self.face and abs(dx) > 6:
             mascot.mirrored = dx < 0
@@ -785,8 +789,9 @@ class Hop(_Move):
     """Hop by hop from where she is to ``to`` (card-sized top-left, window coordinates)."""
 
     def __init__(self, errands, to: QPointF, trot: bool = True, face: bool = True, height: float | None = None,
-                 hops: int | None = None):
+                 hops: int | None = None, clamp: bool = True):
         super().__init__(errands, to, face)
+        self.clamp = clamp
         self.trot, self.height, self.hops = trot, height, hops
 
     def start(self, now: float):
@@ -924,8 +929,9 @@ class Dangle(Step):
             self.released = True                # the user took her (or something else did)
             return True
         point = self.e._cursor_point()
-        if not self.e.window.rect().adjusted(8, 8, -8, -8).contains(point.toPoint()):
-            self.stop()                         # the pointer left the window: she cannot follow
+        if (not self.e.window.rect().adjusted(8, 8, -8, -8).contains(point.toPoint())
+                or self.e.chat.nest.holds(point)):
+            self.stop()                         # the pointer left the window, or went to the column: she lets go
             return True
         puck.target = point
         if now - self.t0 >= self.seconds:          # real seconds: how long she hangs on
@@ -1094,7 +1100,7 @@ class Nuzzle(Step):
         head = e.puck.window_point(HEAD_RUB)
         distance = math.hypot(point.x() - head.x(), point.y() - head.y())
         e._look_at(point)
-        if distance > self.leave:
+        if distance > self.leave or e.chat.nest.holds(point):
             self.outcome = 'left'
             return True
         speed = moved / dt                                      # the pointer's own speed (not paced)
@@ -1277,10 +1283,11 @@ class BellyUp(Step):
 
 
 # ---------------------------------------------------------------------- the errands
+from .bunny_nest import NestErrands  # noqa: E402
 from .bunny_scenes import HOME_SUGGEST_IDLE_S, LOADING, SCENE_GAP_S, SCENES, SUGGEST_GAP_S, SceneErrands  # noqa: E402
 
 
-class BunnyErrands(PageErrands, SceneErrands, QObject):
+class BunnyErrands(PageErrands, SceneErrands, NestErrands, QObject):
     def __init__(self, chat):
         super().__init__(chat)
         from ..design.bunny_button_fx import ButtonFx
@@ -1448,7 +1455,7 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         if time.monotonic() > getattr(self, 'mischief_until', 0.0) or self.context() in ('editor', LOADING):
             return None
         point = self._cursor_point()
-        if not self.window.rect().contains(point.toPoint()):
+        if not self.window.rect().contains(point.toPoint()) or self.chat.nest.holds(point):
             return None
         body = self._drawn(self.puck.pos)
         centre = QPointF(body.center())
@@ -1561,10 +1568,10 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         chat, puck, mascot = self.chat, self.puck, self.mascot
         if puck is None or mascot is None or mascot.reduced_motion:
             return False
-        if not chat.collapsed or puck.docked or puck.mode != 'rest' or puck.press is not None:
+        if puck.docked or puck.mode != 'rest' or puck.press is not None or not self._page_is_hers():
             return False
-        if getattr(chat, 'fold_reason', '') not in ('user', 'start'):
-            return False                   # folded only while carried: the card is on its way back
+        if not chat.collapsed and (chat._pending or chat.typer.running):
+            return False                   # the column is open and she is talking
         window = self.window
         try:
             if not window.isVisible() or window.isMinimized():
@@ -1588,6 +1595,12 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             return False                   # 2026-12-01: not under the launch screen
         from .bunny_resident import tour_open
         return not tour_open(window)
+
+    def _page_is_hers(self) -> bool:
+        """The card is folded away (not only while she is carried: then it is on its way back), or it is the
+        column, which leaves her the rest of the window (2026-12-21, bunny_nest)."""
+        chat = self.chat
+        return getattr(chat, 'fold_reason', '') in ('user', 'start') if chat.collapsed else chat.nest.open
 
     def _still_for_loading(self) -> None:
         """A project loads: she stands still where she is, as one picture, until it is done
@@ -1750,8 +1763,8 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         since = self.__dict__.setdefault('_doze_since', now)
         if now - since < getattr(self, '_doze_for', DOZE_S[0]):
             return
-        if not chat.collapsed or getattr(chat, 'fold_reason', '') not in ('user', 'start') or chat.busy:
-            return
+        if chat.nest.asleep or not self._page_is_hers() or chat.busy:
+            return                         # (in her nest she has her own time to wake: Nest.watch)
         try:
             if QApplication.instance().applicationState() != Qt.ApplicationState.ApplicationActive:
                 return
@@ -1896,6 +1909,8 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             try:
                 if not (button.isVisible() and button.isEnabled() and usable(button) and button.window() is window):
                     continue
+                if self.chat.nest.hides(button):
+                    continue
                 if self._ours(button) or not (50 <= button.width() <= 360 and 22 <= button.height() <= 72):
                     continue
                 if 'danger' in button.objectName():
@@ -1984,7 +1999,7 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         found = []
         for card in cards:
             try:
-                if not _visible(card) or self._ours(card):
+                if not _visible(card) or self._ours(card) or self.chat.nest.hides(card):
                     continue
                 seen = card.visibleRegion().boundingRect()
                 if seen.height() < card.height() * .6 or self._seat_spot(card, point=FEET) is None:
@@ -2059,13 +2074,16 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         context = self.context()
         if context == LOADING:
             return None                    # 2026-12-03: she stays where she is while a project loads
+        nest = self.chat.nest
+        if nest.open and time.monotonic() >= nest.tired_at:
+            return ('to_bed', True)
         if context == 'editor':
             # 2026-12-01 (user: in the studio she nearly always slept): many quiet things to do, nap rarer.
             return self.editor_pick()
         mischief = self._mischief()
         if mischief is not None:
             return mischief
-        found = self.candidates()
+        found = [item for item in self.candidates() if not self._under_column(item[1])]
         if context in ('home', 'workshop', 'hub') and time.monotonic() - self.puck.placed_at > PLACED_QUIET_S:
             if not found or random.random() < WANDER_SHARE:
                 spot = self._wander_spot()
@@ -2085,6 +2103,10 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
                 return 1.0
             return 1.0 / (1.0 + math.hypot(rect.center().x() - here.x(), rect.center().y() - here.y()) / 600)
         return random.choices(fresh, weights=[weight(item) for item in fresh])[0]
+
+    def _under_column(self, target) -> bool:
+        parts = target if isinstance(target, (list, tuple)) else (target,)
+        return any(isinstance(part, QWidget) and self.chat.nest.hides(part) for part in parts)
 
     def start(self, name: str, target) -> bool:
         """Begin the errand ``name`` on ``target`` now (False when she cannot)."""
@@ -2227,6 +2249,9 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             yield .2
             icon = self.fx.take_icon(button)
             taken = True
+            if icon.isNull():                       # a button of words only: the book comes out of them
+                from ..design.themed_icons import themed_icon
+                icon = themed_icon('fa5s.book', 'accent')
             start = QPointF(icon_centre(button, self.window))
             pixmap = icon.pixmap(button.iconSize(), button.devicePixelRatioF())
             self.fx.kick(button, pivot=(.5, 1.0), y=-150, squash=-2.2)     # it pops the book out
@@ -2878,7 +2903,7 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         now = time.monotonic()
         point = self._cursor_point()
         back = self._returned(point, now)
-        if not self._watchable():
+        if not self._watchable() or self.chat.nest.holds(point):    # (over the column the pointer is the user's)
             self._cursor = None
             self._hover = None
             self._rest_at = None
@@ -2988,7 +3013,8 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
 
     def _bat_zone(self, point: QPointF) -> bool:
         head = self.puck.window_point(HEAD_MIDDLE)
-        return math.hypot(point.x() - head.x(), point.y() - head.y()) <= BAT_REACH * self.mascot.mascot_height
+        return (math.hypot(point.x() - head.x(), point.y() - head.y()) <= BAT_REACH * self.mascot.mascot_height
+                and not self.chat.nest.holds(point))
 
     def _dawdling_pointer(self, point: QPointF, speed: float, now: float) -> bool:
         """2026-12-08 (user: going for the pointer should be richer): the pointer moving about right by her
@@ -3074,7 +3100,7 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         point = self._cursor_point()
         centre = QPointF(self._drawn(self.puck.pos).center())
         past = POUNCE_LOST if past is None else past
-        return math.hypot(point.x() - centre.x(), point.y() - centre.y()) > POUNCE_REACH + past
+        return self.chat.nest.holds(point) or math.hypot(point.x() - centre.x(), point.y() - centre.y()) > POUNCE_REACH + past
 
     def _pounce(self, target, again=False):
         """Leap for the pointer like a cat: in the air she keeps homing in on where it is now
@@ -3118,7 +3144,8 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
             yield chase
             paws = puck.window_point(LIFT_TOP)
             now_at = self._cursor_point()
-            caught = math.hypot(now_at.x() - paws.x(), now_at.y() - paws.y()) < CATCH_RADIUS
+            caught = (math.hypot(now_at.x() - paws.x(), now_at.y() - paws.y()) < CATCH_RADIUS
+                      and not self.chat.nest.holds(now_at))
             if button is not None:
                 self.fx.kick(button, pivot=(.5, 1.0), angle=random.choice((-1, 1)) * 110, y=-60, squash=1.6)
                 self._overlay().burst('tap', QPointF(target), self.clock(), .3, direction=-math.pi / 2)
@@ -3467,7 +3494,7 @@ class BunnyErrands(PageErrands, SceneErrands, QObject):
         puck, mascot = self.puck, self.mascot
         if puck is None or mascot is None or puck.docked or self._gen is not None or mascot.reduced_motion:
             return False
-        if getattr(self.chat, 'fold_reason', '') not in ('user', 'start') or self.context() == 'editor':
+        if not self._page_is_hers() or self.context() == 'editor':
             return False
         window = self.window
         paws = puck.window_point(PAWS)

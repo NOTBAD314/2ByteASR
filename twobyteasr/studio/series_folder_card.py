@@ -186,7 +186,7 @@ class SchemeFolderCard(QFrame):
         names.setContentsMargins(0, 0, 0, 0)
         names.setSpacing(0)
         kicker = _label(tr("系列方案 · 第 {n} 集", n=self.view.get("episode", 1)), "finishSchemeKicker")
-        kicker.setToolTip(tr("方案 = 这个系列的档案：自己的术语库、人名和字幕样式。首页「识别方案」管识别模型，不在这里"))
+        kicker.setToolTip(tr("方案 = 这个系列的档案：自己的术语库、人名和字幕样式。首页「推荐搭配」管识别模型，不在这里"))
         names.addWidget(kicker)
         name = _label(self.view["name"], "finishSchemeName", wrap=True)
         names.addWidget(name)
@@ -545,7 +545,7 @@ class NewSchemeCard(QFrame):
         lay.addLayout(form)
 
         foot = _row_layout(8)
-        note = _label(tr("首页「识别方案」管识别模型，不在这里"), "folderFootnote", wrap=True)
+        note = _label(tr("首页「推荐搭配」管识别模型，不在这里"), "folderFootnote", wrap=True)
         foot.addWidget(note, 1)
         create = _button(tr("建好并用在本片"), "finishSaveAsScheme",
                          tr("建一份方案（术语库、人名、样式），绑定到这个工程"), self._create)

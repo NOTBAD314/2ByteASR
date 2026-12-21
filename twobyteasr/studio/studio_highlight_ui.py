@@ -149,6 +149,7 @@ def _section_frame(title: str, body_text: str, theme, *, accent: bool):
 
 class HighlightCandidateCard(QFrame):
     preview_requested = Signal(str)
+    recognize_requested = Signal(str)
     accept_requested = Signal(str)
     ignore_requested = Signal(str)
     remove_requested = Signal(str)
@@ -186,23 +187,40 @@ class HighlightCandidateCard(QFrame):
         # Keep the bounded editorial sentence fully readable at narrow widths;
         # a pixel-height clamp can slice the last glyph when fonts/theme change.
         layout.addWidget(self.reason_label)
+        from .highlight_evidence import informative
+        spoken = next((r['text'] for r in candidate.evidence if r.get('id') == candidate.key_moment_ref), '')
+        comments = list(dict.fromkeys(candidate.danmaku_evidence or [
+            r['text'] for r in candidate.evidence if r.get('kind') == 'danmaku' and informative(r['text'])]))
+        originals = {r['text'] for r in candidate.evidence if r.get('kind') == 'danmaku'}
+        comments = [s for s in comments if s in originals and informative(s)]
+        quotes = ([tr('台词「{text}」', text=spoken[:80])] if spoken else [])
+        quotes.extend('「' + s[:52] + '」' for s in comments[:1 if spoken else 5])
+        if quotes:
+            layout.addWidget(label('\n'.join(quotes), 'highlightEvidence'))
+        if candidate.edit_direction:
+            layout.addWidget(label(tr('剪法 · {text}', text=candidate.edit_direction), 'highlightWhy'))
+        if candidate.hook and candidate.hook != candidate.title:
+            layout.addWidget(label(tr('备选标题 · {text}', text=candidate.hook), 'softMeta'))
         self.range_label=label('', 'highlightRange')
         if candidate.clip_range:
             bind_text(self.range_label, '建议片段：{range} · {duration}',
                 range=_clock_range(*candidate.clip_range),
                 duration=_duration_label(candidate.source_out_ms-candidate.source_in_ms))
         else:
-            bind_text(self.range_label, '待确认剪辑范围')
+            bind_text(self.range_label, '试看 {range} · {duration}', range=_clock_range(*candidate.view_range),
+                      duration=_duration_label(candidate.view_range[1]-candidate.view_range[0]))
         layout.addWidget(self.range_label)
         kinds=candidate.evidence_kinds
         basis=('字幕＋弹幕' if kinds == {'subtitle','danmaku'} else '字幕' if 'subtitle' in kinds
-               else '仅弹幕，待确认内容' if 'danmaku' in kinds else
+               else '仅弹幕' if 'danmaku' in kinds else
                '手动' if candidate.origin=='manual' else '旧建议，待重新确认')
         state=('已加入待生成' if candidate.status == 'accepted' else
                '已忽略' if candidate.status == 'ignored' else
                '人工确认' if candidate.user_confirmed else
                '人工调整起止' if candidate.user_adjusted else '尚未人工确认' if 'subtitle' in kinds else '')
-        self.basis_label=label(' · '.join(tr(t) for t in (basis,state) if t), 'softMeta')
+        method = {'local':'本地热度初筛', 'ai':'AI 深度分析'}.get(candidate.origin,'') if kinds else ''
+        priority = candidate.grade if candidate.clip_range and not candidate.user_confirmed else ''
+        self.basis_label=label(' · '.join(tr(t) for t in (method,basis,priority,state) if t), 'softMeta')
         layout.addWidget(self.basis_label)
         self.preview_button=QPushButton(tr('预览片段' if candidate.clip_range else '查看现场'))
         self.accept_button=QPushButton(tr('已加入待生成' if candidate.status=='accepted' else
@@ -241,6 +259,12 @@ class HighlightCandidateCard(QFrame):
         self.more_button.setObjectName('highlightMore')
         self.preview_button.setProperty('zone','accent')
         layout.addLayout(self._action_grid)
+        if kinds == {'danmaku'} and not candidate.clip_range:
+            recognize = QPushButton(tr('补识别这段字幕…'))
+            recognize.setObjectName('highlightRecognize')
+            recognize.setToolTip(tr('打开这段的识别设置，完成后再分析字幕和弹幕。'))
+            recognize.clicked.connect(lambda: self.recognize_requested.emit(self.candidate_id))
+            layout.addWidget(recognize)
         self.details_body=QWidget()
         detail_layout=QVBoxLayout(self.details_body)
         detail_layout.setContentsMargins(0,6,0,0)
@@ -397,6 +421,7 @@ class HighlightAssistantPanel(QWidget):
     generate_requested = Signal()
     restore_requested = Signal()
     analyze_requested = Signal(dict)
+    recognize_requested = Signal(str)
     xml_selected = Signal(str)
     xml_unbind_requested = Signal()
     add_mark_in_out_requested = Signal()
@@ -519,7 +544,7 @@ class HighlightAssistantPanel(QWidget):
         self.empty_import_xml.clicked.connect(self._pick_xml)
         self.empty_analyze_subtitles = QPushButton("分析当前字幕")
         self.empty_analyze_subtitles.setObjectName("studioPrimary")
-        self.empty_analyze_subtitles.setToolTip('有字幕和候选时请求高强度推理；是否支持取决于所选模型。候选数为上限，不凑数。')
+        self.empty_analyze_subtitles.setToolTip('有字幕或有内容的弹幕时，将候选窗口的文字与时间交给所选文字 AI。未配置时仅在本地初筛。')
         self.empty_analyze_subtitles.clicked.connect(self._analyze_current_subtitles)
         empty_actions.addWidget(self.empty_analyze_subtitles)
         empty_actions.addWidget(self.empty_import_xml)
@@ -1500,8 +1525,10 @@ class HighlightAssistantPanel(QWidget):
         self._analysis_note=tr('AI 暂不可用，已保留本地建议。') if llm_status=='local_fallback' else ''
         if llm_status == 'no_signal':
             self._analysis_note = tr('没找到有足够上下文的片段，未请求 AI。可补充弹幕或检查字幕。')
+        if llm_status == 'no_topic':
+            self._analysis_note=tr('AI 没有找到可相互印证的主题，以下为本地热度初筛。')
         if llm_status=='not_needed':
-            self._analysis_note=tr('当前依据是弹幕；补充字幕后，可得到更具体的内容和起止建议。')
+            self._analysis_note=tr('本地热度初筛 · 缺少有内容的弹幕，可补识别字幕。')
         self.local_hint.setText(self._analysis_note)
         self.local_hint.setVisible(bool(self._analysis_note))
         # Technical detail belongs beside analysis information, never on cards.
@@ -1597,6 +1624,7 @@ class HighlightAssistantPanel(QWidget):
             self.results.addItem(item)
             card=HighlightCandidateCard(candidate,self.results)
             card.preview_requested.connect(self._preview_candidate)
+            card.recognize_requested.connect(self.recognize_requested.emit)
             card.accept_requested.connect(self.add_to_bin_requested.emit)
             card.remove_requested.connect(self.remove_from_bin_requested.emit)
             card.ignore_requested.connect(self.ignore_requested.emit)
@@ -1628,7 +1656,10 @@ class HighlightAssistantPanel(QWidget):
         self._bin_count=len(accepted)
         self._refresh_bin_controls()
         ready=sum(bool(c.clip_range) for c in visible)
-        bind_text(self.candidates_heading,'剪辑建议 {ready} 段 · 待确认 {pending} 处',ready=ready,pending=len(visible)-ready)
+        if visible and not ready:
+            bind_text(self.candidates_heading, '可试看 {count} 处 · 暂无完整剪点', count=len(visible))
+        else:
+            bind_text(self.candidates_heading,'剪辑建议 {ready} 段 · 待确认 {pending} 处',ready=ready,pending=len(visible)-ready)
         bind_text(self.more_candidates,'收起其余建议' if self._show_all else '展开其余 {count} 条',count=max(0,len(visible)-5))
         self.more_candidates.setVisible(len(visible)>5)
         has_candidates=bool(visible)

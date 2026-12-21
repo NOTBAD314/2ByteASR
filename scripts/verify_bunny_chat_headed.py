@@ -63,6 +63,10 @@ def child(output: Path, theme: str) -> int:
         painter.end()
         base.save(str(output / f'{name}.png'))
 
+    # These walk through the small dialog box and then switch to the column (what everyone starts with, 2026-12-21).
+    from twobyteasr.app.bunny_chat import MODE_KEY
+    from twobyteasr.app.onboarding import load_state, save_state
+    save_state(dict(load_state(), **{MODE_KEY: 'dialog'}))
     win = MainWindow([], legacy, object(), None)
     win.resize(1440, 900)
     win.show()
@@ -167,7 +171,7 @@ def child(output: Path, theme: str) -> int:
         check('crossed-out words get a drawn line', bool(notes['joke_strike_lines']), notes['joke_strike_lines'])
         check('her words use 猫啃什锦黑', bunny_chat.chat_font_family() and joke.font().family() == bunny_chat.chat_font_family(),
               notes['joke_font'])
-        check('the dialog box is the default view', card.mode == 'dialog' and card.box.isVisible())
+        check('the small dialog box is shown when chosen', card.mode == 'dialog' and card.box.isVisible())
         # She floated over to 「模型工坊」 when pointing at it, and comes back after a moment.
         check('pointing, she floats over to the place', card.puck is None or not card.puck.docked)
         yield lambda: card.puck is None or card.puck.docked
@@ -178,9 +182,9 @@ def child(output: Path, theme: str) -> int:
         yield 0.3
         shot('05-thread')
         shot('05-thread-card', card)
-        painted = card.mascot.geometry().adjusted(card.mascot.pad_x, 0, -card.mascot.pad_x, 0)
-        check('in the thread 兔白 covers no words', not card.thread.geometry().intersects(painted),
-              [card.thread.geometry().getRect(), painted.getRect()])
+        order = card.thread.children()          # she looks over the page from behind it
+        check('in the thread 兔白 covers no words', card.mascot.parent() is card.thread
+              and order.index(card.mascot) < order.index(card.thread.page), card.mascot.geometry().getRect())
         from twobyteasr.app.tour_mascot import MarkedLabel
         bubbles = [label.source_html.replace(chr(0x2060), '') for label in card.thread.body.findChildren(MarkedLabel)]
         check('the thread shows the whole talk', any('模型去哪里下载' in text for text in bubbles)

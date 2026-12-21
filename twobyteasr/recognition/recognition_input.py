@@ -501,7 +501,7 @@ def adoptable_result_path(result_path, snapshot):
             and result.parent.parent == original.parent / "recognition-results")
 
 
-def adopt_timeline_result(result_path, snapshot):
+def adopt_timeline_result(result_path, snapshot, *, merge_saved=None):
     """Write a full run's result back into the project it was started from.
 
     2026-12-08 (user): recognizing from an open project left two projects in
@@ -532,12 +532,18 @@ def adopt_timeline_result(result_path, snapshot):
         raise ResultAdoptionRefused("识别结果缺少交付记录")
     # Bring externally stored evidence into memory before its folder goes away.
     project.asr_evidence  # noqa: B018 - the property reads the side file once
+    if merge_saved is not None:
+        saved = load_project(original_path)
+        if saved.project_id != snapshot["project_id"]:
+            raise ResultAdoptionRefused("磁盘工程已更换")
+        merge_saved(saved, project)
+        project = saved
     source = snapshot.get("project") or {}
     source_state = source.get("studio_state") or {}
     project.project_id = str(snapshot["project_id"])
     if source.get("created_at"):
         project.created_at = str(source["created_at"])
-    for key in ("project_name", "project_name_automatic", "project_name_origin"):
+    for key in (() if merge_saved else ("project_name", "project_name_automatic", "project_name_origin")):
         if key in source_state:
             project.studio_state[key] = copy.deepcopy(source_state[key])
         else:

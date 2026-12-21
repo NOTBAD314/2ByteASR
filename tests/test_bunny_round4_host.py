@@ -59,9 +59,8 @@ def test_retired_bubble_is_hidden_before_deferred_deletion():
     app=QApplication.instance() or QApplication([])
     view=ThreadView();view.resize(400,300);view.show()
     label,row=view.add_bubble('bunny','旧气泡');app.processEvents()
-    frame=label.parentWidget()
     view.remove_row(row)
-    assert frame.isHidden()
+    assert label.isHidden()
     view.close()
 
 def test_recipe_failure_restores_earlier_style_step(monkeypatch):

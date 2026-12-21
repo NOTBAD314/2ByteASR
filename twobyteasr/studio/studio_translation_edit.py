@@ -212,6 +212,10 @@ def show_cue_list_context_menu(page, pos) -> None:
 def handle_key(page, event):
     if not page.project or getattr(page.timeline, "active_subtitle_layer", "original") != "translation" or page._editing_has_focus():
         return False
+    from .caption_clipboard import ripple_binding
+    if ripple_binding(page, event) and (page.timeline.selected_gap or page.timeline.selected_segment_ids
+                                        or page.timeline.selected_audio_clip_ids):
+        return False
     for key, callback in ((QKeySequence.StandardKey.Copy, copy_translation),
                           (QKeySequence.StandardKey.Paste, paste_translation),
                           (QKeySequence.StandardKey.Cut, None)):

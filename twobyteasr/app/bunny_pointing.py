@@ -28,7 +28,7 @@ LABEL_LIMIT = 30                 # visible words longer than this are prose, not
 OPEN_WAIT_S = 5.0                # a place opened for a point (settings) has this long to appear
 GENERIC = re.compile(r'(那个|这个|一下|按钮|按键|选项|开关|下拉框|下拉菜单|输入框|文字框|页签|标签页|菜单|图标|在哪里?|在哪儿|位置)$')
 PUNCT = re.compile(r'[\s「」“”"\'『』《》【】()（）:：,，.。!！?？~～…·]+')
-NAV_PAGES = ('home', 'workshop', 'terms', 'history', 'studio')
+NAV_PAGES = ('home', 'workshop', 'terms', 'history', 'teaching', 'studio')
 WORDS_ONLY = 45                  # a score below this matched only a tooltip / object name, not the control's words
 PAGE_OFFER = {'workshop': 'model_workshop', 'terms': 'glossary'}     # feature keys for 「带我去」
 
@@ -71,6 +71,7 @@ def page_roots(window) -> list[tuple[str, str, object]]:
             ('completion', '识别完成的结果页', pages.widget(2) if pages is not None and pages.count() > 2 else None),
             ('terms', '术语库', getattr(window, 'term_library_page', None)),
             ('workshop', '模型工坊', built('workshop')), ('history', '识别记录', built('history')),
+            ('teaching', '新手教学', built('film')),
             ('studio', '字幕工作台', built('studio'))]
     return [(key, name, widget) for key, name, widget in rows if widget is not None]
 

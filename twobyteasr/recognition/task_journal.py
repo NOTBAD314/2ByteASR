@@ -233,7 +233,7 @@ class TaskJournal:
                             "CACHE_ACCEPTED", "asr_language_request", "asr_shard_ready", "studio_project_saved",
                             "studio_project_failed", "queue_failed", "queue_cancelled", "subtitle_delivery",
                             "task_cache_prepared", "ready_shard_completed", "ready_shard_failed", "ready_shard_queued"}
-        critical = critical or kind in {'remote_submission_intent', 'remote_task_accepted', 'mosi_scheduler', 'pipeline_work_progress'}
+        critical = critical or kind in {'remote_submission_intent', 'remote_task_accepted', 'remote_submission_withdrawn', 'mosi_scheduler', 'pipeline_work_progress'}
         critical = critical or kind in {'language_guard_summary', 'queue_preparation',
                                         'timeline_input_ready', 'candidate_input_reused'}
         if not critical and time.monotonic() - self._last_progress_write < 2.:
@@ -298,7 +298,7 @@ class TaskJournal:
                         if field in payload})
             if kind == 'language_guard_summary':
                 task.setdefault('language_guard', {})[str(task.get('media_index', 1))] = public_config(payload)
-            if kind in {'remote_submission_intent','remote_task_accepted'}:
+            if kind in {'remote_submission_intent','remote_task_accepted','remote_submission_withdrawn'}:
                 task.setdefault('submissions',{})[str(payload['request_key'])]=dict(payload)
             if kind == 'mosi_scheduler':
                 task['remote_total']=int(payload.get('request_total') or 0)

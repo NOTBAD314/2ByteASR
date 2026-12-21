@@ -1,17 +1,20 @@
 """One virtualized asset model/view for list and thumbnail presentations."""
 from __future__ import annotations
 
-from PySide6.QtCore import (QAbstractListModel, QModelIndex, QPersistentModelIndex, QPointF, QSize, Qt, QTimer,
+from PySide6.QtCore import (QAbstractListModel, QEvent, QModelIndex, QPersistentModelIndex, QPointF, QSize, Qt, QTimer,
                             Signal, QRectF)
-from PySide6.QtGui import QColor, QDrag, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QDrag, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QListView, QStyledItemDelegate, QStyle)
 
 from ..design.theme_manager import theme_key
+from ..design.tray_colours import tray_colours
 from ..design.ui_theme import theme_definition
 from ..i18n import tr
 from ..media.animated_gif import is_frame_image, is_still_image
 from ..timeline.source_selection import SourceSelection, source_capabilities
 from ..timeline.studio_media_pool import media_usage
+from .asset_card_look import (detail_font, kind_tints, name_font, paint_card, picture_clip, plate_colour, plate_ink,
+                              tray_sheet)
 from .studio_source_monitor import source_mime
 from .video_filmstrip import FilmstripCache, FilmstripView
 
@@ -49,21 +52,26 @@ def card_frame(item_rect):
     return rect, QRectF(rect.left() + 6, rect.top() + 6, rect.width() - 12, max(24, rect.height() - 58))
 
 
-def paint_chip(painter, area, text, corner, *, fill=None, color='#ffffff', inset=5):
+def paint_chip(painter, area, text, corner, *, fill=None, color='#ffffff', inset=4, mono=False):
     """A small label on a card's picture (2026-12-10): ``corner`` is 'tl', 'tr', 'bl' or 'br'.
-    Returns the chip's rectangle so a neighbour can sit beside it."""
+    Returns the chip's rectangle so a neighbour can sit beside it. ``mono``: a length, in the
+    figures face (2026-12-20, with the kind's own colour passed as ``fill``)."""
     font = painter.font()
-    font.setPixelSize(10); font.setBold(True)
+    if mono:
+        from ..design.typography import MONO_FONT_FAMILIES
+        font.setFamilies(list(MONO_FONT_FAMILIES))
+    font.setPixelSize(11); font.setBold(not mono)
     painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setFont(font)
-    width = painter.fontMetrics().horizontalAdvance(text) + 10
-    height = 17
+    width = painter.fontMetrics().horizontalAdvance(text) + 12
+    height = 18
     x = area.left() + inset if corner in ('tl', 'bl') else area.right() - inset - width
     y = area.top() + inset if corner in ('tl', 'tr') else area.bottom() - inset - height
     chip = QRectF(x, y, min(width, max(10., area.width() - 2 * inset)), height)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(fill) if fill is not None else QColor(0, 0, 0, 165))
-    painter.drawRoundedRect(chip, 4, 4)
+    painter.setBrush(QColor(fill) if fill is not None else QColor(15, 10, 8, 204))
+    painter.drawRoundedRect(chip, 5, 5)
     painter.setPen(QColor(color))
     painter.drawText(chip, Qt.AlignmentFlag.AlignCenter,
                      painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(chip.width()) - 6))
@@ -189,19 +197,22 @@ class MediaPoolDelegate(QStyledItemDelegate):
             return
         painter.save(); painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         theme = theme_definition(theme_key())
+        colours, tints = tray_colours(theme), kind_tints(theme)
         cards = self.view.thumbnail_mode
         rect, thumb = card_frame(option.rect)
         if not cards:
             thumb = QRectF(rect.left()+6, rect.top()+6, 65, rect.height()-12)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         hovered = QPersistentModelIndex(index) == self.view.hover_index
-        edge = theme.accent if selected else theme.border_strong if hovered else theme.border
-        painter.setBrush(QColor(theme.surface)); painter.setPen(QPen(QColor(edge), 2 if selected else 1))
-        painter.drawRoundedRect(rect, 8, 8)
+        # 2026-12-20 (user): a card stands off its tray: lighter than it, a fine edge and a darker
+        # lower edge; the chosen one's edge is the accent. The same painter as 素材库.
+        paint_card(painter, rect, colours, selected=selected, hovered=hovered)
+        kind = asset_kind(asset)
+        plate_kind = kind if kind in ('audio', 'video') else 'still'
+        ink = plate_ink(plate_kind, colours, theme)
         painter.save()
-        plate = QPainterPath(); plate.addRoundedRect(thumb, 6, 6)
-        painter.setClipPath(plate)
-        painter.fillRect(thumb, QColor(theme.input_surface))
+        painter.setClipPath(picture_clip(thumb))
+        painter.fillRect(thumb, QColor(plate_colour(plate_kind, colours, theme)))
         video, audio = source_capabilities(asset)
         image = self.view.thumbnails.get(asset.canonical_source, self.view.sample_time(asset)) if video else None
         if image is not None and not image.isNull():
@@ -209,12 +220,12 @@ class MediaPoolDelegate(QStyledItemDelegate):
             target = QRectF(thumb.center().x()-size.width()/2, thumb.center().y()-size.height()/2, size.width(), size.height())
             painter.drawPixmap(target, image, QRectF(image.rect()))
         elif video:
-            painter.setPen(QColor(theme.text_muted))
+            painter.setPen(QColor(ink))
             painter.drawText(thumb, Qt.AlignmentFlag.AlignCenter, '文件缺失' if asset.offline else '▶ 视频')
         else:
             key = self.view.wave_keys.get(asset.asset_id, '')
             peaks = self.view.wave_cache.memory.get(key)
-            painter.setPen(QPen(QColor(theme.accent), 1))
+            painter.setPen(QPen(QColor(tints['audio'].wave), 1))
             if peaks is not None and len(peaks):
                 stride = max(1, len(peaks)//max(1, round(thumb.width())))
                 samples = peaks[::stride]
@@ -224,7 +235,7 @@ class MediaPoolDelegate(QStyledItemDelegate):
                                      round(x), round(thumb.center().y()-float(lo)*thumb.height()*.4))
             else:
                 # A card's corner chip already says 音频; the middle only says the waveform is coming.
-                painter.setPen(QColor(theme.text_muted))
+                painter.setPen(QColor(ink))
                 painter.drawText(thumb, Qt.AlignmentFlag.AlignCenter, tr('波形加载中…') if cards else '♫ 音频')
         painter.restore()
         # List rows keep 30 px at the right end for the "+".
@@ -235,16 +246,17 @@ class MediaPoolDelegate(QStyledItemDelegate):
         if cards:
             # 2026-12-10 (user: a picture grid like 本机素材库): the kind in the top-left corner, the
             # state in the top-right one, the length in the bottom-right one (left of the "+").
-            kind = asset_kind(asset)
             label = ({'adjustment': '调整图层', 'matte': '色块', 'shape': '形状图层', 'text': '文字图层', 'paint': '画笔图层', 'audio': '音频', 'video': '视频'}.get(kind)
                      or ('图片' if is_still_image(asset.canonical_source) else 'GIF'))
-            paint_chip(painter, thumb, tr(label), 'tl')
+            # 2026-12-20: each kind's tag has its own colour (a GIF takes the sticker's); made layers keep the dark chip.
+            tint = tints.get(kind if kind != 'image' or is_still_image(asset.canonical_source) else 'sticker')
+            paint_chip(painter, thumb, tr(label), 'tl', fill=tint.fill if tint else None, color=tint.text if tint else '#ffffff')
             if state:
                 paint_chip(painter, thumb, tr(state), 'tr', fill=theme.danger if asset.offline else theme.accent,
                            color=theme.text_on_accent)
             if not still and kind in ('video', 'audio') and asset.duration_ms > 0:
                 corner = QRectF(thumb.left(), thumb.top(), thumb.width() - (34 if plus_shown else 0), thumb.height())
-                paint_chip(painter, corner, duration_text(asset.duration_ms), 'br')
+                paint_chip(painter, corner, duration_text(asset.duration_ms), 'br', mono=True)
         elif state:
             badge = QRectF(thumb.left()+3, thumb.top()+3, min(thumb.width()-6, 62), 20)
             painter.setPen(Qt.PenStyle.NoPen)
@@ -259,10 +271,12 @@ class MediaPoolDelegate(QStyledItemDelegate):
         if plus_shown:
             # 2026-11-18: one click adds the source at the playhead (as in 剪映).
             paint_plus(painter, self.view.plus_rect(option.rect), theme, hovered and self.view.hover_plus)
-        painter.setPen(QColor(theme.text))
+        painter.setPen(QColor(colours.ink))
+        painter.setFont(name_font(option.font))
         name = painter.fontMetrics().elidedText(asset.display_name, Qt.TextElideMode.ElideRight, int(name_rect.width()))
         painter.drawText(name_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
-        painter.setPen(QColor(theme.text_muted))
+        painter.setPen(QColor(colours.ink_mute))
+        painter.setFont(detail_font(option.font))
         kind = '视+音' if video and audio else '视频' if video else '音频'
         meta = f'{kind}   {duration_text(asset.duration_ms)}'
         if still:
@@ -305,7 +319,22 @@ class MediaPoolView(QListView):
         self.timer = QTimer(self); self.timer.setSingleShot(True); self.timer.setInterval(60)
         self.timer.timeout.connect(self._publish_visible)
         self.verticalScrollBar().valueChanged.connect(lambda *_: self.timer.start())
+        self._dressed = None
+        self._dress()
         self.set_presentation(True, CARD_IDEAL)
+
+    def _dress(self):
+        """The view is a tray (2026-12-20, user: the cards were not told apart from the ground): its floor
+        one step darker than the page, a fine line round it, the cards painted on it by the delegate."""
+        colours = tray_colours()
+        if colours != self._dressed:
+            self._dressed = colours
+            self.setStyleSheet(tray_sheet('QListView#mediaPoolAssets', colours))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.PaletteChange) and self._dressed is not None:
+            self._dress()             # the theme changed while the page is open
 
     def dragEnterEvent(self, event):
         self.page.media_pool_panel.dragEnterEvent(event)
@@ -377,7 +406,7 @@ class MediaPoolView(QListView):
         super().resizeEvent(event); self._fit(); self.timer.start()
 
     def showEvent(self, event):
-        super().showEvent(event); self.timer.start()
+        super().showEvent(event); self._dress(); self.timer.start()
 
     def hideEvent(self, event):
         self.thumbnails.set_view(()); super().hideEvent(event)

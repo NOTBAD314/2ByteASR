@@ -52,25 +52,3 @@ def test_maximum_and_fullscreen_use_distinct_physical_monitor_bounds(monkeypatch
     pos=WINDOWPOS(1,0,-1400,-500,1800,3600,0)
     assert bounds.native_windowpos(widget(maximum=not fullscreen,fullscreen=fullscreen),ctypes.addressof(pos))
     assert (pos.x,pos.y,pos.cx,pos.cy)==(-1440,-521,1440,height)
-
-
-def test_responsive_cards_do_not_reenter_with_half_updated_child_geometry():
-    from twobyteasr.app.ui_recognition import RecognitionPlanWidget
-    count=[]
-    page=SimpleNamespace()
-    def update(_comfortable):
-        count.append(1)
-        assert not RecognitionPlanWidget._update_responsive_profile(page)
-        return True
-    page._update_responsive_profile_impl=update
-    assert RecognitionPlanWidget._update_responsive_profile(page)
-    assert count==[1] and not page._updating_responsive_profile
-
-
-def test_responsive_card_layout_guard_is_released_on_failure():
-    from twobyteasr.app.ui_recognition import RecognitionPlanWidget
-    def update(_comfortable):raise ValueError('controlled layout failure')
-    page=SimpleNamespace(_update_responsive_profile_impl=update)
-    with pytest.raises(ValueError):
-        RecognitionPlanWidget._update_responsive_profile(page)
-    assert not page._updating_responsive_profile

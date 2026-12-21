@@ -57,7 +57,7 @@ def test_card_without_scheme_explains_instead_of_zero_stamps():
     # chip on it, not a card that looks like this project's own.
     panel.set_plan(plan)
     texts = _labels(panel)
-    assert '给这个系列建一份方案' in texts and '首页「识别方案」管识别模型，不在这里' in texts
+    assert '给这个系列建一份方案' in texts and '首页「推荐搭配」管识别模型，不在这里' in texts
     assert not any('现在套用到本片' in b.text() for b in panel.findChildren(type(panel.pipeline_btn)))
 
     plan = build_mission_plan(term_candidates=[], review_issues=[], series_id='s1', series_name='实况方案',

@@ -190,7 +190,7 @@ def test_group_only_configuration_drives_home_card(window):
     w.group_editor._connection_finished(True, 'fixture response')
     assert w._save_ai_configuration(show_feedback=False), getattr(w, "_run_block_reason", "save returned false")
     assert w.setting_tiles['ai'].view.state == record.READY
-    assert 'live-model-a' in w.setting_tiles['ai'].title_label.text()
+    assert 'live-model-a' in w.setting_tiles['ai'].service_label.text()
 
 
 def test_background_test_is_for_its_original_credential(window):
@@ -389,7 +389,7 @@ def test_local_glossary_and_translation_have_independent_dependencies(window,mon
     assert feature_gate(w.legacy.RUNTIME_SETTINGS)==OFF
     assert service_gate(w.legacy.RUNTIME_SETTINGS)==READY
     assert _ai_unlocked(w)
-    assert w.terms.isEnabled() and not w.content_frost.isVisible()
+    assert w.terms.isEnabled()
 
 
 def test_old_partial_settings_keep_explicit_grouping_choice(tmp_path):

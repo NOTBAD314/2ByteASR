@@ -28,6 +28,10 @@ class CommandBar(QWidget):
         Decided from the bar width, the target and each group's own hint
         (also valid while hidden), never from the current fold, so the
         result cannot oscillate."""
+        own = getattr(self, "_refit", None)
+        if own is not None:
+            own()                       # a bar with its own order of giving way (timeline_bar_jia)
+            return
         layout = self.layout()
         groups = getattr(self, "_fold_groups", None)
         if not isinstance(layout, CommandFlowLayout) or not groups:
@@ -361,9 +365,12 @@ def centre_on(page, widget):
 
 def install_command_groups(page, parent_layout, old_layout, transport_start, view_start,
                            *, diagnostics_start=None, toggles_start=None, refine_start=None, output_start=None,
-                           fold=(), navigation_start=None, cue_start=None, layers_start=None, shrink=None, gap=16):
+                           fold=(), navigation_start=None, cue_start=None, layers_start=None, shrink=None, gap=16,
+                           boundaries=None):
     """Keep functional groups intact, with the project range in its own row. ``shrink``: {role: the widgets of it
-    that go when it folds}; without an entry a folded group goes as a whole. ``gap``: between the groups."""
+    that go when it folds}; without an entry a folded group goes as a whole. ``gap``: between the groups.
+    ``boundaries``: {first widget of a group: its role}, used as given instead of the named starts."""
+    named = boundaries
     bar = CommandBar()
     bar.setObjectName("studioTimelineCommandBar")
     policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -388,6 +395,8 @@ def install_command_groups(page, parent_layout, old_layout, transport_start, vie
     if output_start is not None:
         # Save frame / cover / timeline options (2026-10-09, M16).
         boundaries[output_start] = "output"
+    if named is not None:
+        boundaries = dict(named)
     groups, group_items, names = [], [], []
     current, name = [], "editing"
     while old_layout.count():

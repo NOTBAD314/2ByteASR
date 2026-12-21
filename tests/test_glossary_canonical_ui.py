@@ -57,10 +57,9 @@ def create(page, name):
 def test_create_add_and_multi_enable_announce_real_result(dialog):
     create(dialog, '瓦罗兰特')
     assert dialog.owner.refreshes
-    dialog.term_editor.setText('BerLIN')
-    dialog.term_alias_editor.setText('Borlin')
-    assert 'BerLIN' in dialog.term_parse_preview.text()
-    dialog.add_single_term()
+    dialog.word_box.take_text('BerLIN（Borlin）')
+    assert [(word.target, word.heard) for word in dialog.word_box.found.words] == [('BerLIN', ['Borlin'])]
+    dialog.word_box.remember_now()
     assert {(r['from'], r['to']) for r in legacy.learned_mappings_for_game('瓦罗兰特')} == {
         ('BerLIN', 'BerLIN'), ('Borlin', 'BerLIN')}
     dialog.use_selected_game()
@@ -68,27 +67,26 @@ def test_create_add_and_multi_enable_announce_real_result(dialog):
 
     def wait_for_summary(text):
         deadline = time.monotonic() + 4
-        while text not in dialog.batch_status.text() and time.monotonic() < deadline:
+        while text not in dialog.use_game.toolTip() and time.monotonic() < deadline:
             APP.processEvents()
             time.sleep(.02)
-        assert text in dialog.batch_status.text()
+        assert text in dialog.use_game.toolTip()
 
     wait_for_summary('有效词 1 个')
     create(dialog, '另一个库')
     dialog.use_selected_game()
     assert len(dialog.owner._enabled_glossary_ids()) == 2
     wait_for_summary('1 个空词库')
-    assert '0 词' in dialog.batch_warning.text() and not dialog.batch_warning.isHidden()
+    assert '还没有词' in dialog.batch_warning.text() and not dialog.batch_warning.isHidden()
 
 
 def test_quick_arrow_parse_and_filtered_bulk_scope(dialog):
     create(dialog, '测试')
-    dialog.term_editor.setText('Borlin → BerLIN')
-    assert 'Borlin' in dialog.term_parse_preview.text()
-    assert 'BerLIN' in dialog.term_parse_preview.text()
-    dialog.add_single_term()
-    dialog.term_editor.setText('S0PP')
-    dialog.add_single_term()
+    dialog.word_box.take_text('Borlin → BerLIN')
+    assert [(word.target, word.heard) for word in dialog.word_box.found.words] == [('BerLIN', ['Borlin'])]
+    dialog.word_box.remember_now()
+    dialog.word_box.take_text('S0PP')
+    dialog.word_box.remember_now()
     dialog.search.setText('berlin')
     dialog.apply_filter()
     dialog.listing.selectAll()
@@ -181,19 +179,21 @@ def test_duplicate_labels_have_two_actual_ids_without_phantom_row(dialog):
     assert '同名库' not in ids
 
 
-def test_normal_alias_tab_canonical_and_multiword_name(dialog):
+def test_keyboard_alone_remembers_words_and_a_name_of_two_words_stays_whole(dialog):
     create(dialog, '本地输入测试')
     dialog.owner.show(); dialog.show(); APP.processEvents()
     dialog.owner.activateWindow(); APP.processEvents()
-    # 2026-11-03: the add row reads 正确写法 → 常被听成, and Tab follows it.
-    dialog.term_editor.setText('NoX7')
-    dialog.term_editor.setFocus()
-    QTest.keyClick(dialog.term_editor, Qt.Key.Key_Tab)
-    assert dialog.term_alias_editor.hasFocus()
-    dialog.term_alias_editor.setText('NoxMist')
-    QTest.keyClick(dialog.term_alias_editor, Qt.Key.Key_Return)
-    dialog.term_editor.setText('Silent Hill')
-    dialog.add_term_button.click()
+    # 2026-12-21: one box. Return starts the next word, Ctrl+Return remembers them, Tab leaves the box.
+    text = dialog.word_box.text
+    text.setFocus()
+    QTest.keyClicks(text, 'NoxMist -> NoX7')
+    QTest.keyClick(text, Qt.Key.Key_Return)
+    QTest.keyClicks(text, 'Silent Hill')
+    assert not legacy.learned_mappings_for_game('本地输入测试')
+    QTest.keyClick(text, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    assert not dialog.word_box.has_text()
+    QTest.keyClick(text, Qt.Key.Key_Tab)
+    assert not text.hasFocus()
     rows = legacy.learned_mappings_for_game('本地输入测试')
     assert {('NoxMist', 'NoX7'), ('Silent Hill', 'Silent Hill')} <= {(r['from'], r['to']) for r in rows}
 
@@ -201,15 +201,16 @@ def test_normal_alias_tab_canonical_and_multiword_name(dialog):
 def test_normal_ime_preedit_does_not_save_or_consume_space(dialog):
     create(dialog, '输入法测试')
     event = QInputMethodEvent('夜 星', [])
-    APP.sendEvent(dialog.term_editor, event)
+    text = dialog.word_box.text
+    APP.sendEvent(text, event)
     assert not legacy.learned_mappings_for_game('输入法测试')
-    assert dialog.term_editor.text() == ''
+    assert text.toPlainText() == ''
     commit = QInputMethodEvent()
     commit.setCommitString('夜星')
-    APP.sendEvent(dialog.term_editor, commit)
+    APP.sendEvent(text, commit)
     assert not legacy.learned_mappings_for_game('输入法测试')
-    assert dialog.term_editor.text() == '夜星'
-    dialog.add_term_button.click()
+    assert text.toPlainText() == '夜星'
+    dialog.word_box.remember_button.click()
     assert legacy.learned_mappings_for_game('输入法测试')[0]['to'] == '夜星'
 
 
@@ -218,7 +219,7 @@ def test_batch_mapping_table_edits_conflicts_and_real_revision_restore(dialog):
     create(dialog, '通用解析测试')
     library_id = legacy.resolve_glossary_identity('通用解析测试')
     before = snapshot_glossaries(legacy, (library_id,))
-    dialog.quick_mapping_button.click()
+    dialog.show_import_dialog(mapping_mode=True)
     dialog.import_editor.setPlainText('NoxMist -> NoX7\nSkyDust\tSkY9\ncommon Alpha\ncommon Beta\nSpider-Man')
     assert [r['status'] for r in dialog._import_rows] == ['ready', 'ready', 'conflict', 'conflict', 'invalid']
     assert dialog.has_pending_edits()
@@ -247,12 +248,13 @@ def test_batch_mapping_table_edits_conflicts_and_real_revision_restore(dialog):
 def test_single_conflict_preserves_unsubmitted_draft(dialog):
     create(dialog, '冲突测试')
     legacy.add_learned_mapping('冲突测试', 'common', 'Alpha')
-    dialog.term_alias_editor.setText('common')
-    dialog.term_editor.setText('Beta')
-    assert dialog.add_single_term() is False
-    assert dialog.term_editor.text() == 'Beta' and dialog.term_alias_editor.text() == 'common'
+    dialog.word_box.take_text('common -> Beta')
+    word = dialog.word_box.found.words[0]
+    assert (word.state, word.on, 'Alpha' in word.note) == ('clash', False, True)
+    dialog.word_box.remember_now()
+    assert dialog.word_box.text.toPlainText() == 'common -> Beta'
     assert [(r['from'], r['to']) for r in legacy.learned_mappings_for_game('冲突测试')] == [('common', 'Alpha')]
-    dialog.term_editor.clear(); dialog.term_alias_editor.clear()
+    dialog.word_box.clear()
 
 
 def test_mapping_editor_accepts_tab_and_table_paste_without_global_tab_override(dialog):

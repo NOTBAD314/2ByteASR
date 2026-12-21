@@ -1,55 +1,63 @@
-"""Soft-filled pieces of the 导出字幕视频 setup page (design A, 2026-10-23).
+"""Widgets and the style sheet of the export page's setup view (design round 10, version 一, 2026-12-20).
 
-The page keeps its existing controls; these helpers only regroup and dress
-them the way the user picked on the redesign canvas: captions inside filled
-fields, preset chips bound to the preset dropdown, one file-name well with the
-prefix and suffix as chips, facts as pills, cards without frame lines.
-Everything is scoped to ``QWidget#exportSetupPage`` and appended after the
-older outlined export sheet, so these rules win at equal specificity.
+The page keeps the controls it always had (the dropdowns and boxes other code reads); these helpers put them
+into cells, lay the presets and the audio formats out as tiles, and make the file name one well. What is
+painted is in ``export_plates``; the sheet here colours the rest from ``design/home_colours`` and is scoped to
+``QWidget#exportSetupPage``. It goes after the older page sheet, so these rules win at equal weight.
 """
 from __future__ import annotations
 
+from math import lcm
+
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton,
-                               QSizePolicy, QWidget)
+from PySide6.QtGui import QFontMetricsF
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QSizePolicy, QSpinBox,
+                               QWidget)
 
-from ..design.soft_qss import control_icons
-from ..design.soft_widgets import CaptionField, WrapLayout, _repolish
-from ..design.ui_theme import ThemeDefinition, blend_hex
+from ..design.combo_items import choice_enabled
+from ..design.home_colours import HomeColours, Plate, home_colours, mix
+from ..design.plate_paint import plain_font
+from ..design.soft_qss import chevron_icon
+from ..design.soft_widgets import _repolish
 from ..design.typography import emphasized
+from ..design.ui_theme import ThemeDefinition
+from .export_plates import CELL_LEAST, ChoiceTile, ExportCell
 
-#: Height of a control inside a caption field (the caption sits above it).
+#: Height of a control inside a cell (its name sits above it).
 FIELD_HEIGHT = 22
 
 
-def captioned(caption: str, field: QWidget, *, label: QLabel | None = None,
-              role: str | None = None) -> CaptionField:
-    """Wrap ``field`` in a filled caption field.
+def captioned(caption: str, field: QWidget, *, label: QLabel | None = None, role: str | None = None) -> ExportCell:
+    """``field`` in a cell with its name above it.
 
-    ``label`` reuses an existing caption label whose text the page changes
-    later (``CRF`` / ``CQ / CQP``); ``role`` keeps the field's old
-    ``fieldWidth`` contract once the wrapper has made it flexible.
+    ``label`` reuses an existing label whose text the page changes later (CRF / CQ); ``role`` keeps the
+    field's old ``fieldWidth`` contract once the cell has made it flexible.
     """
-    frame = CaptionField("" if label is not None else caption, field)
+    cell = ExportCell("" if label is not None else caption, field)
     if label is not None:
-        lines = frame.layout()
-        lines.removeWidget(frame.caption)
-        frame.caption.deleteLater()
+        lines = cell.layout()
+        place = lines.indexOf(cell.caption)
+        lines.removeWidget(cell.caption)
+        cell.caption.deleteLater()
         label.setObjectName("softCaption")
         label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        lines.insertWidget(0, label)
-        frame.caption = label
+        lines.insertWidget(place, label)
+        cell.caption = label
     field.setMinimumHeight(FIELD_HEIGHT)
     field.setMaximumHeight(FIELD_HEIGHT)
+    for spin in field.findChildren(QSpinBox) if type(field) is QWidget else (field,):
+        line = spin if isinstance(spin, QLineEdit) else spin.lineEdit() if isinstance(spin, QSpinBox) else None
+        if line is not None:
+            line.setTextMargins(-2, 0, 0, 0)        # a line edit keeps 2 px free; the name above starts at 0
     if role:
         field.setProperty("fieldWidth", role)
-    field._caption_host = frame
-    return frame
+    field._caption_host = cell
+    return cell
 
 
 def show_field(field: QWidget, visible: bool) -> None:
-    """Show or hide a field together with the caption field around it."""
+    """Show or hide a field together with the cell around it."""
     field.setVisible(visible)
     host = getattr(field, "_caption_host", None)
     if host is not None:
@@ -57,27 +65,31 @@ def show_field(field: QWidget, visible: bool) -> None:
 
 
 class PresetChips(QWidget):
-    """The export presets as a row of chips bound to the preset dropdown.
+    """The rows of a dropdown as tiles in full rows; the dropdown stays the model the page reads.
 
-    The dropdown stays the model (and the object the page reads); a chip
-    click sets its index like a user pick. Rows wrap instead of clipping when
-    a long interface language or saved user presets need more room.
+    As many columns as the words allow, or one fewer when that fills the last row better (six presets stand
+    in 3 + 3, eight in 4 + 4). The tiles of a shorter last row are wider, so no hole is left.
+    ``notes`` maps a row's data to a second line (the audio formats).
     """
 
-    def __init__(self, combo: QComboBox, parent: QWidget | None = None):
+    GAP = 8
+
+    def __init__(self, combo: QComboBox, parent: QWidget | None = None, *, most: int = 4, notes: dict | None = None):
         super().__init__(parent)
-        self.combo = combo
-        self.flow = WrapLayout(self, spacing=6, fill=False)
+        self.combo, self.most, self.notes = combo, most, notes or {}
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(self.GAP)
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         self.group.idClicked.connect(self._picked)
-        self.buttons: list[QPushButton] = []
-        self.trailing: QWidget | None = None
+        self.buttons: list[ChoiceTile] = []
+        self._shape = None
         model = combo.model()
         for signal in (model.rowsInserted, model.rowsRemoved, model.dataChanged, model.modelReset):
             signal.connect(self.rebuild)
         combo.currentIndexChanged.connect(self.sync)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.rebuild()
 
     def rebuild(self, *_args) -> None:
@@ -87,37 +99,65 @@ class PresetChips(QWidget):
             return
         for button in self.buttons:
             self.group.removeButton(button)
-            self.flow.removeWidget(button)
+            self.grid.removeWidget(button)
             button.hide()
             button.deleteLater()
         self.buttons = []
         for index, text in enumerate(texts):
-            button = QPushButton(text, self)
-            button.setObjectName("exportPresetChip")
-            button.setCheckable(True)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setProperty("flexibleWidth", True)
+            button = ChoiceTile(text, self.notes.get(self.combo.itemData(index), ""), self)
             self.group.addButton(button, index)
-            self.flow.insertWidget(index, button)
             self.buttons.append(button)
+            button.show()
+        self._shape = None
+        self._arrange()
         self.sync()
         self.updateGeometry()
 
-    def set_trailing(self, widget: QWidget) -> None:
-        """A command that follows the last chip (the preset menu)."""
-        self.trailing = widget
-        self.flow.addWidget(widget)
+    def columns(self) -> int:
+        count = len(self.buttons)
+        if count < 2:
+            return 1
+        # A word may step down from 15 to 13 px before a column has to go.
+        widest = max(button.words_width() for button in self.buttons) * 13 / 15 + 14
+        fits = int((max(self.width(), 200) + self.GAP) // (widest + self.GAP))
+        fits = max(2, min(self.most, fits, count))
+        return min(range(fits, max(1, fits - 2), -1), key=lambda columns: -count % columns)
+
+    def _arrange(self) -> None:
+        count, columns = len(self.buttons), self.columns()
+        if not count or self._shape == (count, columns):
+            return
+        for button in self.buttons:
+            self.grid.removeWidget(button)
+        for row in range(self.grid.rowCount()):
+            self.grid.setRowStretch(row, 0)
+        for column in range(self.grid.columnCount()):
+            self.grid.setColumnStretch(column, 0)
+        self._shape = (count, columns)
+        last = count % columns or columns
+        steps = lcm(columns, last)
+        for index, button in enumerate(self.buttons):
+            row, place = divmod(index, columns)
+            span = steps // (last if row == (count - 1) // columns else columns)
+            self.grid.addWidget(button, row, place * span, 1, span)
+            self.grid.setRowStretch(row, 1)
+        for column in range(steps):
+            self.grid.setColumnStretch(column, 1)
+
+    def resizeEvent(self, event):  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._arrange()
 
     def sync(self, *_args) -> None:
         current = self.combo.currentIndex()
         for index, button in enumerate(self.buttons):
             button.blockSignals(True)
-            item = self.combo.model().item(index)
-            if item is not None:
-                button.setEnabled(item.isEnabled())
-                button.setToolTip(item.toolTip())
+            if index < self.combo.count():
+                button.setEnabled(choice_enabled(self.combo, index))
+                button.setToolTip(str(self.combo.itemData(index, Qt.ItemDataRole.ToolTipRole) or ""))
             button.setChecked(index == current)
             button.blockSignals(False)
+            button.update()
 
     def _picked(self, index: int) -> None:
         if index != self.combo.currentIndex():
@@ -145,28 +185,30 @@ class _WellFocus(QObject):
 
 
 def name_well(prefix: QComboBox, name: QWidget, suffix: QComboBox, extension: QLabel) -> QFrame:
-    """One filled well: [prefix chip] name [suffix chip] .ext"""
+    """One well that reads as the file's name: [prefix] name [suffix] .ext"""
     well = QFrame()
     well.setObjectName("exportNameWell")
     row = QHBoxLayout(well)
-    row.setContentsMargins(6, 0, 10, 0)
-    row.setSpacing(6)
+    row.setContentsMargins(5, 5, 16, 5)
+    row.setSpacing(8)
     for affix in (prefix, suffix):
         affix.setObjectName("exportAffix")
         affix.setCursor(Qt.CursorShape.IBeamCursor)
+        affix.setMinimumHeight(30)
+        affix.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         affix.editTextChanged.connect(lambda _text, combo=affix: fit_affix(combo))
         fit_affix(affix)
     name.setMinimumHeight(30)
     name.setMaximumHeight(30)
     name.setMinimumWidth(60)
+    name.setMaximumWidth(16777215)
     extension.setObjectName("exportNameExtension")
     row.addWidget(prefix)
     row.addWidget(name, 1)
     row.addWidget(suffix)
     row.addWidget(extension)
-    well.setMinimumHeight(44)
-    well.setMaximumHeight(44)
-    well.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    well.setMinimumHeight(CELL_LEAST)
+    well.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
     _WellFocus(well, prefix.lineEdit(), name, suffix.lineEdit())
     return well
 
@@ -176,33 +218,12 @@ def fit_affix(combo: QComboBox) -> None:
     edit = combo.lineEdit()
     text = combo.currentText()
     shown = text or (edit.placeholderText() if edit is not None else "")
-    metrics = combo.fontMetrics()
-    width = metrics.horizontalAdvance(shown) + 44
-    combo.setFixedWidth(max(64, min(220, width)))
-    combo.setFixedHeight(30)
+    width = QFontMetricsF(plain_font(15, heavy=True)).horizontalAdvance(shown) + 46
+    combo.setFixedWidth(max(72, min(220, round(width))))
     empty = not text
     if combo.property("empty") != empty:
         combo.setProperty("empty", empty)
         _repolish(combo)
-
-
-def fill_pills(flow: WrapLayout, host: QWidget, texts: list[str], name: str = "exportSummaryChip") -> list[QLabel]:
-    """Show ``texts`` as quiet pills in ``flow``; labels are reused in place."""
-    labels = [flow.itemAt(index).widget() for index in range(flow.count())]
-    labels = [label for label in labels if isinstance(label, QLabel)]
-    while len(labels) < len(texts):
-        label = QLabel(host)
-        label.setObjectName(name)
-        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        flow.addWidget(label)
-        labels.append(label)
-    for label, text in zip(labels, texts):
-        label.setText(text)
-        label.show()
-    for label in labels[len(texts):]:
-        label.hide()
-    host.updateGeometry()
-    return labels[:len(texts)]
 
 
 def source_is_audio_only(project) -> bool:
@@ -214,214 +235,157 @@ def source_is_audio_only(project) -> bool:
     return all((getattr(asset, "video_metadata", None) or {}).get("has_video") is False for asset in assets)
 
 
-@emphasized
-def export_setup_qss(t: ThemeDefinition) -> str:
-    """The setup page in the soft-filled style (cards on the page background,
-    filled wells inside the cards)."""
-    light = t.is_light
-    card = t.surface
-    fill = blend_hex(card, t.text, 0.065 if light else 0.08)
-    fill_hover = blend_hex(card, t.text, 0.10 if light else 0.13)
-    fill_strong = blend_hex(card, t.text, 0.15 if light else 0.2)
-    fill_disabled = blend_hex(card, t.text, 0.035)
-    raised = t.surface_elevated if light else blend_hex(card, t.text, 0.2)
-    chip = blend_hex(card, t.accent, 0.14 if light else 0.24)
-    chip_hover = blend_hex(card, t.accent, 0.22 if light else 0.34)
-    primary_disabled = blend_hex(card, t.accent, 0.42)
-    page_fill = blend_hex(t.app_background, t.text, 0.06 if light else 0.08)
-    content = t.zone_colors.get("content", t.accent)
-    native_tint = blend_hex(t.app_background, content, 0.17 if light else 0.24)
-    advanced_tint = blend_hex(t.app_background, t.info, 0.17 if light else 0.24)
-    icon = control_icons(t)
-    chevron_accent = icon["chevron"]
-    S = "QWidget#exportSetupPage"
+def _plate_rules(scope: str, plate: Plate, home: HomeColours) -> str:
+    """Everything a sheet can colour on one kind of frame."""
     fields = ("QComboBox", "QLineEdit", "QAbstractSpinBox")
-    caption = f"{S} QFrame#softCaptionField"
-    seg = f"{S} QFrame#softSegmented"
-    track = f"{S} QFrame#exportChoiceTrack"
-    rng = f"{S} QWidget#projectRangeBar"
+    cell = f"{scope} QFrame#softCaptionField"
+    hover, pressed = mix(plate.cell, home.ink, 0.06), mix(plate.cell, home.ink, 0.12)
+    quiet = mix(plate.cell, home.ink, 0.09)
+    off = mix(plate.cell, home.ink, 0.42)
+    well = f"{scope} QFrame#exportNameWell"
+    affix = f"{scope} QComboBox#exportAffix"
+    segment = f"{scope} QFrame#rangeSegment"
     return f"""
-/* ---- cards: a raised fill, rounded, no frame line ---- */
-{S} QFrame[exportCard="true"], {S} QFrame[softCard="true"], {S} QFrame#exportPreviewPanel, {S} QFrame#exportFooter {{
-    background: {card}; border: 0; border-radius: 16px;
-}}
-{S} QFrame[softCard="true"] QFrame[softCard="true"] {{ background: transparent; border-radius: 0; }}
-{S} QLabel#exportCardTitle, {S} QLabel#softCardTitle {{ background: transparent; color: {t.text}; font-size: 15px; font-weight: 800; }}
-{S} QLabel#softCardTitle[nested="true"] {{ font-size: 13px; font-weight: 700; }}
-{S} QLabel#exportCardIcon {{ background: {chip}; border-radius: 9px; }}
-{S} QLabel#exportCardMeta, {S} QLabel#cardMeta, {S} QLabel#softCardSummary, {S} QLabel#exportEstimate {{
-    background: transparent; color: {t.text_muted}; font-size: 12px; font-weight: 500;
-}}
-{S} QLabel#softCardSummary {{ font-weight: 600; }}
-{S} QLabel#exportFieldLabel {{ background: transparent; color: {t.text_secondary}; font-size: 12px; font-weight: 700; }}
-{S} QPushButton#softFoldHeader, {S} QPushButton#softFoldHeader:hover, {S} QPushButton#softFoldHeader:pressed,
-{S} QPushButton#softFoldHeader:checked, {S} QPushButton#softFoldHeader:focus {{
-    background: transparent; border: 0; border-radius: 0; padding: 0; min-height: 28px; max-height: 32px;
-}}
-{S} QToolButton#softFoldArrow {{ background: transparent; border: 0; padding: 0; }}
+{scope} QLabel {{ background: transparent; color: {home.ink}; font-size: 14px; }}
+{scope} QLabel#exportFrameTitle {{ color: {home.ink}; font-size: 18px; font-weight: 800; }}
+{scope} QLabel#exportFrameNote, {scope} QLabel#exportHint, {scope} QLabel#cardMeta {{ color: {plate.soft}; font-size: 14px; font-weight: 500; }}
+{scope} QLabel#exportFieldLabel {{ color: {plate.soft}; font-size: 14px; font-weight: 500; }}
 
-/* ---- fields: filled wells, no outline ---- */
-{", ".join(f"{S} {f}" for f in fields)} {{
-    background: {fill}; color: {t.text}; border: 1px solid transparent; border-radius: 10px;
-    padding: 0 10px; selection-background-color: {t.accent}; selection-color: {t.text_on_accent};
+{cell} {{ background: {plate.cell}; border: 2px solid transparent; border-radius: 13px; }}
+{cell}:hover {{ background: {hover}; }}
+{cell}[focused="true"] {{ border-color: {plate.link}; }}
+{cell} QLabel#softCaption {{ color: {plate.cell_soft}; font-size: 13px; font-weight: 500; }}
+{", ".join(f"{cell} {f}, {cell} {f}:hover, {cell} {f}:focus" for f in fields)} {{
+    background: transparent; color: {home.ink}; border: 0; border-radius: 0; padding: 0; min-height: 22px; max-height: 22px;
+    font-size: 15px; font-weight: 800; selection-background-color: {home.main.face}; selection-color: {home.main.ink};
 }}
-{", ".join(f"{S} {f}:hover" for f in fields)} {{ background: {fill_hover}; border-color: transparent; }}
-{", ".join(f"{S} {f}:focus" for f in fields)} {{ border-color: {t.accent}; }}
-{", ".join(f"{S} {f}:disabled" for f in fields)} {{ background: {fill_disabled}; color: {t.disabled}; }}
-{S} QComboBox::drop-down {{
-    subcontrol-origin: padding; subcontrol-position: center right; width: 20px; height: 20px;
-    margin-right: 5px; border: 0; border-radius: 9px; background: {chip};
-}}
-{S} QComboBox::down-arrow {{ image: url({chevron_accent}); width: 10px; height: 10px; }}
-{S} QComboBox QLineEdit {{ background: transparent; border: 0; padding: 0; border-radius: 0; }}
-{S} QAbstractSpinBox::up-button, {S} QAbstractSpinBox::down-button {{ width: 0; border: 0; }}
+{", ".join(f"{cell} {f}:disabled" for f in fields)} {{ background: transparent; color: {off}; border: 0; padding: 0; }}
+{cell} QComboBox::drop-down {{ width: 0; border: 0; background: transparent; }}
+{cell} QComboBox::down-arrow {{ image: none; width: 0; height: 0; }}
+{cell} QAbstractSpinBox::up-button, {cell} QAbstractSpinBox::down-button {{ width: 0; border: 0; }}
+{cell} QLabel#exportCellValue {{ color: {home.ink}; font-size: 15px; font-weight: 800; }}
 
-/* ---- caption inside the field ---- */
-{caption} {{ background: {fill}; border: 1px solid transparent; border-radius: 11px; }}
-{caption}:hover {{ background: {fill_hover}; }}
-{caption}[focused="true"] {{ border-color: {t.accent}; }}
-{caption}[off="true"] {{ background: {fill_disabled}; }}
-{caption} QLabel#softCaption {{ background: transparent; color: {t.text_muted}; font-size: 11px; font-weight: 600; }}
-{", ".join(f"{caption} {f}, {caption} {f}:hover, {caption} {f}:focus, {caption} {f}:disabled" for f in fields)} {{
-    background: transparent; border: 0; border-radius: 0; padding: 0; font-weight: 600;
+{well} {{ background: {plate.cell}; border: 2px solid transparent; border-radius: 13px; }}
+{well}[focused="true"] {{ border-color: {plate.link}; }}
+{well} QLineEdit, {well} QLineEdit:hover, {well} QLineEdit:focus {{
+    background: transparent; color: {home.ink}; border: 0; padding: 0 2px; font-size: 16px; font-weight: 800;
+    selection-background-color: {home.main.face}; selection-color: {home.main.ink};
 }}
-{caption} QComboBox::drop-down {{
-    subcontrol-origin: padding; subcontrol-position: center right; width: 14px; height: 14px;
-    margin-right: 0; background: transparent; border: 0;
+{affix}, {affix}:hover, {affix}:focus {{
+    background: {home.chosen.face}; color: {home.chosen.ink}; border: 0; border-radius: 10px;
+    min-height: 30px; max-height: 200px; padding: 0 4px 0 11px; font-size: 15px; font-weight: 800;
 }}
-{caption} QComboBox::down-arrow {{ image: url({icon['chevron_muted']}); width: 11px; height: 11px; }}
-{caption} QComboBox::down-arrow:disabled {{ image: url({icon['chevron_disabled']}); }}
+{affix}[empty="true"], {affix}[empty="true"]:focus {{ background: {quiet}; color: {plate.cell_soft}; }}
+{affix}[empty="true"]:hover {{ background: {pressed}; color: {plate.cell_soft}; }}
+{affix} QLineEdit, {affix} QLineEdit:hover, {affix} QLineEdit:focus {{ color: {home.chosen.ink}; padding: 0; font-size: 15px; font-weight: 800; }}
+{affix}[empty="true"] QLineEdit {{ color: {plate.cell_soft}; }}
+{affix}::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; width: 16px; height: 16px; margin-right: 4px; border: 0; background: transparent; }}
+{affix}::down-arrow {{ image: url({chevron_icon(home.chosen.ink)}); width: 11px; height: 11px; }}
+{affix}[empty="true"]::down-arrow {{ image: url({chevron_icon(plate.cell_soft)}); width: 11px; height: 11px; }}
+{well} QLabel#exportNameExtension {{ color: {plate.cell_soft}; font-size: 15px; font-weight: 700; }}
 
-/* ---- the file name: prefix chip, name, suffix chip in one well ---- */
-{S} QFrame#exportNameWell {{ background: {fill}; border: 1px solid transparent; border-radius: 12px; }}
-{S} QFrame#exportNameWell[focused="true"] {{ border-color: {t.accent}; }}
-{S} QFrame#exportNameWell QLineEdit, {S} QFrame#exportNameWell QLineEdit:hover, {S} QFrame#exportNameWell QLineEdit:focus {{
-    background: transparent; border: 0; padding: 0 2px; font-size: 15px; font-weight: 700;
+{segment} {{ background: {plate.cell}; border: 0; border-radius: 13px; }}
+{segment} QPushButton#rangeMark {{
+    background: {quiet}; color: {home.ink}; border: 0; border-radius: 10px; min-height: 34px; max-height: 34px;
+    padding: 0 11px; margin: 5px 0 5px 5px; font-size: 14px; font-weight: 800;
 }}
-{S} QComboBox#exportAffix, {S} QComboBox#exportAffix:hover, {S} QComboBox#exportAffix:focus {{
-    background: {chip}; color: {t.accent_text}; border: 1px solid transparent; border-radius: 9px;
-    padding: 0 2px 0 9px; font-size: 13px; font-weight: 700;
+{segment} QPushButton#rangeMark:hover {{ background: {home.chosen.face}; color: {home.chosen.ink}; }}
+{segment} QPushButton#rangeMark:pressed {{ background: {home.chosen.side}; color: {home.chosen.ink}; }}
+{segment} QLineEdit#rangeField, {segment} QLineEdit#rangeField:hover, {segment} QLineEdit#rangeField:focus {{
+    background: transparent; color: {home.ink}; border: 0; padding: 0 4px 0 11px; font-size: 15px; font-weight: 800;
+    selection-background-color: {home.main.face}; selection-color: {home.main.ink};
 }}
-{S} QComboBox#exportAffix:hover {{ background: {chip_hover}; }}
-{S} QComboBox#exportAffix[empty="true"] {{ background: transparent; color: {t.text_muted}; border: 1px solid {fill_strong}; }}
-{S} QComboBox#exportAffix[empty="true"]:hover {{ background: {fill_hover}; }}
-{S} QComboBox#exportAffix QLineEdit {{ color: {t.accent_text}; font-size: 13px; font-weight: 700; }}
-{S} QComboBox#exportAffix[empty="true"] QLineEdit {{ color: {t.text_muted}; font-weight: 600; }}
-{S} QComboBox#exportAffix::drop-down {{ width: 16px; height: 16px; margin-right: 2px; background: transparent; }}
-{S} QLabel#exportNameExtension {{ background: transparent; color: {t.text_muted}; font-size: 14px; font-weight: 600; }}
+{segment} QPushButton#rangeJump {{ background: transparent; border: 0; border-radius: 10px; min-height: 34px; max-height: 34px; padding: 0; margin: 5px 5px 5px 0; }}
+{segment} QPushButton#rangeJump:hover {{ background: {quiet}; }}
+{scope} QPushButton#exportLink, {scope} QPushButton#rangeClear {{
+    background: transparent; color: {plate.link}; border: 0; border-radius: 10px; min-height: 30px; padding: 0 12px;
+    font-size: 14px; font-weight: 800;
+}}
+{scope} QPushButton#exportLink:hover, {scope} QPushButton#rangeClear:hover, {scope} QPushButton#exportLink:checked {{ background: {plate.cell}; color: {plate.link}; }}
+{scope} QPushButton#exportLink:pressed, {scope} QPushButton#rangeClear:pressed {{ background: {pressed}; }}
+{scope} QPushButton#exportLink:focus, {scope} QPushButton#rangeClear:focus {{ background: {plate.cell}; }}
+{scope} QPushButton#rangeClear:disabled {{ color: {mix(plate.ground, plate.soft, 0.45)}; background: transparent; }}
+{scope} QToolButton#exportPresetMenu {{
+    background: {plate.cell}; border: 0; border-radius: 10px; min-width: 34px; max-width: 34px; min-height: 30px; max-height: 30px; padding: 0;
+}}
+{scope} QToolButton#exportPresetMenu:hover {{ background: {pressed}; }}
+{scope} QToolButton::menu-indicator {{ image: none; width: 0; }}
 
-/* ---- buttons: tonal fills, the export in the accent ---- */
-{S} QPushButton, {S} QToolButton {{
-    background: {fill}; color: {t.text}; border: 1px solid transparent; border-radius: 10px;
-    min-height: 32px; padding: 0 14px; font-weight: 600;
+{scope} QFrame#softSegmented {{ background: transparent; border: 0; }}
+{scope} QFrame#softSegmented QPushButton, {scope} QFrame#softSegmented QPushButton:hover, {scope} QFrame#softSegmented QPushButton:focus {{
+    background: transparent; color: {home.ink}; border: 0; border-radius: 10px; min-height: 36px; max-height: 36px;
+    padding: 0 8px; font-size: 15px; font-weight: 800;
 }}
-{S} QPushButton:hover, {S} QToolButton:hover {{ background: {fill_hover}; color: {t.text}; border-color: transparent; }}
-{S} QPushButton:pressed, {S} QToolButton:pressed {{ background: {fill_strong}; }}
-{S} QPushButton:focus, {S} QToolButton:focus {{ border-color: {t.focus}; }}
-{S} QPushButton:disabled, {S} QToolButton:disabled {{ background: {fill_disabled}; color: {t.disabled}; }}
-{S} QToolButton::menu-indicator {{ image: none; width: 0; }}
-{S} QToolButton#exportPresetMenu {{ min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; padding: 0; }}
-{S} QPushButton[exportTone="tint"] {{ background: {chip}; color: {t.accent_text}; }}
-{S} QPushButton[exportTone="tint"]:hover {{ background: {chip_hover}; color: {t.accent_text}; }}
-{S} QPushButton[exportTone="ghost"] {{ background: transparent; color: {t.text_secondary}; }}
-{S} QPushButton[exportTone="ghost"]:hover {{ background: {fill}; color: {t.text}; }}
-{S} QPushButton[exportSize="sm"] {{ min-height: 28px; max-height: 28px; padding: 0 11px; border-radius: 9px; font-size: 12px; }}
-{S} QPushButton#exportBackButton {{
-    background: {card}; color: {t.text}; border: 1px solid transparent; border-radius: 11px;
-    min-height: 36px; max-height: 36px; padding: 0 14px; font-weight: 600;
+{scope} QFrame#softSegmented[small="true"] QPushButton {{ min-height: 28px; max-height: 28px; font-size: 14px; }}
+{scope} QFrame#softSegmented[small="true"] QComboBox {{ min-height: 34px; max-height: 34px; font-size: 14px; }}
+{scope} QFrame#softSegmented QPushButton:hover {{ background: {quiet}; }}
+{scope} QFrame#softSegmented QPushButton:checked, {scope} QFrame#softSegmented QPushButton:checked:hover {{
+    background: transparent; color: {home.chosen.ink}; padding-bottom: 3px;
 }}
-{S} QPushButton#exportBackButton:hover {{ background: {raised}; color: {t.text}; }}
-{S} QPushButton#exportQueueButton {{ font-size: 15px; font-weight: 600; border-radius: 13px; }}
-{S} QPushButton#exportStartButton {{
-    background: {t.accent}; color: {t.text_on_accent}; border-radius: 13px; font-size: 15px; font-weight: 700;
+{scope} QFrame#softSegmented QPushButton:disabled {{ color: {off}; }}
+{scope} QFrame#softSegmented QComboBox, {scope} QFrame#softSegmented QComboBox:hover, {scope} QFrame#softSegmented QComboBox:focus {{
+    background: transparent; color: {home.ink}; border: 0; min-height: 40px; max-height: 42px; padding: 0 12px 0 16px;
+    font-size: 15px; font-weight: 800;
 }}
-{S} QPushButton#exportStartButton:hover {{ background: {t.accent_hover}; color: {t.text_on_accent}; }}
-{S} QPushButton#exportStartButton:pressed {{ background: {t.accent_pressed}; color: {t.text_on_accent}; }}
-{S} QPushButton#exportStartButton:disabled {{ background: {primary_disabled}; color: {t.text_on_accent}; }}
-{S} QPushButton#exportPlayButton {{
-    background: {t.accent}; color: {t.text_on_accent}; border: 1px solid transparent; border-radius: 19px;
-    min-width: 38px; max-width: 38px; min-height: 38px; max-height: 38px; padding: 0;
+{scope} QFrame#softSegmented QComboBox::drop-down {{ subcontrol-position: center right; width: 18px; height: 18px; margin-right: 12px; border: 0; background: transparent; }}
+{scope} QFrame#softSegmented QComboBox::down-arrow {{ image: url({chevron_icon(plate.link)}); width: 12px; height: 12px; }}
+{scope} QPushButton#segmentChoice {{
+    background: {plate.cell}; color: {home.ink}; border: 0; border-radius: 0; min-height: 36px; max-height: 36px; padding: 0 8px;
+    font-size: 14px; font-weight: 800;
 }}
-{S} QPushButton#exportPlayButton:hover {{ background: {t.accent_hover}; }}
+{scope} QPushButton#segmentChoice[segment="first"] {{ border-top-left-radius: 11px; border-bottom-left-radius: 11px; }}
+{scope} QPushButton#segmentChoice[segment="last"] {{ border-top-right-radius: 11px; border-bottom-right-radius: 11px; }}
+{scope} QPushButton#segmentChoice:hover {{ background: {hover}; }}
+{scope} QPushButton#segmentChoice:checked {{ background: {home.chosen.face}; color: {home.chosen.ink}; }}
+{scope} QPushButton#segmentChoice:disabled {{ color: {off}; }}
 
-/* ---- presets as chips ---- */
-{S} QPushButton#exportPresetChip {{
-    background: {fill}; color: {t.text_secondary}; border: 1px solid transparent; border-radius: 15px;
-    min-height: 30px; max-height: 30px; padding: 0 11px; font-weight: 600;
+{scope} QPlainTextEdit#exportFileText {{
+    background: {plate.cell}; color: {home.ink}; border: 0; border-radius: 13px; padding: 12px 8px 12px 16px; font-size: 15px;
+    selection-background-color: {home.main.face}; selection-color: {home.main.ink};
 }}
-{S} QPushButton#exportPresetChip:hover {{ background: {fill_hover}; color: {t.text}; }}
-{S} QPushButton#exportPresetChip:checked {{ background: {chip}; color: {t.accent_text}; }}
-
-/* ---- segments: the chosen one raised ---- */
-{seg} {{ background: {fill}; border: 0; border-radius: 11px; }}
-{seg}[collapsed="true"] {{ background: transparent; }}
-{seg} QPushButton {{
-    background: transparent; color: {t.text_secondary}; border: 0; border-radius: 8px;
-    min-height: 30px; max-height: 30px; padding: 0 10px; font-weight: 600;
-}}
-{seg} QPushButton:hover {{ background: {fill_hover}; color: {t.text}; }}
-{seg} QPushButton:checked {{ background: {raised}; color: {t.accent_text}; }}
-{seg} QPushButton:disabled {{ background: transparent; color: {t.disabled}; }}
-{track} {{ background: {fill}; border: 0; border-radius: 11px; }}
-{track} QRadioButton {{
-    background: transparent; color: {t.text_secondary}; border: 0; border-radius: 8px;
-    min-height: 30px; max-height: 30px; padding: 0 10px; font-weight: 600; spacing: 0;
-}}
-{track} QRadioButton::indicator {{ width: 0; height: 0; margin: 0; border: 0; background: transparent; image: none; }}
-{track} QRadioButton:hover {{ background: {fill_hover}; color: {t.text}; }}
-{track} QRadioButton:checked {{ background: {raised}; color: {t.accent_text}; }}
-
-/* ---- check boxes and switches ---- */
-{S} QCheckBox {{ background: transparent; color: {t.text}; spacing: 8px; padding: 3px 2px; }}
-{S} QCheckBox::indicator {{ width: 18px; height: 18px; border: 0; border-radius: 5px; background: {fill_strong}; image: none; }}
-{S} QCheckBox::indicator:hover {{ background: {blend_hex(fill_strong, t.text, 0.06)}; }}
-{S} QCheckBox::indicator:checked {{ background: {t.accent}; image: url({icon['check']}); }}
-{S} QCheckBox::indicator:disabled {{ background: {fill_disabled}; }}
-{S} QCheckBox[softSwitch="true"]::indicator {{ width: 36px; height: 20px; border-radius: 0; background: transparent; image: url({icon['switch_off']}); }}
-{S} QCheckBox[softSwitch="true"]::indicator:checked {{ background: transparent; image: url({icon['switch_on']}); }}
-
-/* ---- range: one filled segment per point ---- */
-{rng} QFrame#rangeSegment {{ background: {fill}; border: 0; border-radius: 11px; }}
-{rng} QPushButton#rangeMark {{
-    background: {raised}; color: {t.accent_text}; border: 0; border-radius: 8px;
-    min-height: 28px; max-height: 28px; padding: 0 9px; margin: 3px 0 3px 3px; font-weight: 700;
-}}
-{rng} QPushButton#rangeMark:hover {{ background: {chip}; }}
-{rng} QLineEdit#rangeField, {rng} QLineEdit#rangeField:hover {{ background: transparent; border: 0; padding: 0 6px; font-weight: 600; }}
-{rng} QLineEdit#rangeField:focus {{ background: transparent; border: 0; }}
-{rng} QPushButton#rangeJump {{ background: transparent; border: 0; border-radius: 8px; min-height: 28px; max-height: 28px; padding: 0; margin: 3px 3px 3px 0; }}
-{rng} QPushButton#rangeJump:hover {{ background: {fill_hover}; }}
-{S} QLabel#rangeStatus {{ background: transparent; color: {t.text_muted}; font-size: 12px; }}
-{S} QPushButton#rangeClear {{ background: transparent; color: {t.text_secondary}; min-height: 30px; max-height: 30px; padding: 0 10px; border-radius: 9px; }}
-{S} QPushButton#rangeClear:hover {{ background: {fill}; color: {t.text}; }}
-
-/* ---- facts as pills ---- */
-{S} QLabel#exportSummaryChip {{
-    background: {fill}; color: {t.text_secondary}; border-radius: 13px; padding: 0 11px;
-    min-height: 26px; max-height: 26px; font-size: 12px; font-weight: 600;
-}}
-{S} QLabel#exportSourcePill {{
-    background: {fill}; color: {t.text_muted}; border-radius: 13px; padding: 0 11px;
-    min-height: 26px; max-height: 26px; font-size: 12px; font-weight: 700;
-}}
-{S} QLabel#exportRendererBadge {{
-    background: {native_tint}; color: {content}; border: 0; border-radius: 13px; padding: 0 12px;
-    min-height: 26px; max-height: 26px; font-size: 12px; font-weight: 700;
-}}
-{S} QLabel#exportRendererBadge[rendererKind="advanced"] {{ background: {advanced_tint}; color: {t.info}; }}
-{S} QLabel#exportOutputIcon {{ background: {chip}; border-radius: 9px; }}
-{S} QLabel#exportOutputPath {{ background: transparent; color: {t.text_secondary}; font-size: 13px; }}
-{S} QLabel#exportRangeLabel {{ background: transparent; color: {t.danger}; font-size: 12px; font-weight: 600; }}
-{S} QFrame#exportRule {{ background: {blend_hex(card, t.text, 0.08)}; border: 0; min-height: 1px; max-height: 1px; }}
-{S} QFrame#exportPreviewHost {{ background: {t.media}; border: 0; border-radius: 12px; }}
-{S} QSplitter::handle {{ background: transparent; }}
-{S} QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px; }}
-{S} QScrollBar::handle:vertical {{ background: {page_fill}; border-radius: 3px; min-height: 40px; }}
-{S} QScrollBar::add-line:vertical, {S} QScrollBar::sub-line:vertical {{ height: 0; }}
+{scope} QLabel#exportPreviewTime {{ color: {home.ink}; font-size: 15px; font-weight: 800; }}
+{scope} QLabel#exportPreviewTime[end="true"] {{ color: {plate.soft}; }}
+{scope} QLabel#exportOutputPath {{ color: {home.ink}; font-size: 15px; font-weight: 800; }}
+{scope} QLabel#exportSummaryBody, {scope} QLabel#exportEstimate {{ color: {plate.soft}; font-size: 14px; font-weight: 500; }}
 """
 
 
-__all__ = [
-    "FIELD_HEIGHT", "PresetChips", "captioned", "export_setup_qss", "fill_pills", "fit_affix",
-    "name_well", "show_field", "source_is_audio_only",
-]
+@emphasized
+def export_setup_qss(t: ThemeDefinition) -> str:
+    """The setup view's sheet, worked out from the theme's home colours."""
+    home = home_colours(t)
+    page = "QWidget#exportSetupPage"
+    rules = "".join(_plate_rules(f'{page} QFrame[plate="{kind}"]', plate, home)
+                    for kind, plate in (("calm", home.calm), ("work", home.work)))
+    handle = mix(t.app_background, home.ink, 0.22)
+    segment = f"{page} QFrame#softSegmented"
+    return f"""
+{page} QFrame#exportFrame, {page} QFrame#exportPreviewPanel {{ background: transparent; border: 0; }}
+{page} QWidget {{ outline: 0; }}
+{page} QLabel#exportPageTitle {{ background: transparent; color: {home.ink}; font-size: 25px; font-weight: 800; }}
+{page} QLabel#exportPageContext, {page} QLabel#exportRendererBadge, {page} QLabel#exportRendererBadge[rendererKind="advanced"] {{
+    background: transparent; color: {home.ink_window}; border: 0; padding: 0; font-size: 14px; font-weight: 500;
+}}
+{page} QLabel#exportSourcePill {{
+    background: {home.calm.ground}; color: {home.ink}; border-radius: 13px; padding: 0 12px; min-height: 26px; max-height: 26px;
+    font-size: 13px; font-weight: 700;
+}}
+{segment} {{ background: transparent; border: 0; }}
+{segment} QPushButton, {segment} QPushButton:hover, {segment} QPushButton:focus {{
+    background: transparent; color: {home.ink}; border: 0; border-radius: 10px; min-height: 36px; max-height: 36px;
+    padding: 0 8px; font-size: 15px; font-weight: 800;
+}}
+{segment} QPushButton:hover {{ background: {mix(home.calm.ground, home.ink, 0.08)}; }}
+{segment} QPushButton:checked, {segment} QPushButton:checked:hover {{ background: transparent; color: {home.chosen.ink}; padding-bottom: 3px; }}
+{rules}
+{page} QLabel#rangeStatus[problem="true"] {{ color: {home.ink}; font-size: 14px; font-weight: 800; }}
+{page} QFrame#exportPreviewHost {{ background: {t.media}; border: 0; border-radius: 13px; }}
+{page} QLabel#exportPreviewFallback {{ background: transparent; }}
+{page} QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px; }}
+{page} QScrollBar::handle:vertical {{ background: {handle}; border-radius: 2px; min-height: 40px; }}
+{page} QScrollBar::add-line:vertical, {page} QScrollBar::sub-line:vertical {{ height: 0; }}
+"""
+
+
+__all__ = ["FIELD_HEIGHT", "PresetChips", "captioned", "export_setup_qss", "fit_affix", "name_well", "show_field",
+           "source_is_audio_only"]

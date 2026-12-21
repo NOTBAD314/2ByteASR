@@ -163,8 +163,11 @@ def _scripted(monkeypatch, bunny_chat, replies, sent):
     monkeypatch.setattr(bunny_chat.BunnyChatWorker, 'run', fake_run)
 
 
-def test_she_looks_once_shows_the_picture_and_keeps_only_words(app, chat_env, monkeypatch):
+@pytest.mark.parametrize('look', ['dialog', 'thread'])
+def test_she_looks_once_shows_the_picture_and_keeps_only_words(app, chat_env, monkeypatch, look):
     bunny_chat, window = chat_env
+    from twobyteasr.app.onboarding import load_state, save_state
+    save_state(dict(load_state(), **{bunny_chat.MODE_KEY: look}))
     from twobyteasr.app import bunny_permissions, bunny_vision
     bunny_permissions.save({'see_screen': True})
     monkeypatch.setattr(bunny_vision, 'support', lambda settings: (True, ''))
@@ -183,7 +186,12 @@ def test_she_looks_once_shows_the_picture_and_keeps_only_words(app, chat_env, mo
     assert isinstance(second['content'], list) and second['content'][1]['type'] == 'image_url'
     assert '截好了 2ByteASR 的画面' in second['content'][0]['text']
     assert '一轮只截一张' in second['content'][0]['text']                 # the second ask in one round waits
-    assert chat.shot_label.isVisible() and not chat.shot_label.pixmap().isNull()
+    if look == 'dialog':
+        assert chat.shot_label.isVisible() and not chat.shot_label.pixmap().isNull()
+    else:
+        from PySide6.QtWidgets import QLabel
+        shot, = chat.thread.body.findChildren(QLabel, 'bunnyShot')
+        assert shot.isVisibleTo(chat) and not shot.pixmap().isNull()
     assert all(isinstance(turn['content'], str) for turn in chat._history)   # no picture kept
     chat.input.setText('谢谢')
     chat.send()

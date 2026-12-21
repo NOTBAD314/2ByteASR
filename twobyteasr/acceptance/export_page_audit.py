@@ -1,13 +1,11 @@
-"""Real-window screenshots of the 导出字幕视频 page (design A, 2026-10-23).
+"""Real-window screenshots of the 导出 page (design round 10, version 一, 2026-12-20).
 
-User (10-23): redesign the export page; picked design A (two columns tidied:
-output file / picture and encoding cards, advanced encoding and subtitle-file
-export as fold rows, the range on the preview's timeline, facts as pills).
-This scenario opens the sample project in Studio, enters the export page and
-records it in the given themes: the default state, then everything open
-(quality 自定义 with advanced encoding, an in / out range, AAC, the subtitle
-fold), then other interface languages. It also exports subtitle files from
-the fold's header button into the project's exports folder.
+User: 「照现在的位置，全部摊开：左边设定、右边画面」. This scenario opens the sample
+project in Studio, enters the export page and records it in the given themes:
+影片 as it opens, then with every number in use (quality 自定义, own size and
+frame rate, AAC, 解码等级 and 关键帧间隔, an in / out range), 音频 and 只要字幕,
+then other interface languages. It also exports subtitle files into the
+project's exports folder.
 
 Runs only for ``TWOBYTEASR_ACCEPTANCE_SCENARIO=export-page`` (isolated data,
 from ``scripts/verify_export_page_headed.py``; source or frozen). Offline; no AI.
@@ -54,11 +52,14 @@ def start(window, output: Path):
 
     def clipped_buttons(workspace):
         """Visible buttons whose words need more room than they got."""
+        from ..exports.export_plates import ExportSwitch, _Choice
         found = []
         for button in workspace.setup_page.findChildren(QAbstractButton):
             if not button.isVisible() or len(button.text()) < 2:
                 continue
-            if button.width() + 1 < button.sizeHint().width():
+            # Tiles and tracks write a long word a little smaller (15 down to 12 px) before they cut it.
+            least = button.sizeHint().width() * (0.8 if isinstance(button, (_Choice, ExportSwitch)) else 1)
+            if button.width() + 1 < least:
                 found.append([type(button).__name__, button.objectName(), button.text(),
                               button.width(), button.sizeHint().width()])
         return found
@@ -81,7 +82,12 @@ def start(window, output: Path):
         result['metrics'][name] = facts
         return facts
 
+    def show_kind(workspace, kind):
+        workspace.output_kind.setCurrentIndex(workspace.output_kind.findData(kind))
+
     def open_everything(workspace, page):
+        workspace.resolution.setCurrentIndex(workspace.resolution.count() - 1)
+        workspace.fps.setCurrentIndex(workspace.fps.count() - 1)
         workspace.quality.setCurrentIndex(workspace.quality.findData('custom'))
         workspace.expert_button.setChecked(True)
         workspace.audio.setCurrentIndex(workspace.audio.findData('aac'))
@@ -91,16 +97,37 @@ def start(window, output: Path):
         workspace.preview_scrub.setValue(int(duration * 0.7))
         workspace._set_out()
         workspace.preview_scrub.setValue(int(duration * 0.4))
-        workspace.subtitle_card.set_expanded(True)
 
     def close_everything(workspace):
         workspace._clear_range()
-        workspace.subtitle_card.set_expanded(False)
         workspace.expert_button.setChecked(False)
+        workspace.resolution.setCurrentIndex(0)
+        workspace.fps.setCurrentIndex(0)
         workspace.audio.setCurrentIndex(workspace.audio.findData('copy'))
         workspace.preset.setCurrentIndex(workspace.preset.findData('recommended'))
         workspace.quality.setCurrentIndex(workspace.quality.findData('recommended'))
-        workspace.advanced_card.set_expanded(False)
+
+    def other_kinds(workspace, name):
+        """音频 and 只要字幕 in the same window; back to 影片 at the end."""
+        show_kind(workspace, 'audio')
+        wait(lambda: workspace.audio_delivery.capabilities is not None, 'audio encoders')
+        facts = capture(f'{name}_audio', workspace)
+        check(f'{name} audio: nothing wider than its column', facts['left_overflow'] == 0, facts)
+        check(f'{name} audio: no button cut short', not facts['clipped'], facts['clipped'])
+        show_kind(workspace, 'subtitles')
+        for key in ('srt', 'jianying', 'ass'):
+            workspace.subtitle_format_checks[key].setChecked(True)
+        page_ = workspace.page.subtitles
+        wait(lambda: page_.text.toPlainText().strip(), 'the preview of the first file', seconds=10)
+        facts = capture(f'{name}_subtitles', workspace)
+        facts['scroll'] = [page_.scroll.verticalScrollBar().maximum(), page_.scroll.horizontalScrollBar().maximum()]
+        check(f'{name} subtitles: nothing wider than its column', facts['scroll'][1] == 0, facts)
+        check(f'{name} subtitles: no button cut short', not facts['clipped'], facts['clipped'])
+        check(f'{name} subtitles: the file is shown', '-->' in page_.text.toPlainText(), page_.text.toPlainText()[:200])
+        for key in ('jianying', 'ass'):
+            workspace.subtitle_format_checks[key].setChecked(False)
+        show_kind(workspace, 'video')
+        settle(200)
 
     def smoke_popups(page):
         from PySide6.QtCore import QRect, Qt
@@ -255,7 +282,9 @@ def start(window, output: Path):
                 if smoke:
                     result['metrics']['default_left_scroll'] = facts['left_scroll']
                 else:
-                    check(f'{key}: left column fits without scrolling', facts['left_scroll'] == 0, facts)
+                    # A small window keeps the buttons and the picture; its settings scroll.
+                    check(f'{key}: left column fits without scrolling',
+                          facts['left_scroll'] == 0 or workspace._compact_layout, facts)
                 check(f'{key}: nothing wider than its column',
                       facts['left_overflow'] == 0 and facts['right_overflow'] == 0, facts)
                 check(f'{key}: no button cut short', not facts['clipped'], facts['clipped'])
@@ -268,9 +297,10 @@ def start(window, output: Path):
                       workspace.export_range.currentData() == 'in_out'
                       and workspace.preview_scrub._range_start > 0, workspace.export_range.currentData())
                 check(f'{key} open: advanced encoding shown',
-                      workspace.advanced_panel.isVisible() and workspace.expert_panel.isVisible())
+                      workspace.encoding_card.isVisible() and workspace.expert_panel.isVisible())
                 close_everything(workspace)
                 settle(300)
+                other_kinds(workspace, key)
             # The narrow window the old layout was tested at.
             window.resize(1024, 700)
             facts = capture(f'{themes[-1]}_narrow', workspace)
@@ -279,20 +309,21 @@ def start(window, output: Path):
             check('narrow window: range choice above the points', facts['range_stacked'] is True, facts)
             window.resize(width, height)
             settle(500)
-            # Subtitle files from the fold's header button, into the project exports folder.
+            # Subtitle files, into the project exports folder.
+            show_kind(workspace, 'subtitles')
             workspace.subtitle_destination_modes['project'].setChecked(True)
             workspace.subtitle_format_checks['ass'].setChecked(True)
             settle(200)
             workspace.subtitle_export_button.click()
-            settle(800)
+            wait(lambda: workspace._subtitle_task is None, 'subtitle files written')
+            settle(400)
             written = [str(item.path) for item in workspace._last_subtitle_artifacts]
             grab(window, f'{themes[-1]}_subtitle_exported_window')
-            check('subtitle fold: header button exports and opens the fold',
-                  len(written) == 2 and workspace.subtitle_card.is_expanded()
-                  and workspace.subtitle_open_folder.isVisible(), dict(files=written,
-                                                                      status=workspace.subtitle_export_status.text()))
-            result['metrics']['subtitle_summary'] = workspace.subtitle_card.summary.text()
-            workspace.subtitle_card.set_expanded(False)
+            check('subtitles: the button exports and the folder can be opened',
+                  len(written) >= 2 and workspace.subtitle_open_folder.isVisible(),
+                  dict(files=written, status=workspace.subtitle_export_status.text()))
+            result['metrics']['subtitle_names'] = workspace.page.subtitles.names.text()
+            show_kind(workspace, 'video')
             # Other interface languages: longer words in the same controls.
             for code in [c for c in os.environ.get('TWOBYTEASR_EXPORT_PAGE_LANGS', '').split(',') if c]:
                 index = window.language_combo.findData(code)
@@ -310,6 +341,7 @@ def start(window, output: Path):
                 grab(workspace.settings_scroll.widget(), f'{themes[-1]}_{code}_open_left_full')
                 check(f'{code} open: no button cut short', not facts['clipped'], facts['clipped'])
                 close_everything(workspace)
+                other_kinds(workspace, f'{themes[-1]}_{code}')
             if os.environ.get('TWOBYTEASR_EXPORT_PAGE_LANGS'):
                 window.language_combo.setCurrentIndex(max(0, window.language_combo.findData('zh')))
                 settle(1500)

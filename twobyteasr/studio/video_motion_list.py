@@ -38,6 +38,7 @@ from ..timeline import easing
 from ..timeline.clip_time_mapper import project_to_source, source_to_project
 from ..timeline.video_keyframes import MOTION, sampled_transform
 from . import video_property_keys as keys
+from .motion_key_gestures import KeyLaneInput, MotionGestures
 from .studio_widgets import ScrubDoubleSpinBox
 
 # Row colours of the approved draft (light) and lighter ones for dark themes.
@@ -546,7 +547,7 @@ class TransformKeys:
         return float(sampled_transform(base, clip.effects or {}, ms, modifiers=False).get(key, base.get(key, 0.)))
 
 
-class KeyTrack(_Strip):
+class KeyTrack(KeyLaneInput, _Strip):
     """One property's keys. A one-line row: a flat line, a light tinted band from the first key to
     the last and the diamonds in its colour. A two-line row (``tall``): the value through its keys
     (``data.value_at``, the playback interpolation), the diamonds on that line."""
@@ -561,7 +562,7 @@ class KeyTrack(_Strip):
         self._line = None
         self.setFixedHeight(TALL_H if self.tall else LINE_H)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip('点菱形跳到那个关键帧并调缓动；点空白处移动播放头')
+        self.setToolTip('点菱形调缓动，拖动改时间。空白处框选，Shift 加选，Ctrl 反选，上方标尺移动播放头')
 
     def _data_revision(self):
         clip=self.owner.clip
@@ -618,18 +619,11 @@ class KeyTrack(_Strip):
         fraction = max(-.2, min(1.2, (value - low) / (high - low)))
         return bottom - (bottom - top) * fraction
 
-    def pressed(self, point):
-        self.owner.select(self.name)
-        near = [ms for ms in self.times() if abs(self.x_of(ms) - point.x()) <= 6]
-        if near:
-            self._dragging = False
-            chosen = min(near, key=lambda ms: abs(self.x_of(ms) - point.x()))
-            self.seek_source(chosen)
-            if self.name in keys.GROUPS:          # the easing editor writes video_keyframes only
-                self.owner.key_picked.emit(self.name, int(chosen))
-        else:
-            self.owner.key_cleared.emit()
-            super().pressed(point)
+    def key_y(self, ms):
+        line = self.value_line()
+        if line is None:
+            return self.height() / 2
+        return self.y_of(self.value_at(ms), line[1], line[2])
 
     def paintEvent(self, _event):
         theme = _theme()
@@ -679,8 +673,15 @@ class KeyTrack(_Strip):
             if -7 <= x <= self.width()+7 and (round(x) not in columns or ms == stamp):
                 columns[round(x)] = ms
         for ms in columns.values():
-            x, y = self.x_of(ms), heights.get(ms, middle)
-            here = ms == stamp
+            gestures = self.owner.gestures
+            selected = (self.name, ms) in gestures.selection
+            x = self.x_of(ms + (gestures.delta if selected else 0))
+            y = heights.get(ms, middle)
+            here = ms == stamp or selected
+            if selected:
+                painter.setPen(QPen(QColor(theme.accent), 2))
+                painter.setBrush(Qt.NoBrush)
+                painter.drawEllipse(QPointF(x, y), 8, 8)
             size = 6.5 if here else 5.
             diamond = QPolygonF([QPointF(x, y - size), QPointF(x + size, y),
                                  QPointF(x, y + size), QPointF(x - size, y)])
@@ -690,8 +691,8 @@ class KeyTrack(_Strip):
         self.playhead_line(painter, 0, self.height())
 
 
-class AnchorLane(_Strip):
-    """The 锚点 row's lane: the anchor has no keys, so it is hatched; a click still moves the playhead."""
+class AnchorLane(KeyLaneInput, _Strip):
+    """The 锚点 row's lane: the anchor has no keys, so it is hatched; a drag can start a marquee."""
 
     def __init__(self, owner, parent=None):
         super().__init__(owner, parent)
@@ -699,7 +700,7 @@ class AnchorLane(_Strip):
         self.kind, self.wash = 'anchor', None
         self.setFixedHeight(LINE_H)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip('锚点不能打关键帧；点这里移动播放头')
+        self.setToolTip('锚点不能打关键帧。拖动框选其他属性')
 
     def paintEvent(self, _event):
         painter = QPainter(self)
@@ -1075,6 +1076,11 @@ class MotionList(LaneSplit, QWidget):
         if hasattr(page, 'undo_stack'):
             getattr(page.undo_stack, 'inspectorIndexChanged', page.undo_stack.indexChanged).connect(lambda *_: self.isVisible() and self.refresh(force=True))
         self.ease = None
+        self.gestures = MotionGestures(self)
+
+    @property
+    def clip_id(self):
+        return self.clip.id if self.clip else None
 
     def follow_clock(self):
         self.refresh()
@@ -1176,6 +1182,7 @@ class MotionList(LaneSplit, QWidget):
 
     def hideEvent(self, event):
         self.timer.stop()
+        self.gestures.cancel()
         super().hideEvent(event)
 
     def refresh(self, force=False):
@@ -1190,6 +1197,11 @@ class MotionList(LaneSplit, QWidget):
         if state == self._state and not force:
             return
         new_clip = clip is not self.clip
+        if new_clip:
+            self.gestures.cancel()
+            self.gestures.select(set())
+        elif stamp != self.stamp:
+            self.gestures.pinned = None
         if new_clip and clip is not None and not keys.key_times(clip, keys.GROUPS[self.active()]):
             # A newly selected clip opens on its first animated row.
             first = next((name for name in keys.GROUPS if keys.key_times(clip, keys.GROUPS[name])), None)
@@ -1639,7 +1651,9 @@ class EaseEditor(QFrame):
         """(points, index of the key that starts the segment around the playhead) or (points, None)."""
         lane = self.lane()
         points = list(lane.points) if lane is not None else []
-        stamp = self.list.stamp
+        stamp = self.list.gestures.pinned
+        if stamp is None:
+            stamp = self.list.stamp
         if len(points) < 2 or stamp is None:
             return points, None
         index = max((i for i, point in enumerate(points) if point[0] <= stamp), default=0)

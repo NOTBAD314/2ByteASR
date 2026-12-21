@@ -49,13 +49,18 @@ def _reverse_translations():
 
     apply() runs for every shown window; rebuilding this map each time cost
     ~0.4 ms per call and hundreds of calls at startup.
+
+    A translation that is itself a Chinese source stays what it says
+    (2026-12-20: the 文字 heading of the 样式 tab showed 个字, because ja
+    translates 个字 as 文字; 23 more words did the same, 更新 -> 刷新,
+    画面 -> 界面). A widget already translated remembers its own source.
     """
     global _REVERSE_TRANSLATIONS
     from .i18n import _KNOWN_KEYS, _TRANSLATIONS
     key = (id(_KNOWN_KEYS), tuple((language, id(table), len(table)) for language, table in _TRANSLATIONS.items()))
     if _REVERSE_TRANSLATIONS is None or _REVERSE_TRANSLATIONS[0] != key:
         _REVERSE_TRANSLATIONS = (key, {value: source for table in _TRANSLATIONS.values() for source,value in table.items()
-                                       if _says_something(value)})
+                                       if _says_something(value) and value not in _KNOWN_KEYS})
     return _REVERSE_TRANSLATIONS[1]
 
 
@@ -80,6 +85,26 @@ def _pass_signature(obj, language, zoom, text_widget, line_edit):
         obj.windowTitle() if obj.isWindow() else None,
         obj.placeholderText() if line_edit else None,
     )
+
+
+def fit_button(button, zoom_factor=None, zoom_active=None):
+    """Keep a button as wide as its text needs.
+
+    A page that changes a button's text while it is shown calls this with the change (2026-12-21):
+    left to the language pass, the button got its width only after the page's next showing."""
+    if zoom_factor is None:
+        _percent, zoom_factor, zoom_active = _zoom_state()
+    if '_i18n_base_minimum' not in button.__dict__:
+        # Logical px: the button's own minimum before any text fit.
+        button._i18n_base_minimum = button.minimumWidth() / zoom_factor
+    content = button.fontMetrics().horizontalAdvance(button.text()) + 28 + (button.iconSize().width()+6 if not button.icon().isNull() else 0)
+    minimum = max(round(button._i18n_base_minimum * zoom_factor),
+                  min(max(content, button.sizeHint().width() + 4), button.maximumWidth()))
+    button.setMinimumWidth(minimum)
+    if zoom_active:
+        # Measured from the zoomed font already: tell the interface
+        # zoom so its next pass keeps it instead of scaling it again.
+        button.setProperty("_uiZoom_min_w", [round(minimum / zoom_factor), minimum])
 
 
 def apply(root, language, *, visible_only=False):
@@ -183,17 +208,7 @@ def apply_steps(root, language, *, visible_only=False, nodes=None):
         # parent's minimum width); every other button keeps its full text.
         if (isinstance(obj, QPushButton) and obj.text() and obj.minimumWidth() != obj.maximumWidth()
                 and not obj.property('flexibleWidth')):
-            if '_i18n_base_minimum' not in attributes:
-                # Logical px: the button's own minimum before any text fit.
-                obj._i18n_base_minimum = obj.minimumWidth() / zoom_factor
-            content = obj.fontMetrics().horizontalAdvance(obj.text()) + 28 + (obj.iconSize().width()+6 if not obj.icon().isNull() else 0)
-            minimum = max(round(obj._i18n_base_minimum * zoom_factor),
-                          min(max(content, obj.sizeHint().width() + 4), obj.maximumWidth()))
-            obj.setMinimumWidth(minimum)
-            if zoom_active:
-                # Measured from the zoomed font already: tell the interface
-                # zoom so its next pass keeps it instead of scaling it again.
-                obj.setProperty("_uiZoom_min_w", [round(minimum / zoom_factor), minimum])
+            fit_button(obj, zoom_factor, zoom_active)
         if isinstance(obj, QGroupBox):
             property_text(obj, "title", obj.title(), obj.setTitle)
         for prop in ('informativeText', 'detailedText'):

@@ -227,6 +227,16 @@ def start(window, output: Path):
         previewed = (page._video_effects_preview_overrides.get(clip.id) or {}).get(color.GRADE) or {}
         check('the change shows before it is written', previewed.get('exposure') == .45
               and not (live_clip(page, clip.id).effects or {}).get(color.GRADE), previewed)
+        # 2026-12-20 (user: the rows were thin): a thick track that fills from its middle mark, a 16 px
+        # knob (the draft drew 20, the user asked for smaller) and a value that shows its sign.
+        box = panel.basic['exposure'][1]
+        look = dict(knob=slider.knob_rect().width(), track=slider.track_rect().height(), text=box.text(),
+                    fill=[slider.fill_rect().left(), slider.fill_rect().right()], zero=slider.zero_x(),
+                    at=slider.knob_rect().center().x(), box=box.height())
+        check('调色 row: 16 px knob, 8 px track, the fill runs from the middle mark to the knob, +0.45 shown',
+              look['knob'] == 16 and look['track'] == 8 and look['text'] == '+0.45'
+              and look['fill'] == [look['zero'], look['at']] and look['at'] > look['zero'], look)
+        result['metrics']['color_row'] = look
         wrote = settle(3000, until=lambda: page.undo_stack.index() == steps + 1)
         settle(500)
         check('it writes itself once (one undo step)', wrote and page.undo_stack.index() == steps + 1

@@ -33,28 +33,30 @@ class StudioStylePanelMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
     def _style_section(self, title: str, *, expanded: bool = True) -> tuple[QFrame, QVBoxLayout]:
+        # 2026-12-20 (user, 工具面板 B): a heading over plates on the panel
+        # itself. The card around each section (2026-11-12) was a white box
+        # with white boxes in it.
         section = QFrame()
         section.setObjectName("styleSection")
-        # 2026-11-12 (user, design A): each section is its own rounded card.
-        section.setProperty("softCard", True)
         outer = QVBoxLayout(section)
-        # Tighter sections (2026-10-09, M16): parameters reach the top sooner.
-        outer.setContentsMargins(4, 6, 4, 8)
-        outer.setSpacing(6)
+        outer.setContentsMargins(0, 8, 0, 0)
+        outer.setSpacing(8)
         header = QToolButton()
         header.setObjectName("styleSectionHeader")
         header.setCheckable(True)
         header.setChecked(expanded)
         header.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        header.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
+        header.setCursor(Qt.CursorShape.PointingHandCursor)
+        # Only a folded section needs the arrow: it says there is more.
+        header.setArrowType(Qt.ArrowType.NoArrow if expanded else Qt.ArrowType.RightArrow)
         header.setText(title)
         body = QWidget()
         body_layout = QVBoxLayout(body)
         body_layout.setContentsMargins(0, 0, 0, 0)
-        body_layout.setSpacing(6)
+        body_layout.setSpacing(8)
 
         def toggle(visible: bool) -> None:
-            header.setArrowType(Qt.ArrowType.DownArrow if visible else Qt.ArrowType.RightArrow)
+            header.setArrowType(Qt.ArrowType.NoArrow if visible else Qt.ArrowType.RightArrow)
             body.setVisible(visible)
 
         header.toggled.connect(toggle)

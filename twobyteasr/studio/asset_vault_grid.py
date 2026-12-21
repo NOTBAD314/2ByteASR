@@ -16,14 +16,17 @@ import time
 from collections import OrderedDict
 from pathlib import Path
 
-from PySide6.QtCore import (QAbstractListModel, QBuffer, QByteArray, QIODevice, QModelIndex, QObject, QPoint,
+from PySide6.QtCore import (QAbstractListModel, QBuffer, QByteArray, QEvent, QIODevice, QModelIndex, QObject, QPoint,
                             QPersistentModelIndex, QPointF, QRectF, QSize, Qt, QTimer, Signal)
-from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractItemView, QListView, QStyle, QStyledItemDelegate
 
 from ..design.theme_manager import theme_key
+from ..design.tray_colours import tray_colours
 from ..design.ui_theme import theme_definition
 from ..i18n import tr
+from .asset_card_look import (detail_font, kind_tints, name_font, paint_card, picture_clip, plate_colour, plate_ink,
+                              tray_sheet)
 from .media_pool_view import (CARD_IDEAL, card_columns, card_frame, card_height, duration_text, grid_row_width,
                               paint_chip, paint_plus, plus_rect_in)
 
@@ -367,28 +370,27 @@ class VaultCard(QStyledItemDelegate):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        colours, tint = tray_colours(theme), kind_tints(theme).get(row['kind'])
         rect, thumb = card_frame(option.rect)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         hovered = QPersistentModelIndex(index) == view.hover_index
-        edge = theme.accent if selected else theme.border_strong if hovered else theme.border
-        painter.setBrush(QColor(theme.surface))
-        painter.setPen(QPen(QColor(edge), 2 if selected else 1))
-        painter.drawRoundedRect(rect, 8, 8)
+        # 2026-12-20 (user): a card stands off its tray: lighter than it, a fine edge and a darker
+        # lower edge; the chosen one's edge is the accent; a sound's waveform in its kind's colour on
+        # a near-black ground.
+        paint_card(painter, rect, colours, selected=selected, hovered=hovered)
         painter.save()
-        plate = QPainterPath()
-        plate.addRoundedRect(thumb, 6, 6)
-        painter.setClipPath(plate)
-        painter.fillRect(thumb, QColor(theme.input_surface))
+        painter.setClipPath(picture_clip(thumb))
+        painter.fillRect(thumb, QColor(plate_colour(row['kind'], colours, theme)))
         picture, tag = view.pictures.get(row)
         if picture is not None and tag == 'wave':
             target = QRectF(thumb.left() + 8, thumb.top() + thumb.height() * .2, thumb.width() - 16, thumb.height() * .6)
             tinted = QPixmap(picture.size())
             tinted.fill(Qt.GlobalColor.transparent)
-            tint = QPainter(tinted)
-            tint.drawPixmap(0, 0, picture)
-            tint.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-            tint.fillRect(tinted.rect(), QColor(theme.accent))
-            tint.end()
+            tinter = QPainter(tinted)
+            tinter.drawPixmap(0, 0, picture)
+            tinter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+            tinter.fillRect(tinted.rect(), QColor(tint.wave if tint else theme.accent))
+            tinter.end()
             painter.drawPixmap(target, tinted, QRectF(tinted.rect()))
         elif picture is not None:
             size = picture.size().scaled(thumb.size().toSize(), Qt.AspectRatioMode.KeepAspectRatio)
@@ -396,11 +398,12 @@ class VaultCard(QStyledItemDelegate):
                             size.width(), size.height())
             painter.drawPixmap(target, picture, QRectF(picture.rect()))
         else:
-            from ..design.themed_icons import themed_icon
+            from ..design.themed_icons import colored_icon
             glyph = QRectF(thumb.center().x() - 13, thumb.center().y() - 13, 26, 26)
-            themed_icon(GLYPHS.get(row['kind'], 'fa5s.file'), 'muted').paint(painter, glyph.toRect())
+            colored_icon(GLYPHS.get(row['kind'], 'fa5s.file'), plate_ink(row['kind'], colours, theme)).paint(painter, glyph.toRect())
         painter.restore()
-        paint_chip(painter, thumb, tr(BADGES.get(row['kind'], '素材')), 'tl')
+        paint_chip(painter, thumb, tr(BADGES.get(row['kind'], '素材')), 'tl', fill=tint.fill if tint else None,
+                   color=tint.text if tint else '#ffffff')
         star = view.star_rect(option.rect)
         if row['favorite'] or hovered:
             on_star = hovered and view.hover_part == 'star'
@@ -417,16 +420,18 @@ class VaultCard(QStyledItemDelegate):
         duration = view.pictures.duration(row)
         if row['kind'] in SOUND + MOVING and duration > 0:
             corner = QRectF(thumb.left(), thumb.top(), thumb.width() - (34 if plus_shown else 0), thumb.height())
-            paint_chip(painter, corner, duration_text(duration) if duration >= 1000 else f'{duration / 1000:.1f}s', 'br')
+            paint_chip(painter, corner, duration_text(duration) if duration >= 1000 else f'{duration / 1000:.1f}s', 'br',
+                       mono=True)
         if plus_shown:
             paint_plus(painter, view.plus_rect(option.rect), theme, hovered and view.hover_part == 'plus')
         name_rect = QRectF(rect.left() + 8, thumb.bottom() + 4, rect.width() - 16, 23)
-        painter.setFont(option.font)
-        painter.setPen(QColor(theme.text))
+        painter.setFont(name_font(option.font))
+        painter.setPen(QColor(colours.ink))
         name = Path(row['path']).name
         painter.drawText(name_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                          painter.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, int(name_rect.width())))
-        painter.setPen(QColor(theme.text_muted))
+        painter.setFont(detail_font(option.font))
+        painter.setPen(QColor(colours.ink_mute))
         detail = '  '.join('#' + tag for tag in row['tags']) or Path(row['path']).parent.name
         painter.drawText(name_rect.translated(0, 23), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                          painter.fontMetrics().elidedText(detail, Qt.TextElideMode.ElideRight, int(name_rect.width())))
@@ -473,6 +478,21 @@ class VaultGrid(QListView):
         self.keyboard_preview.timeout.connect(self._preview_current)
         self.clicked.connect(self._clicked)
         self.doubleClicked.connect(lambda index: self.insert_requested.emit(index.data(ROLE)))
+        self._dressed = None
+        self._dress()
+
+    def _dress(self):
+        """The grid is a tray (2026-12-20, user: the cards were not told apart from the ground): its floor
+        one step darker than the page, a fine line round it, the cards painted on it by the delegate."""
+        colours = tray_colours()
+        if colours != self._dressed:
+            self._dressed = colours
+            self.setStyleSheet(tray_sheet('QListView#vaultGrid', colours))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.PaletteChange) and getattr(self, '_dressed', None) is not None:
+            self._dress()             # the theme changed while the page is open
 
     def setModel(self, model):
         super().setModel(model)
@@ -495,6 +515,7 @@ class VaultGrid(QListView):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._dress()
         self._fit()
 
     def hideEvent(self, event):

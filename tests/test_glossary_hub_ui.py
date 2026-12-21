@@ -79,11 +79,10 @@ def page(tmp_path, monkeypatch):
 def test_hub_lists_previews_and_installs_into_a_new_library(page):
     page.hub_button.click()
     panel = page.hub_panel
-    assert page.page_stack.currentWidget() is page.hub_page and page.hub_tab_button.isChecked()
+    assert page.current_page() == 'hub'
     _wait(lambda: len(panel.cards) == 1)
     card = panel.cards[0]
     assert card.title.text() == "原神（至冬 7.x）" and "GitCode" in panel.source.text()
-    assert "1" in page.hub_tab_button.count()  # the tab shows how many community libraries exist
     assert card.primary.isEnabled() and not card.remove_button.isVisibleTo(card)
     card.primary.click()
     _wait(lambda: panel.preview is not None)

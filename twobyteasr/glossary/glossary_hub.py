@@ -349,16 +349,18 @@ def mark_share_prompt_done(library_key: str, legacy=None) -> None:
     _write_prompts(state, legacy)
 
 
-# The term library's 「第一次用？」 three-step strip (2026-11-03), shown until dismissed.
-def term_guide_done(legacy=None) -> bool:
-    return bool(_read_prompts(legacy).get("term_guide_done"))
+# Short or common words the user was asked about and kept (2026-12-21): not asked about again.
+def kept_words(library_key: str, legacy=None) -> frozenset[str]:
+    kept = _read_prompts(legacy).get("kept_words")
+    return frozenset((kept.get(str(library_key)) or ()) if isinstance(kept, dict) else ())
 
 
-def mark_term_guide_done(legacy=None) -> None:
+def keep_words(library_key: str, words: Iterable[str], legacy=None) -> None:
     state = _read_prompts(legacy)
-    if not state.get("term_guide_done"):
-        state["term_guide_done"] = True
-        _write_prompts(state, legacy)
+    kept = state.get("kept_words") if isinstance(state.get("kept_words"), dict) else {}
+    kept[str(library_key)] = sorted({*(kept.get(str(library_key)) or ()), *map(str, words)})
+    state["kept_words"] = kept
+    _write_prompts(state, legacy)
 
 
 def _write_prompts(state: dict, legacy=None) -> None:

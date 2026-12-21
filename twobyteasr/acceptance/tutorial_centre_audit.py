@@ -4,14 +4,15 @@ from pathlib import Path
 
 
 def run(window, output, check):
-    from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QSize, QTimer, Qt
+    from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QTimer, Qt
     from PySide6.QtGui import QWheelEvent
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QPushButton
     from ..app import onboarding, newbie_tasks, tutorial_chapters
     from ..app.help_menu import CuteMenu
     from ..app.home_tour import GuidedTour, TourStep
-    from ..app.tutorial_centre import TutorialCentre
+    from ..app import film_recipes
+    from ..app.film_parts import AskCard
     from ..design.theme_manager import apply_theme
     from ..i18n import save_language as set_language
     app=QApplication.instance(); output=Path(output)
@@ -55,13 +56,11 @@ def run(window, output, check):
     window._first_run_downloads=None;window._tutorial_plan_chosen=True
     set_language('zh')
     entry = {}
+    def film_page():
+        """2026-12-21: 新手教学 is a page of the window, no longer a dialog over it."""
+        page = window.built_page('film')
+        return page if page is not None and window.pages.currentWidget() is page else None
     def visit_help():
-        centre = next((dialog for dialog in window.findChildren(TutorialCentre) if dialog.isVisible()), None)
-        if centre is not None:
-            entry['cards'] = len(centre.cards)
-            centre.reject()
-            entry_timer.stop()
-            return
         menu = next((popup for popup in window.findChildren(CuteMenu) if popup.isVisible()), None)
         if menu is None:
             return
@@ -70,84 +69,55 @@ def run(window, output, check):
         if action is not None:
             action.trigger()
         menu.close()
+        entry_timer.stop()
     entry_timer = QTimer(window)
     entry_timer.timeout.connect(visit_help)
     entry_timer.start(50)
     window.help_button.click()
-    check('Help describes the tutorial question cards', entry.get('caption') == '搜索问题，跟着示范练习')
-    until(lambda: 'cards' in entry, 10)
-    check('Help opens the production tutorial centre', entry['cards'] == 6)
-    until(lambda: not any(dialog.isVisible() for dialog in window.findChildren(TutorialCentre)), 5)
+    check('Help describes the tutorial page', entry.get('caption') == '照着你手上这支片，一步一步做')
+    until(lambda: film_page() is not None, 10)
     entry_timer.deleteLater()
+    page = film_page()
+    until(lambda: page.kind_cards or page.cards, 10)
 
-    original_geometry = window.geometry()
-    room = window.screen().availableGeometry().size()
-    window.resize(QSize(2190, 1200).boundedTo(room))
-    settle(.25)
-    wide = TutorialCentre(window)
-    wide.show()
-    settle(.45)
-    bounds = TutorialCentre.open_size(window)
-    check('wide tutorial uses the main window width and fits its content',
-          wide.width() == bounds.width()
-          and wide.minimumHeight() <= wide.height() <= bounds.height())
-    card = wide.cards['timeline']
-    tallest = max(item.heightForWidth(item.width()) for item in wide.cards.values())
-    check('wide question card follows its content height',
-          card.height() <= tallest + 2 and not hasattr(card, 'learn_label'))
-    if wide._fitted_height(bounds) < bounds.height():
-        holder, viewport = wide.scroll.widget(), wide.scroll.viewport()
-        check('wide tutorial fits its pills without excess space',
-              holder.height() <= viewport.height() + 1
-              and viewport.height() - wide._flow.parentWidget().geometry().bottom() <= wide._px(24))
-    shot(wide, 'centre-wide')
-    wide.search.setText('红线')
+    for theme in ('sand', 'midnight'):
+        apply_theme(theme, app)
+        settle(.35)
+        page.show_now()
+        until(lambda: page.kind_cards or page.cards, 10)
+        if page.cards:
+            shot(window, 'film-' + theme)
+            check('a film shows its five steps ' + theme, len(page.cards) == 5)
+            page.ask_kind()
+            settle(.2)
+        check('six kinds of film ' + theme, [card.text() for card in page.kind_cards] == [kind.name for kind in film_recipes.KINDS])
+        for at, kind in enumerate(film_recipes.KINDS):
+            QTest.mouseClick(page.kind_cards[at], Qt.LeftButton, pos=page.kind_cards[at].rect().center())
+            settle(.12)
+            check('kind shows its steps ' + theme + ' ' + kind.key, page.kind == kind.key
+                  and [cell.text() for cell in page.cells] == [step.title for step in kind.steps])
+        shot(window, 'kinds-' + theme)
+        page.find.setFocus()
+        page._find()
+        settle(.2)
+        check('every demonstration is listed ' + theme,
+              len([card for card in page.findChildren(AskCard) if card.isVisible()]) == len(tutorial_chapters.CATALOG))
+        page.find.setText('红线')
+        page._find()
+        settle(.2)
+        check('search finds by everyday words ' + theme, page.found == ['timeline'])
+        shot(window, 'search-' + theme)
+        page.close_button.click()
+        settle(.2)
+        check('back to the page after a search ' + theme, not page.finding and film_page() is page)
+    set_language('en')
+    settle(.5)
+    shot(window, 'film-english')
+    set_language('zh')
+    settle(.3)
+    page.close_button.click()
     settle(.2)
-    check('wide search returns only the compact timeline card',
-          [key for key, item in {**wide.cards, **wide.pills}.items() if item.isVisibleTo(wide)] == ['timeline']
-          and card.height() <= card.heightForWidth(card.width()) + 2)
-    shot(wide, 'centre-wide-search')
-    wide.reject()
-    until(lambda: not wide.isVisible())
-    wide.deleteLater()
-    window.setGeometry(original_geometry)
-    settle(.25)
-
-    for theme in ('sand','midnight'):
-        apply_theme(theme,app);set_language('zh');settle(.35)
-        centre=TutorialCentre(window);centre.resize(1100,760);centre.show();settle(.3)
-        # 2026-11-27 (draft B 「我想…」): every chapter is one question, six cards and the rest pills.
-        keys=[chapter.id for chapter in tutorial_chapters.CATALOG]
-        check('every chapter is one question '+theme,sorted([*centre.cards,*centre.pills])==sorted(keys)
-              and len(centre.cards)==6 and not any(c.soon for c in tutorial_chapters.CATALOG))
-        shot(centre,'centre-'+theme)
-        entrance = getattr(centre, '_entrance_motion', None)
-        until(lambda: entrance is None or entrance.currentTime() >= entrance.duration(), 5)
-        QApplication.setActiveWindow(centre)
-        card = centre.cards['timeline']
-        QTest.mouseClick(card, Qt.LeftButton, pos=card.rect().center(), delay=50)
-        (output/f'card-click-{theme}.json').write_text(json.dumps(dict(
-            active=centre.isActiveWindow(), visible=card.isVisible(), enabled=card.isEnabled(),
-            selected=centre.pick, detail_visible=centre.detail_page.isVisible(),
-            detail_x=centre.detail_page.pos().x())), 'utf8')
-        check('actual card click opens its details '+theme,
-              centre.detail_page.isVisible() and centre.pick=='timeline')
-        until(lambda: centre.detail_page.pos().x()==0, 5)
-        check('details slide reaches its final position '+theme,centre.detail_page.pos().x()==0)
-        shot(centre,'centre-detail-'+theme);centre.close_detail()
-        if os.environ.get('TWOBYTEASR_ROUND_REGION') == '1':
-            check('native Windows rounded tutorial ' + theme, _has_rounded_region(centre))
-        for key in keys:
-            centre.open_detail(key);settle(.02)
-            check('chapter opens and can start '+theme+' '+key,centre.start_button.isEnabled() and centre.pick==key)
-            centre.close_detail()
-        centre.search.setText('红线');settle(.15)
-        check('search finds by everyday words '+theme,[k for k,w in {**centre.cards,**centre.pills}.items() if w.isVisibleTo(centre)]==['timeline'])
-        shot(centre,'search-'+theme);centre.search.clear()
-        centre.reject();until(lambda:not centre.isVisible());centre.deleteLater();settle()
-    set_language('en');centre=TutorialCentre(window);centre.resize(1100,760);centre.show();settle(.2)
-    shot(centre,'centre-english');centre.open_detail('render');settle(.6);shot(centre,'centre-detail-english')
-    centre.reject();until(lambda:not centre.isVisible());centre.deleteLater();set_language('zh');settle()
+    check('closing leads home', film_page() is None)
     # A missing step returns the window; the real escape route works for required teaching.
     t=GuidedTour(window,[TourStep('等待一张不会出现的页面',lambda:None,ready=lambda:False)])
     t.set_required(True);t.start();until(lambda:t.mode=='away',8)
@@ -158,11 +128,6 @@ def run(window, output, check):
     t.set_required(True);t.start();until(lambda:t.mode=='shown')
     QApplication.setActiveWindow(window);window.setFocus();QTest.keyClick(window,Qt.Key_Escape);settle()
     check('required visible tutorial Escape exits',t.mode=='closed' and GuidedTour.live==0)
-    def dismiss_completed_centre():
-        for centre in window.findChildren(TutorialCentre):
-            if centre.isVisible():
-                shot(centre,'after-first-centre');centre.reject()
-    centre_watcher=QTimer(window);centre_watcher.timeout.connect(dismiss_completed_centre);centre_watcher.start(80)
     def observe():
         page=window.built_page('studio');editor=getattr(page,'subtitle_edit_input',None);draft=getattr(page,'_caption_draft',None)
         current=active()
@@ -172,7 +137,7 @@ def run(window, output, check):
             cursor=editor.textCursor().position() if editor else None,draft_id=getattr(getattr(draft,'target',None),'cue_id',None))
         if current is not None:
             target=current._raw_target(current.index);widget=target[0] if isinstance(target,tuple) else target
-            state.update(stuck=current._stuck,ready=current._is_ready(current.index),covered=current._covered(current.index),
+            state.update(stuck=current._stuck,floating=current.floating,ready=current._is_ready(current.index),covered=current._covered(current.index),
                 target_type=type(widget).__name__,target_visible=widget.isVisible() if widget is not None else None,
                 project_path=str(getattr(page,'project_path','')),current_page=type(window.pages.currentWidget()).__name__)
             if widget is not None:
@@ -188,7 +153,7 @@ def run(window, output, check):
         key=chapter.id
         if os.environ.get('TWOBYTEASR_TUTORIAL_ONLY') and key!=os.environ['TWOBYTEASR_TUTORIAL_ONLY']:continue
         if key=='first':
-            # Completion opens the real centre asynchronously; dismiss it after capturing it.
+            # Completion shows the page of 新手教学 (checked below).
             pass
         window._start_home_tour(key);until(lambda:active() is not None)
         tour=active();tour.voice.set_muted(True) if hasattr(tour.voice,'set_muted') else None
@@ -204,6 +169,12 @@ def run(window, output, check):
             index=tour.index;step=tour._step()
             if index not in seen:
                 seen.add(index);records.append(dict(chapter=key,index=index,text=tour._text_source))
+                if key=='speakers' and index==2 and not tour.floating:
+                    manager=window.__dict__.get('_tutorial_speakers')
+                    target=tour._raw_target(index)
+                    widget=target[0] if isinstance(target,tuple) else target
+                    check('speaker practice shares the child overlay window',manager is not None
+                          and not manager.isWindow() and widget is not None and widget.window() is window)
                 (output/'tutorial-steps.json').write_text(json.dumps(records,ensure_ascii=False,indent=2),'utf8')
                 if index in (0,len(tour.steps)//2,len(tour.steps)-1):
                     shot(window,f'chapter-{key}-{index:02}-target');shot(tour,f'chapter-{key}-{index:02}')
@@ -227,10 +198,10 @@ def run(window, output, check):
         check('chapter completion recorded '+key,key in onboarding.load_state().get('chapters_done',[]))
         check('tutorial live count released '+key,GuidedTour.live==0)
         settle(.9)
-        for centre in window.findChildren(TutorialCentre):
-            if centre.isVisible():shot(centre,'after-first-centre');centre.reject()
+        if key == 'first':
+            check('the first tutorial ends on the page of 新手教学', film_page() is not None)
+            shot(window, 'after-first-page')
         settle()
-    centre_watcher.stop();centre_watcher.deleteLater()
     observer.stop();observer.deleteLater()
     expected={os.environ['TWOBYTEASR_TUTORIAL_ONLY']} if os.environ.get('TWOBYTEASR_TUTORIAL_ONLY') else set(tutorial_chapters.BY_ID)
     check('requested chapter completions persisted',set(onboarding.load_state().get('chapters_done',[]))==expected)
@@ -238,29 +209,4 @@ def run(window, output, check):
     check('throwaway glossary removed','_tutorial_terms_library' not in window.__dict__)
     check('demo chat removed','_tutorial_bunny' not in window.__dict__)
     check('real action records once',newbie_tasks.mark('review') and not newbie_tasks.mark('review'))
-    centre=TutorialCentre(window,tab='tasks');centre.resize(1100,760);centre.show();settle(.2)
-    check('task progress reloads',centre.tasks_done=={'review'})
-    shot(centre,'tasks-completed');centre.reject();until(lambda:not centre.isVisible());centre.deleteLater()
     (output/'tutorial-steps.json').write_text(json.dumps(records,ensure_ascii=False,indent=2),'utf8')
-
-
-def _has_rounded_region(widget):
-    """Check the actual Windows window shape when the Windows 10 fallback is forced."""
-    import ctypes
-    from ctypes import wintypes
-
-    user = ctypes.windll.user32
-    gdi = ctypes.windll.gdi32
-    gdi.CreateRectRgn.restype = wintypes.HRGN
-    gdi.DeleteObject.argtypes = [wintypes.HANDLE]
-    gdi.PtInRegion.argtypes = [wintypes.HRGN, ctypes.c_int, ctypes.c_int]
-    user.GetWindowRgn.argtypes = [wintypes.HWND, wintypes.HRGN]
-    region = gdi.CreateRectRgn(0, 0, 0, 0)
-    if not region:
-        return False
-    try:
-        return (user.GetWindowRgn(widget.winId(), region) > 0
-                and not gdi.PtInRegion(region, 0, 0)
-                and bool(gdi.PtInRegion(region, 40, 40)))
-    finally:
-        gdi.DeleteObject(region)

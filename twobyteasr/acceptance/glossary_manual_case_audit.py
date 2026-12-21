@@ -70,9 +70,12 @@ def start(window, output):
                       all(any(row['from'] == row['to'] == old for row in initial) for old in desired))
                 shot('glossary-real-lowercase-before-manual-input')
                 for old, canonical in desired.items():
-                    page.term_alias_editor.clear()
-                    page.term_editor.setText(canonical)
-                    click(page.add_term_button)
+                    # A word already remembered in another case is changed on its card (2026-12-21).
+                    row = next(row for row in window.legacy.learned_mappings_for_game(library_id)
+                               if row['from'] == row['to'] == old)
+                    page._show_edit_sheet(row)
+                    page.edit_canonical.setText(canonical)
+                    click(page.edit_save_button)
                     rows = window.legacy.learned_mappings_for_game(library_id)
                     check('manual reentry persisted ' + canonical,
                           any(row['from'] == row['to'] == canonical for row in rows))

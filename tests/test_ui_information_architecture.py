@@ -4,6 +4,7 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import pytest
 from PySide6.QtCore import QPoint, QRect, Qt  # noqa: E402
 from PySide6.QtGui import QImage, QPainter  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
@@ -135,91 +136,61 @@ def test_home_keeps_only_ai_smart_segmentation_tile(monkeypatch):
         monkeypatch.setattr(f"{module}.resolve_api_key", lambda _stage: ("", "missing"))
         monkeypatch.setattr(f"{module}.read_api_key", lambda *_args, **_kwargs: ("", "missing"))
     win._refresh_ai_summary()
-    assert win.setting_tiles["ai"].summary_label.text() == "选择 API 厂商、模型并填写 API Key"
+    assert win.setting_tiles["ai"].service_label.text() == "还没接上文字 AI"
     win.close()
 
 
-def test_home_recognition_cards_use_tall_window_space_without_moving_action_bar():
-    app = _app()
-    win = _window()
-    win.show()
-    win.resize(1320, 740)
-    app.processEvents()
-    compact_height = win.recognition_plan.cards["primary"].height()
-
-    win.resize(1500, 1000)
-    app.processEvents()
-    tall_height = win.recognition_plan.cards["primary"].height()
-
-    # Home C′ (2026-10-17): the row takes its size hint between the tier height
-    # and +48 px (a wrapped recovery button); taller windows add a little.
-    # 2026-11-10 (user: the right card ended above the Studio card): the row
-    # also takes the card's spare height, so both columns end on one line.
-    assert win.recognition_plan.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Expanding
-    assert all(
-        card.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Preferred
-        for card in win.recognition_plan.cards.values()
-    )
-    assert tall_height >= compact_height
-    assert win.bottom_bar.isVisible()
-    assert not win.settings_scroll.isAncestorOf(win.bottom_bar)
-    win.close()
-
-
-def test_home_columns_end_on_one_line_and_roomy_cards_grow_their_type():
-    """2026-11-10 (user): the right card ended above the Studio card, and on
-    wide windows the model names stayed small in roomy cards."""
+@pytest.mark.parametrize("size", [(1320, 740), (1500, 1000)])
+def test_home_columns_end_on_one_line_above_the_action_bar(size):
+    """2026-11-10 (user): the right column ended above the Studio card."""
     from PySide6.QtCore import QPoint
     app = _app()
     win = _window()
     win.show()
-    win.resize(1500, 1000)
+    win.resize(*size)
     for _ in range(5):
         app.processEvents()
     viewport = win.settings_scroll.viewport()
-    right = win.home_settings_card
-    right_bottom = right.mapTo(viewport, QPoint(0, right.height())).y()
-    left = win.studio_entry_card
-    if right_bottom <= viewport.height():
-        assert abs(left.geometry().bottom() + 1 - right_bottom) <= 1
-    plan = win.recognition_plan
-    if plan._responsive_profile == "extra_large":
-        scale = plan._type_scale()
-        assert 1.0 <= scale <= 1.4
-        assert all(card._type_scale == plan._type_scale_now for card in plan.cards.values())
+    assert win.bottom_bar.isVisible() and not win.settings_scroll.isAncestorOf(win.bottom_bar)
+    left, last = win.studio_entry_card, win.home_frames[-1]
+    bottom = last.mapTo(viewport, QPoint(0, last.height())).y()
+    if bottom <= viewport.height():
+        assert abs(left.mapTo(viewport, QPoint(0, left.height())).y() - bottom) <= 1
     win.close()
 
 
-def test_home_content_profile_and_batch_glossary_share_tall_space():
+def test_home_blocks_share_their_edges_and_a_tall_window():
+    """2026-12-20 (user): the blocks of the right column line up; the model cards sit inside theirs."""
+    from PySide6.QtCore import QPoint
     app = _app()
     win = _window()
     win.show()
     win.resize(1320, 740)
     app.processEvents()
-
-    assert win.content_profile_card.objectName() == "homeContentProfile"
-    assert win.batch_glossary_card.objectName() == "homeBatchGlossary"
-    compact_profile_height = win.content_profile_card.height()
-    compact_glossary_height = win.batch_glossary_card.height()
+    blocks = list(win.home_frames)
+    assert blocks[0].isAncestorOf(win.recognition_plan) and blocks[0].isAncestorOf(win.plan_controls)
     assert win.content_profile_card.isAncestorOf(win.batch_glossary_card)
-    assert win.batch_glossary_card.x() >= 0
-    assert win.batch_glossary_card.y() >= 0
+    win.resize(1500, 1000)
+    for _ in range(5):
+        app.processEvents()
+    assert len({block.mapTo(win, QPoint(0, 0)).x() for block in blocks}) == 1
+    assert len({block.width() for block in blocks}) == 1
+    tops = [block.mapTo(win, QPoint(0, 0)).y() for block in blocks]
+    assert tops == sorted(tops)
+    # The offscreen desktop keeps the window small; its cards are never lower than the tightest measure.
+    from twobyteasr.app.home_rhythm import SNUG
+    assert win.recognition_plan.cards["primary"].height() >= SNUG.card
+    win.close()
 
+
+def test_home_glossary_state_names_the_chosen_glossaries():
+    _app()
+    win = _window()
     win._enabled_glossary_ids = lambda: []
+    win.terms.setChecked(False)
     win._refresh_glossary_chips()
     assert win.batch_glossary_status.text() == "术语增强 OFF"
-    assert win.add_glossary_button.text() == "管理术语库"
-
-    win._enabled_glossary_ids = lambda: ["genshin", "zzz"]
-    win._glossary_display_name = lambda value: {"genshin": "原神", "zzz": "绝区零"}[value]
-    win._refresh_glossary_chips()
-    assert win.batch_glossary_status.text() == "术语增强 ON\n已绑定：原神、绝区零"
-    assert win.add_glossary_button.text() == "管理术语库"
-
-    win.resize(1500, 1000)
-    app.processEvents()
-    assert win.content_profile_card.height() > compact_profile_height
-    assert win.batch_glossary_card.height() >= compact_glossary_height
+    assert win.add_glossary_button.text() == "管理词库"
     win.close()
 
 
@@ -324,27 +295,16 @@ def test_term_library_uses_structured_table_and_adaptive_category_badges():
         for row in range(model.rowCount())
         for column in range(model.columnCount())
     )
-    assert dialog.library_sidebar.objectName() == "termLibrarySidebar"
-    assert dialog.library_content.objectName() == "termLibraryContent"
-    assert dialog.library_footer.parentWidget() is dialog.library_content
-    assert dialog.sidebar_new_button.text() == "新建"
-    assert dialog.sidebar_search_button.toolTip() == "搜索我的词库"
-    # 2026-10-17 redesign: 「我的词库」/「线上词库」 tabs; the duplicate sync line left the sidebar.
-    assert dialog.hub_tab_button.text() == "线上词库"
+    # 2026-12-21, one box: left the libraries, right the chosen one with its box above its words
+    assert dialog.library_sidebar.isAncestorOf(dialog.game_list) and dialog.library_card.isAncestorOf(dialog.listing)
+    assert dialog.sidebar_new_button.text() == "新建词库" and dialog.hub_button.text() == "用别人做好的"
     assert dialog.page_stack.currentWidget() is dialog.mine_page
-    assert dialog.official_stats.text().endswith(("条参考", "references"))
-    content_body_layout = dialog.learned_title.parentWidget().layout()
-    tools_index = next(
-        index
-        for index in range(content_body_layout.count())
-        if content_body_layout.itemAt(index).layout() is dialog.term_tools_layout
-    )
-    assert tools_index < content_body_layout.indexOf(dialog.listing)
-    # 统一搜索常显；状态切换按钮驱动 filter_status，分类下拉保留为筛选状态但不显示
+    rows = dialog.library_content.layout()
+    assert -1 < rows.indexOf(dialog.word_box) < rows.indexOf(dialog.nod_strip) < rows.indexOf(dialog.listing.parentWidget())
+    # 搜索常显；分类和状态在「全部分类」里，下拉只存着选了什么
     assert not dialog.search.isHidden()
-    assert dialog.filter_category.count() >= 1 and dialog.filter_category.isHidden()
-    assert dialog.filter_status.count() == 4 and dialog.filter_status.isHidden()
-    assert list(dialog.status_buttons) == ["", "confirmed", "reference", "hidden"]
+    assert dialog.filter_category.count() >= 1 and dialog.filter_category.isHidden() and dialog.filter_status.isHidden()
+    assert dialog.filter_button.text() == "全部分类" and dialog.language_button.text() == "只看原文"
     from twobyteasr.design.glossary_page_qss import build_glossary_page_qss
     from twobyteasr.design.ui_theme import theme_definition
     assert "QListView#termCardView" in build_glossary_page_qss(theme_definition("grape"))

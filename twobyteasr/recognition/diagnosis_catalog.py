@@ -17,7 +17,7 @@ from dataclasses import dataclass
 ACTION_LABELS = {
     "ai_settings": "设置 AI 与 API Key…",
     "cloud_asr_setup": "配置在线识别服务…",
-    "choose_plan": "更换识别方案…",
+    "choose_plan": "换一套搭配…",
     "pick_primary": "选择主力转写模型…",
     "pick_timeline": "选择字幕时间轴模型…",
     "pick_review": "选择文字复核模型…",
@@ -87,7 +87,7 @@ PIPELINE_OVERVIEW = """\
 
 几个概念：
 - 文字 AI 的 API Key 在「设置 → AI 模型与密钥」；AI 校对和 AI 断句共用。没有 Key 时这两步改用本地规则，任务照样完成，但字幕断句与错字处理会差一些。
-- 在线识别服务（MOSS Pro、Qwen 在线识别等）的 Key 是另一套，在首页「识别方案」里配置。
+- 在线识别服务（MOSS Pro、Qwen 在线识别等）的 Key 是另一套，在首页点模型卡上的「配置 API」填。
 - 「联网核验」是可选的术语联网查证，没配置或服务商不支持时只是没执行，不影响字幕。
 - 任务报告 JSON 里：status 是总状态；result.error 是失败原因；stages[] 是每一步的状态与耗时；events[] 是详细事件（带 fallback / failed / rejected 的多半是问题）；review_items[] 是需要人工检查的字幕；settings 是这次实际用的模型与开关（不含 API Key）。
 - 读报告时要注意：失败的任务 review_items 是空的，原因只在 result.error、stages[] 和 events[]；settings 里没有语言，语言看 TASK_LANGUAGE 事件（requested 是用户选的，disagrees_with_transcript 表示识别出的文字其实是另一种语言）；没填 Key 和手动关掉 AI 在报告里看起来一样（enable_ai_polish / use_ai_grouping = false，polish_provider = disabled）；报告不记录程序版本；开跑前就失败（环境检查、缺模型、没有 NVIDIA、云端识别没配置）的任务没有报告，只有一句错误。
@@ -353,7 +353,7 @@ ISSUES: dict[str, KnownIssue] = _issues(
         "cloud_asr_quota", "asr", "blocker", "在线识别服务余额不足或欠费",
         "错误里有 Arrearage、欠费、余额不足、insufficient balance、quota、402。",
         "在线识别按时长收费，账户余额用完或欠费后服务商拒绝请求。",
-        "到服务商控制台充值后再识别；或者先改用本机识别方案。",
+        "到服务商控制台充值后再识别；或者先改用本机的模型。",
         actions=("cloud_asr_setup", "choose_plan"),
         supersedes=("cloud_asr_failed", "worker_crashed", "unknown_failure"),
         short="在线识别服务的余额不足或已欠费。",
@@ -899,7 +899,7 @@ ISSUES: dict[str, KnownIssue] = _issues(
         "settings_warnings", "settings", "tip", "设置文件里有读不懂的项目",
         "报告的 settings.config_warnings 不是空的。",
         "设置文件里有旧版本留下或手动改坏的项目，软件用了默认值代替。",
-        "一般不影响识别；如果识别方案和你选的不一样，在首页重新选一次方案即可。",
+        "一般不影响识别；如果首页的模型和你选的不一样，重新选一次即可。",
         actions=("choose_plan",),
     ),
     KnownIssue(

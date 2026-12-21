@@ -365,7 +365,7 @@ def start(window, out):
                 pump(.8)
             plan.update(note='cancel', label='glossary-build')
             before = len(_submits)
-            press(library.ai_menu_button)  # 2026-10-17: the AI actions live in 「AI 更新 ▾」
+            press(library.word_box.web_button)  # 「让 AI 上网找」 opens the AI actions
             pump(.3)
             press(library.ai_full_button)
             wait(lambda: notes_at('glossary-build'), 10)

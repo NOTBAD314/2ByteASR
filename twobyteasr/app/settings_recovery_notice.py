@@ -28,7 +28,7 @@ def own_files():
         Path(studio_data_root()) / 'style-presets.json': '字幕样式预设',
         Path(studio_data_root()) / 'motion-presets.json': '动画预设',
         Path(_user_preset_path()): '导出预设',
-        Path(project_profiles_path()): '识别方案',
+        Path(project_profiles_path()): '我的搭配',
         Path(styles_path()): '译文语气',
         Path(store_path()): '兔白的记忆',
     }

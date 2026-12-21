@@ -196,6 +196,7 @@ class Engine:
             self.close()
             raise EngineError(reason)
         self.device = str(header.get('device') or '')
+        self.stream_supported = bool(header.get('nvdec'))
         self.batch_supported = bool(header.get('batch'))
         self.batch_size = max(1, min(16, int(header.get('batch_size', 3))))
         self.resized_output = bool(header.get('resized_output'))
@@ -357,6 +358,7 @@ class Engine:
         self._viewport = self._last_view_seed = None
         self._light, self._side, self._steady, self._probe = light, side, 0, None
         self._thumb = None
+        self._stable_seed = (rgb, alpha)
         self._cuts([rgb])
         self._area = int(np.count_nonzero(np.asarray(alpha) > 127))
         if light and self._enter_view(rgb, alpha):
@@ -431,6 +433,13 @@ class Engine:
         return counts/counts.sum()
 
     def next_batch(self, images, *, output_size=None, with_reasons=False):
+        from .mask_stability import guarded_batch
+        if (with_reasons and hasattr(self, '_stable_seed')
+                and (not output_size or tuple(output_size) == images[0].shape[1::-1])):
+            return guarded_batch(self, images, output_size)
+        return self._model_batch(images, output_size=output_size, with_reasons=with_reasons)
+
+    def _model_batch(self, images, *, output_size=None, with_reasons=False):
         from .mask_alpha_region import AlphaRegion
         w, h = images[0].shape[1::-1]
         native = not output_size or tuple(output_size) == (w, h)
@@ -559,6 +568,7 @@ class Engine:
         return np.frombuffer(body, np.uint8).reshape(h, w), bool(reply.get('present', True))
 
     def end(self):
+        self._stable_seed = None
         self._viewport = self._last_view_seed = None
         self._steady, self._thumb, self._probe = 0, None, None
         if self.process is not None and self.process.poll() is None:

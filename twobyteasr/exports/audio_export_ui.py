@@ -11,25 +11,39 @@ import time
 import traceback
 import uuid
 
-from PySide6.QtCore import Signal, QSignalBlocker, Qt
-from PySide6.QtWidgets import QGroupBox, QFormLayout, QLabel
-from ..design.studio_theme import StudioComboBox
+from PySide6.QtCore import Signal, QSignalBlocker
+from PySide6.QtWidgets import QHBoxLayout, QLabel
+from ..design.combo_items import choice_enabled, set_choice_enabled
 from ..i18n import tr, bind_text
 from .audio_delivery import FORMATS, format_capabilities
+from .export_plates import ExportChoiceBox, ExportFrame
+from .export_setup_widgets import PresetChips, captioned, show_field
 from .studio_render import RenderSettings, RenderJob, run_render_job, export_progress
 
 
-class AudioExportControls(QGroupBox):
+class AudioFormats(ExportFrame):
+    """Which kind of sound file, as tiles with what each is good for."""
+
+    NOTES = {'mp3': '哪里都能放', 'wav': '无损，文件最大', 'm4a': '手机和剪辑软件', 'flac': '无损，文件较小',
+             'ogg': '游戏和网页', 'opus': '同样大小更清楚'}
+
+    def __init__(self, workspace):
+        super().__init__('格式')
+        self.tiles = PresetChips(workspace.extension, most=3, notes=self.NOTES)
+        self.rows.addWidget(self.tiles, 1)
+        self.hide()
+
+
+class AudioExportControls(ExportFrame):
     capabilities_ready = Signal(object)
 
     def __init__(self, workspace):
-        super().__init__(tr('音频输出设置'))
+        super().__init__('声音')
         self.workspace=workspace
         self.capabilities=None
         self.scanning=False
-        self.form=QFormLayout(self)
         def combo(items):
-            control=StudioComboBox()
+            control=ExportChoiceBox()
             for label,value in items:control.addItem(tr(label),value)
             control.currentIndexChanged.connect(self.update_settings)
             return control
@@ -38,11 +52,14 @@ class AudioExportControls(QGroupBox):
         self.rate=combo([('跟随工程音源',0),('32000 Hz',32000),('44100 Hz',44100),('48000 Hz',48000),('96000 Hz',96000)])
         self.channels=combo([('跟随混音',0),('单声道',1),('立体声',2)])
         self.depth=combo([('16 bit',16),('24 bit',24),('32 bit PCM',32)])
-        self.form.addRow(tr('码率'),self.bitrate)
-        self.form.addRow(tr('采样率'),self.rate)
-        self.form.addRow(tr('声道'),self.channels)
-        self.form.addRow(tr('位深'),self.depth)
-        self.note=QLabel();self.note.setWordWrap(True);self.form.addRow(self.note)
+        cells=QHBoxLayout();cells.setSpacing(10)
+        # 码率 or 位深, whichever the format has, stands in the same place.
+        for caption,field in (('码率',self.bitrate),('位深',self.depth),('采样率',self.rate),('声道',self.channels)):
+            cells.addWidget(captioned(caption,field),1)
+        self.rows.addLayout(cells,1)
+        self.note=QLabel();self.note.setObjectName('exportHint');self.note.setWordWrap(True)
+        self.note.setContentsMargins(16,0,12,2)
+        self.rows.addWidget(self.note)
         self.capabilities_ready.connect(self.accept_capabilities)
         self.hide()
 
@@ -68,15 +85,15 @@ class AudioExportControls(QGroupBox):
         name=w.extension.currentData()
         if name not in FORMATS:return
         lossless=name in {'wav','flac'}
-        self.form.setRowVisible(self.bitrate,not lossless)
-        self.form.setRowVisible(self.depth,lossless)
+        show_field(self.bitrate,not lossless)
+        show_field(self.depth,lossless)
         for i in range(self.rate.count()):
             value=self.rate.itemData(i)
             enabled=not (name in {'mp3','ogg'} and value>48000 or name=='opus' and value not in (0,48000))
-            self.rate.model().item(i).setEnabled(enabled)
-        if not self.rate.model().item(self.rate.currentIndex()).isEnabled():
+            set_choice_enabled(self.rate,i,enabled)
+        if not choice_enabled(self.rate,self.rate.currentIndex()):
             self.rate.setCurrentIndex(0)
-        self.depth.model().item(2).setEnabled(name=='wav')
+        set_choice_enabled(self.depth,2,name=='wav')
         if name=='flac' and self.depth.currentData()==32:self.depth.setCurrentIndex(1)
         status=(self.capabilities or {}).get(name,{})
         ok=bool(status.get('available'))
@@ -103,39 +120,47 @@ def is_audio(workspace):
     return hasattr(workspace,'output_kind') and workspace.output_kind.currentData()=='audio'
 
 
-def change_mode(workspace):
-    w=workspace
-    audio=is_audio(w)
+VIDEO_CONTAINERS=(('MP4','mp4'),('MKV','mkv'),('MOV','mov'),('WebM / AV1','webm'))
+
+
+def _fill_containers(w,audio):
+    """The list holds the containers of one kind; each kind remembers its own choice."""
+    items=[(label,key) for key,(label,*_) in FORMATS.items()] if audio else list(VIDEO_CONTAINERS)
+    if [w.extension.itemData(i) for i in range(w.extension.count())]==[key for _label,key in items]:return
+    chosen=w.__dict__.setdefault('_container_of_kind',{})
+    chosen[not audio]=w.extension.currentData()
     with QSignalBlocker(w.extension):
         w.extension.clear()
-        for label,name in ([(label,key) for key,(label,*_) in FORMATS.items()] if audio else
-                           [('MP4','mp4'),('MKV','mkv'),('MOV','mov'),('WebM / AV1','webm')]):
-            w.extension.addItem(label,name)
-    w.video_group.setVisible(not audio);w.video_audio_group.setVisible(not audio)
-    w.subtitle_file_group.setVisible(not audio)
-    w.audio_delivery.setVisible(audio)
-    w.advanced_button.setVisible(not audio)
-    w.advanced_panel.setVisible(not audio and w.advanced_button.isChecked())
-    if hasattr(w, 'advanced_card'): w.advanced_card.setVisible(not audio)
-    w.preview_host.setVisible(not audio)
-    if hasattr(w, 'output_layout_preview') and audio:
-        w.output_layout_preview.hide()
-    for widget in (w.preview_play_button,w.preview_time,w.preview_scrub,w.duration_label):
-        widget.setVisible(not audio)
-    bind_text(w.preview_title,'音频导出范围' if audio else '导出预览')
-    w.preview_panel.layout().setAlignment(Qt.AlignmentFlag.AlignTop)
+        for label,name in items:w.extension.addItem(label,name)
+        w.extension.setCurrentIndex(max(0,w.extension.findData(chosen.get(audio))))
+    w.audio_formats.tiles.sync()
+
+
+def pause_preview(w):
+    if w._preview_widget and callable(getattr(w._preview_widget,'set_paused',None)):
+        w._preview_widget.set_paused(True)
+
+
+def change_mode(workspace):
+    """影片, 音频 or 只要字幕. The picture stays for 音频 as well: it helps to find the in and out points."""
+    w=workspace
+    kind=str(w.output_kind.currentData() or 'video')
+    audio=kind=='audio'
+    if kind!='subtitles':_fill_containers(w,audio)
+    pause_preview(w)
+    if audio:w.output_layout_preview.hide()
+    w.page.show_kind(kind)
+    if kind=='subtitles':return
     w.render_preview_host.setVisible(not audio)
     bind_text(w.processing_title,'正在导出工程音频' if audio else '正在压制字幕视频')
-    bind_text(w.setup_title,'导出工程音频' if audio else '导出字幕视频')
     bind_text(w.export_button,'导出音频' if audio else '开始导出')
     if audio:
-        if w._preview_widget and callable(getattr(w._preview_widget,'set_paused',None)):
-            w._preview_widget.set_paused(True)
         w.audio_delivery.scan()
         w.audio_delivery.update_settings()
     else:
-        w.export_button.setEnabled(True);w.queue_button.setEnabled(True)
         w._container_changed()
+        w._update_range()           # 开始导出 works again unless the range is wrong
+        return
     w._target_changed()
 
 
@@ -166,6 +191,7 @@ def start_audio(workspace):
             raise ValueError('工程没有可听音轨；请检查轨道启用与静音状态。')
     except Exception as exc:
         w._show_failure(str(exc));return
+    pause_preview(w)
     w._advanced_route=False;w._has_composition_stage=False
     w._last_job=job;w._running=True;w._started_at=time.monotonic();w._completion_notified=False;w._last_failure=''
     job.completion_metadata['requested_started_monotonic']=w._started_at

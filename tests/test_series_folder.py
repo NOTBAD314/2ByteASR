@@ -300,7 +300,7 @@ def test_create_card_builds_the_scheme_with_its_own_library(env):
     refresh_finish_checklist(page)
     panel = page.finish_checklist_panel
     texts = _texts(panel)
-    assert "给这个系列建一份方案" in texts and "首页「识别方案」管识别模型，不在这里" in texts
+    assert "给这个系列建一份方案" in texts and "首页「推荐搭配」管识别模型，不在这里" in texts
     name = panel.findChild(QLineEdit, "finishNewSchemeName")
     assert name.text() == "洛克王国"
     combo = panel.findChild(QComboBox, "finishNewSchemeGlossary")

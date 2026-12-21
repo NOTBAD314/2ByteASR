@@ -2,11 +2,11 @@
 
 The page keeps its one table model (``_TermMappingsModel``: one row per
 mapping or reference); this view only paints each row as a compact card, so
-large libraries still create no per-row widget. 2026-11-13 (plan
-2026-11-13-glossary-library-redesign-c): cards keep a fixed height and wrap
-into as many columns as the width allows. A card shows its spelling and
-category, the chosen display language's translation with its state, and the
-actual misrecognitions. Reference and hidden cards keep their 收下 / 恢复 action.
+large libraries still create no per-row widget. Cards keep a fixed height and
+wrap into as many columns as the width allows. 2026-12-21 (draft 甲「一个框」): a
+card is the word and one quiet line, 「常听成 …」 or its category; between them
+the name in the chosen language with its state. A reference word (dashed) and a
+hidden one (faint) have a button.
 """
 from __future__ import annotations
 
@@ -15,15 +15,17 @@ import math
 import zlib
 import os
 from collections import Counter, OrderedDict
-from dataclasses import dataclass
 from html import escape
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, QModelIndex, QPersistentModelIndex, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QEvent, QItemSelectionModel, QMargins, QModelIndex, QPersistentModelIndex, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractItemView, QApplication, QListView, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolTip
 
+from ..design.interface_zoom import px
+from ..design.home_colours import home_colours, mix
+from ..design.plate_paint import plain_font, seen_through
 from ..i18n import current_language, translate
-from ..design.typography import emphasized, weighted_font
+from .glossary_words import category_name
 
 # Hue and saturation per category; categories not listed get a stable hue
 # from their name.  Neutral groups (其他, 术语 ...) stay grey.
@@ -66,16 +68,8 @@ def category_colors(category: str, theme=None) -> tuple[QColor, QColor, QColor]:
     return fill, ink, dot
 
 
-@emphasized
-def avatar_style(name: str, *, radius: int = 10, pixels: int = 14) -> str:
-    """Stylesheet of a library's first-character badge: one stable hue per name."""
-    hue = zlib.crc32(str(name or "").encode("utf-8")) % 360
-    fill = QColor.fromHslF(hue / 360.0, 0.42, 0.46).name()
-    return (f"background:{fill}; color:#ffffff; border-radius:{radius}px; "
-            f"font-size:{pixels}px; font-weight:800;")
-
-
-TRANSLATION_STATES = {"confirmed": "译名已确认", "pending": "译名待确认", "candidate": "AI 候选，待确认", "missing": "缺译名"}
+TRANSLATION_STATES = {"confirmed": "译名已确认", "pending": "译名待确认", "candidate": "AI 找到的，等你确认", "missing": "缺译名"}
+STATUS_WORDS = {"confirmed": "已经记住", "reference": "自带的参考词", "hidden": "藏起来了", "candidate": "等你确认"}
 
 
 def card_parts(row: dict | None) -> dict:
@@ -86,15 +80,15 @@ def card_parts(row: dict | None) -> dict:
     target = str(row.get("target") or source)
     heard = [str(item) for item in (row.get("heard") or ()) if item and str(item) != target]
     if status in ("confirmed", "candidate") and heard:
-        label, chips = "听成", heard
+        label, chips = "常听成", heard
     elif status == "confirmed" and "heard" not in row and source and source != target:
-        label, chips = "听成", [source]
+        label, chips = "常听成", [source]
     else:
         label, chips = "", []
-    action = {"reference": "收下", "hidden": "恢复"}.get(status, "")
     return {
-        "word": target, "category": str(row.get("category") or "其他"), "status": status,
-        "label": label, "chips": chips, "note": row.get('language_note', ''), "action": action,
+        "word": target, "category": category_name(row.get("category")), "status": status,
+        "label": label, "chips": chips, "note": row.get('language_note', ''),
+        "action": {"reference": "记住", "hidden": "放回来"}.get(status, ""),
         "language_tag": row.get('language_tag', ''),
         "translation_code": str(row.get('translation_code') or ''),
         "translation": str(row.get('translation') or ''),
@@ -102,28 +96,57 @@ def card_parts(row: dict | None) -> dict:
     }
 
 
-@dataclass(frozen=True)
-class CardMetrics:
-    """Card geometry in device-independent pixels (Qt scales for DPI)."""
+@lru_cache(maxsize=64)
+def _face(size: int, heavy: bool, _app_font: str):
+    """(font, metrics) at ``size`` real px; a new interface font makes new ones."""
+    font = plain_font(size, heavy=heavy)
+    return font, QFontMetrics(font)
 
-    scale: float
 
-    def px(self, value: float) -> int:
-        return round(value * self.scale)
+@lru_cache(maxsize=4096)
+def _line(size: int, heavy: bool, app_font: str, text: str, width: int) -> str:
+    return _face(size, heavy, app_font)[1].elidedText(text, Qt.TextElideMode.ElideRight, width)
+
+
+@lru_cache(maxsize=2048)
+def _heard_line(size: int, app_font: str, chips: tuple[str, ...], width: int) -> str:
+    """As many spellings as fit, and how many more there are."""
+    metrics = _face(size, False, app_font)[1]
+    for count in range(len(chips), 0, -1):
+        text = "、".join(chips[:count]) + (f" +{len(chips) - count}" if count < len(chips) else "")
+        if metrics.horizontalAdvance(text) <= width:
+            return text
+    return metrics.elidedText("、".join(chips), Qt.TextElideMode.ElideRight, width)
+
+
+@lru_cache(maxsize=256)
+def _advance(size: int, heavy: bool, app_font: str, text: str) -> int:
+    """How wide a caption that every card repeats is."""
+    return _face(size, heavy, app_font)[1].horizontalAdvance(text)
+
+
+@lru_cache(maxsize=64)
+def _lines(_zoom: int, width: int, height: int, two: bool) -> tuple[tuple[int, int, int, int], ...]:
+    """Where the three lines of a card of this size stand, from its corner. Cards share a size: a jump to
+    fifty new ones measures once."""
+    word, line, side = px(TermCardDelegate.WORD_HEIGHT), px(TermCardDelegate.LINE_HEIGHT), px(TermCardDelegate.PAD_X)
+    pad = max(3, min(px(10), (height - word - (2 if two else 1) * line) // 2))
+    wide, last = width - 2 * side, height - pad - line
+    room = max(1, last - pad - word)
+    middle = min(line, room) if two else room
+    return ((side, pad, wide, word), (side, pad + word + (room - middle) // 2, wide, middle), (side, last, wide, line))
 
 
 class TermCardDelegate(QStyledItemDelegate):
-    # 2026-11-13 (plan 2026-11-13-glossary-library-redesign-c): fixed heights.
-    # Name + one detail line, or name + translation + detail line.
-    CARD_HEIGHT = 62
-    TRANSLATION_HEIGHT = 84
-    TOP_HEIGHT, LINE_HEIGHT, LINE_GAP, PAD_X = 22, 18, 3, 12
+    CARD_HEIGHT, TRANSLATION_HEIGHT = 62, 84        # word and a line; with the name in another language between
+    WORD_HEIGHT, LINE_HEIGHT, PAD_X, RADIUS = 23, 20, 14, 15
+    WORD_SIZES, LINE_SIZE, NAME_SIZE = (17, 16, 15, 14), 14, 14
 
     def __init__(self, view):
         super().__init__(view)
         self.card_size = QSize(180, self.CARD_HEIGHT)
         self._tiles = OrderedDict()
-        self._shells = OrderedDict()
+        self._plates = OrderedDict()
         self._tile_bytes = 0
         self._tile_budget = 32 * 1024 * 1024
 
@@ -132,180 +155,80 @@ class TermCardDelegate(QStyledItemDelegate):
 
     @staticmethod
     def _row(index: QModelIndex):
-        model = index.model()
-        getter = getattr(model, "data_for_row", None)
+        getter = getattr(index.model(), "data_for_row", None)
         return getter(index.row()) if callable(getter) else None
 
-    @staticmethod
-    def _font(base: QFont, pixels: int, weight: QFont.Weight) -> QFont:
-        return TermCardDelegate._owned_font(base.key(), pixels, weight)
-
-    @staticmethod
-    @lru_cache(maxsize=128)
-    def _owned_font(base_key, pixels, weight):
-        font = QFont()
-        font.fromString(base_key)
-        font.setPixelSize(pixels)
-        weighted_font(font, weight)
-        return font
-
-    @staticmethod
-    @lru_cache(maxsize=128)
-    def _font_metrics(font):
-        return QFontMetrics(font)
-
-    @staticmethod
-    def metrics(_rect: QRect) -> CardMetrics:
-        return CardMetrics(1.0)
-
+    # -- where things stand
     @classmethod
     def content_rects(cls, rect: QRect, parts: dict) -> tuple[QRect, QRect, QRect]:
-        """(top, middle, bottom) single-line slots: name and category, the
-        display-language translation, and misrecognitions or the action.
-        Shared by painting and hit testing; always inside ``rect``."""
-        lines = 3 if parts.get("translation_code") else 2
-        needed = cls.TOP_HEIGHT + (lines - 1) * (cls.LINE_HEIGHT + cls.LINE_GAP)
-        pad_y = max(3, min(10, (rect.height() - needed) // 2))
-        content = rect.adjusted(cls.PAD_X, pad_y, -cls.PAD_X, -pad_y)
-        top = QRect(content.x(), content.y(), content.width(), cls.TOP_HEIGHT)
-        bottom = QRect(content.x(), content.bottom() - cls.LINE_HEIGHT + 1, content.width(), cls.LINE_HEIGHT)
-        space_top, space_bottom = top.bottom() + 1, bottom.top() - 1
-        space = max(1, space_bottom - space_top + 1)
-        if lines == 3:
-            height = min(cls.LINE_HEIGHT, space)
-            middle = QRect(content.x(), space_top + (space - height) // 2, content.width(), height)
-        else:
-            middle = QRect(content.x(), space_top, content.width(), space)
-        return top, middle, bottom
+        """(word, name in the shown language, quiet line), one line each, always inside ``rect``."""
+        x, y = rect.x(), rect.y()
+        return tuple(QRect(x + a, y + b, w, h) for a, b, w, h in
+                     _lines(px(100), rect.width(), rect.height(), bool(parts.get("translation_code"))))
+
+    def button_rect(self, rect: QRect, index: QModelIndex) -> QRect | None:
+        """「记住」 / 「放回来」 of a card that waits, for painting and for the pointer."""
+        return self._button(rect, card_parts(self._row(index)))
+
+    @classmethod
+    def _button(cls, rect: QRect, parts: dict) -> QRect | None:
+        if not parts["action"]:
+            return None
+        metrics = _face(px(cls.LINE_SIZE), True, QApplication.font().key())[1]
+        width, height = metrics.horizontalAdvance(translate(parts["action"])) + px(22), px(32)
+        return QRect(rect.right() - px(10) - width + 1, rect.center().y() - height // 2 + 1, width, height)
+
+    def word_size(self, word: str, width: int, app_font: str = "") -> int:
+        """The largest of WORD_SIZES at which the whole word fits; it is cut only below the smallest."""
+        app_font = app_font or QApplication.font().key()
+        for size in self.WORD_SIZES:
+            if _face(px(size), True, app_font)[1].horizontalAdvance(word) <= width:
+                return size
+        return size
 
     def helpEvent(self, event, view, option, index):  # noqa: N802 - Qt API
         if event.type() != QEvent.Type.ToolTip or not index.isValid():
             return super().helpEvent(event, view, option, index)
         row = self._row(index) or {}
         parts = card_parts(row)
-        status = {"confirmed": "已确认", "reference": "参考", "hidden": "已隐藏", "candidate": "待确认"}.get(parts["status"], "")
-        lines = [parts["word"], f'{translate(parts["category"])} · {translate(status)}']
+        lines = [parts["word"], f'{translate(parts["category"])} · {translate(STATUS_WORDS.get(parts["status"], ""))}']
         if parts["translation_code"]:
             state = translate(TRANSLATION_STATES.get(parts["translation_state"], ""))
             lines.append(f'{parts["translation_code"]}：{parts["translation"] or "—"}（{state}）')
         if parts["chips"]:
-            lines.append(f'{translate("听成")}：' + "、".join(parts["chips"]))
+            lines.append(f'{translate("常听成")}：' + "、".join(parts["chips"]))
         if row.get("tooltip") and not parts["chips"]:
             lines.append(str(row["tooltip"]))
         QToolTip.showText(event.globalPos(), "<qt>" + "<br>".join(escape(line) for line in lines) + "</qt>", view)
         return True
 
-    WORD_SIZES = (16, 15, 14, 13)
-
-    def _word_room(self, top: QRect, parts: dict) -> int:
-        return top.width() - (11 if parts["status"] == "candidate" else 0)
-
-    def _tag_width(self, base: QFont, parts: dict) -> int:
-        metrics = self._font_metrics(self._font(base, 11, QFont.Weight.DemiBold))
-        return metrics.horizontalAdvance(translate(parts["category"])) + 14
-
-    def tag_on_top(self, rect: QRect, parts: dict, font: QFont | None = None) -> bool:
-        """2026-11-13 (user: names and tags were cut off): the name comes
-        first. When the name and the whole category tag do not share the top
-        line, the tag moves to the card's last line."""
-        base = font or QApplication.font()
-        top = self.content_rects(rect, parts)[0]
-        word = self._font_metrics(self._font(base, self.WORD_SIZES[0], QFont.Weight.Bold)).horizontalAdvance(parts["word"])
-        return word + 8 + self._tag_width(base, parts) <= self._word_room(top, parts)
-
-    def word_font(self, base: QFont, width: int, word: str) -> QFont:
-        """The largest of WORD_SIZES that fits the whole name; elided only below the smallest."""
-        for size in self.WORD_SIZES:
-            font = self._font(base, size, QFont.Weight.Bold)
-            if self._font_metrics(font).horizontalAdvance(word) <= width:
-                return font
-        return font
-
-    def _line_used(self, base: QFont, rect: QRect, index: QModelIndex, parts: dict) -> dict[str, int]:
-        """Width the middle (translation) and bottom (misheard / action) lines
-        need for their whole content; the moved tag goes where it cuts least."""
-        small = self._font_metrics(self._font(base, 12, QFont.Weight.Normal))
-        used = {"middle": 1 << 20, "bottom": 0}
-        if parts["translation_code"]:
-            code = self._font_metrics(self._font(base, 10, QFont.Weight.Bold)).horizontalAdvance(parts["translation_code"]) + 6
-            text_metrics = self._font_metrics(self._font(base, 13, QFont.Weight.Normal))
-            state = parts["translation_state"]
-            if state == "missing" or not parts["translation"]:
-                used["middle"] = code + text_metrics.horizontalAdvance(translate("缺译名"))
-            else:
-                badge = {"pending": "待确认", "candidate": "AI"}.get(state, "")
-                badge_width = (self._font_metrics(self._font(base, 10, QFont.Weight.DemiBold)).horizontalAdvance(translate(badge))
-                               + 10 if badge else (12 if state == "confirmed" else 0))
-                used["middle"] = code + text_metrics.horizontalAdvance(parts["translation"]) + badge_width + 9
-        button = self.button_rect(rect, index) if parts["action"] else None
-        bottom = (button.width() + 6) if button is not None else 0
-        if parts["label"]:
-            bottom += small.horizontalAdvance(translate(parts["label"]) + " " + "、".join(parts["chips"]))
-        elif parts["note"] and not parts["translation_code"]:
-            bottom += small.horizontalAdvance(parts["note"])
-        used["bottom"] = bottom
-        return used
-
-    def category_rect(self, rect: QRect, index: QModelIndex, font: QFont | None = None, *, parts=None, lines=None) -> QRect:
-        """One geometry for the painted category and its independent hit target."""
-        parts = parts or card_parts(self._row(index))
-        base = font or QApplication.font()
-        top, middle, bottom = lines or self.content_rects(rect, parts)
-        full = self._tag_width(base, parts)
-        if self._font_metrics(self._font(base, 16, QFont.Weight.Bold)).horizontalAdvance(parts["word"]) + 8 + full <= self._word_room(top, parts):
-            height = min(18, top.height())
-            return QRect(top.right() - full + 1, top.y() + (top.height() - height) // 2, full, height)
-        used = self._line_used(base, rect, index, parts)
-        line = middle if used["middle"] < used["bottom"] or (
-            parts["translation_code"] and used["middle"] + 8 + full <= middle.width()) else bottom
-        right = line.right()
-        if line is bottom:
-            button = self.button_rect(rect, index) if parts["action"] else None
-            if button is not None:
-                right = button.left() - 6
-        width = max(34, min(full, (right - line.x()) * 2 // 3))
-        height = min(16, line.height())
-        return QRect(right - width + 1, line.y() + (line.height() - height) // 2, width, height)
-
-    def button_rect(self, rect: QRect, index: QModelIndex) -> QRect | None:
-        parts = card_parts(self._row(index))
-        if not parts["action"]:
-            return None
-        font = self._font(QApplication.font(), 12, QFont.Weight.Bold)
-        width = self._font_metrics(font).horizontalAdvance(translate(parts["action"])) + 20
-        bottom = self.content_rects(rect, parts)[2]
-        return QRect(bottom.right() - width + 1, bottom.top(), width, bottom.height())
-
+    # -- painting
     def paint(self, painter: QPainter, option, index):  # noqa: D401 - Qt API
         rect = option.rect
-        frame = getattr(self, "_frame", None)
-        if frame is None:
-            frame = (_theme(), current_language(), option.font.key(), QApplication.font().key(),
-                     painter.device().devicePixelRatioF())
-        theme, lang, font_key, app_font_key, ratio = frame
+        frame = getattr(self, "_frame", None) or (home_colours(), current_language(), QApplication.font().key(),
+                                                  px(100), painter.device().devicePixelRatioF())
+        home, ratio = frame[0], frame[4]
         row = self._row(index) or {}
         # Keep the row alive in the cache entry so its identity cannot be
         # recycled. The model publishes a new row object on edit/reset.
-        key = (id(row), frame[0].key, lang, font_key, app_font_key, rect.width(), rect.height(), ratio)
-        state = option.state & (QStyle.StateFlag.State_MouseOver | QStyle.StateFlag.State_Selected)
+        key = (id(row), id(home), *frame[1:], rect.width(), rect.height())
         entry = self._tiles.get(key)
         if entry is None:
             parts = card_parts(row)
             width, height = math.ceil(rect.width() * ratio), math.ceil(rect.height() * ratio)
             cost = width * height * 4
             if width <= 0 or height <= 0 or cost > self._tile_budget // 4:
-                return self._paint_card(painter, option, index, parts, theme, rect)
+                self.paint_card(painter, parts, home, rect, frame[2])
+                return
             tile = QPixmap(width, height)
             tile.setDevicePixelRatio(ratio)
-            tile.fill(QColor(theme.surface))
+            tile.fill(Qt.GlobalColor.transparent)
             tile_painter = QPainter(tile)
             try:
-                local = QRect(0, 0, rect.width(), rect.height())
-                if not self._paint_confirmed(tile_painter, option, index, parts, theme, local):
-                    self._paint_card(tile_painter, option, index, parts, theme, local)
+                self.paint_card(tile_painter, parts, home, QRect(0, 0, rect.width(), rect.height()), frame[2])
             finally:
                 tile_painter.end()
-            self._tiles[key] = tile, cost, row
+            self._tiles[key] = tile, cost, row, home
             self._tile_bytes += cost
             while self._tile_bytes > self._tile_budget:
                 self._tile_bytes -= self._tiles.popitem(last=False)[1][1]
@@ -313,253 +236,123 @@ class TermCardDelegate(QStyledItemDelegate):
             tile = entry[0]
             self._tiles.move_to_end(key)
         painter.drawPixmap(rect.topLeft(), tile)
-        self._paint_focus(painter, rect, state, theme)
+        self.paint_state(painter, rect, option.state, home)
 
-    @staticmethod
-    def _paint_focus(painter, rect, state, theme):
-        if state:
-            selected = bool(state & QStyle.StateFlag.State_Selected)
-            painter.save()
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.setPen(QPen(QColor(theme.accent if selected else theme.border_strong), 2 if selected else 1))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(QRectF(rect).adjusted(1, 1, -1, -1), 10, 10)
-            painter.restore()
-
-    def _paint_confirmed(self, painter, option, index, parts, theme, rect):
-        """Share the static card chrome across new rows during long jumps."""
-        if parts["status"] != "confirmed" or parts["translation_state"] not in ("confirmed", ""):
-            return False
-        # Moved tags, pending translations and missing values use the full layout.
-        if parts["translation_code"] and (not parts["translation"] or parts["translation_state"] != "confirmed"):
-            return False
-        frame = getattr(self, "_frame", None)
-        ratio = frame[4] if frame else painter.device().devicePixelRatioF()
-        key = (frame[2] if frame else option.font.key(), theme.key, frame[1] if frame else current_language(), rect.width(), rect.height(), ratio,
-               parts["category"], parts["translation_code"], parts["label"])
-        shell = self._shells.get(key)
-        if shell is None:
-            base = option.font
-            local = QRect(0, 0, rect.width(), rect.height())
-            top, mid, bottom = self.content_rects(local, parts)
-            font = self._font(base, 16, QFont.Weight.Bold)
-            metrics = self._font_metrics(font)
-            available = top.width() - 8 - self._tag_width(base, parts)
-            shell_image = QPixmap(math.ceil(rect.width() * ratio), math.ceil(rect.height() * ratio))
-            shell_image.setDevicePixelRatio(ratio)
-            shell_image.fill(QColor(theme.surface))
-            subpainter = QPainter(shell_image)
-            try:
-                empty = dict(parts, word="", chips=[], translation="", note="")
-                self._paint_card(subpainter, option, index, empty, theme, local, shell=True)
-            finally:
-                subpainter.end()
-            small = self._font(base, 12, QFont.Weight.Normal)
-            mid_font = self._font(base, 13, QFont.Weight.Normal)
-            code_width = self._font_metrics(self._font(base, 10, QFont.Weight.Bold)).horizontalAdvance(parts["translation_code"])
-            prefix = translate(parts["label"]) + " " if parts["label"] else ""
-            bottom_x = bottom.x() + self._font_metrics(small).horizontalAdvance(prefix)
-            def baseline(line, face):
-                fm = self._font_metrics(face)
-                return line.y() + (line.height() - fm.height()) // 2 + fm.ascent()
-            shell = (shell_image, top.x(), baseline(top, font), baseline(mid, mid_font),
-                     baseline(bottom, small), available, font, metrics, mid_font,
-                     small, mid.x() + code_width + 6, bottom_x, mid.right(), bottom.right())
-            self._shells[key] = shell
-            if len(self._shells) > 24:
-                self._shells.popitem(last=False)
-        (image, left, top_y, mid_y, bottom_y, available, font, metrics, mid_font, small,
-         mid_x, bottom_x, mid_right, bottom_right) = shell
-        if self._advance(font, parts["word"]) > available:
-            return False
-        x, y = rect.x(), rect.y()
-        painter.drawPixmap(x, y, image)
-        painter.setFont(font)
-        painter.setPen(QColor(theme.text))
-        painter.drawText(x + left, y + top_y, parts["word"])
-        if parts["translation_code"]:
-            painter.setFont(mid_font)
-            text = self._font_metrics(mid_font).elidedText(parts["translation"], Qt.ElideRight, max(0, mid_right-mid_x-15))
-            painter.drawText(x + mid_x, y + mid_y, text)
-        painter.setFont(small)
-        painter.setPen(QColor(theme.text_secondary if parts["label"] else theme.text_muted))
-        width = max(0, bottom_right - bottom_x)
-        detail = self._chip_text(small, tuple(parts["chips"]), width) if parts["label"] else (
-            self._font_metrics(small).elidedText(parts["note"], Qt.ElideRight, width) if not parts["translation_code"] else "")
-        if detail:
-            painter.drawText(x + bottom_x, y + bottom_y, detail)
-        return True
-
-    @staticmethod
-    @lru_cache(maxsize=4096)
-    def _advance(font, text):
-        return TermCardDelegate._font_metrics(font).horizontalAdvance(text)
-
-    @staticmethod
-    @lru_cache(maxsize=2048)
-    def _chip_text(font, chips, width):
-        metrics = TermCardDelegate._font_metrics(font)
-        for count in range(len(chips), 0, -1):
-            text = "、".join(chips[:count])
-            if count < len(chips):
-                text += f" +{len(chips)-count}"
-            if metrics.horizontalAdvance(text) <= width:
-                return text
-        return metrics.elidedText("、".join(chips), Qt.ElideRight, width)
-
-    def _paint_card(self, painter, option, index, parts, theme, rect, *, shell=False):
+    @classmethod
+    def paint_state(cls, painter, rect, state, home) -> None:
+        """A ring round a chosen card, a fine line round the one under the pointer."""
+        selected = bool(state & QStyle.StateFlag.State_Selected)
+        if not selected and not state & QStyle.StateFlag.State_MouseOver:
+            return
         painter.save()
-        painter.setClipRect(rect, Qt.ClipOperation.IntersectClip)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-        status = parts["status"]
-        if status == "hidden":
-            painter.setOpacity(0.55)
-        card = QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5)
-        path = QPainterPath()
-        path.addRoundedRect(card, 11, 11)
-        if status == "reference":
-            painter.fillPath(path, QColor(theme.surface))
-            pen = QPen(QColor(theme.border_strong), 1.2, Qt.PenStyle.DashLine)
-            pen.setDashPattern([4, 3])
-        else:
-            painter.fillPath(path, QColor(theme.surface_elevated))
-            pen = QPen(QColor(theme.border), 1)
-        painter.setPen(pen)
-        painter.drawPath(path)
-
-        top, middle, bottom = self.content_rects(rect, parts)
-        # Top line: the spelling, with the category tag on the right.
-        fill, ink, _dot = category_colors(parts["category"], theme)
-        tag = self.category_rect(rect, index, option.font, parts=parts, lines=(top, middle, bottom))
-        pill = QRectF(tag)
-        pill_font = self._font(option.font, 11, QFont.Weight.DemiBold)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(fill)
-        painter.drawRoundedRect(pill, 6, 6)
-        painter.setFont(pill_font)
-        painter.setPen(ink)
-        painter.drawText(pill.adjusted(6, 0, -6, 0), int(Qt.AlignmentFlag.AlignCenter),
-                         self._font_metrics(pill_font).elidedText(translate(parts["category"]), Qt.TextElideMode.ElideRight,
-                                                            max(0, int(pill.width()) - 12)))
-        word_left = top.x()
-        if status == "candidate":  # the card's own name is not confirmed yet
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(theme.warning))
-            painter.drawEllipse(QPointF(word_left + 3, top.center().y() + 1), 3, 3)
-            word_left += 11
-        on_top = pill.top() < top.bottom()
-        right = int(pill.left()) - 8 if on_top else top.right() + 1
-        word_rect = QRect(word_left, top.y(), max(0, right - word_left), top.height())
-        word_font = self.word_font(option.font, word_rect.width(), parts["word"])
-        painter.setFont(word_font)
-        painter.setPen(QColor(theme.text if status != "reference" else theme.text_secondary))
-        painter.drawText(word_rect, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
-                         self._font_metrics(word_font).elidedText(parts["word"], Qt.TextElideMode.ElideRight, word_rect.width()))
-        if shell and parts["translation_code"]:
-            painter.setFont(self._font(option.font, 10, QFont.Weight.Bold))
-            painter.setPen(QColor(theme.text_muted))
-            painter.drawText(middle, Qt.AlignVCenter, parts["translation_code"])
-            painter.setPen(QPen(QColor(theme.success), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            c = QPointF(middle.right()-5, middle.center().y()+1)
-            painter.drawPolyline([c+QPointF(-4,0), c+QPointF(-1,3), c+QPointF(4,-3)])
-        elif parts["translation_code"]:
-            if middle.top() <= pill.center().y() <= middle.bottom():  # the tag moved to this line
-                middle = middle.adjusted(0, 0, -(middle.right() - int(pill.left()) + 6), 0)
-            self._paint_translation(painter, theme, option.font, middle, parts)
-        self._paint_bottom(painter, theme, option.font, rect, index, bottom, parts, tag)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(home.calm.link if selected else home.calm.soft), 2 if selected else 1))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(QRectF(rect).adjusted(1, 1, -1, -1), px(cls.RADIUS) - 1, px(cls.RADIUS) - 1)
         painter.restore()
 
-    def _paint_translation(self, painter, theme, base, line: QRect, parts: dict):
-        code_font = self._font(base, 10, QFont.Weight.Bold)
-        text_font = self._font(base, 13, QFont.Weight.Normal)
-        badge_font = self._font(base, 10, QFont.Weight.DemiBold)
-        code = parts["translation_code"]
-        code_width = self._font_metrics(code_font).horizontalAdvance(code)
-        painter.setFont(code_font)
-        painter.setPen(QColor(theme.text_muted))
-        painter.drawText(QRect(line.x(), line.y(), code_width, line.height()), int(Qt.AlignmentFlag.AlignVCenter), code)
-        x = line.x() + code_width + 6
-        state = parts["translation_state"]
-        text_metrics = self._font_metrics(text_font)
-        painter.setFont(text_font)
-        if state == "missing" or not parts["translation"]:
-            label = translate("缺译名")
-            width = text_metrics.horizontalAdvance(label)
-            painter.setPen(QColor(theme.text_muted))
-            painter.drawText(QRect(x, line.y(), width, line.height()), int(Qt.AlignmentFlag.AlignVCenter), label)
-            dash = QPen(QColor(theme.border_strong), 1, Qt.PenStyle.DashLine)
-            dash.setDashPattern([3, 2])
-            painter.setPen(dash)
-            baseline = line.y() + (line.height() + text_metrics.ascent()) // 2 + 2
-            painter.drawLine(x, baseline, x + width, baseline)
-            return
-        badge = {"pending": "待确认", "candidate": "AI"}.get(state, "")
-        badge_width = self._font_metrics(badge_font).horizontalAdvance(translate(badge)) + 10 if badge else (12 if state == "confirmed" else 0)
-        limit = line.right() - badge_width - 4
-        text = text_metrics.elidedText(parts["translation"], Qt.TextElideMode.ElideRight, max(0, limit - x))
-        painter.setPen(QColor(theme.text if state == "confirmed" else theme.text_secondary))
-        painter.drawText(QRect(x, line.y(), max(0, limit - x), line.height()), int(Qt.AlignmentFlag.AlignVCenter), text)
-        x += text_metrics.horizontalAdvance(text) + 5
-        if state == "confirmed":
-            check = QPen(QColor(theme.success), 1.8)
-            check.setCapStyle(Qt.PenCapStyle.RoundCap)
-            check.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-            painter.setPen(check)
-            c = QPointF(x + 5, line.center().y() + 1)
-            painter.drawPolyline([QPointF(c.x() - 4, c.y()), QPointF(c.x() - 1, c.y() + 3), QPointF(c.x() + 4, c.y() - 3)])
-        elif badge:
-            info = QColor(getattr(theme, "info", "") or "#2b5c9a")
-            tone = QColor(theme.warning) if state == "pending" else info
-            pill = QRectF(x, line.center().y() - 7, badge_width, 14)
-            soft = _mix(QColor(theme.surface_elevated), tone, 0.18)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(soft)
-            painter.drawRoundedRect(pill, 7, 7)
-            painter.setFont(badge_font)
-            painter.setPen(_mix(tone, QColor(theme.text), 0.35))
-            painter.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), translate(badge))
-
-    def _paint_bottom(self, painter, theme, base, rect: QRect, index: QModelIndex, line: QRect, parts: dict, tag: QRect):
-        small = self._font(base, 12, QFont.Weight.Normal)
-        small_metrics = self._font_metrics(small)
-        limit = line.right()
-        button = self.button_rect(rect, index) if parts["action"] else None
-        if button is not None:
-            limit = button.left() - 6
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(theme.accent_soft))
-            painter.drawRoundedRect(QRectF(button), 8, 8)
-            painter.setFont(self._font(base, 12, QFont.Weight.Bold))
-            painter.setPen(QColor(theme.accent_text if theme.is_light else theme.text))
-            painter.drawText(button, int(Qt.AlignmentFlag.AlignCenter), translate(parts["action"]))
-        if tag.top() >= line.top():  # the category tag moved down to this line
-            limit = min(limit, tag.left() - 6)
-        painter.setFont(small)
-        painter.setPen(QColor(theme.text_muted))
-        if not parts["label"]:
-            if parts["note"] and not parts["translation_code"]:
-                painter.drawText(QRect(line.x(), line.y(), max(0, limit - line.x()), line.height()), int(Qt.AlignmentFlag.AlignVCenter),
-                                 small_metrics.elidedText(parts["note"], Qt.TextElideMode.ElideRight, max(0, limit - line.x())))
-            return
-        label = translate(parts["label"]) + " "
-        painter.drawText(QRect(line.x(), line.y(), max(0, limit - line.x()), line.height()), int(Qt.AlignmentFlag.AlignVCenter), label)
-        x = line.x() + small_metrics.horizontalAdvance(label)
-        chips = list(parts["chips"])
-        shown = []
-        for position in range(len(chips)):
-            rest = len(chips) - position - 1
-            candidate = "、".join(chips[:position + 1]) + (f" +{rest}" if rest else "")
-            if small_metrics.horizontalAdvance(candidate) > limit - x:
-                break
-            shown = chips[:position + 1]
-        if shown:
-            rest = len(chips) - len(shown)
-            text = "、".join(shown) + (f" +{rest}" if rest else "")
+    def _plate(self, painter, home, size: QSize, dashed: bool) -> QPixmap:
+        """The empty card, shared by every card of a size: long jumps then only write words."""
+        ratio = painter.device().devicePixelRatioF()
+        key = id(home), size.width(), size.height(), ratio, dashed, px(self.RADIUS)
+        entry = self._plates.get(key)
+        if entry is not None:
+            return entry[0]
+        plate = QPixmap(math.ceil(size.width() * ratio), math.ceil(size.height() * ratio))
+        plate.setDevicePixelRatio(ratio)
+        plate.fill(Qt.GlobalColor.transparent)
+        ground = QPainter(plate)
+        ground.setRenderHint(QPainter.RenderHint.Antialiasing)
+        area, radius = QRectF(0, 0, size.width(), size.height()), px(self.RADIUS)
+        if dashed:
+            pen = QPen(QColor(home.calm.soft), 1.3, Qt.PenStyle.DashLine)
+            pen.setDashPattern([4, 3])
+            ground.setPen(pen)
+            ground.setBrush(Qt.BrushStyle.NoBrush)
+            area.adjust(1, 1, -1, -1)
         else:
-            text = small_metrics.elidedText("、".join(chips), Qt.TextElideMode.ElideRight, max(0, limit - x))
-        painter.setPen(QColor(theme.text_secondary))
-        painter.drawText(QRect(x, line.y(), max(0, limit - x), line.height()), int(Qt.AlignmentFlag.AlignVCenter), text)
+            ground.setPen(Qt.PenStyle.NoPen)
+            ground.setBrush(QColor(home.calm.cell))
+        ground.drawRoundedRect(area, radius, radius)
+        ground.end()
+        self._plates[key] = plate, home
+        if len(self._plates) > 12:
+            self._plates.popitem(last=False)
+        return plate
+
+    def paint_card(self, painter, parts: dict, home, rect: QRect, app_font: str = "") -> None:
+        app_font = app_font or QApplication.font().key()
+        waits = parts["status"] in ("reference", "hidden")
+        painter.drawPixmap(rect.topLeft(), self._plate(painter, home, rect.size(), waits))
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        top, middle, bottom = self.content_rects(rect, parts)
+        button = self._button(rect, parts)
+        if button is not None:
+            for line in (top, middle, bottom):
+                line.setRight(button.left() - px(8))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(home.calm.cell))
+            painter.drawRoundedRect(QRectF(button), px(11), px(11))
+            painter.setFont(_face(px(self.LINE_SIZE), True, app_font)[0])
+            painter.setPen(QColor(home.calm.link))
+            painter.drawText(button, int(Qt.AlignmentFlag.AlignCenter), translate(parts["action"]))
+        if parts["status"] == "candidate":          # its own spelling is not confirmed yet
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(home.calm.link))
+            painter.drawEllipse(QPointF(top.x() + px(3), top.center().y() + 1), px(3), px(3))
+            top.setLeft(top.x() + px(12))
+        size = self.word_size(parts["word"], top.width(), app_font)
+        self._write(painter, top, size, True, home.calm.soft if parts["status"] == "hidden" else home.ink, parts["word"], app_font)
+        if parts["translation_code"]:
+            self._write_name(painter, middle, parts, home, app_font)
+        self._write_detail(painter, bottom, parts, home, app_font)
+
+    def _write(self, painter, line: QRect, size: int, heavy: bool, ink: str, text: str, app_font: str) -> str:
+        """One line of words; returns what fitted."""
+        size = px(size)
+        font, metrics = _face(size, heavy, app_font)
+        shown = _line(size, heavy, app_font, text, max(0, line.width()))
+        painter.setFont(font)
+        painter.setPen(QColor(ink))
+        painter.drawText(line.x(), line.y() + (line.height() - metrics.height()) // 2 + metrics.ascent(), shown)
+        return shown
+
+    def _write_detail(self, painter, line: QRect, parts: dict, home, app_font: str) -> None:
+        text = str(parts["note"] or "") if not parts["translation_code"] else ""
+        text = text or translate(parts["category"])
+        if parts["label"]:
+            label, size = translate(parts["label"]) + " ", px(self.LINE_SIZE)
+            text = label + _heard_line(size, app_font, tuple(parts["chips"]), max(0, line.width() - _advance(size, False, app_font, label)))
+        self._write(painter, line, self.LINE_SIZE, False, home.calm.soft, text, app_font)
+
+    def _write_name(self, painter, line: QRect, parts: dict, home, app_font: str) -> None:
+        """The name in the shown language: confirmed with a tick, waiting with a word, missing in a quiet ink."""
+        state = parts["translation_state"]
+        if state == "missing" or not parts["translation"]:
+            self._write(painter, line, self.NAME_SIZE, False, mix(home.calm.soft, home.calm.cell, 0.3),
+                        translate("还没有译名"), app_font)
+            return
+        mark = {"pending": "待确认", "candidate": "AI"}.get(state, "")
+        width = (_face(px(12), True, app_font)[1].horizontalAdvance(translate(mark)) + px(12) if mark
+                 else px(14) if state == "confirmed" else 0)
+        room = QRect(line.x(), line.y(), max(0, line.width() - width - px(6)), line.height())
+        shown = self._write(painter, room, self.NAME_SIZE, False, home.ink, parts["translation"], app_font)
+        x = line.x() + _face(px(self.NAME_SIZE), False, app_font)[1].horizontalAdvance(shown) + px(6)
+        middle = line.center().y() + 1
+        if mark:
+            pill = QRect(x, middle - px(9), width, px(18))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(home.chosen.face))
+            painter.drawRoundedRect(QRectF(pill), px(7), px(7))
+            painter.setFont(_face(px(12), True, app_font)[0])
+            painter.setPen(QColor(home.chosen.ink))
+            painter.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), translate(mark))
+        elif state == "confirmed":
+            painter.setPen(QPen(QColor(home.calm.link), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                                Qt.PenJoinStyle.RoundJoin))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            centre = QPointF(x + px(5), middle)
+            painter.drawPolyline([centre + QPointF(-px(4), 0), centre + QPointF(-px(1), px(3)), centre + QPointF(px(4), -px(3))])
 
 
 class TermCardView(QListView):
@@ -569,10 +362,9 @@ class TermCardView(QListView):
     # A plain click (or Enter) on a confirmed card: edit it.  The press does not
     # select, so the selection bar never flashes and nothing moves under the pointer.
     edit_requested = Signal(QModelIndex)
-    category_requested = Signal(str)
     GAP = 10
     COLUMNS = 8  # at most; fewer when the width does not allow MIN_CARD_WIDTH
-    MIN_CARD_WIDTH = 168
+    MIN_CARD_WIDTH = 172
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -595,17 +387,14 @@ class TermCardView(QListView):
         self.verticalScrollBar().setSingleStep(24)
         self.verticalScrollBar().setProperty("scrollPaintMarginMs", 3)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setViewportMargins(4, 4, 4, 4)
         self.setMouseTracking(True)
         self.viewport().setAttribute(Qt.WidgetAttribute.WA_Hover, True)
-        self.viewport().setAutoFillBackground(True)
-        self.viewport().setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+        self._own_ground()
         self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
         self.card_delegate = TermCardDelegate(self)
         self.setItemDelegate(self.card_delegate)
         self._pressed_action: QPersistentModelIndex | None = None
         self._pressed_edit: QPersistentModelIndex | None = None
-        self._pressed_category: QPersistentModelIndex | None = None
         self._overlay = None
         self._columns = 0
         self._translation_line = False
@@ -758,13 +547,19 @@ class TermCardView(QListView):
         # Reserve the same vertical gutter with and without a scrollbar. Using
         # the current viewport width feeds QListView's intermediate scrollbar
         # geometry back into the grid and can keep it resizing indefinitely.
-        margins = self.viewportMargins()
+        gap = px(self.GAP)
+        height = px(TermCardDelegate.TRANSLATION_HEIGHT if self._translation_line else TermCardDelegate.CARD_HEIGHT)
+        # Qt centres a card in its cell: the first one starts at the view's own edge. Below, the wall ends
+        # with a whole row (2026-12-20, user: a card cut by a frame looks like a pot lid).
+        room = self.contentsRect().height()
+        margins = QMargins(-(gap // 2), 0, 0, room % (height + gap) if room >= height + gap else 0)
+        if margins != self.viewportMargins():
+            self.setViewportMargins(margins)
         gutter = self.verticalScrollBar().sizeHint().width()
         width = max(1, self.contentsRect().width() - margins.left() - margins.right() - gutter - 1)
-        columns = max(1, min(self.COLUMNS, width // (self.MIN_CARD_WIDTH + self.GAP)))
-        height = TermCardDelegate.TRANSLATION_HEIGHT if self._translation_line else TermCardDelegate.CARD_HEIGHT
-        cell = QSize(width // columns, height + self.GAP)
-        card = QSize(max(1, cell.width() - self.GAP), cell.height() - self.GAP)
+        columns = max(1, min(self.COLUMNS, width // (px(self.MIN_CARD_WIDTH) + gap)))
+        cell = QSize(width // columns, height + gap)
+        card = QSize(max(1, cell.width() - gap), height)
         self._columns = columns
         if card == self.card_delegate.card_size and cell == self.gridSize():
             return
@@ -817,19 +612,18 @@ class TermCardView(QListView):
             has_selection = selection.hasSelection()
             hover_row = hover.row()
             delegate = self.card_delegate
-            theme = delegate._frame[0]
+            home = delegate._frame[0]
             rect = QRect(origin)
             left, top = origin.x(), origin.y()
             for row in range(first*self._columns, min(model.rowCount(), (last+1)*self._columns)):
                 band, column = divmod(row, self._columns)
                 rect.moveTo(left + column * cell_width, top + band * cell_height)
                 parts = card_parts(model.data_for_row(row))
-                if not delegate._paint_confirmed(painter, option, None, parts, theme, rect):
-                    delegate._paint_card(painter, option, model.index(row, 0), parts, theme, rect)
+                delegate.paint_card(painter, parts, home, rect)
                 if has_selection and selection.isSelected(model.index(row, 0)):
-                    delegate._paint_focus(painter, rect, QStyle.StateFlag.State_Selected, theme)
+                    delegate.paint_state(painter, rect, QStyle.StateFlag.State_Selected, home)
                 elif row == hover_row:
-                    delegate._paint_focus(painter, rect, QStyle.StateFlag.State_MouseOver, theme)
+                    delegate.paint_state(painter, rect, QStyle.StateFlag.State_MouseOver, home)
         finally:
             painter.end()
         return True
@@ -840,18 +634,31 @@ class TermCardView(QListView):
         ratio = viewport.devicePixelRatioF()
         delegate._tile_budget = int(max(32 << 20, min(128 << 20,
                                     16 * viewport.width() * viewport.height() * ratio * ratio)))
-        delegate._frame = (_theme(), current_language(), self.font().key(), QApplication.font().key(), ratio)
-        # The card wall owns every viewport pixel. This lets the backing
-        # store scroll its existing pixels without repainting the parent page.
-        background = QPainter(viewport)
-        background.fillRect(event.rect(), QColor(delegate._frame[0].surface))
-        background.end()
+        delegate._frame = (home_colours(), current_language(), QApplication.font().key(), px(100), ratio)
+        if viewport.testAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent):
+            # The card wall owns every viewport pixel. This lets the backing
+            # store scroll its existing pixels without repainting the parent page.
+            background = QPainter(viewport)
+            background.fillRect(event.rect(), QColor(delegate._frame[0].calm.ground))
+            background.end()
         try:
             if not (getattr(delegate, "_jump", False) and self._paint_jump(event)):
                 super().paintEvent(event)
         finally:
             delegate._frame = None
             delegate._jump = False
+
+    def _own_ground(self) -> None:
+        """Opaque, for fast scrolling, unless the user's own picture shines through the page's card."""
+        home = home_colours()
+        solid = seen_through(home.calm.ground, home.ink).alpha() == 255
+        self.viewport().setAutoFillBackground(solid)
+        self.viewport().setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, solid)
+
+    def changeEvent(self, event):  # noqa: N802 - Qt API
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.PaletteChange) and hasattr(self, "card_delegate"):
+            self._own_ground()
 
     def dataChanged(self, top_left, bottom_right, roles=()):
         # Also support third-party models which edit and signal a row in place.
@@ -887,21 +694,9 @@ class TermCardView(QListView):
         button = self.card_delegate.button_rect(self.visualRect(index), index)
         return index if button is not None and button.contains(pos) else QModelIndex()
 
-    def _category_at(self, pos) -> QModelIndex:
-        index = self.indexAt(pos)
-        if index.isValid() and self.card_delegate.category_rect(self.visualRect(index), index, self.font()).contains(pos):
-            return index
-        return QModelIndex()
-
     def mousePressEvent(self, event):  # noqa: N802 - Qt API
         self.cancel_position_restore()
         if event.button() == Qt.MouseButton.LeftButton:
-            index = self._category_at(event.position().toPoint())
-            if index.isValid():
-                self._pressed_category = QPersistentModelIndex(index)
-                self._pressed_edit = self._pressed_action = None
-                event.accept()
-                return
             index = self._action_at(event.position().toPoint())
             if index.isValid():
                 self._pressed_action = QPersistentModelIndex(index)
@@ -929,14 +724,6 @@ class TermCardView(QListView):
         super().keyPressEvent(event)
 
     def mouseReleaseEvent(self, event):  # noqa: N802 - Qt API
-        if self._pressed_category is not None:
-            pressed = QModelIndex(self._pressed_category)
-            self._pressed_category = None
-            index = self._category_at(event.position().toPoint())
-            if pressed.isValid() and index == pressed:
-                self.category_requested.emit(card_parts(self.card_delegate._row(index))['category'])
-            event.accept()
-            return
         if self._pressed_edit is not None:
             pressed = QModelIndex(self._pressed_edit)
             self._pressed_edit = None

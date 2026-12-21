@@ -251,7 +251,7 @@ def isolate_acceptance_settings() -> None:
         install_guards()
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in ('run-diagnosis', 'mosi-failure', 'mosi-blocked',
-                                                             'mosi-timing'):
+                                                             'mosi-timing', 'mosi-resume'):
         from .run_diagnosis_audit import install_guards
         install_guards()
         return
@@ -370,7 +370,7 @@ def isolate_acceptance_settings() -> None:
             from .real_glossary_repair_audit import install
             install(output)
         return
-    if scenario in {'editor-integrity','subtitle-reliability','caption-caret-split','waveform-full','waveform-stability','edit-save','studio-search-lag','toolbar-scope','storage-media-relink','real-storage-after','bilingual-text','proofread-interactions','studio-edit-integrity','translation-vad','cloud-preview-integrity','issue-frame-step','playback-stability'}:
+    if scenario in {'editor-integrity','subtitle-reliability','macos-edit-save','macos-waveform-stability','macos-caption-caret-split','caption-caret-split','waveform-full','waveform-stability','edit-save','studio-search-lag','toolbar-scope','storage-media-relink','real-storage-after','bilingual-text','proofread-interactions','studio-edit-integrity','translation-vad','cloud-preview-integrity','issue-frame-step','playback-stability'}:
         from .blank_project_audit import install_offline_guards
         install_offline_guards()
         return
@@ -1365,6 +1365,16 @@ def start_acceptance(window) -> None:
         output = audit_directory()
         if output is not None: start(window, output)
         return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'daily-20261221c':
+        from .daily_20261221c_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'daily-20261221':
+        from .daily_20261221_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'daily-20261218':
         from .daily_20261218_audit import start
         output = audit_directory()
@@ -1576,6 +1586,11 @@ def start_acceptance(window) -> None:
         if output is not None: start(window, output)
         return
     scenario=os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')
+    if scenario in {'macos-edit-save', 'macos-waveform-stability', 'macos-caption-caret-split'}:
+        from .macos_edit_save_entry import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
     if scenario == 'waveform-full':
         from .waveform_full_audit import start
         output = audit_directory()
@@ -1854,6 +1869,11 @@ def start_acceptance(window) -> None:
         output = audit_directory()
         if output is not None: start(window, output)
         return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'mosi-resume':
+        from .mosi_resume_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'update-reminder':
         from .update_reminder_audit import start
         output = audit_directory()
@@ -2018,6 +2038,12 @@ def start_acceptance(window) -> None:
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'theme-gallery':
         from .theme_gallery_audit import start
+        output = audit_directory()
+        if output is not None:
+            start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'home-look':
+        from .home_look_audit import start
         output = audit_directory()
         if output is not None:
             start(window, output)

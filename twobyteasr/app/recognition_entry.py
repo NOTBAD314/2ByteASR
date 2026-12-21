@@ -38,6 +38,8 @@ class HomeSummary:
         self.canonicalize_runtime_game_name = catalog.canonicalize_runtime_game_name
         self.runtime_game_identity = catalog.runtime_game_identity
         self.BUILTIN_GAME_PROFILES = catalog.BUILTIN_GAME_PROFILES
+        self._glossary_entry_key = catalog.entry_key
+        self.learned_mapping_provenance = catalog.mapping_provenance
         self.SCRIPT_DIR = str(root)
         local = Path(os.environ.get("LOCALAPPDATA", root)) / "2ByteASR"
         self.GAME_PROFILES_PATH = str(root / "game_profiles.json")
@@ -75,6 +77,9 @@ class HomeSummary:
         if strict or self._personal is None:
             return _object(self.LEARNED_TERMS_PATH, strict=strict)
         return self._personal
+
+    def _learned_term_payload_view(self):
+        return self.load_learned_term_payload()
 
     def glossary_catalog(self):
         return self._catalog

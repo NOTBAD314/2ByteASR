@@ -22,8 +22,29 @@ REMOTE_CANCEL_STATES = frozenset({
 
 
 def remote_cancel_receipt(event):
-    return (isinstance(event, dict) and event.get('kind') == 'asr_progress'
-            and (event.get('payload') or {}).get('state') in REMOTE_CANCEL_STATES)
+    """What still counts from a worker whose run was cancelled: where the
+    provider's side of each request stands, never a late transcript."""
+    if not isinstance(event, dict):
+        return False
+    if event.get('kind') in {'remote_task_accepted', 'remote_submission_withdrawn'}:
+        return True
+    return event.get('kind') == 'asr_progress' and (event.get('payload') or {}).get('state') in REMOTE_CANCEL_STATES
+
+
+class OwedReceipts:
+    """Uploads whose task id has not come back yet, from a worker's events."""
+    def __init__(self):
+        self.requests = set()
+
+    def note(self, event):
+        key = str((event.get('payload') or {}).get('client_request_id') or '')
+        if event.get('kind') == 'remote_submission_intent':
+            self.requests.add(key)
+        elif event.get('kind') in {'remote_task_accepted', 'remote_submission_withdrawn'}:
+            self.requests.discard(key)
+
+    def __bool__(self):
+        return bool(self.requests)
 
 
 def cloud_worker_command(install_root=None) -> list[str]:
@@ -66,6 +87,7 @@ def run(request: dict) -> list:
         if kind not in {'cue_delta', 'asr_progress', 'asr_reference_delta', 'api_usage', 'asr_request_retry',
                         'asr_retry_sweep', 'asr_request_split', 'asr_batch_stopped', 'cloud_asr_timing_repaired', 'asr_phase_timing', 'asr_language_request',
                         'asr_shard_ready', 'mosi_scheduler', 'remote_submission_intent', 'remote_task_accepted',
+                        'remote_submission_withdrawn',
                         'filetrans_word_timing_repair'}:
             return
         if kind == 'api_usage' and payload.get('stage') == 'asr':

@@ -275,7 +275,7 @@ class PickerCard(QFrame):
         if self.configure.isHidden() == visible:
             self.configure.setVisible(visible)
 
-    def set_uninstall_available(self, visible: bool, enabled: bool = True):
+    def set_uninstall_available(self, visible: bool, enabled: bool = True, unknown: bool = False):
         self.uninstall.setVisible(False)
 
     def set_diarize(self, enabled: bool):

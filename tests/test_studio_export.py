@@ -111,9 +111,7 @@ def test_export_workspace_21_exposes_range_rich_settings_and_state_pages(tmp_pat
     assert workspace.resolution.count() >= 4
     assert workspace.fps.count() >= 4
     assert workspace.audio.findData("none") >= 0
-    assert workspace.advanced_panel.isHidden()
-    workspace.advanced_button.click()
-    assert not workspace.advanced_panel.isHidden()
+    assert not workspace.encoding_card.isHidden()           # on the page since 2026-12-20, no longer a fold
     workspace.preview_scrub.setValue(14_320)
     workspace._set_in()
     workspace.preview_scrub.setValue(228_200)

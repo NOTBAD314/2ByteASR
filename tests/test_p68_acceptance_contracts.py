@@ -405,9 +405,9 @@ def test_recognition_dialog_theme_tokens(monkeypatch, tmp_path):
 def test_recognition_dialog_supports_profile_models_termbases(monkeypatch, tmp_path):
     page = _page(monkeypatch, tmp_path)
     controls = _open_recognition(page, tmp_path)
-    # 方案与主页 plan_options() 对齐 + "当前主页方案"（2026-10-22：删去四项、加云端方案）。
+    # 与主页 plan_options() 对齐，另有「和首页一样」。
     plan_keys = {controls["plan"].itemData(i) for i in range(controls["plan"].count())}
-    assert plan_keys == {"quality", "japanese", "english", "moss_pro_qwen", "home"}
+    assert plan_keys == {"quality", "japanese", "english", "cloud_long", "foreign_local", "japanese_solo", "dialect", "moss_pro_qwen", "home"}
     assert all(controls[key].count() >= 3 for key in ("primary", "timeline", "review"))
     # 四十三轮：词库是常驻勾选 chips（QCheckBox 网格，不再走下拉 popup）。
     chips_host = controls["glossaries"]

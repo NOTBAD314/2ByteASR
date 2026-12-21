@@ -183,20 +183,30 @@ class Masks:
         torch = self.torch
         no_grad, cast = self._run()
         with no_grad, cast:
-            key = (width, height, hashlib.blake2b(rgb, digest_size=16).digest())
-            if self.side == self.full_side and self.still is not None and self.still[0] == key:
+            device_image = torch.is_tensor(rgb)
+            key = None if device_image else (width, height, hashlib.blake2b(rgb, digest_size=16).digest())
+            if device_image:
+                self.state = self._state(self.normalized(rgb[None])[0], width, height)
+            elif self.side == self.full_side and self.still is not None and self.still[0] == key:
                 features = self.still[1]
                 self.state = self._state(features[0][0], width, height)
                 self.state['cached_features'] = {0: features}
             else:
                 self.state = self._state(self._image(rgb, width, height), width, height)
             self.index = 0
-            shape = torch.frombuffer(bytearray(mask), dtype=torch.uint8).view(height, width) > 127
+            shape = (mask if torch.is_tensor(mask) else
+                     torch.frombuffer(bytearray(mask), dtype=torch.uint8).view(height, width)) > 127
             self.predictor.add_new_mask(self.state, frame_idx=0, obj_id=1, mask=shape)
             for _ in self.predictor.propagate_in_video(self.state, start_frame_idx=0, max_frame_num_to_track=0):
                 pass
 
-    def next(self, rgb, width, height, *, image=None, features=None, guide=None, output_size=None):
+    def normalized(self, images):
+        batch = images.permute(0,3,1,2).float().div_(255.)
+        batch = self.torch.nn.functional.interpolate(batch, size=(self.side,self.side), mode='bilinear',
+                                                     align_corners=False, antialias=True)
+        return (batch-self.mean)/self.std
+
+    def next(self, rgb, width, height, *, image=None, features=None, guide=None, output_size=None, on_device=False):
         state = self.state
         if state is None or (width, height) != (state['video_width'], state['video_height']):
             raise RuntimeError('tracking has not been seeded for this frame size')
@@ -241,6 +251,8 @@ class Masks:
                     raise ValueError('invalid output mask dimensions')
                 alpha = self.torch.nn.functional.interpolate(alpha.float(), size=(h,w), mode='bilinear',
                     align_corners=False, antialias=True)
+            if on_device:
+                return (alpha[0,0]*255).round().byte(), reason
             if self.crop_output:
                 # Reduce to two short projections before copying any pixels off GPU.
                 torch = self.torch
@@ -358,7 +370,15 @@ def main():
             print(f'EfficientTAM unavailable at start: {error}', file=sys.stderr, flush=True)
             light_engine = None
             torch.cuda.empty_cache()
-    _reply(pipe, {'ok': True, 'device': torch.cuda.get_device_name(0), 'torch': torch.__version__, 'batch': True, 'batch_size': 6,
+    stream = None
+    nvdec = False
+    try:
+        from mask_stream import Stream, warm
+        warm()
+        nvdec = True
+    except Exception as error:
+        print(f'NVDEC stream not available: {error}', file=sys.stderr, flush=True)
+    _reply(pipe, {'ok': True, 'nvdec':nvdec, 'device': torch.cuda.get_device_name(0), 'torch': torch.__version__, 'batch': True, 'batch_size': 6,
                   'shared_input': True, 'resized_output': True, 'warmed': True, 'light': bool(light_engine)})
     shared_input = None
     while True:
@@ -383,7 +403,23 @@ def main():
             picture = width * height * 3
             if operation == 'quit':
                 return 0
-            if operation == 'segment':
+            if operation == 'track_open' and nvdec:
+                if stream is not None:
+                    stream.close()
+                model = light_engine if message['light'] else base
+                if model is None:
+                    raise ValueError('light tracker unavailable')
+                stream = Stream(model, message, payload)
+                _reply(pipe, {'ok':True})
+            elif operation == 'track_chunk' and stream is not None:
+                header, data = stream.next_chunk()
+                _reply(pipe, dict(header,ok=True), data)
+            elif operation == 'track_close':
+                if stream is not None:
+                    stream.close()
+                    stream = None
+                _reply(pipe, {'ok':True})
+            elif operation == 'segment':
                 mask = masks.segment(payload[:picture], width, height,
                                      message.get('points') or [], message.get('box'), bool(message.get('candidates')))
                 if isinstance(mask, tuple):

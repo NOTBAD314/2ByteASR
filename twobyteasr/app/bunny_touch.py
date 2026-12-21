@@ -561,11 +561,14 @@ class BunnyTouch:
         """A short line of hers in the chat box (only when it has nothing else going on)."""
         from . import bunny_persona
         now = self._now()
-        if random.random() > chance or now - self.line_at < LINE_GAP_S:
+        if self.chat.nest.asleep or random.random() > chance or now - self.line_at < LINE_GAP_S:
             return
         self.line_at = now
         if not self._free():
             self.chat._spoke('喵', 'surprised')
+            return
+        if self.chat.nest.out:                 # the column is for talking: this one goes over her head
+            self.chat.mutter(text, mood)
             return
         self.chat._asked = False
         self.chat.say(bunny_persona.BunnyReply(lines=[text], mood=mood))

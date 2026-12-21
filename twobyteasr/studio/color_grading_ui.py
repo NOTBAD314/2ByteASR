@@ -19,6 +19,15 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QDialog, QDoubleSpinB
 
 from ..playback import color_grading_engine as color
 from ..playback import matte_paint
+from .asset_card_look import paint_card
+from .edged_controls import (LIP, CentreSlider, EdgedFrame, EdgedPushButton, EdgedToolButton, SignedSpinBox,
+                             edged_sheet)
+
+# 2026-12-20 (user: the rows were thin and hard to make out; approved draft 8, knob made smaller on
+# the user's word): sizes of the page's rows and buttons.
+ROW_PITCH, VALUE_HEIGHT, VALUE_WIDTH, CAPTION_WIDTH = 27, 24, 62, 78
+SCOPE_HEIGHT, SECTION_HEAD, CARD_RADIUS, BUTTON_RADIUS = 90, 30, 11, 10
+BUTTON_FACE, SMALL_FACE = 36, 30
 
 BASIC_NAMES = ('色温','色调','曝光 EV','对比度','高光','阴影','白场','黑场','自然饱和度','饱和度')
 HUE_NAMES = ('红','黄','绿','青','蓝','品红')
@@ -248,7 +257,7 @@ class Scopes(QWidget):
         self.image=color.rgba_image(np.stack([*channels,np.full_like(value,255)],axis=2).astype('u1'));self.update()
     def paintEvent(self,event):
         painter=QPainter(self);painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(Qt.NoPen);painter.setBrush(self.background);painter.drawRoundedRect(QRectF(self.rect()),6,6)
+        painter.setPen(Qt.NoPen);painter.setBrush(self.background);painter.drawRoundedRect(QRectF(self.rect()),CARD_RADIUS,CARD_RADIUS)
         box=QRectF(self.rect()).adjusted(4,4,-4,-4)
         if isinstance(self.image,QImage):
             painter.setCompositionMode(QPainter.CompositionMode_Plus);painter.drawImage(box,self.image)
@@ -423,20 +432,28 @@ def summaries(spec):
 
 
 class Section(QWidget):
-    """A collapsible block: full-width header (chevron, title, summary) over a body."""
+    """A collapsible block: full-width header (chevron, title, summary) over a body.
+
+    2026-12-20 (user): each block is one card, with a fine edge and a darker lower edge, so a group
+    reads apart from the scope above it and the buttons below."""
     toggled=Signal(bool)
     def __init__(self, key, title, body, expanded=False):
-        super().__init__(); self.key=key; self.body=body; self.icon_color='#a69ba6'
-        layout=QVBoxLayout(self); layout.setContentsMargins(0,0,0,0); layout.setSpacing(0)
+        super().__init__(); self.key=key; self.body=body; self.icon_color='#a69ba6'; self.card_colours=None
+        layout=QVBoxLayout(self); layout.setContentsMargins(1,1,1,1+LIP); layout.setSpacing(0)
         self.header=QPushButton(); self.header.setObjectName('colorSectionHeader'); self.header.setCheckable(True)
-        self.header.setCursor(Qt.PointingHandCursor); self.header.setFixedHeight(34); self.header.setAccessibleName(title)
-        row=QHBoxLayout(self.header); row.setContentsMargins(10,0,12,0); row.setSpacing(6)
+        self.header.setCursor(Qt.PointingHandCursor); self.header.setFixedHeight(SECTION_HEAD); self.header.setAccessibleName(title)
+        row=QHBoxLayout(self.header); row.setContentsMargins(11,0,11,0); row.setSpacing(8)
         self.arrow=QLabel(); self.arrow.setFixedSize(12,12); self.title=QLabel(title); self.title.setObjectName('colorSectionTitle')
         self.summary=QLabel(); self.summary.setObjectName('colorSectionSummary')
         for label in (self.arrow,self.title,self.summary): label.setAttribute(Qt.WA_TransparentForMouseEvents)
         row.addWidget(self.arrow); row.addWidget(self.title); row.addStretch(1); row.addWidget(self.summary)
         layout.addWidget(self.header); layout.addWidget(body)
         self.header.setChecked(expanded); self.header.toggled.connect(self._toggled); self._toggled(expanded)
+    def set_card_colours(self,colours): self.card_colours=colours; self.update()
+    def card_rect(self): return QRectF(self.rect()).adjusted(0,0,0,-LIP)
+    def paintEvent(self,event):
+        if self.card_colours is None: return
+        painter=QPainter(self); paint_card(painter,self.card_rect(),self.card_colours,radius=CARD_RADIUS); painter.end()
     def is_expanded(self): return self.header.isChecked()
     def set_expanded(self,on): self.header.setChecked(bool(on))
     def _toggled(self,on):
@@ -464,7 +481,7 @@ class _WheelScrollsPage(QObject):
 class GradingPanel(QWidget):
     """Color page for the right tool panel; `open_color_panel` hosts it in a window when there is no panel."""
     def __init__(self,page,parent=None):
-        super().__init__(parent);self.page=page;self.busy=False;self._theme_key=None;self._pin_colors=None
+        super().__init__(parent);self.page=page;self.busy=False;self._theme_key=None;self._theme_look=None;self._pin_colors=None
         self.setObjectName('colorWorkbench');self.setAttribute(Qt.WA_StyledBackground,True);self.setWindowTitle('调色')
         if getattr(page,'_color_panel',None) is None:
             try:page._color_panel=self
@@ -473,14 +490,17 @@ class GradingPanel(QWidget):
         self.snapshot=None
         pool=self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='color-scopes')
         self.destroyed.connect(lambda *_:pool.shutdown(wait=False,cancel_futures=True))
-        self.outer=outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(0)
-        head=QHBoxLayout();head.setContentsMargins(12,8,12,0);outer.addLayout(head)
-        self.target=QLabel();self.target.setObjectName('colorTarget');self.target.setMaximumWidth(400);head.addWidget(self.target);head.addStretch(1)
+        self.outer=outer=QVBoxLayout(self);outer.setContentsMargins(10,0,10,0);outer.setSpacing(0)
+        head=QHBoxLayout();head.setContentsMargins(2,6,2,0);head.setSpacing(8);outer.addLayout(head)
+        # 2026-12-20: the track (V1) is a filled badge before the clip's name.
+        self.track_badge=QLabel();self.track_badge.setObjectName('colorTrackBadge');self.track_badge.hide();head.addWidget(self.track_badge)
+        self.target=QLabel();self.target.setObjectName('colorTarget');self.target.setMaximumWidth(380);head.addWidget(self.target);head.addStretch(1)
         self.scope_box=self._build_scopes();outer.addWidget(self.scope_box)
-        self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setFrameShape(QScrollArea.NoFrame)
+        # The groups lie as cards on a tray one step darker than the page (the same as the asset pages).
+        self.scroll=QScrollArea();self.scroll.setObjectName('colorTray');self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff);outer.addWidget(self.scroll,1)
         content=QWidget();content.setObjectName('colorContent');self.scroll.setWidget(content)
-        self.content_layout=QVBoxLayout(content);self.content_layout.setContentsMargins(0,0,0,0);self.content_layout.setSpacing(0)
+        self.content_layout=QVBoxLayout(content);self.content_layout.setContentsMargins(2,2,2,2);self.content_layout.setSpacing(6)
         self.sections={}
         # 2026-12-05 (user): 基础校正 first, then 色轮, both open; Looks right after them.
         for key,title,body,expanded in (('basic','基础校正',self._build_basic(),True),('wheels','色轮',self._build_wheels(),True),
@@ -502,21 +522,27 @@ class GradingPanel(QWidget):
         for widget in content.findChildren(QWidget):
             if isinstance(widget,(QSlider,QDoubleSpinBox,ColorWheel)):widget.installEventFilter(self.wheel_guard)
 
+    def changeEvent(self,event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.StyleChange,QEvent.Type.PaletteChange) and getattr(self,'_theme_key',None) and self._theme_look!=self._look_now():
+            self.apply_theme()     # the theme changed while the page is open
+
     # ----- construction -------------------------------------------------
     def _build_scopes(self):
-        box=QFrame();box.setObjectName('colorScopeBox');layout=QVBoxLayout(box);layout.setContentsMargins(12,8,12,10);layout.setSpacing(8)
+        box=QFrame();box.setObjectName('colorScopeBox');layout=QVBoxLayout(box);layout.setContentsMargins(0,4,0,6);layout.setSpacing(6)
         row=QHBoxLayout();row.setSpacing(6);layout.addLayout(row)
-        seg=QFrame();seg.setObjectName('colorSeg');seg_row=QHBoxLayout(seg);seg_row.setContentsMargins(2,2,2,2);seg_row.setSpacing(2)
+        seg=self.scope_seg=EdgedFrame();seg.setObjectName('colorSeg');seg_row=QHBoxLayout(seg);seg_row.setContentsMargins(3,3,3,3+LIP);seg_row.setSpacing(2)
         self.scope_group=QButtonGroup(self);self.scope_buttons={}
         for index,(key,label) in enumerate(SCOPE_MODES):
             button=QToolButton();button.setText(label);button.setCheckable(True);button.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Fixed)
             button.setFixedHeight(28);button.setCursor(Qt.PointingHandCursor);button.setAccessibleName(label+' 示波器')
             self.scope_group.addButton(button,index);self.scope_buttons[key]=button;seg_row.addWidget(button)
         row.addWidget(seg,1)
-        self.pin=QToolButton();self.pin.setObjectName('colorIconButton');self.pin.setCheckable(True);self.pin.setChecked(True)
+        self.pin=EdgedToolButton();self.pin.setObjectName('colorPin');self.pin.setCheckable(True);self.pin.setChecked(True)
+        self.pin.setFixedSize(38,34+LIP);self.pin.setCursor(Qt.PointingHandCursor)
         self.pin.setToolTip('固定示波器：开时示波器留在顶部，关时随下方内容滚动');self.pin.setAccessibleName('固定示波器')
         self.pin.toggled.connect(self.set_pinned);row.addWidget(self.pin)
-        self.scope_stack=QStackedWidget();self.scope_stack.setFixedHeight(108)
+        self.scope_stack=QStackedWidget();self.scope_stack.setFixedHeight(SCOPE_HEIGHT)
         self.scope_stack.setToolTip('示波器按当前画面取样，非广播电平认证')
         self.wave=Scopes();self.histogram=Histogram()
         for widget in (self.wave,self.histogram):self.scope_stack.addWidget(widget)
@@ -526,21 +552,22 @@ class GradingPanel(QWidget):
         return box
 
     def _build_wheels(self):
-        body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(12,2,12,12);grid.setHorizontalSpacing(8);grid.setVerticalSpacing(6)
+        body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(10,0,10,10);grid.setHorizontalSpacing(8);grid.setVerticalSpacing(6)
         self.wheels={}
         for i,(key,label) in enumerate(zip(color.WHEELS,WHEEL_NAMES)):
             wheel=ColorWheel(key);spin=self.spin(wheel.low,wheel.high);spin.setValue(wheel.neutral);spin.setAccessibleName(label+' 明度')
-            spin.setFixedWidth(58);spin.setAlignment(Qt.AlignCenter);caption=QLabel(label);caption.setObjectName('colorCaption')
+            spin.setFixedWidth(VALUE_WIDTH);caption=QLabel(label);caption.setObjectName('colorCaption')
             self.wheels[key]=(wheel,spin);grid.addWidget(caption,0,i,alignment=Qt.AlignCenter);grid.addWidget(wheel,1,i,alignment=Qt.AlignCenter)
             grid.addWidget(spin,2,i,alignment=Qt.AlignCenter);grid.setColumnStretch(i,1)
             wheel.changed.connect(lambda _,key=key:self.wheel_changed(key));spin.valueChanged.connect(lambda v,key=key:self.luma_changed(key,v))
         return body
 
     def _build_basic(self):
-        body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(12,2,12,12);grid.setHorizontalSpacing(8);grid.setVerticalSpacing(5);self.basic={}
+        # 2026-12-20: a row is 27 px (the value box and the gap under it), so a screen shows no fewer rows than before.
+        body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(12,0,12,8);grid.setHorizontalSpacing(10);grid.setVerticalSpacing(ROW_PITCH-VALUE_HEIGHT);self.basic={}
         for i,((key,(low,high)),label) in enumerate(zip(color.BASIC.items(),BASIC_NAMES)):
-            slide=QSlider(Qt.Horizontal);slide.setRange(int(low*100),int(high*100));spin=self.spin(low,high);spin.setFixedWidth(58);self.basic[key]=(slide,spin)
-            caption=QLabel(label);caption.setObjectName('colorCaption');caption.setFixedWidth(74)
+            slide=CentreSlider();slide.setRange(int(low*100),int(high*100));spin=self.spin(low,high);spin.setFixedWidth(VALUE_WIDTH);self.basic[key]=(slide,spin)
+            caption=QLabel(label);caption.setObjectName('colorRowName');caption.setFixedWidth(CAPTION_WIDTH)
             slide.setAccessibleName(label);spin.setAccessibleName(label+' 数值');grid.addWidget(caption,i,0);grid.addWidget(slide,i,1);grid.addWidget(spin,i,2)
             slide.valueChanged.connect(lambda v,s=spin:s.setValue(v/100));spin.valueChanged.connect(lambda v,s=slide:s.setValue(round(v*100)))
             spin.valueChanged.connect(lambda v,key=key:self.set_parameter(key,v))
@@ -575,19 +602,19 @@ class GradingPanel(QWidget):
             self.busy = busy
 
     def _build_hsl(self):
-        body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(12,2,12,12);grid.setHorizontalSpacing(6);grid.setVerticalSpacing(5);self._hues={}
+        body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(12,0,12,10);grid.setHorizontalSpacing(6);grid.setVerticalSpacing(5);self._hues={}
         for j,name in enumerate(('色相 °','饱和度','亮度')):
             caption=QLabel(name);caption.setObjectName('colorMuted');grid.addWidget(caption,0,j+1,alignment=Qt.AlignCenter);grid.setColumnStretch(j+1,1)
         for i,(hue,label) in enumerate(zip(color.HUES,HUE_NAMES),1):
-            caption=QLabel(label);caption.setObjectName('colorCaption');caption.setFixedWidth(40);grid.addWidget(caption,i,0);self.hues[hue]=[]
+            caption=QLabel(label);caption.setObjectName('colorRowName');caption.setFixedWidth(40);grid.addWidget(caption,i,0);self.hues[hue]=[]
             for j,(low,high) in enumerate(((-180,180),(-1,1),(-1,1))):
                 spin=self.spin(low,high,0 if not j else 2);spin.setAccessibleName(label+('色相','饱和度','亮度')[j]);grid.addWidget(spin,i,j+1);self.hues[hue].append(spin)
                 spin.valueChanged.connect(lambda _,hue=hue:self.hue_changed(hue))
         return body
 
     def _build_curves(self):
-        body=QWidget();layout=QVBoxLayout(body);layout.setContentsMargins(12,2,12,12);layout.setSpacing(8)
-        seg=QFrame();seg.setObjectName('colorSeg');row=QHBoxLayout(seg);row.setContentsMargins(2,2,2,2);row.setSpacing(2)
+        body=QWidget();layout=QVBoxLayout(body);layout.setContentsMargins(12,0,12,10);layout.setSpacing(8)
+        seg=self.channel_seg=EdgedFrame();seg.setObjectName('colorSeg');row=QHBoxLayout(seg);row.setContentsMargins(3,3,3,3+LIP);row.setSpacing(2)
         self.channel=QButtonGroup(self)
         for index,label in enumerate(('红 R','绿 G','蓝 B')):
             button=QToolButton();button.setText(label);button.setCheckable(True);button.setFixedHeight(24);button.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Fixed)
@@ -597,88 +624,114 @@ class GradingPanel(QWidget):
         layout.addWidget(seg);layout.addWidget(self.curve);return body
 
     def _build_lut(self):
-        body=QWidget();layout=QVBoxLayout(body);layout.setContentsMargins(12,2,12,12);layout.setSpacing(8)
+        body=QWidget();layout=QVBoxLayout(body);layout.setContentsMargins(12,0,12,10);layout.setSpacing(8)
         row=QHBoxLayout();row.setSpacing(6);layout.addLayout(row)
-        imp=QPushButton('导入 .cube…');imp.clicked.connect(self.choose_lut);row.addWidget(imp)
+        imp=self.lut_import=EdgedPushButton('导入 .cube…');imp.clicked.connect(self.choose_lut);row.addWidget(imp)
         self.lut_label=QLabel('未加载');self.lut_label.setObjectName('colorCaption');self.lut_label.setMinimumWidth(40)
         self.lut_label.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);row.addWidget(self.lut_label,1)
-        clear=QPushButton('移除');clear.setToolTip('移除 LUT');clear.setAccessibleName('移除 LUT');clear.clicked.connect(self.clear_lut);row.addWidget(clear)
+        clear=self.lut_clear=EdgedPushButton('移除');clear.setToolTip('移除 LUT');clear.setAccessibleName('移除 LUT');clear.clicked.connect(self.clear_lut);row.addWidget(clear)
+        for button in (imp,clear):button.setObjectName('colorEdgedSmall')
         row=QHBoxLayout();row.setSpacing(8);layout.addLayout(row);caption=QLabel('强度');caption.setObjectName('colorCaption');row.addWidget(caption)
-        self.strength=QSlider(Qt.Horizontal);self.strength.setRange(0,100);self.strength.setValue(100);self.strength.setAccessibleName('LUT 强度');row.addWidget(self.strength,1)
+        self.strength=CentreSlider();self.strength.setRange(0,100);self.strength.setValue(100);self.strength.setAccessibleName('LUT 强度');row.addWidget(self.strength,1)
         self.strength_value=QLabel('100%');self.strength_value.setObjectName('colorCaption');self.strength_value.setFixedWidth(40)
         self.strength_value.setAlignment(Qt.AlignRight|Qt.AlignVCenter);row.addWidget(self.strength_value)
         self.strength.valueChanged.connect(self.lut_strength);return body
 
     def _build_footer(self):
-        footer=QFrame();footer.setObjectName('colorFooter');layout=QVBoxLayout(footer);layout.setContentsMargins(12,10,12,10);layout.setSpacing(6)
+        footer=QFrame();footer.setObjectName('colorFooter');layout=QVBoxLayout(footer);layout.setContentsMargins(0,6,0,6);layout.setSpacing(4)
         row=QHBoxLayout();row.setSpacing(6);layout.addLayout(row)
-        self.reset_button=QPushButton('复位');self.reset_button.setObjectName('colorGhost');self.reset_button.setToolTip('清除这个片段的调色（可撤销）')
-        self.reset_button.clicked.connect(self.reset_draft);row.addWidget(self.reset_button);row.addStretch(1)
-        self.undo_button=QToolButton();self.redo_button=QToolButton()
+        # 2026-12-20: 复位, 撤销 and 重做 together on the left, 挂到调整图层 on the right; each has an edge and a lower edge.
+        self.reset_button=EdgedPushButton('复位');self.reset_button.setToolTip('清除这个片段的调色（可撤销）')
+        self.reset_button.clicked.connect(self.reset_draft);row.addWidget(self.reset_button)
+        self.undo_button=EdgedToolButton();self.redo_button=EdgedToolButton()
         for button,tip,redo in ((self.undo_button,'撤销',False),(self.redo_button,'重做',True)):
-            button.setObjectName('colorIconButton');button.setToolTip(tip);button.setAccessibleName(tip)
+            button.setObjectName('colorEdged');button.setToolTip(tip);button.setAccessibleName(tip);button.setFixedSize(BUTTON_FACE,BUTTON_FACE+LIP)
             button.clicked.connect(lambda _=False,redo=redo:self.history(redo));row.addWidget(button)
+        row.addStretch(1)
         stack=getattr(self.page,'undo_stack',None)
         if stack is not None and hasattr(stack,'canUndoChanged'):
             self.undo_button.setEnabled(stack.canUndo());self.redo_button.setEnabled(stack.canRedo())
             stack.canUndoChanged.connect(self.undo_button.setEnabled);stack.canRedoChanged.connect(self.redo_button.setEnabled)
-        self.adjust_button=QPushButton('挂到调整图层');self.adjust_button.setToolTip('把当前调色做成一条调整图层，影响下方所有轨道')
+        self.adjust_button=EdgedPushButton('挂到调整图层');self.adjust_button.setToolTip('把当前调色做成一条调整图层，影响下方所有轨道')
         self.adjust_button.clicked.connect(lambda:self.apply('adjustment'));row.addWidget(self.adjust_button)
-        for button in (self.reset_button,self.adjust_button):button.setFixedHeight(34)
+        for button in (self.reset_button,self.adjust_button):
+            button.setObjectName('colorEdged');button.setCursor(Qt.PointingHandCursor)
         self.status=QLabel('改动即时生效并写入片段，可撤销');self.status.setObjectName('colorStatus');self.status.setWordWrap(True);layout.addWidget(self.status)
         return footer
 
     # ----- theme ----------------------------------------------------------
+    def _look_now(self):
+        from ..design.tray_colours import tray_colours
+        theme=_theme();return theme.key,tray_colours(theme)
     def apply_theme(self,key=None):
-        theme=_theme(key);self._theme_key=theme.key
+        from ..design.tray_colours import tray_colours
+        from ..design.typography import MONO_FONT_STACK
+        from ..design.ui_theme import contrast_ratio
+        theme=_theme(key);self._theme_key=theme.key;c=tray_colours(theme);self._theme_look=(theme.key,c)
         on_accent=getattr(theme,'text_on_accent','') or '#ffffff';accent_text=getattr(theme,'accent_text','') or theme.accent
+        badge=theme.role_colors['primary'];badge_ink='#ffffff' if contrast_ratio('#ffffff',badge)>=3.2 else theme.app_background
+        page='QWidget#colorWorkbench'
+        # 2026-12-20 (user: the rows were thin and hard to make out). Every colour is the theme's own
+        # (design.tray_colours); only the scope's picture keeps its dark ground.
         self.setStyleSheet(f'''
-QWidget#colorWorkbench {{background:{theme.surface};color:{theme.text};font-size:12px}}
-QWidget#colorWorkbench QLabel {{color:{theme.text_secondary};background:transparent}}
-QWidget#colorContent, QFrame#colorScopeBox {{background:transparent}}
-QWidget#colorWorkbench QScrollArea {{background:transparent;border:none}}
-QLabel#colorTarget {{background:{theme.surface_elevated};color:{theme.text_secondary};border-radius:11px;padding:3px 10px}}
-QLabel#colorCaption {{color:{theme.text_secondary}}}
-QLabel#colorMuted, QLabel#colorStatus {{color:{theme.text_muted};font-size:11px}}
-QLabel#colorSectionTitle {{color:{theme.text_secondary};font-weight:700}}
-QLabel#colorSectionSummary {{color:{theme.text_muted};font-size:11px}}
-QFrame#colorSeg {{background:{theme.input_surface};border-radius:8px}}
-QFrame#colorSeg QToolButton {{border:none;border-radius:6px;background:transparent;color:{theme.text_muted};font-size:13px;padding:0 8px}}
-QFrame#colorSeg QToolButton:hover {{color:{theme.text}}}
-QFrame#colorSeg QToolButton:checked {{background:{theme.selected};color:{theme.text};font-weight:500}}
-QToolButton#colorIconButton {{border:none;border-radius:8px;background:transparent;min-width:30px;min-height:30px;max-width:30px;max-height:30px}}
-QToolButton#colorIconButton:hover {{background:{theme.surface_elevated}}}
-QToolButton#colorIconButton:checked {{background:{theme.accent_soft}}}
-QFrame#colorFooter {{border:none;border-top:1px solid {theme.border};background:transparent}}
-QWidget#colorWorkbench QPushButton {{background:{theme.surface_elevated};color:{theme.text};border:none;border-radius:8px;padding:0 10px;min-height:28px;font-size:13px}}
-QWidget#colorWorkbench QPushButton:hover {{background:{theme.selected}}}
-QWidget#colorWorkbench QPushButton#colorGhost {{background:transparent;color:{theme.text_secondary}}}
-QWidget#colorWorkbench QPushButton#colorGhost:hover {{background:{theme.surface_elevated}}}
-QWidget#colorWorkbench QPushButton#colorPrimary {{background:{theme.accent};color:{on_accent};font-weight:700;padding:0 16px}}
-QWidget#colorWorkbench QPushButton#colorPrimary:hover {{background:{theme.accent_hover}}}
-QWidget#colorWorkbench QPushButton#colorSectionHeader {{background:transparent;border:none;border-top:1px solid {theme.border};border-radius:0;padding:0;min-height:34px}}
-QWidget#colorWorkbench QPushButton#colorSectionHeader:hover {{background:{theme.surface_elevated}}}
-QWidget#colorWorkbench QDoubleSpinBox {{background:{theme.input_surface};border:1px solid {theme.border};border-radius:6px;color:{theme.text};padding:0 6px;min-height:22px;font-size:12px}}
-QWidget#colorWorkbench QDoubleSpinBox:focus {{border-color:{theme.accent}}}
-QWidget#colorWorkbench QSlider::groove:horizontal {{height:4px;background:{theme.border};border-radius:2px}}
-QWidget#colorWorkbench QSlider::sub-page:horizontal {{background:{theme.accent};border-radius:2px}}
-QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margin:-5px 0;border-radius:7px;background:{theme.text};border:2px solid {theme.accent}}}
+{page} {{background:{theme.surface};color:{theme.text};font-size:12px}}
+{page} QLabel {{color:{theme.text_secondary};background:transparent}}
+{page} QWidget#colorContent, {page} QFrame#colorScopeBox {{background:transparent}}
+{page} QScrollArea#colorTray {{background:{c.ground};border:1px solid {c.tray_line};border-radius:12px;padding:3px}}
+{page} QScrollArea#colorTray > QWidget#qt_scrollarea_viewport {{background:transparent}}
+{page} QLabel#colorTrackBadge {{background:{badge};color:{badge_ink};border-radius:5px;padding:3px 6px;font-size:13px;font-weight:700}}
+{page} QLabel#colorTarget {{color:{theme.text_secondary};font-size:13px}}
+{page} QLabel#colorCaption {{color:{theme.text_secondary}}}
+{page} QLabel#colorRowName {{color:{theme.text};font-size:14px;font-weight:700}}
+{page} QLabel#colorMuted, {page} QLabel#colorStatus {{color:{theme.text_muted};font-size:11px}}
+{page} QLabel#colorSectionTitle {{color:{theme.text};font-size:15px;font-weight:700}}
+{page} QLabel#colorSectionSummary {{color:{theme.text_muted};font-size:11px}}
+{page} QFrame#colorSeg {{background:transparent;border:none}}
+{page} QFrame#colorSeg QToolButton {{border:none;border-radius:8px;background:transparent;color:{theme.text_secondary};font-size:13px;font-weight:700;padding:0 8px}}
+{page} QFrame#colorSeg QToolButton:hover {{color:{theme.text}}}
+{page} QFrame#colorSeg QToolButton:checked {{background:{theme.accent};color:{on_accent}}}
+{page} QToolButton#colorIconButton {{border:none;border-radius:8px;background:transparent;min-width:30px;min-height:30px;max-width:30px;max-height:30px}}
+{page} QToolButton#colorIconButton:hover {{background:{c.button}}}
+{page} QToolButton#colorIconButton:checked {{background:{theme.accent_soft}}}
+{page} QFrame#colorFooter {{border:none;background:transparent}}
+{page} QPushButton {{background:{c.button};color:{theme.text};border:1px solid {c.button_line};border-radius:{BUTTON_RADIUS}px;padding:0 10px;min-height:28px;font-size:13px}}
+{page} QPushButton:hover {{border-color:{theme.text_muted}}}
+{page} QPushButton#colorPrimary {{background:{theme.accent};color:{on_accent};border-color:{c.accent_deep};font-weight:700;padding:0 16px}}
+{page} QPushButton#colorPrimary:hover {{background:{theme.accent_hover}}}
+{page} QPushButton#colorSectionHeader {{background:transparent;border:none;border-radius:0;padding:0;min-height:{SECTION_HEAD}px}}
+{edged_sheet(page+' QPushButton#colorEdged',c,radius=BUTTON_RADIUS)}
+{page} QPushButton#colorEdged {{padding:0 12px;font-size:13px;font-weight:700;min-height:{BUTTON_FACE-2}px;max-height:{BUTTON_FACE-2}px}}
+{edged_sheet(page+' QPushButton#colorEdgedSmall',c,radius=9)}
+{page} QPushButton#colorEdgedSmall {{padding:0 10px;font-size:13px;min-height:{SMALL_FACE-2}px;max-height:{SMALL_FACE-2}px}}
+{edged_sheet(page+' QToolButton#colorEdged',c,radius=BUTTON_RADIUS)}
+{edged_sheet(page+' QToolButton#colorPin',c,radius=BUTTON_RADIUS)}
+{page} QToolButton#colorPin:checked {{background:{c.button};border-color:{c.button_line}}}
+{page} QDoubleSpinBox {{background:{c.button};border:1px solid {c.button_line};border-radius:9px;color:{theme.text};padding:0 2px;min-height:{VALUE_HEIGHT-2}px;max-height:{VALUE_HEIGHT-2}px;font-family:{MONO_FONT_STACK};font-size:13px}}
+{page} QDoubleSpinBox:focus {{border-color:{theme.accent}}}
+{page} QSlider::groove:horizontal {{height:8px;background:{c.track};border-radius:4px}}
+{page} QSlider::sub-page:horizontal {{background:{theme.accent};border-radius:4px}}
+{page} QSlider::handle:horizontal {{width:12px;height:12px;margin:-4px 0;border-radius:8px;background:#ffffff;border:2px solid {theme.accent}}}
 ''')
         self._pin_colors=(accent_text,theme.text_muted)
         self.pin.setIcon(_icon('fa5s.thumbtack',accent_text if self.pin.isChecked() else theme.text_muted))
-        self.undo_button.setIcon(_icon('fa5s.undo',theme.text_secondary));self.redo_button.setIcon(_icon('fa5s.redo',theme.text_secondary))
-        self.reset_button.setIcon(_icon('fa5s.sync-alt',theme.text_secondary));self.adjust_button.setIcon(_icon('fa5s.layer-group',theme.text))
+        self.undo_button.setIcon(_icon('fa5s.undo',theme.text));self.redo_button.setIcon(_icon('fa5s.redo',theme.text))
+        self.reset_button.setIcon(_icon('fa5s.sync-alt',theme.text));self.adjust_button.setIcon(_icon('fa5s.layer-group',theme.text))
+        for button in (self.pin,self.undo_button,self.redo_button,self.reset_button,self.adjust_button,self.lut_import,self.lut_clear):
+            button.set_lip(c.lip,9 if button in (self.lut_import,self.lut_clear) else BUTTON_RADIUS)
+        for seg in (self.scope_seg,self.channel_seg):seg.set_look(c.capsule,c.capsule_line,c.lip,CARD_RADIUS)
+        for slider in self.findChildren(CentreSlider):slider.set_colours(c,theme.border_strong)
         for wheel,_ in self.wheels.values():wheel.set_colors(theme.text,theme.app_background)
         self.curve.set_colors(theme.media,theme.border)
         for scope in (self.wave,self.histogram):scope.set_colors(theme.media,theme.border_strong)
-        for section in self.sections.values():section.set_icon_color(theme.text_muted)
+        for section in self.sections.values():section.set_icon_color(theme.text_secondary);section.set_card_colours(c)
         self.looks.apply_theme(theme,_icon)
 
     # ----- draft editing ----------------------------------------------------
     @staticmethod
     def spin(low,high,decimals=2):
-        spin=QDoubleSpinBox();spin.setDecimals(decimals);spin.setRange(low,high);spin.setSingleStep(.05 if decimals else 1.);spin.setKeyboardTracking(False)
-        spin.setButtonSymbols(QDoubleSpinBox.NoButtons);return spin
+        # 2026-12-20: the box shows the sign of its number (+0.36, −0.24); the value itself is as before.
+        spin=SignedSpinBox();spin.setDecimals(decimals);spin.setRange(low,high);spin.setSingleStep(.05 if decimals else 1.);spin.setKeyboardTracking(False)
+        spin.setButtonSymbols(QDoubleSpinBox.NoButtons);spin.setAlignment(Qt.AlignCenter);return spin
     def touched(self,live=True):
         self.spec_revision+=1;self.refresh_summaries()
         if live:self.preview_live();self.commit_timer.start()
@@ -786,7 +839,7 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
     def refresh_target(self):
         try:track,clip=color_target(self.page)
         except ValueError as exc:
-            self.target.setText(str(exc));self.target.setToolTip('');self.identity=None;return ''
+            self.track_badge.hide();self.target.setText(str(exc));self.target.setToolTip('');self.identity=None;return ''
         identity=(id(self.page.project),track.id,clip.id)
         if identity!=self.identity and self.commit_timer.isActive():self.flush()
         current={key:clip.effects.get(key) or None for key in (color.GRADE,color.LOOKS)}
@@ -796,8 +849,9 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
             self.looks.set_spec(current[color.LOOKS]);self.populate(current[color.GRADE] or {})
         elif current!=self.prior:
             self.prior=deepcopy(current)
-        text=self.clip_label(track,clip);self.target.setToolTip(text)
-        self.target.setText(self.target.fontMetrics().elidedText(text,Qt.ElideMiddle,max(80,self.target.maximumWidth()-24)));return clip.id
+        text=self.clip_label(track,clip);self.target.setToolTip(text);name=text.split('  ·  ',1)[-1]
+        self.track_badge.setText(self.track_badge.fontMetrics().elidedText(track.name,Qt.ElideRight,96));self.track_badge.setVisible(bool(track.name))
+        self.target.setText(self.target.fontMetrics().elidedText(name if track.name else text,Qt.ElideMiddle,max(80,self.target.maximumWidth()-24)));return clip.id
     def apply(self,target):
         if target=='clip':
             if not self.identity:self.status.setText('播放头处没有画面，请在时间线上选择一个视频片段');return
@@ -860,7 +914,7 @@ QWidget#colorWorkbench QSlider::handle:horizontal {{width:10px;height:10px;margi
         if self._puppet_shown and self.isVisible():self.generation+=1;self.last=None
     def showEvent(self,event):
         super().showEvent(event)
-        if self._theme_key!=_theme().key:self.apply_theme()
+        if self._theme_look!=self._look_now():self.apply_theme()
         self.generation+=1;self.last=None;self.timer.start();self.tick()
     def hideEvent(self,event):self.flush();self.clear_preview();self.timer.stop();self.generation+=1;super().hideEvent(event)
 

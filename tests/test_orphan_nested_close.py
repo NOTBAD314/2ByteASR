@@ -28,7 +28,9 @@ def test_parent_can_close_or_keep_unwritable_nested_edits(situation,action):
     QWidget.__init__(win)
     win.main,win.sequence_id,win.finished=main,sid,False
     closed=[]
-    win.page=NS(project=inner,undo_stack=QUndoStack(),save_state=QLabel(),close_page=lambda:closed.append(1))
+    win.page=NS(project=inner,undo_stack=QUndoStack(),save_state=QLabel(),close_page=lambda:closed.append(1),
+                session=NS(generation=1),project_path="copy",_nested_work_path="copy")
+    win._parent_project,win._parent_generation,win._child_id=model,None,inner.project_id
     win._opened()
     win.show()
     main._nested_editors={sid:win}

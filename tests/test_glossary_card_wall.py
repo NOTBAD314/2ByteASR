@@ -155,22 +155,26 @@ def _deliver_conflicts(page, libraries, *, current=None):
     return summary
 
 
+def show_only(page, entry):
+    """「全部分类」 → one of its entries."""
+    from PySide6.QtWidgets import QAbstractButton
+    page.filter_button.click()
+    next(one for one in page.filter_menu.findChildren(QAbstractButton) if one.text() == entry).click()
+    APP.processEvents()
+
+
 def test_conflict_segment_lists_both_sides_and_preserves_status(page):
     from twobyteasr.glossary.terminology import GlossaryLibrary, TermEntry
     lib = GlossaryLibrary(page._library_key(), '本库', '1', (
         TermEntry('倾泻', ('同音',)), TermEntry('迪莫', ('同音',))))
     summary = _deliver_conflicts(page, [lib])
     assert len(summary['conflicts']) == 1
-    assert list(page.status_buttons)[-2:] == ['hidden', 'conflict']
-    button = page.status_buttons['conflict']
-    assert button.objectName() == page.status_buttons['confirmed'].objectName()
-    assert button.text() == '有冲突 2'  # cards, not ambiguous source spellings
-    button.click()
+    show_only(page, '写法有冲突的　2')  # cards, not ambiguous source spellings
     assert page.filter_status.currentData() == 'conflict'
     rows = [page._term_model.data_for_row(i) for i in range(page._term_model.rowCount())]
     assert {r['target'] for r in rows} == {'倾泻', '迪莫'}
     assert all(r['status'] == 'confirmed' for r in rows)
-    assert sum(b.isChecked() for b in page.status_buttons.values()) == 1
+    assert page.filter_button.text() == '写法有冲突的'
     page.search.setText('迪莫')
     assert page._term_model.rowCount() == 1
     page.search.clear()
@@ -185,13 +189,13 @@ def test_conflict_segment_refreshes_after_resolution_and_ignores_stale_results(p
         TermEntry('倾泻', ('同音',)), TermEntry('迪莫', ('同音',))))
     _deliver_conflicts(page, [lib])
     previous_key = page._batch_request_key
-    page.status_buttons['conflict'].click()
+    show_only(page, '写法有冲突的　2')
     _deliver_conflicts(page, [GlossaryLibrary(lib.id, lib.name, '2', (TermEntry('倾泻'),))])
-    assert page.status_buttons['conflict'].text() == '有冲突 0'
+    assert page._card_stats['conflict'] == 0
     assert page._term_model.rowCount() == 0
     page._batch_request_key = ('new library',)
     page._apply_batch_summary(previous_key, ([], {'conflicts': [{'targets': ['迪莫']}]}, {}))
-    assert page.status_buttons['conflict'].text() == '有冲突 0'
+    assert page._card_stats['conflict'] == 0
 
 
 def test_cross_library_conflict_includes_only_current_library_cards(page):
@@ -199,9 +203,8 @@ def test_cross_library_conflict_includes_only_current_library_cards(page):
     own = GlossaryLibrary(page._library_key(), '本库', '1', (TermEntry('倾泻', ('同音',)),))
     other = GlossaryLibrary('other', '其他', '1', (TermEntry('迪莫', ('同音',)),))
     _deliver_conflicts(page, [own, other], current=[own])
-    page.status_buttons['conflict'].click()
     # Both spellings happen to exist as cards locally, but only 倾泻 participates.
-    assert page.status_buttons['conflict'].text() == '有冲突 1'
+    show_only(page, '写法有冲突的　1')
     assert page._term_model.rowCount() == 1
     assert page._term_model.data_for_row(0)['target'] == '倾泻'
 
@@ -224,9 +227,8 @@ def test_disabled_library_still_exposes_its_internal_conflicts(page):
     lib = GlossaryLibrary(page._library_key(), '本库', '1', (
         TermEntry('倾泻', ('同音',)), TermEntry('迪莫', ('同音',))))
     _deliver_conflicts(page, [], current=[lib])
-    page.status_buttons['conflict'].click()
+    show_only(page, '写法有冲突的　2')
     assert page._term_model.rowCount() == 2
-    assert page.status_buttons['conflict'].text() == '有冲突 2'
 
 
 def test_non_terminal_mapping_conflict_finds_its_own_card(page):
@@ -235,20 +237,20 @@ def test_non_terminal_mapping_conflict_finds_its_own_card(page):
         TermEntry('倾泻', ('倾斜',), priority=10), TermEntry('迪莫', ('倾泻',), priority=20)))
     summary = _deliver_conflicts(page, [lib])
     assert any(c['reason'] == 'non_terminal_mapping' for c in summary['conflicts'])
-    page.status_buttons['conflict'].click()
+    show_only(page, '写法有冲突的　1')
     assert page._term_model.rowCount() == 1
     assert page._term_model.data_for_row(0)['target'] == '倾泻'
 
 
 def test_card_parts_describe_mapping_alias_and_reference_rows():
     mapping = card_parts({"status": "confirmed", "source": "倾斜", "target": "倾泻", "category": "技能"})
-    assert (mapping["word"], mapping["label"], mapping["chips"], mapping["action"]) == ("倾泻", "听成", ["倾斜"], "")
+    assert (mapping["word"], mapping["label"], mapping["chips"], mapping["action"]) == ("倾泻", "常听成", ["倾斜"], "")
     plain = card_parts({"status": "confirmed", "source": "迪莫", "target": "迪莫"})
     assert plain["chips"] == [] and plain["note"] == ""
     reference = card_parts({"status": "reference", "source": "火神", "target": "火神",
                             "reference": {"aliases": ["火神", "伙神"]}})
-    assert (reference["label"], reference["chips"], reference["action"]) == ("", [], "收下")
-    assert card_parts({"status": "hidden", "source": "冷点", "target": "冷点"})["action"] == "恢复"
+    assert (reference["label"], reference["chips"], reference["action"]) == ("", [], "记住")
+    assert card_parts({"status": "hidden", "source": "冷点", "target": "冷点"})["action"] == "放回来"
 
 
 def test_category_colors_are_stable_and_neutral_for_other():
@@ -410,7 +412,7 @@ def test_card_text_keeps_readable_fixed_sizes_and_translation_line(page):
     from PySide6.QtCore import QRect
     delegate = page.listing.card_delegate
     small, large = QRect(0, 0, 170, 62), QRect(0, 0, 320, 62)
-    assert [delegate.metrics(r).px(15) for r in (small, large)] == [15, 15]
+    assert [delegate.word_size("参考词", r.width()) for r in (small, large)] == [17, 17]
     parts = card_parts({"status": "reference", "target": "参考词"})
     assert [slot.height() for slot in delegate.content_rects(small, parts)][::2] == \
         [slot.height() for slot in delegate.content_rects(large, parts)][::2]
@@ -539,15 +541,14 @@ def test_painted_keep_button_confirms_a_reference(page, monkeypatch):
     assert not page.listing.selectionModel().hasSelection()
 
 
-def test_status_segment_drives_the_status_filter(page):
-    page.status_buttons["confirmed"].click()
-    assert page.filter_status.currentData() == "confirmed"
+def test_the_filter_button_says_what_is_shown(page):
+    show_only(page, "已经记住的　5")
+    assert page.filter_status.currentData() == "confirmed" and page.filter_button.text() == "已经记住的"
     page.filter_status.setCurrentIndex(page.filter_status.findData("hidden"))
-    assert page.status_buttons["hidden"].isChecked()
-    assert page._term_model.rowCount() == 0
-    page.status_buttons[""].click()
-    assert page._term_model.rowCount() == 5
-    assert page.status_buttons["confirmed"].text().endswith("5")
+    APP.processEvents()
+    assert page.filter_button.text() == "藏起来的" and page._term_model.rowCount() == 0
+    show_only(page, "全部分类")
+    assert page._term_model.rowCount() == 5 and page.filter_button.text() == "全部分类"
 
 
 def test_search_matches_category_names(page):
@@ -556,82 +557,34 @@ def test_search_matches_category_names(page):
     assert {page._term_model.data_for_row(row)["target"] for row in range(page._term_model.rowCount())} == {"迪莫", "火花"}
 
 
-def test_add_row_reads_correct_spelling_first(page):
-    page.term_editor.setFocus()
-    QTest.keyClick(page.term_editor, Qt.Key.Key_Tab)
-    assert page.term_alias_editor.hasFocus()
-    page.term_editor.setText("圣羽翼王")
-    page.term_alias_editor.setText("圣雨翼王")
-    page.add_term_button.click()
+def test_a_word_written_with_its_heard_spelling_is_one_card(page):
+    page.word_box.take_text("圣羽翼王（圣雨翼王）")
+    page.word_box.remember_button.click()
     stored = {(row["from"], row["to"]) for row in legacy.learned_mappings_for_game(page._library_key())}
     assert {("圣羽翼王", "圣羽翼王"), ("圣雨翼王", "圣羽翼王")} <= stored
 
 
-def test_first_use_strip_is_remembered(page):
-    assert page.term_guide.isVisibleTo(page)
-    page.term_guide_close.click()
-    assert not page.term_guide.isVisibleTo(page)
-    assert hub.term_guide_done(legacy=page.legacy)
-    page.refresh_current_game()
-    assert not page.term_guide.isVisibleTo(page)
-    hub.mark_share_prompt_done("lib-x", legacy=page.legacy)
-    assert hub.term_guide_done(legacy=page.legacy) and hub.share_prompt_done("lib-x", legacy=page.legacy)
+def test_the_switch_beside_the_name_marks_the_library_in_the_list(page):
+    row = page.game_list.itemWidget(page.game_list.currentItem())
+    was = page.use_game.isChecked()
+    for wanted in (not was, was):
+        page.use_game.click()
+        assert row.in_use is wanted and bool(row.toolTip()) is wanted
 
 
-def test_batch_switch_shares_header_actions_with_card_display_and_marks_in_use(page):
-    assert page.use_game.parentWidget() is page.term_actions.parentWidget()
-    assert page.term_tools_layout.indexOf(page.term_actions) < 0
-    page.use_game.click()
-    item = page.game_list.currentItem()
-    row = page.game_list.itemWidget(item)
-    assert row.in_use_label.isVisibleTo(row)
-    page.use_game.click()
-    assert not row.in_use_label.isVisibleTo(row)
-
-
-def test_name_keeps_priority_over_the_category_tag():
-    """2026-11-13 (user): names like 彩虹独角兽 and tags like game_term were cut
-    off. The tag stays on the name's line only when both fit whole; otherwise
-    it moves to the line with room, and a long name shrinks before eliding."""
-    from PySide6.QtCore import QRect
-    from PySide6.QtGui import QFontMetrics, QStandardItem, QStandardItemModel
+def test_a_long_name_shrinks_before_it_is_cut():
+    """2026-11-13 (user): names like 彩虹独角兽 were cut off. The name shrinks first, and the category stands
+    on the quiet line under it, so it never takes the name's room."""
+    from PySide6.QtGui import QFontMetrics
+    from twobyteasr.design.plate_paint import plain_font
     from twobyteasr.glossary.glossary_term_cards import TermCardDelegate
-
-    class Model(QStandardItemModel):
-        def __init__(self, rows):
-            super().__init__()
-            self.rows = rows
-            for _row in rows:
-                self.appendRow(QStandardItem())
-
-        def data_for_row(self, row):
-            return self.rows[row]
-
-    rows = [dict(target="倾泻", category="game_term", status="confirmed", translation_code="EN",
-                 translation_state="missing"),
-            dict(target="彩虹独角兽", category="game_term", status="confirmed", translation_code="EN",
-                 translation_state="missing", heard=["抽之", "抽支"]),
-            dict(target="彩虹独角兽", category="game_term", status="confirmed", heard=["抽之", "抽支"])]
-    model = Model(rows)
     delegate = TermCardDelegate(None)
-    font = APP.font()
-    wide = QRect(0, 0, 400, TermCardDelegate.TRANSLATION_HEIGHT)
-    short = delegate.category_rect(wide, model.index(0, 0), font)
-    assert delegate.tag_on_top(wide, card_parts(rows[0]), font)
-    assert delegate.content_rects(wide, card_parts(rows[0]))[0].contains(short)
-    assert short.width() == delegate._tag_width(font, card_parts(rows[0]))
-    card = QRect(0, 0, 170, TermCardDelegate.TRANSLATION_HEIGHT)
-    top, middle, bottom = delegate.content_rects(card, card_parts(rows[1]))
-    long = delegate.category_rect(card, model.index(1, 0), font)
-    assert not delegate.tag_on_top(card, card_parts(rows[1]), font) and middle.contains(long.center())
-    assert long.width() == min(delegate._tag_width(font, card_parts(rows[1])), (middle.right() - middle.x()) * 2 // 3)
-    plain = QRect(0, 0, 170, TermCardDelegate.CARD_HEIGHT)
-    moved = delegate.category_rect(plain, model.index(2, 0), font)
-    assert delegate.content_rects(plain, card_parts(rows[2]))[2].contains(moved.center())
-    word = delegate.word_font(font, 60, "彩虹独角兽长名字")
-    assert word.pixelSize() == TermCardDelegate.WORD_SIZES[-1]
-    assert delegate.word_font(font, 400, "倾泻").pixelSize() == TermCardDelegate.WORD_SIZES[0]
-    assert QFontMetrics(delegate.word_font(font, 146, "彩虹独角兽")).horizontalAdvance("彩虹独角兽") <= 146
+    assert delegate.word_size("倾泻", 400) == TermCardDelegate.WORD_SIZES[0]
+    assert delegate.word_size("彩虹独角兽长名字", 60) == TermCardDelegate.WORD_SIZES[-1]
+    size = delegate.word_size("彩虹独角兽", 80)
+    assert QFontMetrics(plain_font(size, heavy=True)).horizontalAdvance("彩虹独角兽") <= 80
+    parts = card_parts({"target": "倾泻", "category": "game_term", "status": "confirmed"})
+    assert not parts["category"].isascii()
 
 
 def test_card_click_opens_current_concept_editor_and_saves_note(page):

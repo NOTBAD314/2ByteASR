@@ -262,7 +262,7 @@ def start(window, output):
             page.undo_stack.setClean()
             window.studio_entry_open.click()
             yield 2.5
-            self.check('左侧「进入字幕工作台」进工程库', self.in_library())
+            self.check('左侧「进入工程库」进工程库', self.in_library())
 
         # ------------------------------------------------------------- covers
         def covers(self):
@@ -308,10 +308,11 @@ def start(window, output):
                         tag = f'{theme_name}-{zoom}'
                         rows[tag] = {name: [button.width(), button.height(), button.isVisible()]
                                      for name, button in buttons.items()}
-                        target = round(36 * zoom / 100)
-                        self.check(f'{tag}: 三个按钮可见且高 {target}px',
-                                   all(button.isVisible() and abs(button.height() - target) <= 1
-                                       for button in buttons.values()), rows[tag])
+                        # As high as the page gives them (home_rhythm), but all three alike and large enough to hit.
+                        self.check(f'{tag}: 三个按钮可见而且一样高',
+                                   all(seen for _w, _h, seen in rows[tag].values())
+                                   and len({high for _w, high, _seen in rows[tag].values()}) == 1
+                                   and min(high for _w, high, _seen in rows[tag].values()) >= 36, rows[tag])
                         self.check(f'{tag}: 按钮没有超出素材行',
                                    all(button.geometry().bottom() <= window.media_frame.height()
                                        and button.geometry().top() >= 0 for button in buttons.values()))
@@ -326,7 +327,7 @@ def start(window, output):
                 window._clear_media_paths()
                 yield 1.5
                 rows['empty'] = [window.choose_media_button.width(), window.choose_media_button.height()]
-                self.check('空状态大投放区的按钮仍是 44px（连边 46）', abs(window.choose_media_button.height() - 46) <= 1, rows['empty'])
+                self.check('空状态大投放区的按钮不小于 44px', window.choose_media_button.height() >= 44, rows['empty'])
                 path = output / 'media-row-empty.png'
                 window.media_frame.grab().save(str(path))
                 self.result['screenshots'].append(str(path))

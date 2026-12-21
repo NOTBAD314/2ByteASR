@@ -118,6 +118,7 @@ def start(window, output: Path):
     # ------------------------------------------------------------ 术语库
 
     def run_glossary():
+        from .glossary_page_steps import remember
         legacy = window.legacy
         window._manage_terms()
         settle(800)
@@ -131,12 +132,7 @@ def start(window, output: Path):
         key = page._library_key()
         check('new library created and selected', page.state.get('game') == '符号验收', key)
         for heard, written in (('漂泊者难', '漂泊者·男'), ('', 'Re:Zero'), ('', '洛克王国：世界')):
-            page.term_alias_editor.clear()
-            page.term_editor.clear()
-            if heard:
-                page.term_alias_editor.insert(heard)
-            page.term_editor.insert(written)
-            QTest.mouseClick(page.add_term_button, Qt.MouseButton.LeftButton)
+            remember(page, written, heard)
             settle(500)
         rows = {(row['from'], row['to']) for row in legacy.learned_mappings_for_game(key)}
         check('saved rows keep the symbols',
@@ -172,12 +168,12 @@ def start(window, output: Path):
         settle(500)
         menu = getattr(page, '_game_menu', None)
         texts = [a.text() for a in menu.actions() if a.text()] if menu else []
-        check('right click on a built-in library offers 删除词库…, not 改名',
-              menu is not None and menu.isVisible() and '删除词库…' in texts and '改名…' not in texts, texts)
+        check('right click on a built-in library offers 删掉这本',
+              menu is not None and menu.isVisible() and '删掉这本' in texts, texts)
         if menu is not None:
             grab(menu, 'glossary_builtin_menu')
             menu.hide()
-            next(a for a in menu.actions() if a.text() == '删除词库…').trigger()
+            next(a for a in menu.actions() if a.text() == '删掉这本').trigger()
         settle(500)
         sheet = getattr(page, '_del_game_sheet', None)
         sheet_text = ' '.join(label.text() for label in sheet.findChildren(QLabel)) if sheet else ''
@@ -186,8 +182,7 @@ def start(window, output: Path):
               sheet_text)
         grab(page, 'glossary_builtin_confirm')
         if sheet is not None:
-            button = next(b for b in sheet.findChildren(QPushButton) if b.text() == '删除')
-            QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+            QTest.mouseClick(sheet.do_button, Qt.MouseButton.LeftButton)
         settle(800)
         names = [str(page.game_list.item(i).data(Qt.ItemDataRole.UserRole)) for i in range(page.game_list.count())]
         check('the built-in library left the list and is hidden',

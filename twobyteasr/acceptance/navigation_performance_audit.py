@@ -516,10 +516,6 @@ def start(window,out):
             yield from change(lambda:spin.setValue(want['days']))
             want['motion']=not dialog.reduce_motion_box.isChecked()
             yield from change(lambda:dialog.reduce_motion_box.setChecked(want['motion']))
-            gallery=dialog.theme_gallery
-            want['theme']=next(gallery.itemData(i) for i in range(gallery.count()) if gallery.itemData(i)!=gallery.currentData())
-            yield from change(lambda:gallery.card(want['theme']).click())   # previews the whole app
-            yield .3
             review=dialog.advanced_controls.get('review_track')
             if review is not None and review.isEnabled():
                 want['review']=not review.isChecked()
@@ -540,7 +536,7 @@ def start(window,out):
             stored=dict(interval=prefs.get('autosave_interval_seconds'),recovery=prefs.get('recovery_policy'),
                 startup=prefs.get('startup_page'),cover=prefs.get('auto_cover'),restore=prefs.get('restore_layout'),
                 tracks=prefs.get('speaker_main_tracks'),motion=prefs.get('reduce_motion'),
-                reminder=prefs.get('update_reminder'),theme=theme_key(),
+                reminder=prefs.get('update_reminder'),
                 frames=str(QSettings('2ByteASR','2ByteASR').value('frame_export/directory','')),
                 days=StorageService().policy()['retention_days'],
                 key=shortcut_registry.current_values().get(action),scope=mcp.get('scope'),export=mcp.get('allow_export'))
@@ -559,7 +555,7 @@ def start(window,out):
                 startup=again.startup_page.currentData(),frames=again.frame_directory.text(),
                 cover=again.cover.isChecked(),restore=again.restore_layout_box.isChecked(),
                 tracks=again.speaker_tracks.currentData(),days=again.storage_panel.policy_controls['retention_days'][0].value(),
-                motion=again.reduce_motion_box.isChecked(),theme=again.theme_gallery.currentData(),
+                motion=again.reduce_motion_box.isChecked(),
                 key=again.shortcut_panel.values().get(action),scope=again.mcp_scope.currentData(),
                 export=again.mcp_allow_export.isChecked(),reminder=again.update_reminder_box.isChecked())
             if 'review' in want:

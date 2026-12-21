@@ -67,11 +67,10 @@ def confirm_pending(page, label='保存并继续'):
     QTimer.singleShot(10, click)
 
 
-def test_pending_quick_input_commits_even_alias_editor_had_focus(page):
+def test_words_in_the_box_are_saved_even_when_another_field_has_the_focus(page):
     create(page, '领域一')
-    page.term_editor.setText('ZeRo7')
-    page.term_alias_editor.setText('阿七')
-    page.term_alias_editor.setFocus()
+    page.word_box.take_text('ZeRo7（阿七）')
+    page.search.setFocus()
     before = snapshot_glossaries(legacy, [page._library_key()])
     confirm_pending(page)
     assert page.prepare_for_task()
@@ -83,8 +82,7 @@ def test_pending_quick_input_commits_even_alias_editor_had_focus(page):
 
 def test_pending_default_save_does_not_reenter_or_create_nested_dialog(page):
     create(page, '领域一')
-    page.term_editor.setText('ZeRo7')
-    page.term_alias_editor.setText('阿七')
+    page.word_box.take_text('ZeRo7（阿七）')
     observed = []
     def reenter_then_default_save():
         first = page.pending_draft_dialog
@@ -98,30 +96,29 @@ def test_pending_default_save_does_not_reenter_or_create_nested_dialog(page):
     assert len(legacy.learned_mappings_for_game(page._library_key())) == 2
 
 
-def test_pending_draft_keeps_original_library_when_browser_switches(page):
+def test_words_in_the_box_go_into_the_library_that_is_shown(page):
+    """2026-12-21: the box stands under the library's name, so its words go where the name says.
+    (The old two fields kept the library they were typed in, which nothing on the page said.)"""
     create(page, '领域一')
     first = page._library_key()
-    page.term_editor.setText('ZeRo7')
-    page.term_alias_editor.setText('阿七')
+    page.word_box.take_text('ZeRo7（阿七）')
     create(page, '领域二')
     assert page._library_key() != first
-    assert page.add_single_term()
-    assert any(row['from'] == '阿七' for row in legacy.learned_mappings_for_game(first))
-    assert not legacy.learned_mappings_for_game(page._library_key())
+    assert page.word_box.text.toPlainText() == 'ZeRo7（阿七）'
+    page.word_box.remember_now()
+    assert any(row['from'] == '阿七' for row in legacy.learned_mappings_for_game(page._library_key()))
+    assert not legacy.learned_mappings_for_game(first)
 
 
 def test_failed_pending_save_retains_input_and_blocks_snapshot(page, monkeypatch):
     create(page, '领域一')
-    page.term_editor.setText('ZeRo7')
-    page.term_alias_editor.setText('阿七')
+    page.word_box.take_text('ZeRo7（阿七）')
     def denied(*args, **kwargs):
         raise OSError('controlled disk error')
-    from twobyteasr.glossary import multilingual_terms
-    monkeypatch.setattr(multilingual_terms, 'save_concept', denied)
+    monkeypatch.setattr(legacy, 'atomic_write_json', denied)
     confirm_pending(page)
     assert not page.prepare_for_task()
-    assert page.term_editor.text() == 'ZeRo7'
-    assert page.term_alias_editor.text() == '阿七'
+    assert page.word_box.text.toPlainText() == 'ZeRo7（阿七）'
 
 
 def test_unfocused_edit_save_is_actual_pending_commit(page):

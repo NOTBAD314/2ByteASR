@@ -455,6 +455,7 @@ class PageCrossfade(QWidget):
         self._curve = tokens.easing_curve(tokens.PAGE_CROSSFADE)
         self.enter_clock = None
         self.enter = False                 # ``enter_workbench``: a step inside instead of a fade
+        self.follow = False                # held over content that may change its size meanwhile
         self.incoming = None
         self.incoming_background = None
         from .frame_clock import FrameTimer
@@ -554,7 +555,7 @@ class PageCrossfade(QWidget):
             if kind in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Hide, QEvent.Type.WindowStateChange):
                 self.finish()
             return False
-        if kind == QEvent.Type.Resize and self.color is not None:
+        if kind == QEvent.Type.Resize and (self.color is not None or self.follow):
             self.setGeometry(watched.rect())   # a plain veil just follows the panel's new size
         elif kind == QEvent.Type.Resize and self.cover is not None:
             pass                           # in the window's cover it stays where the old page was
@@ -562,9 +563,11 @@ class PageCrossfade(QWidget):
             self.finish()                  # the picture no longer matches: stop pretending
         return False
 
-    def enter_workbench(self, incoming: QPixmap | None = None, background=None, origin=None) -> None:
+    def enter_workbench(self, incoming: QPixmap | None = None, background=None, origin=None, *, near=False) -> None:
+        """``near``: the incoming page comes the last bit of the way, whole, instead of growing from ``origin``."""
         if incoming is None or incoming.isNull():
             return
+        self.enter_near = near
         self.enter = True
         self.incoming = incoming
         self.incoming_background = background
@@ -574,6 +577,8 @@ class PageCrossfade(QWidget):
 
     def _entry_rect(self) -> QRectF:
         full = QRectF(self.rect())
+        if self.enter_near:
+            return full.adjusted(full.width() * .02, full.height() * .02, -full.width() * .02, -full.height() * .02)
         if self.enter_origin.isEmpty():
             # The Workbench entrance is the left-hand area of Home, regardless of
             # which command (button or shortcut) was used to open it.
@@ -1495,7 +1500,8 @@ class _ShowHideFade(QObject):
             except Exception:  # noqa: BLE001 - the page being left still steps away
                 incoming = None
             overlay.enter_workbench(incoming, getattr(widget, '_surface_background', None),
-                                    getattr(widget, 'motion_origin', None))
+                                    getattr(widget, 'motion_origin', None),
+                                    near=bool(getattr(widget, 'library_mode', False)))
             if overlay.enter:
                 self.entry = overlay
         overlay.start()

@@ -73,21 +73,3 @@ def test_a_project_waiting_for_its_recognition_is_not_closed(home):
     studio._recognition_running = True
     _enter(window, library=True)
     assert calls == [('open', None)] and studio.project is not None
-
-
-@pytest.mark.parametrize('theme_key', ['warm', 'midnight'])
-def test_loaded_source_buttons_have_their_own_compact_style(theme_key):
-    from twobyteasr.design.home_qss import build_home_qss, design_a_tones
-    from twobyteasr.design.ui_theme import THEMES
-    theme = THEMES[theme_key]
-    sheet = build_home_qss(theme)
-    row = 'QFrame#mediaRow[empty="false"] QPushButton#softAction'
-    tones = design_a_tones(theme)
-    assert f'{row}[mediaAction] {{ min-height: 34px; max-height: 34px; border-radius: 17px;' in sheet   # 36 px with its edge
-    primary = sheet.split(f'{row}[mediaAction="primary"] {{ background: ')[1].split(';')[0]
-    assert f'{row}[mediaAction="primary"] {{ background: {primary}; color: {theme.accent_text};' in sheet
-    assert f'{row}[mediaAction="quiet"] {{ background: {tones["quiet"]}; color: {theme.text_secondary};' in sheet
-    assert primary not in (tones['quiet'], tones['nav'])   # 字幕工作台 stands out from the other two
-    # The empty drop zone's large button is untouched.
-    assert 'QFrame#mediaRow QPushButton#softAction[heroAction="true"] { border-radius: 22px; padding: 0 26px; font-size: 15px; }' in sheet
-    assert sheet.index(f'{row}[mediaAction]') > sheet.index('QFrame#mediaRow QPushButton#softAction { min-height: 44px;')

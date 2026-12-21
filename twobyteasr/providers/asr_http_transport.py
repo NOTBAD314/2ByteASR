@@ -220,7 +220,10 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
                 diag['rejected_parameter'] = parameter
                 if parameter.startswith('max_'):diag['output_budget_compatibility'] = 'request_rejected'
         from .reasoning_adapter import rejected_reasoning
-        if rejected_reasoning(status, error, diag):
+        from .endpoint_limits import context_overflow
+        if context_overflow(status, error):
+            category = 'request_too_large'
+        elif rejected_reasoning(status, error, diag):
             diag["thinking_compatibility"] = "request_rejected"
             category = "reasoning_parameter_incompatible"
         diag["parse_status"] = "http_rejected"

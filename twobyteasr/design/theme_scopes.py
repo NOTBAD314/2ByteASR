@@ -58,11 +58,11 @@ def apply_scope(widget):
     if _covered_by_studio(widget):
         widget._theme_full_sheet_pending = True
         return
-    from .theme_manager import theme_definition, theme_key
+    from .theme_manager import theme_decorated, theme_definition, theme_key
     from .studio_theme import build_studio_qss
     from ..app import ui_zoom
     app = QApplication.instance()
-    key = (getattr(app, '_applied_theme_key', None), ui_zoom.zoom_percent())
+    key = (getattr(app, '_applied_theme_key', None), theme_decorated(), ui_zoom.zoom_percent())
     if (widget.__dict__.get('_theme_component_key') == key
             and (widget.__dict__.get('_scope_style_watcher') or widget.styleSheet() == widget.__dict__.get('_theme_component_sheet'))):
         return

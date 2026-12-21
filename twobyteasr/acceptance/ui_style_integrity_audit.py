@@ -94,14 +94,14 @@ def start(window,out):
             sample(theme+'/home-settings',window.home_process_card)
             window.open_studio_project()
             yield lambda:ready()
-            yield lambda:len([w for w in window.built_page('studio').findChildren(QWidget)
-                             if w.objectName()=='recentProjectCard' and w.isVisible()])>=2
+            # 2026-12-20: the library is a shelf painted by one list; its cards are not widgets
+            yield lambda:len(window.built_page('studio').project_shelf.shown())>=2
             yield .2
             page=window.built_page('studio')
             shot(theme+'-library')
-            cards=[w for w in page.findChildren(QWidget) if w.objectName()=='recentProjectCard' and w.isVisible()]
+            cards=page.project_shelf.shown()
             check(theme+'_library_cards',len(cards)>=2,len(cards))
-            sample(theme+'/library-card',cards[0])
+            sample(theme+'/library-card',page.project_shelf)
             sample(theme+'/library-resume',page.resume_hero)
             if os.environ.get('STYLE_REFERENCE_ROOT'):
                 window._return_to_settings();yield .3

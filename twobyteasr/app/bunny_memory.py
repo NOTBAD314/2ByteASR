@@ -126,6 +126,8 @@ def _recipe_parts(data: dict) -> list:
 
 # ------------------------------------------------------------------ chats kept per project (2026-11-16)
 CHAT_LIMIT = 60
+CHAT_ROWS = ('user', 'bunny', 'detail', 'card', 'draw')     # card, draw: the pictures of an answer, as JSON (2026-12-21)
+PAST_CHATS = 12                                             # earlier conversations kept per project
 CHAT_EPOCH = 0  # Invalidate live chats after the user clears saved history.
 
 
@@ -135,16 +137,18 @@ def _chat_path(key: str) -> Path:
 
 
 def load_chat(key: str) -> list:
-    if not key:
-        return []
+    return _rows(_chat_path(key)) if key else []
+
+
+def _rows(path: Path) -> list:
     try:
-        rows = json.loads(_chat_path(key).read_text('utf-8')).get('items')
+        rows = json.loads(path.read_text('utf-8')).get('items')
     except (OSError, ValueError, AttributeError):
         return []
     if not isinstance(rows, list):
         return []
     return [(row[0], row[1]) for row in rows if isinstance(row, (list, tuple)) and len(row) == 2
-            and row[0] in ('user', 'bunny', 'detail') and isinstance(row[1], str) and row[1]][-CHAT_LIMIT:]
+            and row[0] in CHAT_ROWS and isinstance(row[1], str) and row[1]][-CHAT_LIMIT:]
 
 
 def save_chat(key: str, items, *, verified_ids=()) -> None:
@@ -160,14 +164,59 @@ def save_chat(key: str, items, *, verified_ids=()) -> None:
         # A caption number or UUID-like substring must not discard a whole
         # tool report. Only a task ID from the active app may bypass the mask.
         masked = _SECRET.sub(lambda match: match[0] if who == 'bunny' and match[0] in trusted else '【已隐去】', text)
+        if who in ('card', 'draw') and masked != text:
+            continue                                  # a picture with something hidden in it would not draw
         rows.append([who, masked])
     temp = path.with_suffix('.tmp')
     temp.write_text(json.dumps({'version': 1, 'items': rows}, ensure_ascii=False), 'utf-8')
     temp.replace(path)
 
 
+def put_chat_away(key: str) -> bool:
+    """「新对话」: this project's chat goes under 「以前的」. False when there was none."""
+    from datetime import datetime
+    path = _chat_path(key)
+    if not key or not path.is_file():
+        return False
+    stamp = datetime.now().strftime('%Y%m%d%H%M%S%f')[:17]
+    path.replace(path.with_name(f'{path.stem}-{stamp}.json'))
+    for old in _past_files(key)[PAST_CHATS:]:
+        old.unlink(missing_ok=True)
+    return True
+
+
+def _past_files(key: str) -> list:
+    path = _chat_path(key)
+    return sorted(path.parent.glob(f'{path.stem}-*.json'), reverse=True) if path.parent.is_dir() else []
+
+
+def past_chats(key: str) -> list[dict]:
+    """The earlier conversations, newest first: ``name`` to open one, what it began with, when, how many questions."""
+    found = []
+    for path in _past_files(key)[:PAST_CHATS]:
+        items = _rows(path)
+        asked = [text for who, text in items if who == 'user']
+        if not asked:
+            continue
+        stamp = path.stem.rpartition('-')[2]
+        found.append(dict(name=path.name, words=' '.join(asked[0].split())[:60],
+                          when=f'{stamp[4:6]}-{stamp[6:8]} {stamp[8:10]}:{stamp[10:12]}', asked=len(asked)))
+    return found
+
+
+def open_past_chat(key: str, name: str) -> None:
+    """That conversation is the project's chat again; the present one takes a place under 「以前的」."""
+    chosen = next((path for path in _past_files(key) if path.name == name), None)
+    if chosen is None:
+        raise ValueError('没有这段对话')
+    held = chosen.with_suffix('.opening')
+    chosen.replace(held)
+    put_chat_away(key)
+    held.replace(_chat_path(key))
+
+
 def clear_chat(key: str) -> None:
-    """One project's saved chat (「新对话」, 2026-11-16); memory, knowledge and recipes stay."""
+    """One project's saved chat; memory, knowledge and recipes stay."""
     if not key:
         return
     try:
@@ -187,5 +236,5 @@ def clear_chats() -> None:
             pass
 
 
-__all__ = ['CHAT_LIMIT', 'KINDS', 'LIMITS', 'add', 'clear', 'clear_chat', 'clear_chats', 'load', 'load_chat', 'looks_secret', 'prompt_block',
-           'remove', 'save_chat', 'store_path']
+__all__ = ['CHAT_LIMIT', 'KINDS', 'LIMITS', 'add', 'clear', 'clear_chat', 'clear_chats', 'load', 'load_chat', 'looks_secret', 'open_past_chat', 'past_chats',
+           'prompt_block', 'put_chat_away', 'remove', 'save_chat', 'store_path']

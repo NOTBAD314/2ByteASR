@@ -85,15 +85,16 @@ class CountChip(QPushButton):
         return self.text(), ""
 
     def pill_colors(self, theme, count: str) -> tuple[str, str]:
-        from ..design.ui_theme import blend_hex
-        busy = count.isdigit() and int(count) > 0
-        if self.key == "all":
-            return theme.text, theme.surface
-        if self.key == "priority" and busy:
-            return theme.warning, theme.text_on_accent
-        if self.key == "critical" and busy:
-            return theme.danger, theme.text_on_accent
-        return blend_hex(theme.surface, theme.text, 0.14), theme.text_secondary
+        """(pill fill, number's colour); an empty fill is a bare number (2026-12-20, board 6: the chosen
+        segment is filled with the accent and the counts are plain monospace numbers)."""
+        from ..design.tray_colours import tray_colours
+        colours = tray_colours(theme)
+        busy = count.isdigit() and int(count) > 0 and self.key in {"priority", "critical"}
+        if self.isChecked():
+            return (colours.on_accent, colours.accent) if busy else ("", colours.on_accent)
+        if busy:
+            return (theme.warning if self.key == "priority" else theme.danger), theme.text_on_accent
+        return "", colours.ink_mute
 
     def sizeHint(self) -> QSize:
         hint = super().sizeHint()
@@ -121,8 +122,11 @@ class CountChip(QPushButton):
         metrics = self.fontMetrics()
         pill_text = count
         pill_font = self.font()
-        pill_font.setPixelSize(max(10, self.font().pixelSize() - 2) if self.font().pixelSize() > 0 else 11)
-        weighted_font(pill_font, 700)
+        from ..design.typography import MONO_FONT_FAMILIES
+        pill_font.setStyleName("")
+        pill_font.setFamilies(list(MONO_FONT_FAMILIES))
+        pill_font.setPixelSize(12)
+        weighted_font(pill_font, 500)
         from PySide6.QtGui import QFontMetrics
         pill_metrics = QFontMetrics(pill_font)
         pill_width = pill_metrics.horizontalAdvance(pill_text) + 12 if pill_text else 0
@@ -137,16 +141,17 @@ class CountChip(QPushButton):
         total = head_width + (6 + pill_width if pill_text else 0)
         left = (self.width() - total) / 2
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(self.palette().color(self.foregroundRole()) if not self.isChecked() else QColor(theme.text))
+        painter.setPen(self.palette().color(self.foregroundRole()) if not self.isChecked() else QColor(theme.text_on_accent))
         painter.setFont(self.font())
         painter.drawText(QRectF(left, 0, head_width, self.height()), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
                          metrics.elidedText(head, Qt.TextElideMode.ElideRight, int(head_width)))
         if pill_text:
             fill, ink = self.pill_colors(theme, count)
             pill = QRectF(left + head_width + 6, (self.height() - pill_height) / 2, pill_width, pill_height)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(fill))
-            painter.drawRoundedRect(pill, pill_height / 2, pill_height / 2)
+            if fill:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(fill))
+                painter.drawRoundedRect(pill, pill_height / 2, pill_height / 2)
             painter.setFont(pill_font)
             painter.setPen(QColor(ink))
             painter.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), pill_text)
@@ -464,6 +469,10 @@ class StudioWorkspaceBuilder:
         page.object_mask_button.setCheckable(True)
         page.object_mask_button.setToolTip('直接绘制、智能选取和追踪画面中的对象')
         view_track.add(page.object_mask_button)
+        # 2026-12-20 (user, toolbar layout 甲): the sound tools left the timeline bar for 「音频处理」 here.
+        from .toolbar_audio_buttons import AudioProcessButton
+        page.audio_process_button = AudioProcessButton(page)
+        view_track.add(page.audio_process_button)
         page.review_mode_button = QPushButton("进入审核模式")
         yield from _gui_slice.checkpoint()
         page.review_mode_button.setObjectName("studioButton")
@@ -646,7 +655,7 @@ class StudioWorkspaceBuilder:
         # Menu groups, in this order; anything not listed goes under 视图.
         page._studio_overflow_groups = (
             ('工具', (find_replace, script_match, page.speaker_manager_button, clip_assistant,
-                      page.report_problem_button)),
+                      page.audio_process_button, page.report_problem_button)),
             ('设置', (page.punctuation_button, shortcut_entry, page.canvas_background_button, page.chapter_bar_button,
                       page.studio_usage_button)),
         )
@@ -654,7 +663,7 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         # Leave the bar first to last when it is too narrow (_fit_studio_toolbar).
         page._studio_toolbar_collapse_order = (script_match, shortcut_entry, find_replace,
-                                               page.punctuation_button,
+                                               page.punctuation_button, page.audio_process_button,
                                                page.speaker_manager_button, page.report_problem_button,
                                                page.workspace_menu_button, page.cue_list_toggle_button,
                                                page.context_expand_button)
@@ -776,7 +785,7 @@ class StudioWorkspaceBuilder:
         page._hub_toolbar_hidden = [
             page.studio_save_button if hasattr(page, "studio_save_button") else page.save_button,
             undo_button, redo_button, page.cue_list_toggle_button, page.context_expand_button,
-            page.workspace_menu_button, page.object_mask_button,
+            page.workspace_menu_button, page.object_mask_button, page.audio_process_button,
             page.speaker_manager_button, find_replace, shortcut_entry, export, render,
             import_media,
             # A per-project display choice; nothing to set in the library (2026-10-14).
@@ -1034,6 +1043,11 @@ class StudioWorkspaceBuilder:
         page.upper_splitter.insertWidget(0, page.source_tabs)
         from . import space_views
         video_layout.addWidget(space_views.install(page, overlay_host, video_host), 1)      # the monitor and its 3D views
+        # 2026-12-20 (user, toolbar layout 甲): 画质, 音量, 标尺, 3D 视图 and 截图 stand under the picture; the
+        # timeline bar hands them over once they are built (timeline_bar_jia).
+        from .preview_foot_bar import PreviewFootBar
+        page.preview_foot_bar = PreviewFootBar(page, video_host)
+        video_layout.addWidget(page.preview_foot_bar, 0)
         page.video.install_object_masks(page, video_layout)
         page.micro_upgrade_pill = MicroUpgradePill(video_host)
         page.micro_upgrade_pill.hide()
@@ -1902,18 +1916,10 @@ class StudioWorkspaceBuilder:
         options_menu = create_studio_menu(page.timeline_options_button, theme_on_show=True)
 
         def update_options_menu():
-            options_menu.clear()
-            # 2026-11-10 (user): this menu only says how the timeline looks.
-            options_menu.addAction(page.selection_center_toggle.accessibleName(), page.selection_center_toggle.click)
-            from .studio_speaker_roles import group_actions
-            if page.project is not None:
-                group_actions(page, options_menu)
-            for toggle in (page.waveform_toggle, page.filmstrip_toggle, page.follow_playhead_toggle, page.snap_toggle):
-                shown = options_menu.addAction(toggle.accessibleName())  # no icon: the check mark shows
-                shown.setCheckable(True)
-                shown.setChecked(toggle.isChecked())
-                shown.setToolTip(toggle.toolTip())
-                shown.toggled.connect(toggle.setChecked)
+            # 2026-11-10 (user): this menu only says how the timeline looks. 2026-12-20 (toolbar layout 甲):
+            # the display switches and 次要角色 left the bar and are listed here.
+            from .toolbar_more_menu import fill_display_menu
+            fill_display_menu(page, options_menu)
 
         yield from _gui_slice.checkpoint()
         options_menu.setToolTipsVisible(True)
@@ -1950,13 +1956,17 @@ class StudioWorkspaceBuilder:
             # 「AI 工具」menu; new tracks come from the "+" above the track names.
             from ..design.rich_menu import add_header
             from .studio_widgets import _icon
-            add_header(cue_menu, tr('编辑当前字幕'))
+            # 2026-12-20 (toolbar layout 甲): the 当前字幕 pill left the bar; its number heads this group and
+            # 字幕起点 / 终点 follow the edits.
+            from .toolbar_more_menu import add_cue_jumps, cue_header
+            add_header(cue_menu, cue_header(page))
             for source in cue_menu_sources:
                 if source in ai_cue_buttons:
                     continue
                 action=cue_menu.addAction(source.icon(),source.toolTip())
                 action.setEnabled(source.isEnabled())
                 action.triggered.connect(lambda _checked=False, button=source:button.click())
+            add_cue_jumps(page, cue_menu)
             cue_menu.addSeparator()
             add_header(cue_menu, tr('排版'))
             control = page.auto_stacking_toggle
@@ -2021,24 +2031,13 @@ class StudioWorkspaceBuilder:
                              (page.follow_playhead_toggle, '跟随播放头'), (page.snap_toggle, '自动吸附')):
             toggle.setText('')
             bind_text(toggle, name, property='accessibleName')
-        from .studio_toolbar_layout import install_command_groups
         yield from _gui_slice.checkpoint()
-        # Keep the complete zoom group visible, wrapping together when needed.
-        navigation = (page.selection_center_toggle, page.cue_start_button, page.cue_end_button,
-                      page.secondary_group_button)
-        for widget in navigation:
-            timeline_toolbar.removeWidget(widget)
-        navigation_index = timeline_toolbar.indexOf(page.waveform_toggle)
-        for offset, widget in enumerate(navigation):
-            timeline_toolbar.insertWidget(navigation_index + offset, widget)
-        install_command_groups(page,timeline_layout,timeline_toolbar,transport_start,view_start,
-                               toggles_start=page.waveform_toggle, output_start=page.save_frame_button,
-                               navigation_start=page.selection_center_toggle, cue_start=page.cue_capsule_badge,
-                               layers_start=new_layers[0], shrink={'layers': new_layers[:timeline_new_layer.QUICK]},
-                               fold=("display", "layers", "cue"),
-                               # 8 px between the pills, not 16 (2026-12-14): with the shorter zoom
-                               # slider that is the room 「图层」's buttons need on a 1920 window.
-                               gap=8)
+        # 2026-12-20 (user, toolbar layout 甲): one row of three parts — 工具 / 新增 / 更多, the transport, 居中 /
+        # 缩放 / 显示. What else was built above leaves the bar there (the picture's controls go under the
+        # picture, the rest into 更多 and 显示) and stays ``page.<name>``.
+        from . import timeline_bar_jia
+        yield from timeline_bar_jia.arrange_steps(page, timeline_layout, timeline_toolbar, transport_start, view_start,
+                                                  new_layers, _gui_slice)
         page.clip_selection_count.hide()  # grouped while visible; shown with a count
         # The transport pill sits under the video, not the bar's middle.
         from .studio_toolbar_layout import centre_on
@@ -2154,6 +2153,8 @@ class StudioWorkspaceBuilder:
         highlight.generate_requested.connect(page._generate_highlight_edit)
         highlight.restore_requested.connect(page._restore_full_sequence)
         highlight.analyze_requested.connect(page._analyze_highlights)
+        from .highlight_workflow import recognize_lead
+        highlight.recognize_requested.connect(lambda key: recognize_lead(page, key))
         yield from _gui_slice.checkpoint()
         highlight.cancel_requested.connect(page._cancel_highlight_analysis)
         highlight.xml_selected.connect(page._import_danmaku_xml)
@@ -2222,385 +2223,17 @@ class StudioWorkspaceBuilder:
         yield from _gui_slice.checkpoint()
         page.export_workspace = None
 
-        page.studio_empty = QFrame(page.workspace_host)
-        page.studio_empty.setObjectName("studioEmptyState")
-        empty_layout = QVBoxLayout(page.studio_empty)
-        yield from _gui_slice.checkpoint()
-        empty_layout.setContentsMargins(0, 0, 0, 0)
-        page.project_library_scroll = QScrollArea()
-        page.project_library_scroll.setObjectName("projectLibraryScroll")
-        page.project_library_scroll.setWidgetResizable(True)
-        yield from _gui_slice.checkpoint()
-        page.project_library_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        page.project_library_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        library_page = QWidget()
-        library_page.setObjectName("projectLibraryPage")
-        yield from _gui_slice.checkpoint()
-        page.project_library_scroll.viewport().setObjectName("projectLibraryViewport")
-        library_layout = QVBoxLayout(library_page)
-        library_layout.setContentsMargins(42, 24, 42, 48)
-        library_layout.setSpacing(16)
-        yield from _gui_slice.checkpoint()
-        page.project_library_scroll.setWidget(library_page)
-        empty_layout.addWidget(page.project_library_scroll)
-
-        # Brand/header area mirrors the selected Project Library reference:
-        # product identity first, then the resume action and recent projects.
+        # 2026-12-20: the project library is a shelf (hub_shelf_page): filters on the left, painted cards
+        # in the middle, the chosen project on the right. It keeps the names other code reaches for.
         yield '工程库布局'
-        page.project_library_header = QFrame()
-        yield from _gui_slice.checkpoint()
-        page.project_library_header.setObjectName("projectLibraryHeader")
-        page.project_library_header.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        header_layout = QVBoxLayout(page.project_library_header)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        yield from _gui_slice.checkpoint()
-        header_layout.setSpacing(14)
-        brand_row = QHBoxLayout()
-        brand_row.setSpacing(10)
-        from ..app.main_ui_branding import HeaderMascot
-        yield from _gui_slice.checkpoint()
-        page.project_library_mascot = HeaderMascot(full_artwork=True)
-        page.project_library_mascot.setParent(page.project_library_header)
-        page.project_library_mascot.hide()
-        brand_text = QVBoxLayout()
-        yield from _gui_slice.checkpoint()
-        brand_text.setSpacing(1)
-        page.project_library_brand = QLabel()
-        bind_text(page.project_library_brand, "工程库")
-        page.project_library_brand.setObjectName("projectLibraryBrand")
-        brand_text.addWidget(page.project_library_brand)
-        yield from _gui_slice.checkpoint()
-        page.project_library_brand_meta = QLabel()
-        bind_text(page.project_library_brand_meta, "继续编辑，或开始新的字幕创作。")
-        page.project_library_brand_meta.setObjectName("projectLibraryBrandMeta")
-        brand_text.addWidget(page.project_library_brand_meta)
-        brand_row.addLayout(brand_text, 0)
-        yield from _gui_slice.checkpoint()
-        brand_row.addStretch(1)
-        header_actions = QWidget()
-        header_actions.setObjectName("projectLibraryHeaderActions")
-        header_actions.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
-        yield from _gui_slice.checkpoint()
-        header_actions_layout = QHBoxLayout(header_actions)
-        header_actions_layout.setContentsMargins(0, 0, 0, 0)
-        header_actions_layout.setSpacing(10)
-        page.project_import_button = QPushButton("导入工程")
-        yield from _gui_slice.checkpoint()
-        page.project_import_button.setObjectName("hubToolbarButton")
-        install_themed_icon(page.project_import_button, "fa5s.folder-open")
-        page.project_import_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        page.project_import_button.setMinimumHeight(42)
-        yield from _gui_slice.checkpoint()
-        page.project_import_button.setMinimumWidth(118)
-        page.project_import_button.clicked.connect(page.open_project_dialog)
-        header_actions_layout.addWidget(page.project_import_button)
-        page.project_new_button = QPushButton("新建工程")
-        yield from _gui_slice.checkpoint()
-        page.project_new_button.setObjectName("hubPrimary")
-        install_themed_icon(page.project_new_button, "fa5s.file-video", "on_accent")
-        page.project_new_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        page.project_new_button.setMinimumHeight(42)
-        yield from _gui_slice.checkpoint()
-        page.project_new_button.setMinimumWidth(132)
-        page.project_new_button.clicked.connect(page._create_blank_studio)
-        header_actions_layout.addWidget(page.project_new_button)
-        brand_row.addWidget(header_actions, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        yield from _gui_slice.checkpoint()
-        header_layout.addLayout(brand_row)
-        intro_row = QVBoxLayout()
-        intro_row.setSpacing(3)
-        page.project_library_eyebrow = QLabel("工程库")
-        yield from _gui_slice.checkpoint()
-        page.project_library_eyebrow.setObjectName("projectLibraryEyebrow")
-        page.project_library_eyebrow.setParent(page.project_library_header)
-        page.project_library_eyebrow.hide()
-        page.project_library_title = QLabel()
-        bind_text(page.project_library_title, "继续字幕编辑")
-        yield from _gui_slice.checkpoint()
-        page.project_library_title.setObjectName("projectLibraryTitle")
-        page.project_library_title.setParent(page.project_library_header)
-        page.project_library_title.hide()
-        page.project_library_subtitle = QLabel()
-        bind_text(page.project_library_subtitle, "打开已有工程，继续编辑字幕。")
-        yield from _gui_slice.checkpoint()
-        page.project_library_subtitle.setObjectName("projectLibrarySubtitle")
-        page.project_library_subtitle.setParent(page.project_library_header)
-        page.project_library_subtitle.hide()
-        library_layout.addWidget(page.project_library_header)
-        yield from _gui_slice.checkpoint()
-
+        from .hub_shelf_page import build_steps as build_shelf_steps
+        yield from build_shelf_steps(page, page.workspace_host, _gui_slice, _icon)
         yield '工程库标题'
-        page.resume_hero = QFrame()
-        page.resume_hero.setObjectName("resumeProjectCard")
-        page.resume_hero.setMinimumHeight(280)
-        yield from _gui_slice.checkpoint()
-        page.resume_hero.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        resume_layout = QHBoxLayout(page.resume_hero)
-        resume_layout.setContentsMargins(22, 16, 16, 16)
-        resume_layout.setSpacing(18)
-        yield from _gui_slice.checkpoint()
-        page.resume_info = QFrame()
-        page.resume_info.setObjectName("resumeProjectInfo")
-        page.resume_info.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        page.resume_info.setMinimumWidth(260)
-        yield from _gui_slice.checkpoint()
-        resume_info_layout = QVBoxLayout(page.resume_info)
-        resume_info_layout.setContentsMargins(8, 8, 8, 8)
-        resume_info_layout.setSpacing(12)
-        # Center the copy beside the cover instead of leaving a gap under it.
-        resume_info_layout.addStretch(1)
-        yield from _gui_slice.checkpoint()
-        page.resume_eyebrow = QLabel("最近编辑")
-        page.resume_eyebrow.setObjectName("resumeProjectEyebrow")
-        resume_info_layout.addWidget(page.resume_eyebrow)
-        page.resume_title = QLabel("还没有打开过工程")
-        yield from _gui_slice.checkpoint()
-        page.resume_title.setObjectName("resumeProjectTitle")
-        page.resume_title.setWordWrap(True)
-        page.resume_title.setMinimumHeight(44)
-        resume_info_layout.addWidget(page.resume_title)
-        yield from _gui_slice.checkpoint()
-        page.resume_meta = QLabel("导入视频或打开 .2byteproj，开始你的第一批字幕。")
-        page.resume_meta.setObjectName("resumeProjectMeta")
-        page.resume_meta.setWordWrap(True)
-        resume_info_layout.addWidget(page.resume_meta)
-        yield from _gui_slice.checkpoint()
-        # Real project state as a semantic pill; the source file stays plain text.
-        resume_status_row = QHBoxLayout()
-        resume_status_row.setSpacing(10)
-        page.resume_status_pill = QLabel("")
-        page.resume_status_pill.setObjectName("resumeProjectStatusPill")
-        yield from _gui_slice.checkpoint()
-        page.resume_status_pill.hide()
-        resume_status_row.addWidget(page.resume_status_pill, 0, Qt.AlignmentFlag.AlignVCenter)
-        page.resume_status = QLabel("等待开始")
-        page.resume_status.setObjectName("resumeProjectStatus")
-        yield from _gui_slice.checkpoint()
-        page.resume_status.setWordWrap(True)
-        resume_status_row.addWidget(page.resume_status, 1)
-        resume_info_layout.addLayout(resume_status_row)
-        resume_actions = QHBoxLayout()
-        yield from _gui_slice.checkpoint()
-        resume_actions.setSpacing(8)
-        page.resume_continue_button = QPushButton("继续编辑")
-        page.resume_continue_button.setObjectName("hubPrimary")
-        install_themed_icon(page.resume_continue_button, "fa5s.play", "on_accent")
-        yield from _gui_slice.checkpoint()
-        page.resume_continue_button.setEnabled(False)
-        page.resume_continue_button.clicked.connect(lambda: page._open_recent_project_card(getattr(page, "_resume_target", "")))
-        resume_actions.addWidget(page.resume_continue_button)
-        page.resume_details_button = QPushButton("查看详情")
-        yield from _gui_slice.checkpoint()
-        page.resume_details_button.setObjectName("hubSecondary")
-        page.resume_details_button.setEnabled(False)
-        page.resume_details_button.clicked.connect(lambda: page._show_recent_project_details(getattr(page, "_resume_target", "")))
-        resume_actions.addWidget(page.resume_details_button)
-        yield from _gui_slice.checkpoint()
-        resume_actions.addStretch(1)
-        resume_info_layout.addLayout(resume_actions)
-        resume_info_layout.addStretch(1)
-        resume_layout.addWidget(page.resume_info, 1)
-        yield from _gui_slice.checkpoint()
-        page.resume_preview = QFrame()
-        page.resume_preview.setObjectName("resumeProjectPreview")
-        page.resume_preview.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        preview_grid = QGridLayout(page.resume_preview)
-        yield from _gui_slice.checkpoint()
-        preview_grid.setContentsMargins(0, 0, 0, 0)
-        preview_grid.setSpacing(0)
-        page.resume_preview_image = CoverPreviewLabel()
-        page.resume_preview_image.setObjectName("resumeProjectPreviewImage")
-        yield from _gui_slice.checkpoint()
-        page.resume_preview_image.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        page.resume_preview_image.set_corner_radius(10)
-        page.resume_preview_image.set_fit_mode("contain")
-        page.resume_preview_image.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
-        yield from _gui_slice.checkpoint()
-        preview_grid.addWidget(page.resume_preview_image, 0, 0)
-        resume_layout.addWidget(page.resume_preview, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        library_layout.addWidget(page.resume_hero)
-
-        library_toolbar = QHBoxLayout()
-        yield from _gui_slice.checkpoint()
-        library_toolbar.setSpacing(10)
-        page.all_projects_heading = QLabel("最近工程")
-        page.all_projects_heading.setObjectName("projectLibrarySectionTitle")
-        page.all_projects_heading.setAlignment(Qt.AlignmentFlag.AlignLeft)
-        yield from _gui_slice.checkpoint()
-        library_toolbar.addWidget(page.all_projects_heading)
-        library_toolbar.addStretch(1)
-        # 五十二轮：排序/搜索/视图切换统一为一个 toolbar——同高(40)、同圆角(10)、
-        # 同基线，整组不再高低不齐。
-        page.project_sort = StudioComboBox()
-        page.project_sort.setObjectName("projectSort")
-        yield from _gui_slice.checkpoint()
-        page.project_sort.setMinimumHeight(40)
-        page.project_sort.setMinimumWidth(128)
-        page.project_sort.addItem("最近使用", "recent")
-        page.project_sort.addItem("最近创建", "created")
-        yield from _gui_slice.checkpoint()
-        page.project_sort.addItem("名称", "name")
-        page.project_sort.currentIndexChanged.connect(lambda _index: page._refresh_studio_empty_state())
-        library_toolbar.addWidget(page.project_sort)
-        page.project_search = QLineEdit()
-        yield from _gui_slice.checkpoint()
-        page.project_search.setObjectName("projectLibrarySearch")
-        bind_text(page.project_search, '搜索工程...', property='placeholderText')
-        page.project_search.setClearButtonEnabled(True)
-        page.project_search.setMinimumHeight(40)
-        yield from _gui_slice.checkpoint()
-        page.project_search.setMaximumWidth(280)
-        search_action = page.project_search.addAction(_icon("fa5s.search"), QLineEdit.ActionPosition.LeadingPosition)
-        install_themed_icon(search_action, "fa5s.search", "muted")
-        page.project_search.textChanged.connect(lambda _text: page._refresh_studio_empty_state())
-        yield from _gui_slice.checkpoint()
-        library_toolbar.addWidget(page.project_search)
-        page.project_view_group = QButtonGroup(page)
-        page.project_view_group.setExclusive(True)
-        view_switcher = QFrame()
-        yield from _gui_slice.checkpoint()
-        view_switcher.setObjectName("projectViewSwitcher")
-        view_switcher_layout = QHBoxLayout(view_switcher)
-        view_switcher_layout.setContentsMargins(2, 2, 2, 2)
-        view_switcher_layout.setSpacing(2)
-        yield from _gui_slice.checkpoint()
-        page.project_card_view_button = QToolButton()
-        page.project_card_view_button.setObjectName("projectViewButton")
-        # 五十二轮：视图切换图标走 themed role 注册（随主题重着色）。此前
-        # _icon() 在创建时烘焙主题色、切主题不刷新——暗色 hub 下残留深色
-        # 图标≈不可见（用户"卡片/列表切换图标几乎看不见"根因）。
-        install_themed_icon(page.project_card_view_button, "fa5s.th-large")
-        bind_text(page.project_card_view_button, '卡片视图', property='toolTip')
-        yield from _gui_slice.checkpoint()
-        page.project_card_view_button.setCheckable(True)
-        page.project_card_view_button.clicked.connect(lambda: page._set_project_library_view("card"))
-        page.project_view_group.addButton(page.project_card_view_button)
-        view_switcher_layout.addWidget(page.project_card_view_button)
-        yield from _gui_slice.checkpoint()
-        page.project_list_view_button = QToolButton()
-        page.project_list_view_button.setObjectName("projectViewButton")
-        install_themed_icon(page.project_list_view_button, "fa5s.list")
-        bind_text(page.project_list_view_button, '紧凑列表视图', property='toolTip')
-        yield from _gui_slice.checkpoint()
-        page.project_list_view_button.setCheckable(True)
-        page.project_list_view_button.clicked.connect(lambda: page._set_project_library_view("list"))
-        page.project_view_group.addButton(page.project_list_view_button)
-        view_switcher_layout.addWidget(page.project_list_view_button)
-        yield from _gui_slice.checkpoint()
-        library_toolbar.addWidget(view_switcher)
-        page.project_view_switcher = view_switcher
-        page.project_manage_button = QPushButton("管理")
-        page.project_manage_button.setObjectName("hubToolbarButton")
-        yield from _gui_slice.checkpoint()
-        install_themed_icon(page.project_manage_button, "fa5s.tasks")
-        page.project_manage_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        page.project_manage_button.setMinimumHeight(40)
-        page.project_manage_button.setCheckable(True)
-        yield from _gui_slice.checkpoint()
-        bind_text(page.project_manage_button, '批量选择工程，可一键清理空工程', property='toolTip')
-        page.project_manage_button.clicked.connect(
-            lambda checked=False: page._set_library_manage_mode(bool(checked))
-        )
-        library_toolbar.addWidget(page.project_manage_button)
-        library_layout.addLayout(library_toolbar)
-        yield from _gui_slice.checkpoint()
-
-        # Batch-manage bar: visible only in selection mode. Selection is keyed
-        # by resolved project path so sort/search stays live while managing.
-        page.project_manage_bar = QFrame()
-        page.project_manage_bar.setObjectName("libraryManageBar")
-        manage_bar_layout = QHBoxLayout(page.project_manage_bar)
-        manage_bar_layout.setContentsMargins(16, 10, 16, 10)
-        yield from _gui_slice.checkpoint()
-        manage_bar_layout.setSpacing(8)
-        page.project_manage_count_label = QLabel("已选 0 项")
-        page.project_manage_count_label.setObjectName("libraryManageCount")
-        manage_bar_layout.addWidget(page.project_manage_count_label)
-        yield from _gui_slice.checkpoint()
-        manage_bar_layout.addStretch(1)
-        page.project_select_empty_button = QPushButton("选中空工程")
-        page.project_select_empty_button.setObjectName("libraryManageAction")
-        bind_text(page.project_select_empty_button, '选中 0 条字幕且无源媒体的工程', property='toolTip')
-        yield from _gui_slice.checkpoint()
-        page.project_select_empty_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        page.project_select_empty_button.clicked.connect(lambda: page._library_select_empty_projects())
-        manage_bar_layout.addWidget(page.project_select_empty_button)
-        page.project_select_all_button = QPushButton("全选")
-        yield from _gui_slice.checkpoint()
-        page.project_select_all_button.setObjectName("libraryManageAction")
-        page.project_select_all_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        page.project_select_all_button.clicked.connect(lambda: page._library_select_displayed(select_all=True))
-        manage_bar_layout.addWidget(page.project_select_all_button)
-        yield from _gui_slice.checkpoint()
-        page.project_delete_button = QPushButton("删除所选")
-        page.project_delete_button.setObjectName("libraryManageDanger")
-        install_themed_icon(page.project_delete_button, "fa5s.trash-alt")
-        page.project_delete_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        yield from _gui_slice.checkpoint()
-        page.project_delete_button.setEnabled(False)
-        page.project_delete_button.clicked.connect(lambda: page._delete_selected_library_projects())
-        manage_bar_layout.addWidget(page.project_delete_button)
-        page.project_manage_exit_button = QPushButton("完成")
-        yield from _gui_slice.checkpoint()
-        page.project_manage_exit_button.setObjectName("libraryManageAction")
-        page.project_manage_exit_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        page.project_manage_exit_button.clicked.connect(lambda: page._set_library_manage_mode(False))
-        manage_bar_layout.addWidget(page.project_manage_exit_button)
-        yield from _gui_slice.checkpoint()
-        page._library_manage_esc_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), page.project_manage_bar)
-        page._library_manage_esc_shortcut.activated.connect(lambda: page._set_library_manage_mode(False))
-        page.project_manage_bar.hide()
-        library_layout.addWidget(page.project_manage_bar)
-        yield from _gui_slice.checkpoint()
-
-        yield '工程库导航'
-        page.all_projects_stack = QStackedWidget()
-        page.all_projects_stack.setObjectName("projectLibraryViewStack")
-        page.all_projects_stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        yield from _gui_slice.checkpoint()
-        page.all_projects_stack.setMinimumHeight(360)
-        page.all_projects_host = QWidget()
-        page.all_projects_host.setObjectName("projectGridHost")
-        page.all_projects_layout = QGridLayout(page.all_projects_host)
-        yield from _gui_slice.checkpoint()
-        page.all_projects_layout.setContentsMargins(0, 0, 0, 0)
-        page.all_projects_layout.setHorizontalSpacing(24)
-        page.all_projects_layout.setVerticalSpacing(16)
-        page.all_projects_host.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        yield from _gui_slice.checkpoint()
-        page.all_projects_layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        page.all_projects_stack.addWidget(page.all_projects_host)
-        page.project_list_host = QWidget()
-        page.project_list_host.setObjectName("projectListHost")
-        yield from _gui_slice.checkpoint()
-        page.project_list_layout = QVBoxLayout(page.project_list_host)
-        page.project_list_layout.setContentsMargins(0, 0, 0, 0)
-        page.project_list_layout.setSpacing(8)
-        page.project_list_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        yield from _gui_slice.checkpoint()
-        page.all_projects_stack.addWidget(page.project_list_host)
-        page.all_projects_stack.setCurrentIndex(0)
-        page.project_card_view_button.setChecked(True)
-        library_layout.addWidget(page.all_projects_stack)
-        yield from _gui_slice.checkpoint()
-        page.project_library_empty = QLabel("没有找到匹配的工程")
-        page.project_library_empty.setObjectName("projectLibrarySubtitle")
-        page.project_library_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        page.project_library_empty.hide()
-        yield from _gui_slice.checkpoint()
-        library_layout.addWidget(page.project_library_empty)
-        page.hub_loading_label = QLabel()
-        page.hub_loading_label.setObjectName("projectLibrarySubtitle")
-        page.hub_loading_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        yield from _gui_slice.checkpoint()
-        page.hub_loading_label.hide()
-        library_layout.addWidget(page.hub_loading_label)
-        library_layout.addStretch(1)
         workspace_layers.addWidget(page.studio_empty)
         yield from _gui_slice.checkpoint()
+        yield '工程库导航'
         workspace_layers.setCurrentWidget(page.studio_empty)
         page._hub_ui_ready = True
-        page.project_library_scroll.viewport().installEventFilter(page)
         page.studio_empty.show()
         yield from _gui_slice.checkpoint()
         page.studio_empty.raise_()
@@ -2610,10 +2243,8 @@ class StudioWorkspaceBuilder:
         QTimer.singleShot(0, page._update_editor_compactness)
         yield from _gui_slice.checkpoint()
         QTimer.singleShot(0, page._update_cue_table_layout)
-        from ..design.presentation import prepare_controls, field_width
+        from ..design.presentation import prepare_controls
         prepare_controls(page)
-        for editor in (page.project_search,):
-            field_width(editor, 'preferred', size='compact')
         yield from _gui_slice.checkpoint()
         QTimer.singleShot(0, page._update_context_tab_labels)
 
@@ -2677,7 +2308,16 @@ class StudioWorkspaceBuilder:
         title = QLabel("字幕列表")
         title.setObjectName("sectionTitle")
         title_row = QHBoxLayout()
-        title_row.addWidget(title, 1)
+        # 2026-12-20 (user: 「字幕列表本身標題的字感覺也能大一些」; board 6): the title is 20 px heavy
+        # (design.studio_qss), the view switch and 「术语」 sit beside it and the room goes before 问问兔白.
+        title_row.addWidget(title)
+        # 2026-12-20 (user: 「本片術語也應該在更重要的地方 現在卻很難找到」, position 甲): the entry left
+        # the title bar. A small 「术语」 button stays here; a row under the search box shows while names
+        # are new. Both are items of these layouts, so neither can cover the list (studio.term_strip).
+        from .term_strip import TermEntry
+        page.term_entry = TermEntry(page)
+        title_row.addWidget(page.term_entry.chip)
+        title_row.addStretch(1)
         # 2026-11-09 (user, redesign review): AI 校对 and AI 清理 were two
         # loud buttons in the title row; they now live in one「AI」menu.
         from PySide6.QtGui import QAction
@@ -2777,6 +2417,8 @@ class StudioWorkspaceBuilder:
         # 2026-12-03: the loudness meter toggle joins this row
         # (live_audio_meter.install_cue_list_meter).
         page.cue_search_row = search_row
+        # 「本片术语」: a 36 px row of this layout, hidden unless this project has newly learned names.
+        layout.addWidget(page.term_entry.strip)
         from .studio_bilingual import build_cue_layer_switcher, sync_cue_list_layer_controls
         layout.addWidget(build_cue_layer_switcher(page))
 
@@ -2998,6 +2640,10 @@ class StudioWorkspaceBuilder:
         state = {"compact": None}
 
         def apply(width: int) -> None:
+            entry = getattr(page, "term_entry", None)
+            if entry is not None:
+                # 「术语」 keeps its book and number and drops the word before the title row runs out of room.
+                entry.chip.set_compact(width < 460)
             compact = width < (352 if state["compact"] else 336)
             if compact == state["compact"]:
                 return
@@ -3006,6 +2652,9 @@ class StudioWorkspaceBuilder:
             bind_text(page.continuous_review_toggle, "连续" if compact else "连续审核")
             # The total is also in the 全部 filter; a narrow pill keeps only the position.
             page.cue_total_label.setVisible(not compact)
+            # 2026-12-20: with the 20 px title and 「术语」 in the row, AI 工具 is its wand alone here.
+            page.cue_ai_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly if compact
+                                                  else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
         class _Width(QObject):
             def eventFilter(self, watched, event):
@@ -3525,7 +3174,7 @@ class StudioWorkspaceBuilder:
             from .shot_review_ui import open_shot_review
             open_shot_review(page)
         page.shot_review_button.clicked.connect(open_shots)
-        layout.insertWidget(1, page.shot_review_button)
+        layout.addWidget(page.shot_review_button)
         # 2026-12-10 (user): the line about sound living on the A lanes is gone (it took a row).
         yield from _gui_slice.checkpoint()
         layout.addStretch(1)

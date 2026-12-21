@@ -934,6 +934,7 @@ def _ai_edge(t) -> str:
 
 def history_redesign_qss(t) -> str:
     """2026-11-11 records design C and details design A, from theme tokens only."""
+    from ..design.picture_theme import glass
     from ..design.typography import TITLE_FONT_STACK
     from ..design.ui_theme import blend_hex
     heavy = f"font-family: {TITLE_FONT_STACK}; font-weight: 800;"
@@ -945,7 +946,8 @@ def history_redesign_qss(t) -> str:
     on_accent = getattr(t, "text_on_accent", "") or "#ffffff"
     return f"""
 QFrame#historyContent {{ background: transparent; border: 0; }}
-QScrollArea#historyScroll, QScrollArea#historyScroll > QWidget > QWidget#historyListHost {{ background: transparent; border: 0; }}
+QScrollArea#historyScroll, QScrollArea#historyScroll > QWidget#qt_scrollarea_viewport,
+QScrollArea#historyScroll > QWidget > QWidget#historyListHost {{ background: transparent; border: 0; }}
 QFrame#historyEmpty {{ background: transparent; border: 1px dashed {t.border_strong}; border-radius: 14px; }}
 QFrame#historyViewSwitch {{ background: {t.timeline}; border: 0; border-radius: 10px; }}
 QPushButton#historyViewButton {{ background: transparent; color: {t.text_secondary}; border: 0; border-radius: 8px;
@@ -964,7 +966,7 @@ QLabel#historyDiagConclusionCaption, QLabel#historyDiagConfidence {{ {heavy} }}
 QPushButton#historyToolButton {{ background: {tint}; color: {t.text}; border: 0; border-radius: 9px;
     padding: 7px 12px; }}
 QPushButton#historyToolButton:hover {{ background: {tint_hover}; }}
-QFrame#historyGroup {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 14px; }}
+QFrame#historyGroup {{ background: {glass(t.key, t.surface, t.text)}; border: 1px solid {t.border}; border-radius: 14px; }}
 QFrame#historyGroup[flat="true"] {{ background: transparent; border: 0; }}
 QFrame#historyGroupHeader {{ background: transparent; border: 0; border-bottom: 1px solid {t.border}; }}
 QWidget#historyGroupBody {{ background: transparent; }}
@@ -1050,6 +1052,18 @@ QFrame#historyDiagCta {{ background: {ai_soft}; border: 1px solid {ai_edge}; bor
 
 
 @emphasized
+def _picture_ground_qss(t) -> str:
+    """On the user's own picture the page shows it (app/picture_ground.py) and its frames are see-through."""
+    from ..design.picture_theme import choice_of, glass
+    if choice_of(t.key) is None:
+        return ""
+    return f"""
+QWidget#historyRoot QStackedWidget, QWidget#historyListView {{ background: transparent; }}
+QFrame#historySidebar {{ background: {glass(t.key, t.panel, t.text_secondary)}; }}
+QFrame#historyOverview {{ background: {glass(t.key, t.panel, t.text_secondary)}; border: 1px solid {t.border}; border-radius: 14px; }}
+"""
+
+
 def build_history_page_qss(theme=None) -> str:
     from twobyteasr.design.qss_retheme import retheme_qss
     from twobyteasr.design.theme_manager import theme_key
@@ -1063,7 +1077,7 @@ def build_history_page_qss(theme=None) -> str:
     from twobyteasr.design.semantic_qss import build_semantic_qss
     from .history_json_page import json_page_qss
     return (retheme_qss(qss, active) + build_semantic_qss(active) + history_redesign_qss(active)
-            + json_page_qss(active))
+            + json_page_qss(active) + _picture_ground_qss(active))
 
 
 def _duration_label(seconds: float) -> str:

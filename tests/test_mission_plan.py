@@ -74,3 +74,26 @@ def test_queued_receipt_scroll_stops_when_panel_is_destroyed(monkeypatch):
     QTest.qWait(150)
     assert not isValid(panel)
     assert errors == []
+
+
+def test_refreshing_the_same_plan_keeps_the_stored_one():
+    # 2026-12-19: a refresh during a slow Ctrl+S rewrote the plan with only a new time,
+    # and the finished save then reported unsaved changes nobody had made.
+    project = SimpleNamespace(studio_state={})
+    first = build_mission_plan(term_candidates=[{"from": "杰风", "to": "捷风", "count": 3}])
+    first.updated_at = "2026-12-19T01:00:00+00:00"
+    attach_to_project(project, first)
+    stored = project.studio_state["mission_plan"]
+
+    again = build_mission_plan(term_candidates=[{"from": "杰风", "to": "捷风", "count": 3}],
+                               previous_state=stored)
+    again.updated_at = "2026-12-19T01:00:09+00:00"
+    attach_to_project(project, again)
+    assert project.studio_state["mission_plan"] is stored
+    assert stored["updated_at"] == "2026-12-19T01:00:00+00:00"
+
+    changed = build_mission_plan(term_candidates=[{"from": "杰风", "to": "捷风", "count": 4}],
+                                 previous_state=stored)
+    attach_to_project(project, changed)
+    assert project.studio_state["mission_plan"] is not stored
+    assert load_from_project(project).station("terms").items[0].count == 4

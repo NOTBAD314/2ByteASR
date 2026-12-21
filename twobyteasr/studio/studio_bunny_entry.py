@@ -52,15 +52,20 @@ class BunnyEntryButton(QToolButton):
 
     def refresh_theme_palette(self):
         from ..design.theme_manager import theme_definition, theme_key
+        from ..design.tray_colours import tray_colours
         from ..design.typography import UI_FONT_STACK
         t = theme_definition(theme_key())
+        c = tray_colours(t)
         compact = bool(self.property('compact'))
         size = ' min-width: 30px; max-width: 30px; padding: 0;' if compact else ' padding: 0 12px;'
+        # 2026-12-20 (subtitle list, board 6): an accent edge on an accent wash with a darker lower edge,
+        # as tall as 「AI 工具」 beside it (a style sheet has no shadow: the lower edge is a 3 px border).
         self.setStyleSheet(
-            f'QToolButton#cueBunnyButton {{ background: transparent; color: {t.accent_text};'
-            f' border: 1px solid {t.border}; border-radius: 15px; min-height: 30px; max-height: 30px;'
-            f'{size} font-family: {UI_FONT_STACK}; font-weight: 600; }}'
-            f'QToolButton#cueBunnyButton:hover {{ border-color: {t.accent_text}; background: {t.accent_tint}; }}'
+            f'QToolButton#cueBunnyButton {{ background: {c.accent_wash}; color: {c.accent_text};'
+            f' border: 1px solid {c.accent}; border-bottom: 3px solid {c.accent_deep}; border-radius: 10px;'
+            f' min-height: 28px; max-height: 28px;'
+            f'{size} font-family: {UI_FONT_STACK}; font-weight: 800; }}'
+            f'QToolButton#cueBunnyButton:hover {{ background: {t.accent_tint}; }}'
             f'QToolButton#cueBunnyButton:pressed {{ background: {t.accent_soft}; }}'
             f'QToolButton#cueBunnyButton:focus {{ border-color: {t.focus}; }}')
 

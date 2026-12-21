@@ -23,6 +23,8 @@ import time
 import traceback
 from pathlib import Path
 
+from ..design.combo_items import choice_enabled
+
 
 def start(window, output: Path):
     from PySide6.QtCore import QTimer
@@ -151,7 +153,7 @@ def start(window, output: Path):
         lock = page._recognition_sheet.findChild(QPushButton, 'recognitionTranslationUnlock')
         ready = bool(window._ai_unlocked()) if hasattr(window, '_ai_unlocked') else False
         check(f'{tag}: translation follows the AI lock',
-              (output_combo.model().item(output_combo.findData('bilingual')).isEnabled() == ready)
+              (choice_enabled(output_combo, output_combo.findData('bilingual')) == ready)
               and (ready or (output_combo.currentData() == 'original' and lock is not None and lock.isVisible())),
               dict(ready=ready, current=output_combo.currentData(), unlock=bool(lock and lock.isVisible())))
         glossary = page._recognition_sheet.findChild(QComboBox, 'recognitionGlossaryButton')
@@ -194,7 +196,7 @@ def start(window, output: Path):
             start_tip = controls['start'].toolTip()
             # 2026-10-23: the row's chip says what is missing; the start button repeats it on hover.
             check(f'{tag}: MOSS Pro plan names the cloud model and what is missing',
-                  primary.name.text() == 'MOSS Pro 云端'
+                  primary.name.text() == 'MOSS Pro'
                   and (primary.status.property('tone') != 'warn' or primary.status.text() in start_tip),
                   dict(name=primary.name.text(), status=primary.status.text(), start_tip=start_tip))
             grab(modal.card, f'{tag}_4_moss_pro_plan')

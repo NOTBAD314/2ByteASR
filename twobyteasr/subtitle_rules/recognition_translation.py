@@ -126,14 +126,14 @@ def translate_runtime_cues(cues, runtime_context, legacy, *, provider=None) -> d
                            _frozen_translation_policy=term_policy, studio_state={}, speakers=[])
     snapshot = (getattr(runtime_context, "provider_snapshots", {}) or {}).get("polish")
     if provider is None:
-        from ..providers.ai_providers import provider_for_stage
+        from ..local_models.local_translation import translation_provider
         from ..providers.asr_provider_snapshot import resolve_provider_snapshot
         from ..providers.llm_adapter import post_chat_completion
         settings = getattr(runtime_context, "asr_settings_snapshot", None) or getattr(legacy, "RUNTIME_SETTINGS", {})
         snapshot = (getattr(runtime_context, "provider_snapshots", {}) or {}).get("polish")
         if snapshot is None:
             snapshot = resolve_provider_snapshot(settings, stage="polish")
-        provider = provider_for_stage(snapshot.execution_settings(), "polish", sender=post_chat_completion)
+        provider = translation_provider(snapshot.execution_settings(), sender=post_chat_completion)
     from ..providers.provider_service import AIClient
     if isinstance(provider,AIClient):
         provider=provider.concurrent_client()
@@ -143,7 +143,9 @@ def translate_runtime_cues(cues, runtime_context, legacy, *, provider=None) -> d
     checkpointed=set(cache)
     from .european_text import LABELS as european_labels
     source_label = {"zh": "中文", "ja": "日文", "en": "英文", "ko": "韩文", **european_labels}[language]
-    print(f"   [翻译] {source_label} → {TARGET_LABELS[target]}：{len(fake.cues)} 条，按批发送字幕文字到已配置的 AI 服务…")
+    local = getattr(provider, "provider_id", "") == "local"
+    print(f"   [翻译] {source_label} → {TARGET_LABELS[target]}：{len(fake.cues)} 条，"
+          + ("在这台电脑上用 Hy-MT3 翻译…" if local else "按批发送字幕文字到已配置的 AI 服务…"))
 
     def progress(done, total, message=""):
         checkpoint_cache(runtime_context,cache,checkpointed)
@@ -165,7 +167,7 @@ def translate_runtime_cues(cues, runtime_context, legacy, *, provider=None) -> d
     # 2026-12-08: the style last confirmed in the translation dialog ("标准" until one is chosen).
     from .translation_styles import clean_prompt, default_style
     style = default_style(target)
-    if style.get("prompt"):
+    if style.get("prompt") and not local:
         print(f"   [翻译] 译文语气：{style['name']}")
     result = translate(translation_source(fake), None, provider, target=target,
                        max_items=RECOMMENDED_BATCH_ITEMS, style_prompt=clean_prompt(style.get("prompt")),

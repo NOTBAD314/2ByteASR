@@ -85,7 +85,7 @@ def start(window,output):
             page=window.built_page('studio')
             if page is not None:
                 result['library']=dict(index=len(getattr(page,'_hub_library_records',[]) or []),
-                    filtered=len(getattr(page,'_hub_display_records',[]) or []),cards=len(page._hub_card_widgets),
+                    filtered=len(getattr(page,'_hub_display_records',[]) or []),cards=page.project_shelf.shelf.rowCount(),
                     signature=repr(getattr(page,'_hub_render_signature',None))[:100],
                     labels=hasattr(page,'_library_cover_labels'),visible=page.studio_empty.isVisible())
             if scenario == 'full':
@@ -94,14 +94,14 @@ def start(window,output):
                 pause(250)
                 initial={row['path'] for row in page._hub_library_records}
                 result['library_before']=sorted(initial)
-                check('indexed_library_visible',len(initial)>0 and bool(page._hub_card_widgets))
-                # Scroll until every record has an actual Qt card.
-                def all_cards():return len(page._hub_card_widgets)==len(page._hub_display_records)
+                check('indexed_library_visible',len(initial)>0 and bool(page.project_shelf.shelf.rowCount()))
+                # The shelf (2026-12-20) paints every record from one list: all of them have a place at once.
+                def all_cards():return page.project_shelf.shelf.rowCount()==len(page._hub_display_records)
                 for _ in range(30):
                     if all_cards():break
-                    bar=page.project_library_scroll.verticalScrollBar();bar.setValue(bar.maximum());page._library_scrolled();pause(100)
+                    bar=page.project_library_scroll.verticalScrollBar();bar.setValue(bar.maximum());pause(100)
                 check('all_records_bound',all_cards())
-                result['full_counts']=dict(index=len(initial),filtered=len(page._hub_display_records),submitted=len(page._hub_display_records),cards=len(page._hub_card_widgets))
+                result['full_counts']=dict(index=len(initial),filtered=len(page._hub_display_records),submitted=len(page._hub_display_records),cards=page.project_shelf.shelf.rowCount())
                 page.project_library_scroll.verticalScrollBar().setValue(0)
                 _capture(window,out/'library-complete.png')
                 target=Path(os.environ['TWOBYTEASR_STARTUP_PROJECT'])
@@ -129,14 +129,14 @@ def start(window,output):
                 result['cycles']=[]
                 for cycle in range(10):
                     began=clock();page.show_project_hub(skip_dirty_guard=True)
-                    check(f'return_{cycle}',wait(lambda:page.studio_empty.isVisible() and bool(page._hub_card_widgets)))
+                    check(f'return_{cycle}',wait(lambda:page.studio_empty.isVisible() and bool(page.project_shelf.shelf.rowCount())))
                     return_ms=(clock()-began)*1000
                     page.project_search.setText('Getting Started');pause(100)
                     check(f'filter_{cycle}',len(page._hub_display_records)==1)
                     page.project_list_view_button.click();pause(100)
-                    check(f'list_{cycle}',len(page._hub_row_widgets)==1 and page.all_projects_stack.currentIndex()==1)
+                    check(f'list_{cycle}',page.project_shelf.shelf.rowCount()==1 and page.project_shelf.mode=='list')
                     page.project_card_view_button.click();page.project_search.clear();pause(100)
-                    check(f'cards_{cycle}',bool(page._hub_card_widgets))
+                    check(f'cards_{cycle}',bool(page.project_shelf.shelf.rowCount()) and page.project_shelf.mode=='card')
                     check(f'hero_{cycle}','128' in page.resume_meta.text())
                     began=clock();window.open_studio_project(str(target));check(f'open_{cycle}',wait(opened,45))
                     result['cycles'].append(dict(cycle=cycle,return_ms=return_ms,open_ms=(clock()-began)*1000));save()
@@ -156,7 +156,7 @@ def start(window,output):
                 s.view.back.click();window.open_studio_project(None,mode='hub');pause(4000)
                 project_module.load_project=load
                 check('cancel_reenter_generation',s.generation>cancelled_epoch and s.state=='ready')
-                check('cancel_late_read_ignored',page.project is None and page.studio_empty.isVisible() and bool(page._hub_card_widgets))
+                check('cancel_late_read_ignored',page.project is None and page.studio_empty.isVisible() and bool(page.project_shelf.shelf.rowCount()))
                 second.unlink()
                 # UI states are exercised through real asynchronous scans with
                 # isolated data providers, avoiding mutation of the input library.
@@ -167,7 +167,7 @@ def start(window,output):
                     page._request_library_scan();check('scenario_scan_settled',wait(lambda:not page._hub_scan_pending,30));pause(150)
                 def broken():raise OSError('controlled unreadable library')
                 scan_as(broken)
-                check('read_failure_keeps_cards',bool(page._hub_card_widgets) and page.hub_loading_label.isVisible() and not page.project_library_empty.isVisible())
+                check('read_failure_keeps_cards',bool(page.project_shelf.shelf.rowCount()) and page.hub_loading_label.isVisible() and not page.project_library_empty.isVisible())
                 _capture(window,out/'read-failure.png')
                 scan_as(lambda:[])
                 check('true_empty',page.project_library_empty.isVisible() and '还没有工程' in page.project_library_empty.text())
@@ -180,7 +180,7 @@ def start(window,output):
                 # entries; none can hide the healthy 128-cue project.
                 bad=out/'library/broken.2byteproj';bad.write_text('{invalid','utf-8')
                 scan_as(scan)
-                check('malformed_project_partial_warning',bool(page._library_read_warnings) and bool(page._hub_card_widgets))
+                check('malformed_project_partial_warning',bool(page._library_read_warnings) and bool(page.project_shelf.shelf.rowCount()))
                 check('healthy_project_survives_bad_neighbor',str(target) in {r['path'] for r in page._hub_library_records})
                 _capture(window,out/'partial-failure.png');bad.unlink()
                 scan_as(scan)
@@ -188,7 +188,7 @@ def start(window,output):
                 records[0]['cover_path']=str(out/'missing-cover.png')
                 records[0]['source_media']=str(out/'missing-media.mp4')
                 page._hub_library_records=records;page._rebuild_project_library();page._start_library_presence(records);pause(400)
-                check('missing_cover_media_keeps_cards',bool(page._hub_card_widgets))
+                check('missing_cover_media_keeps_cards',bool(page.project_shelf.shelf.rowCount()))
                 check('missing_media_explicit',page._project_status(records[0])[1]=='offline')
                 _capture(window,out/'missing-media.png')
                 scan_as(scan)

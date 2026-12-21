@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, Q
     QPlainTextEdit, QPushButton, QComboBox, QListWidget, QListWidgetItem, QDialogButtonBox,
     QMessageBox, QCheckBox, QWidget, QInputDialog, QFileDialog, QTableWidget, QTableWidgetItem,
     QHeaderView, QScrollArea, QSizePolicy, QLayout, QFrame, QMenu)
+from ..i18n import bind_text
 from . import multilingual_terms as m
 from .glossary_page_parts import FlowLayout
 
@@ -225,9 +226,6 @@ class NamesEditor(QDialog):
         names = self.draft['names']
         self.title.setText(next(iter(names.values()))['name'] if names else '')
         self.category_button.setText(f'{self.category.text() or "其他"} ▾')
-        from .glossary_term_cards import category_colors
-        fill, ink, _dot = category_colors(self.category.text() or '其他')
-        self.category_button.setStyleSheet(f'QPushButton#termDrawerCategory {{ background: {fill.name()}; color: {ink.name()}; }}')
         code = self.display_language()
         if not code or not names or code == self.source_code():
             self.banner.hide(); return
@@ -706,7 +704,7 @@ def run_name_search(page, identities, code, *, on_done=None):
     from ..recognition.service import CancellationToken
     token = CancellationToken(); job = CompletionJob(page)
     page._name_completion_token, page._name_completion_job, page._name_completion_active = token, job, True
-    if hasattr(page, 'name_completion_button'): page.name_completion_button.setText('停止查外语名')
+    if hasattr(page, 'name_completion_button'): bind_text(page.name_completion_button, '停下，不查外语名了')
     library_id = page._library_key(); settings = page._ai_update_settings()
     game = str(page.state.get('game') or '') if hasattr(page, 'state') else ''
     label = m.LANGUAGES.get(code, code)
@@ -723,11 +721,12 @@ def run_name_search(page, identities, code, *, on_done=None):
         if stats.get('failed'): text += f' · 失败 {stats["failed"]}'
         if stats.get('stopped'): text += f' · 已停：{stats["stopped"]}'
         if stats.get('cancelled'): text += ' · 已取消'
-        if hasattr(page, 'name_completion_status'): page.name_completion_status.setText(text)
+        if hasattr(page, 'name_completion_status'):
+            page.name_completion_status.setText(text); page.name_completion_status.show()
 
     def finished(stats):
         page._name_completion_active = False
-        if hasattr(page, 'name_completion_button'): page.name_completion_button.setText('查外语官方名…')
+        if hasattr(page, 'name_completion_button'): bind_text(page.name_completion_button, '让 AI 查外语官方名')
         show(stats)
         if stats.get('errors') and hasattr(page, 'name_completion_status'):
             page.name_completion_status.setToolTip('\n'.join(str(e) for e in stats['errors']))
@@ -748,12 +747,12 @@ def run_name_search(page, identities, code, *, on_done=None):
 
 
 def start_completion(page, code=None):
-    """AI 帮忙 ▾ → 查外语官方名 (and the 待处理 strip's 「让 AI 查官方…名」).
+    """⋯ → 让 AI 查外语官方名; pressed again while it runs, it stops.
 
     2026-11-13 (user, option A): a sheet asks the language and which terms,
     with counts, says whether the chosen AI can go online and offers 先试 20
     条; the AI then looks up each term's official name, a batch per request,
-    filling gaps and checking existing names. Results wait in 待处理."""
+    filling gaps and checking existing names. Results wait in 「确认查到的外语名」."""
     if getattr(page, '_name_completion_active', False):
         page._name_completion_token.cancel(); return
     from .name_search_sheet import NameSearchSheet
@@ -814,8 +813,6 @@ def open_editor(page, identity):
         drawer.show()
     finally:
         drawer.setUpdatesEnabled(True)
-    if previous is None:
-        relayout(page)
 
 
 def _discard_editor(page, editor):
@@ -828,14 +825,7 @@ def close_drawer(page, editor):
     if getattr(page, '_names_editor', None) is editor:
         page._names_editor = None
         page.names_drawer.hide()
-        relayout(page)
     _discard_editor(page, editor)
-
-
-def relayout(page):
-    """The library panel changed width: let the header and toolbar re-wrap."""
-    queue = getattr(page, '_queue_term_toolbar', None)
-    if callable(queue): QTimer.singleShot(0, page, queue)
 
 
 def refresh_drawer(page):
@@ -845,7 +835,7 @@ def refresh_drawer(page):
         editor.refresh_banner()
 
 
-def import_dialog(page):
+def import_dialog(page, words=''):
     dialog = QDialog(page); dialog.setWindowTitle('导入多语言术语'); dialog.resize(800, 600)
     layout = QVBoxLayout(dialog)
     text = QPlainTextEdit(); text.setPlaceholderText('粘贴完整 JSON，或带标题行的 CSV / TSV（如 中文、日文、英文、id）'); layout.addWidget(text)
@@ -887,213 +877,52 @@ def import_dialog(page):
         try:
             m.import_concepts(page.legacy, page._library_key(), state['incoming']); refresh(page); dialog.accept()
         except Exception as exc: note.setText(str(exc))
-    preview.clicked.connect(parse); commit.clicked.connect(apply); dialog.exec()
+    preview.clicked.connect(parse); commit.clicked.connect(apply)
+    if words: text.setPlainText(words); parse()
+    dialog.exec()
 
 
 def install(page):
-    """Place the multilingual controls (2026-11-13, plan 2026-11-13-glossary-library-redesign-c).
-
-    Card display language sits at the right of the search row; translation
-    work joins the 待处理 strip as chips that filter the cards; 导入多语言 is in
-    the 导入 menu and 设为默认录入语言 in ⋯. The input language is the first
-    field of the one-row quick add."""
-    from .glossary_page_parts import ActionPopup
-    page.term_input_language = language_combo(); page.term_input_language.setObjectName('termInputLanguage')
-    page.term_input_language.setFixedWidth(105)
-    page.term_input_language.setToolTip('新词的语言；可在 ⋯ 里设为本词库默认')
-    composer = page.term_editor.parentWidget(); composer.layout().insertWidget(1, page.term_input_language)
-    # Keep real input fields readable beside the drawer. Wrap complete controls
-    # rather than squeezing QLineEdits to zero or clipping the Add button.
-    from ..studio.studio_toolbar_layout import CommandFlowLayout
-    import shiboken6
-    previous = composer.layout(); items = []
-    while previous.count(): items.append(previous.takeAt(0))
-    shiboken6.delete(previous)
-    commands = CommandFlowLayout(composer)
-    commands.setContentsMargins(10, 6, 10, 6); commands.setSpacing(8)
-    commands.stretch_after = set(); commands.expand = {2, 3}
-    for item in items: commands.addItem(item)
-    header = page._add_head_labels[0].parentWidget(); label = QLabel('语言'); label.setFixedWidth(105); header.layout().insertWidget(1, label)
-    # Card display language: presentation only.
-    display_label = QLabel('卡片显示'); display_label.setObjectName('termHint')
-    page.term_display_language = language_combo(unspecified=False)
+    """What the page's menus set: the language shown under the words, and which words are listed by the state of
+    their names. (2026-12-21: 「只看原文」, 「全部分类」 and 「⋯」 are the page's own, ``glossary_page_flow``.)"""
+    page.term_display_language = language_combo(page, unspecified=False)
     page.term_display_language.insertItem(0, '只看原文', ''); page.term_display_language.setCurrentIndex(0)
-    page.term_display_language.setObjectName('termDisplayLanguage')
-    page.term_display_language.setToolTip('卡片下方显示该语言的译名和确认状态')
-    page.term_actions_layout.addWidget(display_label)
-    # Shown as a segment (只看原文 · the library's main languages · ＋); the
-    # combo stays the single source of truth for the chosen language.
-    page.term_display_language.hide()
-    page.display_segment = QFrame(); page.display_segment.setObjectName('termSegment')
-    segment = QHBoxLayout(page.display_segment); segment.setContentsMargins(3, 3, 3, 3); segment.setSpacing(2)
-    page._display_codes = None
-    page.term_actions_layout.addWidget(page.display_segment)
-    page.term_actions_layout.addWidget(page.term_display_language)
-    rebuild_display_segment(page, [])
-    # The language filter stays one combo (driven by the strip's chips).
     page.term_language_filter = QComboBox(page)
-    for text, value in (('全部语言', ''), ('包含显示语言', 'has'), ('缺少显示语言译名', 'missing'), ('有待确认译名', 'pending')):
-        page.term_language_filter.addItem(text, value)
-    page.term_language_filter.hide()
+    for value in ('', 'has', 'missing', 'pending'): page.term_language_filter.addItem(value, value)
+
     def display_changed():
         if not page.term_display_language.currentData() and page.term_language_filter.currentData() == 'missing':
-            choose_translation_filter(page, '')
+            page.term_language_filter.setCurrentIndex(0)
+        page._name_language()
+        refresh_drawer(page)
     page.term_display_language.currentIndexChanged.connect(display_changed)
-    page.term_display_language.currentIndexChanged.connect(lambda _i: refresh_drawer(page))
-    for combo in (page.term_display_language, page.term_language_filter): combo.currentIndexChanged.connect(page.apply_filter)
-    # 设为默认录入语言 → ⋯
-    default = QPushButton('把当前录入语言设为默认')
-    def set_default():
-        try: m.set_default_language(page.legacy, page._library_key(), page.term_input_language.currentData()); page._show_toast('已保存默认录入语言')
-        except Exception as exc: page._show_toast(str(exc))
-    default.clicked.connect(set_default)
-    page.more_popup._layout.insertWidget(max(0, page.more_popup._layout.count() - 2), default)
-    default.setObjectName('termPopupItem'); default.clicked.connect(page.more_popup.hide)
-    page.default_language_button = default
-    # 导入 ▾: plain import and multilingual import.
-    page.import_terms.clicked.disconnect()
-    page.import_terms.setText('导入 ▾')
-    page.import_popup = ActionPopup(page.import_terms, min_width=220)
-    plain = QPushButton('导入术语…'); plain.setToolTip(page.import_terms.toolTip())
-    plain.clicked.connect(lambda: page.show_import_dialog())
-    page.import_popup.add_button(plain)
-    import_button = QPushButton('导入多语言…'); import_button.clicked.connect(lambda: import_dialog(page))
-    page.import_popup.add_button(import_button)
-    page.import_multilingual_button = import_button
-    # AI 帮忙 ▾ → 加外语名: look up official names, then review them (2026-11-13, option A).
-    from .glossary_page_parts import AIMenuEntry
-    page.name_completion_button = AIMenuEntry('查外语官方名…', '国际服、各地区的官方写法；AI 查到后等你确认',
-                                              'fa5s.globe-asia', 'lang')
-    page.name_completion_button.clicked.connect(lambda: start_completion(page))
-    page.name_completion_button.setToolTip('以前叫「联网补全与校对译名」。AI 联网查每个词条在所选语言的官方名称，补上缺的、核对已有的；结果确认后才生效')
-    review = AIMenuEntry('确认 AI 找到的译名', '逐条或一键收下 AI 查到的写法', 'fa5s.check-double', 'ok')
-    review.setToolTip('以前叫「确认译名候选」')
-    review.clicked.connect(lambda: CandidateDialog(page, page._library_key()).exec())
-    page.name_review_button = review
-    popup_layout = page.ai_popup._layout
-    caption = getattr(page, 'ai_names_caption', None)
-    at = popup_layout.indexOf(caption) + 1 if caption is not None else popup_layout.count()
-    for offset, entry in enumerate((page.name_completion_button, review)):
-        popup_layout.insertWidget(at + offset, entry)
-        entry.clicked.connect(page.ai_popup.hide)
-    if hasattr(page, '_refresh_ai_capability_label'):
-        try: page._refresh_ai_capability_label()
-        except Exception: pass
-    # Counts: concept totals in the header; translation work in the 待处理 strip.
-    page.name_counts = QLabel(); page.name_counts.setObjectName('termMeta')
-    page.header_meta.layout().insertWidget(page.header_meta.layout().count() - 1, page.name_counts)
-    strip = page.learning_panel.header_layout
-    page.translation_chips = {}
-    from .glossary_page_parts import StripChip
-    for key, text in (('pending', '有待确认译名'), ('missing', '缺译名')):
-        chip = StripChip(text, tone='info' if key == 'pending' else '', dashed=key == 'missing', checkable=True)
-        chip.setToolTip('只显示这些卡片；再点一次取消')
-        chip.clicked.connect(lambda checked, k=key: choose_translation_filter(page, k if checked else ''))
-        chip.hide(); page.learning_panel.chip_layout.addWidget(chip); page.translation_chips[key] = chip
-    reference = getattr(page, 'reference_chip', None)
-    if reference is not None:  # draft order: candidates · translations · missing · references
-        page.learning_panel.chip_layout.removeWidget(reference); page.learning_panel.chip_layout.addWidget(reference)
-    # 2026-11-13 (user): the strip's 「N 个缺 English 译名」 gets the action beside it.
-    page.name_search_strip_button = QPushButton('让 AI 查官方英文名')
-    page.name_search_strip_button.setObjectName('termStripAction')
-    page.name_search_strip_button.setCursor(Qt.CursorShape.PointingHandCursor)
-    page.name_search_strip_button.clicked.connect(
-        lambda: start_completion(page, page.term_display_language.currentData() or 'en'))
-    page.name_search_strip_button.hide()
-    page.learning_panel.chip_layout.insertWidget(
-        page.learning_panel.chip_layout.indexOf(page.translation_chips['missing']) + 1, page.name_search_strip_button)
-    page.name_completion_status = QLabel(); page.name_completion_status.setObjectName('termHint')
-    page.learning_panel.chip_layout.addWidget(page.name_completion_status)
-
-
-def _before_stretch(layout):
-    """Index of the strip's stretch: chips go before it, actions after."""
-    for i in range(layout.count()):
-        if layout.itemAt(i).spacerItem() is not None:
-            return i
-    return layout.count()
-
-
-def choose_translation_filter(page, key):
-    """A strip chip filters the cards; clicking it again clears the filter."""
-    page.term_language_filter.setCurrentIndex(max(0, page.term_language_filter.findData(key)))
-    for name, chip in page.translation_chips.items():
-        chip.setChecked(name == key)
+    for combo in (page.term_display_language, page.term_language_filter):
+        combo.hide(); combo.currentIndexChanged.connect(page.apply_filter)
+    page.name_completion_status = QLabel(); page.name_completion_status.setObjectName('glossaryNote')
+    page.name_completion_status.setWordWrap(True); page.name_completion_status.hide()
+    page.ai_status_area.layout().addWidget(page.name_completion_status)
 
 
 def choose_display_language(page, code):
     page.term_display_language.setCurrentIndex(max(0, page.term_display_language.findData(code)))
 
 
-def rebuild_display_segment(page, codes, sources=()):
-    """只看原文 · up to two of the library's languages (plus the chosen one) · ＋ for any other.
-
-    2026-11-13 (user): a library with no translations yet showed only
-    「只看原文 ＋」, which did not read as a choice; 日本語 is offered by
-    default (English when the library itself is Japanese)."""
-    current = page.term_display_language.currentData() or ''
-    codes = list(codes[:2])
-    if len(codes) < 2:
-        fallback = 'en' if 'ja' in sources else 'ja'
-        if fallback not in codes:
-            codes.append(fallback)
-    codes = list(dict.fromkeys([*codes, *([current] if current else [])]))
-    if page._display_codes == (codes, current):
-        return
-    page._display_codes = (codes, current)
-    layout = page.display_segment.layout()
-    while layout.count():
-        item = layout.takeAt(0)
-        if item.widget(): item.widget().deleteLater()
-    for code in ['', *codes]:
-        button = QPushButton(m.LANGUAGES.get(code, code) if code else '只看原文')
-        button.setObjectName('termSegmentButton'); button.setCheckable(True); button.setChecked(code == current)
-        button.setToolTip('卡片下方显示这种语言的译名和确认状态' if code else '卡片只显示原文名称')
-        button.clicked.connect(lambda _c=False, c=code: choose_display_language(page, c))
-        layout.addWidget(button)
-    more = QPushButton('＋'); more.setObjectName('termSegmentButton'); more.setToolTip('显示其他语言的译名')
-    menu = QMenu(more)
-    for code, label in m.LANGUAGES.items():
-        if code != 'und': menu.addAction(label, lambda c=code: choose_display_language(page, c))
-    more.setMenu(menu); layout.addWidget(more)
-    relayout(page)
-
-
 def update_pending(page, cards, display_language, *, counts=None):
-    """Refresh the translation chips of the 待处理 strip from the current cards."""
-    concepts = [row for row in cards if row.get('concept')] if counts is None else ()
-    if counts is not None and getattr(page, 'display_segment', None) is not None:
-        rebuild_display_segment(page, counts['display_codes'], set(counts['sources']))
-    elif getattr(page, 'display_segment', None) is not None:
+    """The library's languages for the menu, how many names wait or are missing, the badge of 「确认查到的外语名」."""
+    if counts is None:
         from collections import Counter
-        counts = Counter(code for row in concepts for code in [*list(row['concept']['names'])[1:], *row['concept'].get('candidates', {})])
-        sources = {str(next(iter(row['concept']['names']), '')).split('-')[0] for row in concepts}
-        rebuild_display_segment(page, [code for code, _n in counts.most_common() if code != 'und'], sources)
-    chips = getattr(page, 'translation_chips', None)
-    if not chips:
-        return
-    label = m.LANGUAGES.get(display_language, display_language)
-    if display_language:
-        pending = counts['pending'].get(display_language, 0) if counts is not None else sum(1 for row in concepts if m.translation_state(row['concept'], display_language) in ('pending', 'candidate'))
-        missing = counts['concepts'] - counts['present'].get(display_language,0) if counts is not None else sum(1 for row in concepts if m.translation_state(row['concept'], display_language) == 'missing')
-        chips['pending'].setText(f'{pending} 个 {label} 译名待确认')
-        chips['missing'].setText(f'{missing} 个缺 {label} 译名')
+        concepts = [row['concept'] for row in cards if row.get('concept')]
+        codes = Counter(code for one in concepts for code in [*list(one['names'])[1:], *one.get('candidates', {})])
+        languages = [code for code, _n in codes.most_common()]
+        states = [m.translation_state(one, display_language) for one in concepts] if display_language else []
+        pending = (sum(state in ('pending', 'candidate') for state in states) if display_language else
+                   sum(1 for row in cards if row.get('pending_languages')))
+        missing = states.count('missing')
+        waiting = sum(1 for one in concepts if any(one.get('candidates', {}).values()))
     else:
-        pending = counts['any_pending'] if counts is not None else sum(1 for row in concepts if row.get('pending_languages'))
-        missing = 0
-        chips['pending'].setText(f'{pending} 个词条有待确认译名')
-    current = page.term_language_filter.currentData()
-    chips['pending'].setVisible(bool(pending) or current == 'pending')
-    chips['missing'].setVisible(bool(display_language) and (bool(missing) or current == 'missing'))
-    action = getattr(page, 'name_search_strip_button', None)
-    if action is not None:
-        names = {'en': '英文', 'ja': '日文', 'ko': '韩文', 'zh-Hant': '繁体', 'zh-Hans': '简体'}
-        action.setText(f'让 AI 查官方{names.get(display_language, label)}名')
-        action.setVisible(bool(display_language) and bool(missing)
-                          and not getattr(page, '_name_completion_active', False))
-    review = getattr(page, 'name_review_button', None)
-    if review is not None:
-        waiting = counts['waiting'] if counts is not None else sum(1 for row in concepts if any(row['concept'].get('candidates', {}).values()))
-        review.set_badge(str(waiting) if waiting else '', 'count')
-    for name, chip in chips.items():
-        chip.setChecked(current == name)
+        languages, waiting = list(counts['display_codes']), counts['waiting']
+        pending = counts['pending'].get(display_language, 0) if display_language else counts['any_pending']
+        missing = counts['concepts'] - counts['present'].get(display_language, 0) if display_language else 0
+    page._library_languages = languages
+    page._translation_counts = {'pending': pending, 'missing': missing}
+    page.name_review_button.set_badge(str(waiting) if waiting else '')

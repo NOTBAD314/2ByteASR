@@ -130,7 +130,7 @@ def start(window, output: Path):
         buttons = {name: getattr(window, attr, None) for name, attr in (
             ('AI 设置', 'ai_settings_button'), ('高级设置', 'home_task_settings_button'),
             ('管理术语库', 'add_glossary_button'), ('匹配文稿', 'script_match_button'),
-            ('进入字幕工作台', 'studio_entry_open'))}
+            ('进入工程库', 'studio_entry_open'), ('进入字幕工作台', 'studio_entry_workbench'))}
         short = {name: [b.width(), b.sizeHint().width()] for name, b in buttons.items()
                  if b is not None and b.isVisible() and b.width() + 1 < b.sizeHint().width()}
         check(f'{tag}: no restyled button is narrower than its text', not short, short)

@@ -71,7 +71,8 @@ def test_guide_links_are_official_and_dated():
     for guide in catalog.ALL_GUIDES:
         for link in guide.links:
             assert official.match(link.url), link.url
-            expected = (guide.links[0].checked if guide.key == 'claude'
+            # Guides added after the 10-14 check carry the day their own links were checked.
+            expected = (guide.links[0].checked if guide.key in ('claude', 'qwen_audio_flash')
                         else catalog.CHECKED)
             # MAI 2.5 channels (2026-12-04): links rechecked that day carry the new date, older ones keep theirs.
             assert link.checked == expected or (guide.mai_channel and link.checked == catalog.MAI_CHECKED)

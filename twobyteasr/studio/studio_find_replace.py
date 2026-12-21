@@ -65,6 +65,7 @@ from .studio_text_tools import (
 
 from ..i18n import bind_text
 
+from ..design.combo_items import set_choice_enabled
 from ..i18n import tr
 from .text_preview_list import TextPreviewList, PreviewItem
 from .subtitle_text_targets import entry_lookup, target_label, track_label, navigate_target, scope_entries
@@ -644,7 +645,7 @@ class _TextPreviewDialog(QDialog):
         combo.setCurrentIndex(combo.findData(SCOPE_ALL))
         selected_count = len(self._page.selected_cue_ids()) if self._page is not None else 0
         if selected_count < 1:
-            combo.model().item(combo.findData(SCOPE_SELECTED)).setEnabled(False)
+            set_choice_enabled(combo, combo.findData(SCOPE_SELECTED), False)
         return combo
 
     def _add_results(self, layout: QVBoxLayout) -> None:
@@ -1365,8 +1366,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
     def _prepare_search_controls(self):
         if not self.isVisible():
             return
-        item = self.scope_combo.model().item(self.scope_combo.findData(SCOPE_SELECTED))
-        item.setEnabled(bool(self._page.selected_cue_ids()))
+        set_choice_enabled(self.scope_combo, self.scope_combo.findData(SCOPE_SELECTED), bool(self._page.selected_cue_ids()))
         project = self._page.session.project
         if project is None:
             return

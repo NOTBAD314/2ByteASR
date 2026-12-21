@@ -200,9 +200,9 @@ def test_home_picker_and_library_draft(libraries, monkeypatch):
         until(lambda: not window._modal_host.isVisible())
         assert '0 词' in window.term_hint.text() and '0 词' in window.term_state_label.text()
         assert window.action_status.objectName() == 'statusWarn' and '0 词' in window.action_status.text()
-        assert window.terms_unlock_button.text() == '去术语库加词'
-        capture('02-home', window, window.term_hint, window.term_state_label, window.action_status, window.terms_unlock_button)
-        QTest.mouseClick(window.terms_unlock_button, Qt.LeftButton)
+        assert window.add_glossary_button.text() == '去词库加词'
+        capture('02-home', window, window.term_hint, window.term_state_label, window.action_status, window.add_glossary_button)
+        QTest.mouseClick(window.add_glossary_button, Qt.LeftButton)
         until(lambda: window.pages.currentWidget() is window.term_library_page and window.term_library_page.page_settled())
         window._return_to_settings()
         QTest.mouseClick(window.pick_glossary_button, Qt.LeftButton)
@@ -215,7 +215,7 @@ def test_home_picker_and_library_draft(libraries, monkeypatch):
         assert '2 个空词库' in window.term_hint.text() and '有效词 1 个' in window.term_state_label.text()
         for identity in (a, b):
             window._remove_glossary(identity)
-        assert window.action_status.objectName() == 'statusGood' and '有效词 1 个' in window.action_status.text()
+        assert window.action_status.objectName() == 'statusGood' and '1 个词库' in window.action_status.text()
         QTest.mouseClick(window.add_glossary_button, Qt.LeftButton)
         until(lambda: window.term_library_page.page_settled())
         page = window.term_library_page.library
@@ -224,21 +224,20 @@ def test_home_picker_and_library_draft(libraries, monkeypatch):
         until(lambda: page.use_game.isEnabled() and not page.use_game.isChecked())
         QTest.mouseClick(page.use_game, Qt.LeftButton)
         until(lambda: page.batch_warning.isVisible())
-        assert '0 词' in page.batch_warning.text() and '批量映射' in page.batch_warning.text()
+        assert '还没有词' in page.batch_warning.text() and '上面的框' in page.batch_warning.text()
         row = page.game_list.itemWidget(page.game_list.currentItem())
-        assert row.in_use_label.text() == '本批已选'
+        assert row.in_use and row.toolTip()
         capture('03-library', window, page.use_game, page.batch_warning)
-        page.term_editor.setText('黑塔')
-        page.term_alias_editor.setText('黑踏')
+        page.word_box.take_text('黑塔（黑踏）')
         page.game_list.setCurrentRow(item_index(page.game_list, b, id_role))
-        assert page._library_key() == b and '空库甲' in page.term_parse_preview.text()
+        assert page._library_key() == b and page.selected_title.text() == '空库乙'
         window._return_to_settings()
         window._manage_terms()
-        until(lambda: page.term_editor.isVisible())
-        assert page.term_editor.text() == '黑塔' and '草稿' in page.term_parse_preview.text()
-        assert '空库甲' in page.term_parse_preview.text()
+        until(lambda: page.word_box.isVisible())
+        assert page.word_box.text.toPlainText() == '黑塔（黑踏）'
         assert not legacy.learned_mappings_for_game(a)
-        page.add_single_term()
+        page.game_list.setCurrentRow(item_index(page.game_list, a, id_role))
+        page.word_box.remember_now()
         assert any(row['to'] == '黑塔' for row in legacy.learned_mappings_for_game(a))
         assert not legacy.learned_mappings_for_game(b)
     finally:

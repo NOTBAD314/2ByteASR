@@ -1949,7 +1949,8 @@ class SubtitleStudioPage(
                 and active_for_page
                 and not watched_is_editor
                 and not self._editing_has_focus()
-                and not (event.key() == Qt.Key.Key_Escape and self._focus_owns_key('Esc'))
+                and not self._focus_owns_key(QKeySequence(event.keyCombination()).toString(
+                    QKeySequence.SequenceFormat.PortableText))
             ):
                 from .caption_clipboard import handle_key as caption_key
                 if caption_key(self, event):

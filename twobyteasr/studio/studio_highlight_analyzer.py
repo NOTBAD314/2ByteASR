@@ -37,9 +37,12 @@ title 用一句话说具体内容；clip_reason 一两句解释具体看点，�
 推荐范围与搜索上下文严格分开。先找铺垫、关键话语、必要回应，再用对应字幕 id 确定边界。
 recommended_range 为 {"start_ref":"字幕id", "end_ref":"字幕id"} 或 null；不编造秒数、不按固定长度切割。
 可以从已提供的连续字幕中找出较小片段；若建议跨越未提供的内容或边界不足，返回 null。preferred_length_seconds 是用户的参考长度，不得为凑时长裁掉完整内容。
-给出推荐范围时，必须同时引用范围内关键话语的字幕 id 作为 key_moment_ref，另在 evidence_refs 引用铺垫和回应；否则写 null；弹幕峰值不是事件起点，观众存在反应延迟。
+给出推荐范围时，必须同时引用范围内关键话语的字幕 id 作为 key_moment_ref，在 evidence_refs 同时列出铺垫、关键话语和回应，检查 key_moment_ref 也在列表里；否则写 null；弹幕峰值不是事件起点，观众存在反应延迟。
 evidence_refs 是支持标题与理由的真实 id 列表。不要生成引号里的观众原话或伪造字幕。
-每项只包含 candidate_id、title、clip_reason、evidence_refs、recommended_range、key_moment_ref。
+有字幕时，通读每个窗口的连续对话，指出谁提出什么预期、哪句出现转折、后续如何回应，结合弹幕峰值解释看点。标题不要只写情绪。
+弹幕和台词同时发生不代表在谈同一件事，核对主题后再引用。优先选择有字幕铺垫和回应、能确定成片起止的事件。只有弹幕时，任务改为归纳观众讨论的具体主题、分歧或梗的缘由。用至少两条独立评论相互印证，按时间顺序引用 3–5 条相关原文 id，别为了凑数引用无关弹幕，不能断言屏幕上发生了什么。recommended_range 和 key_moment_ref 都为 null。纯复读或无法判断主题的窗口略过。
+edit_direction 写一条具体剪法，说明从何处进入、哪里留停顿、何时收尾。hook 给一个短标题灵感，不能虚构台词或事件。
+每项只包含 candidate_id、title、clip_reason、evidence_refs、recommended_range、key_moment_ref、edit_direction、hook。
 你不能产生人工已确认状态。不要输出分数、强烈推荐或已核实。
 同一事件只选一次，保留不同事件各自的范围。只返回 JSON 对象 {"candidates": [...]}。"""
 
@@ -711,6 +714,7 @@ def rank_candidates_with_llm(project, locals_, *, runtime_settings=None, skill=N
         "type": "array", "items": {"type": "object", "required": ["candidate_id", "title", "clip_reason",
             "evidence_refs", "recommended_range", "key_moment_ref"], "properties": {
                 "candidate_id": {"type": "string"}, "title": {"type": "string"},
+                "edit_direction": {"type": "string"}, "hook": {"type": "string"},
                 "clip_reason": {"type": "string"}, "evidence_refs": {"type": "array", "items": {"type": "string"}},
                 "recommended_range": {"anyOf": [{"type": "null"}, {"type": "object",
                     "required": ["start_ref", "end_ref"], "properties": {
@@ -736,8 +740,11 @@ def rank_candidates_with_llm(project, locals_, *, runtime_settings=None, skill=N
         boundary = trace.get('response_boundary') or {}
         receipt['compatibility'] = boundary.get('thinking_compatibility')
     parsed = parse_highlight_payload(content, offered, project=project)
-    return editorial_pass(parsed, min_seconds=min_seconds, max_seconds=max_seconds,
-                          limit=target_count, by_ai=True)
+    ranked = editorial_pass(parsed, min_seconds=min_seconds, max_seconds=max_seconds,
+                            limit=target_count, by_ai=True)
+    if receipt is not None:
+        receipt['rejected'] = max(0, min(len(parsed), target_count) - len(ranked))
+    return ranked
 
 
 def analyze_highlights(project, *, danmaku_path="", mode="subtitles_xml", runtime_settings=None,
@@ -772,24 +779,48 @@ def analyze_highlights(project, *, danmaku_path="", mode="subtitles_xml", runtim
     prepare_evidence(project, locals_, danmaku, offset_ms=int(danmaku_offset_ms))
     checkpoint("正在整理剪辑建议", 55)
     llm_status, llm_error = 'not_needed', ''
-    # No transcript: an AI cannot learn the event or its boundaries. The local
-    # route is useful on its own and avoids paying for unsupported guesses.
-    if not project.cues or not locals_:
+    # Only evidence-bearing windows go to the provider. Repeated reactions
+    # remain local signals, never a license to invent an event.
+    offered = [item for item in locals_ if any(r['kind']=='subtitle' for r in item.evidence_rows)
+               or len(window_payload(project, item)['evidence']) >= 2]
+    if not offered:
         if project.cues and not locals_:
             llm_status = 'no_signal'
         ranked = candidates_from_local(project, locals_, limit=target_count, max_seconds=max_seconds)
     else:
         try:
-            checkpoint("正在请求高强度推理，核对铺垫、关键变化和收尾", 60)
+            checkpoint("正在请求高强度推理，核对铺垫、关键变化和收尾" if project.cues
+                       else "正在归纳弹幕讨论的主题，核对引用", 60)
             receipt = {}
-            ranked = rank_candidates_with_llm(project, locals_, runtime_settings=runtime_settings, skill=skill,
+            ranked = rank_candidates_with_llm(project, offered, runtime_settings=runtime_settings, skill=skill,
                 target_count=target_count, min_seconds=min_seconds, max_seconds=max_seconds,
                 ai_service=ai_service, model=model, post=post, cancel_check=cancel_check, receipt=receipt)
             llm_status = 'completed'
+            if not ranked and danmaku is not None:
+                # A rejected AI cut must never become an actionable local cut.
+                # Keep audience windows available for review and transcription.
+                leads = [item for item in locals_ if item.danmaku is not None]
+                if leads:
+                    from .highlight_evidence import local_candidate, reaction_copy, ranked_unique
+                    pending = []
+                    for item in leads:
+                        lead = local_candidate(project, item)
+                        lead.title, lead.clip_reason = reaction_copy(item)
+                        lead.reason = lead.clip_reason
+                        lead.event_summary = lead.title
+                        lead.range_status, lead.boundary_refs = 'unconfirmed', []
+                        lead.key_moment_ms, lead.key_moment_ref = None, ''
+                        lead.evidence = [r for r in lead.evidence if r['kind']=='danmaku']
+                        lead.risk_notes = []
+                        pending.append(lead)
+                    ranked = ranked_unique(pending)[:target_count]
+                    llm_status = 'no_topic'
+            if receipt.get('rejected'):
+                llm_error = f"有 {receipt['rejected']} 条建议未通过引用、剪辑范围或去重检查。"
             if receipt.get('compatibility') == 'unsupported_or_unknown':
-                llm_error = '此端点未识别出思考协议，本次仅使用普通 AI 分析。'
+                llm_error += '此端点未识别出思考协议，本次仅使用普通 AI 分析。'
             elif receipt.get('compatibility') == 'ungraded_thinking':
-                llm_error = '已请求开启思考，此端点不区分推理强度。'
+                llm_error += '已请求开启思考，此端点不区分推理强度。'
         except Exception as exc:
             checkpoint("正在保留本地建议", 85)
             ranked = candidates_from_local(project, locals_, limit=target_count, max_seconds=max_seconds)

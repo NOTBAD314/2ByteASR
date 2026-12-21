@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (QCheckBox, QDialogButtonBox, QFrame, QHBoxLayout,
 from ..design.main_ui_dialogs import SpringDialog
 from ..design.studio_theme import StudioComboBox, apply_secondary_surface_theme
 from ..design.theme_manager import theme_key
-from ..design.ui_theme import theme_display_label
 from ..design.presentation import button_role, field_width
 from ..diagnostics.build_identity import about_build_text, load_build_identity
 from ..diagnostics.navigation_timing import phase as navigation_phase, timed as navigation_timed
@@ -27,7 +26,7 @@ _SECTION_CONTROLS = {
     '工程与保存': ('tray_residency_box', 'startup_page', 'root_edit', 'frame_directory', 'auto_save', 'interval', 'recovery_policy', 'completion_format', 'completion_labels'),
     'Studio 与维护': ('cover', 'restore_layout_box', 'speaker_tracks', 'caption_pause_on_edit', 'caption_default_layer'),
     '存储与缓存': ('model_root_edit', 'model_root_browse', 'model_root_scan', 'storage_panel'),
-    '外观': ('theme_gallery', 'theme_preview_hint', 'reduce_motion_box', 'ui_font_choice', 'accent_font_choice'),
+    '外观': ('theme_now', 'theme_decoration', 'reduce_motion_box', 'ui_font_choice', 'accent_font_choice'),
     '高级设置': ('advanced_controls',),
     '快捷键': ('shortcut_panel', '_shortcut_saved'),
     '外部 AI（MCP）': ('mcp_enabled', 'mcp_scope', 'mcp_allow_edits', 'mcp_allow_export', 'mcp_allow_glossary',
@@ -72,6 +71,8 @@ class ApplicationSettingsDialog(SpringDialog):
         outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(0)
         self.root=QWidget();self.root.setObjectName('settingsRoot')
         self.root.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True);outer.addWidget(self.root)
+        from .picture_ground import PictureGround
+        self.picture_ground=PictureGround(self.root)
         body=QHBoxLayout(self.root);body.setContentsMargins(10,10,10,10);body.setSpacing(10)
         sidebar=QFrame();sidebar.setObjectName('settingsSidebar')
         side=QVBoxLayout(sidebar);side.setContentsMargins(6,12,4,8);side.setSpacing(6)
@@ -302,19 +303,17 @@ class ApplicationSettingsDialog(SpringDialog):
         def build_appearance():
             appearance=page('外观','选择适合你的工作环境的主题与动态反馈。')
             appearance_rows=section(appearance)
-            # 2026-10-14: grouped theme cards with a painted miniature each; a
-            # click previews the whole app at once, Cancel restores the theme the
-            # dialog opened with (done()), Save keeps it.
-            from ..design.theme_gallery import ThemeGallery
-            theme_title=bind_text(QLabel(),'界面主题');theme_title.setObjectName('settingsRowTitle');appearance_rows.addWidget(theme_title)
-            self.theme_gallery=ThemeGallery(self._theme_on_open)
-            self.theme_gallery.themeChosen.connect(self._preview_theme)
-            self.theme_gallery.languageRefreshed.connect(self._update_theme_hint)
-            appearance_rows.addWidget(self.theme_gallery)
-            self.theme_preview_hint=QLabel();self.theme_preview_hint.setObjectName('settingsDescription')
-            self.theme_preview_hint.setWordWrap(True);self.theme_preview_hint.setProperty('i18nUserText',True)
-            appearance_rows.addWidget(self.theme_preview_hint)
-            self._update_theme_hint()
+            # 2026-12-20 (user's draft): the themes and the own picture have a window of their own
+            # (app/theme_picker.py). Both choices here take effect at once, like in that window.
+            from ..design.theme_manager import theme_decorated
+            from .theme_picker import ThemeNow
+            self.theme_now=ThemeNow()
+            stacked(appearance_rows,'外观主题',self.theme_now,'31 款配色，也可以用自己的图片。点一下就换，不用重开')
+            self.theme_decoration=StudioComboBox()
+            for name,value in (('彩色装饰',True),('无',False)):self.theme_decoration.addItem(tr(name),value)
+            self.theme_decoration.setCurrentIndex(0 if theme_decorated() else 1)
+            stacked(appearance_rows,'主题装饰',ChoiceChips(self.theme_decoration),'彩色装饰：首页和顶部用主题色配醒目色。无：只用主题本来的素色')
+            self.theme_decoration.currentIndexChanged.connect(self._change_decoration)      # after the chips follow it
             self.reduce_motion_box=toggle(preferences.get('reduce_motion',False));bind_text(self.reduce_motion_box, '减少界面动画', property='accessibleName')
             row(appearance_rows,'减少动态效果',self.reduce_motion_box,'保留状态反馈，关闭进入与展开动画')
             # 2026-12-18 (user): the software's own faces can be chosen; they show at the next start.
@@ -323,7 +322,7 @@ class ApplicationSettingsDialog(SpringDialog):
             self.ui_font_choice=font_choice_box(preferences.get('ui_font_family',''),accent=False)
             row(fonts,'界面字体',self.ui_font_choice,'菜单、按钮、列表和说明用的字')
             self.accent_font_choice=font_choice_box(preferences.get('accent_font_family',''),accent=True)
-            row(fonts,'点缀字体',self.accent_font_choice,'侧栏「识别记录」这类导航、页标题、顶栏按钮和「兔白字幕」用的字')
+            row(fonts,'点缀字体',self.accent_font_choice,'侧栏「识别记录」这类导航、页标题和「兔白字幕」用的字')
             fonts.addWidget(preview_label(self.ui_font_choice,self.accent_font_choice))
             restart=QLabel();bind_text(restart,'保存后重启兔白字幕，整个界面才会换上新字体。字幕本身的字体在字幕样式里选。')
             restart.setObjectName('settingsDescription');restart.setWordWrap(True);fonts.addWidget(restart)
@@ -432,7 +431,6 @@ class ApplicationSettingsDialog(SpringDialog):
                 about.addWidget(button,0,Qt.AlignmentFlag.AlignLeft)
             about.addStretch()
 
-        self._theme_on_open=theme_key()
         self._section_builders=[('工程与保存',build_project),('Studio 与维护',build_studio),
                                 ('存储与缓存',build_storage),('外观',build_appearance)]
         self._section_builders.append(('高级设置',build_advanced))
@@ -1570,36 +1568,16 @@ class ApplicationSettingsDialog(SpringDialog):
         except Exception as exc:
             QMessageBox.warning(self, tr('工程文件关联'), str(exc))
 
-    @property
-    def theme_combo(self):
-        """Pre-2026-10-14 name of the theme selector (settings save and audits)."""
-        return self.theme_gallery
-
-    def _preview_theme(self, key):
+    def _change_decoration(self, _index):
+        """「主题装饰」 takes effect at once; it is no unsaved change of this window."""
         from PySide6.QtWidgets import QApplication
-        from ..design.theme_manager import request_theme
-        self._update_theme_hint()
-        request_theme(str(key), QApplication.instance())
-
-    def _update_theme_hint(self):
-        from ..design.ui_theme import theme_definition
-        chosen = self.theme_gallery.currentData() or self._theme_on_open
-        if chosen == self._theme_on_open:
-            text = tr('点选主题即可预览整个界面，保存后保留。')
-        else:
-            text = tr('正在预览「{name}」：保存后保留，取消则恢复「{original}」。',
-                      name=theme_display_label(theme_definition(chosen)),
-                      original=theme_display_label(theme_definition(self._theme_on_open)))
-        self.theme_preview_hint.setText(str(text))
+        from ..design.theme_manager import request_theme, save_theme_decoration
+        save_theme_decoration(bool(self.theme_decoration.currentData()))
+        for control in (self.theme_decoration, *self.theme_decoration.parentWidget().buttons):
+            self.accept_external_value(control)
+        request_theme(theme_key(), QApplication.instance())
 
     def done(self, result):
-        # A previewed theme that was not saved goes back to the opening one.
-        from PySide6.QtWidgets import QApplication, QDialog
-        app = QApplication.instance()
-        app._theme_request_generation = getattr(app, '_theme_request_generation', 0) + 1
-        if result != QDialog.DialogCode.Accepted and theme_key() != getattr(self, '_theme_on_open', theme_key()):
-            from ..design.theme_manager import apply_theme
-            apply_theme(self._theme_on_open, QApplication.instance())
         timer = self.__dict__.get('_mcp_timer')
         if timer is not None:
             timer.stop()

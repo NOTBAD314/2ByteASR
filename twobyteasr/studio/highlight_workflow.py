@@ -41,6 +41,29 @@ def timeline_range(project, source_path, start, end):
     return None
 
 
+def recognize_lead(page, candidate_id):
+    """Open a range sheet without changing the editor's existing In/Out marks."""
+    from ..recognition.range_recognition import range_problem, recognition_window
+    from ..timeline.studio_caption_timeline import locked_caption_speakers
+    from .studio_range_recognition import _has_protected_captions
+    candidate = candidate_of(page, candidate_id)
+    if not candidate or candidate.clip_range or candidate.evidence_kinds != {'danmaku'}:
+        return
+    project = page.project
+    points = timeline_range(project, candidate.source_path, *candidate.view_range)
+    problem = '这段在当前时间轴上不完整，无法局部识别。'
+    if points:
+        problem = range_problem(project, points=points, running=bool(getattr(page, '_recognition_running', False)),
+                                locked=locked_caption_speakers(project, page))
+        if not problem and _has_protected_captions(page, project, recognition_window(project, *points)[2]):
+            problem = '这一段有已确认或受保护的字幕'
+    if problem:
+        page.highlight_panel.status.setText(tr(problem))
+        page.highlight_panel.status.show()
+        return
+    page._open_recognition_sheet(range_ms=points)
+
+
 def source_at_playhead(page, candidate):
     from ..timeline.studio_sequence_mapper import timeline_to_source
     from ..timeline.studio_edit_sequence import recording_sequence

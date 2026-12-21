@@ -2,7 +2,8 @@
 
 Usage: python scripts/verify_theme_gallery_headed.py --output tmp/<fresh dir> [--exe path\\to\\2ByteASR.exe]
 Runs on a private Windows desktop with isolated user data; see
-twobyteasr/acceptance/theme_gallery_audit.py for the checks.
+twobyteasr/acceptance/theme_gallery_audit.py for the checks. ``--scenario home-look`` checks the home page's
+layout at several window sizes instead (twobyteasr/acceptance/home_look_audit.py).
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--exe', type=Path)
+    parser.add_argument('--scenario', choices=('theme-gallery', 'home-look'), default='theme-gallery')
     parser.add_argument('--language', help='UI language of the isolated profile (zh, zh-Hant, en, ja, ko…)')
     args = parser.parse_args()
     output = args.output.resolve()
@@ -52,7 +54,7 @@ def main() -> int:
     for key in ('TWOBYTEASR_STARTUP_OPEN_STUDIO', 'TWOBYTEASR_STARTUP_RAISE',
                 'TWOBYTEASR_STARTUP_EXIT_AFTER_INTERACTIVE', 'TWOBYTEASR_STARTUP_LEAVE_STUDIO'):
         env.pop(key, None)
-    env.update(TWOBYTEASR_ACCEPTANCE_DIR=str(output), TWOBYTEASR_ACCEPTANCE_SCENARIO='theme-gallery',
+    env.update(TWOBYTEASR_ACCEPTANCE_DIR=str(output), TWOBYTEASR_ACCEPTANCE_SCENARIO=args.scenario,
                TWOBYTEASR_STARTUP_PROJECT=str(fixture), TWOBYTEASR_INVOKER_CWD=str(ROOT),
                QT_QPA_PLATFORM='windows', TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1', PYTHONUTF8='1',
                HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',

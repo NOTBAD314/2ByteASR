@@ -56,19 +56,29 @@ def save(path, payload):
     write_text_atomic(path, json.dumps(public_evidence(payload),ensure_ascii=False,indent=2))
 
 
-def job_root(audio, endpoint, cache_root):
-    import numpy as np
-    identity=public_identity(endpoint)
+def job_root(audio, endpoint, cache_root, *, same_request=()):
+    """Folder of this paid job. ``same_request``: endpoints whose request to the
+    provider would be byte for byte the same; when this endpoint has nothing
+    saved yet, the job saved under one of them is continued (2026-12-21)."""
     if getattr(audio,'prepared_pcm',False):
-        identity.update(prepared_source=audio.job_identity,samples=len(audio),sample_rate=16000)
+        sound=dict(prepared_source=audio.job_identity,samples=len(audio),sample_rate=16000)
     else:
         from ..recognition.alignment_audio import pcm_digest
-        digest=pcm_digest(audio)
-        identity.update(audio_sha256=digest, samples=len(audio), sample_rate=16000)
-    # Account changes invalidate reuse without ever persisting credentials.
-    identity['account_fingerprint']=hashlib.sha256(str(endpoint.get('api_key','')).encode()).hexdigest()
-    key=hashlib.sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()
-    root=Path(cache_root)/'native-asr-v1'/key;root.mkdir(parents=True,exist_ok=True)
+        sound=dict(audio_sha256=pcm_digest(audio),samples=len(audio),sample_rate=16000)
+    def folder(item):
+        identity=dict(public_identity(item),**sound)
+        # Account changes invalidate reuse without ever persisting credentials.
+        identity['account_fingerprint']=hashlib.sha256(str(item.get('api_key','')).encode()).hexdigest()
+        key=hashlib.sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()
+        return Path(cache_root)/'native-asr-v1'/key,identity
+    def started(path):
+        return any(path.glob('request-*/task.json')) or any(path.glob('request-*/result.json'))
+    root,identity=folder(endpoint)
+    if same_request and not started(root):
+        for item in same_request:
+            saved=folder(item)[0]
+            if started(saved):return saved
+    root.mkdir(parents=True,exist_ok=True)
     save(root/'input.json',identity)
     return root
 

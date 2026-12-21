@@ -80,7 +80,11 @@ def _tile(asset, glyph, ink, background, theme, size, ratio):
             from ..design.themed_icons import colored_icon
             edge = max(1, round(pixels * .52))
             offset = (pixels-edge) // 2
-            colored_icon(glyph, ink).paint(painter, QRect(offset, offset, edge, edge))
+            if edge < 24:       # the font's own small size loses fine gaps, such as the cross in Microsoft's window
+                painter.drawPixmap(offset, offset, colored_icon(glyph, ink).pixmap(QSize(edge * 4, edge * 4), 1.).scaled(
+                    edge, edge, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            else:
+                colored_icon(glyph, ink).paint(painter, QRect(offset, offset, edge, edge))
     finally:
         painter.end()
     tile.setDevicePixelRatio(ratio)

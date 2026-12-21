@@ -57,10 +57,7 @@ QLabel#statusBadgeGood {{ background: {t.success_soft}; color: {t.success}; {chi
 QLabel#statusBadgeWarn {{ background: {t.warning_soft}; color: {t.warning}; {chip} }}
 QLabel#statusBadgeMuted {{ background: {t.surface_elevated}; color: {t.text_muted}; {chip} }}
 QLabel#termLibraryBadge {{ background: {t.surface_elevated}; color: {t.text_secondary}; {chip} }}
-QFrame#termGameRow[selected="true"] {{ background: {t.accent_tint}; border-color: {t.accent}; }}
-QFrame#termGameRow:hover {{ border-color: {t.border_strong}; }}
 QFrame#batchStrip {{ background: {t.panel}; border: 1px solid {t.border}; }}
-QLabel#termSidebarSync {{ color: {t.text_muted}; }}
 QPushButton#glossaryChip {{ background: {t.surface_elevated}; color: {t.text}; border: 1px solid {t.border_strong};
     border-radius: 8px; font-family: {UI_FONT_STACK}; font-weight: 500; }}
 QPushButton#glossaryChip:hover {{ background: {t.selected}; border-color: {t.text_muted}; }}

@@ -53,6 +53,8 @@ import time
 import traceback
 from pathlib import Path
 
+from ..design.combo_items import choice_enabled
+
 
 def _side(tour):
     pointer, hole = tour.pointer, tour.hole
@@ -619,7 +621,7 @@ def start(window, output: Path):
                 output = window.subtitle_output
                 row['locks'] = dict(gate=window.__dict__.get('_ai_gate_state'), terms=window.terms.isEnabled(),
                                     search=window.term_search.isEnabled(),
-                                    translation=[output.model().item(i).isEnabled() for i in range(output.count())],
+                                    translation=[choice_enabled(output, i) for i in range(output.count())],
                                     punctuation=window.subtitle_punctuation.isEnabled(),
                                     state_line=window.term_state_label.text())
             if widget is not None:

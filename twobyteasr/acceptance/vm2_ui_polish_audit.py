@@ -85,7 +85,7 @@ def start(window, output):
    page.add_game_item('本次菜单窗口验收',select=True,library_id=library)
    wait(lambda:page._library_key()==library and page._term_model.rowCount()==45)
    page.term_display_language.setCurrentIndex(page.term_display_language.findData('ja'));settle(.3)
-   check('missing-name strip offers lookup',page.name_search_strip_button.isVisible() and '日文' in page.name_search_strip_button.text())
+   check('missing names are counted for the filter menu',(page._translation_counts or {}).get('missing')==45,page._translation_counts)
    before=m.read_concepts(legacy,library)
    caps=[('offline',dict(provider_search=False,tool_search=False,reason='owned offline fixture',transport='openai_compatible_chat',model='fixture')),
          ('deepseek',dict(provider_search=False,tool_search=True,reason='owned DeepSeek fixture',transport='openai_compatible_chat',model='fixture')),
@@ -95,7 +95,6 @@ def start(window, output):
     for label,cap in caps:
      with patch('twobyteasr.glossary.glossary_skill.detect_search_capability',return_value=cap):
       page._refresh_ai_capability_label();page.ai_popup.show_below();settle(.2)
-      check('plain menu label',page.ai_menu_button.text().startswith('AI 帮忙'))
       entries=[page.ai_update_button,page.ai_full_button,page.smart_build_button,page.name_completion_button,page.name_review_button]
       # Current named buttons remain the production task objects.
       positions=[page.ai_popup._layout.indexOf(b) for b in entries]

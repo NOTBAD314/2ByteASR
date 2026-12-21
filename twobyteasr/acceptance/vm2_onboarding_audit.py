@@ -43,7 +43,7 @@ def start(window, output):
             from ..glossary import multilingual_terms as m
             from ..glossary.glossary_term_cards import TermCardDelegate, card_parts
             from ..i18n import translate
-            check('normal Windows platform', app.platformName() == 'windows')
+            check('normal native platform', app.platformName() in ('windows', 'cocoa'))
             check('owned private profile', Path(os.environ['TWOBYTEASR_TEST_ROOT']).resolve().is_relative_to(output))
             window.showNormal()
             window.resize(1440, 900)
@@ -135,8 +135,15 @@ def start(window, output):
             # The existing full teaching sequence and assets are retained. New
             # completion state is checked by its real finished signal boundary.
             check('full tutorial sequence retained', len(tour.steps) >= 10, len(tour.steps))
+            # Completing the first chapter shows the page of 新手教学 (2026-12-21).
+            def on_film_page():
+                page = window.built_page('film')
+                return page is not None and window.pages.currentWidget() is page
             with patch.object(window, '_start_first_run_downloads', return_value=None):
                 tour.close_tour(True)
+                wait(on_film_page)
+                shot(window, 'completed-chapter-page')
+                window._return_to_settings()
                 settle(.4)
             check('finished tutorial clears required state', onboarding.load_state().get('tour_done') and not window._first_run_required and not onboarding.first_run_required())
             for state in (dict(fresh=False), dict(fresh=True, first_task_done=True), onboarding.load_state()):
@@ -146,6 +153,7 @@ def start(window, output):
             check('manual tutorial still skippable', not manual.required and not manual.skip.isHidden())
             manual._user_close()
             check('manual tutorial closes normally', manual.mode == 'closed')
+            check('leaving the page leads home', not on_film_page())
 
             # Populate only an owned throwaway library via production storage.
             window._return_to_settings()
@@ -171,24 +179,18 @@ def start(window, output):
                         index = page._term_model.index(row, 0)
                         rect = view.visualRect(index)
                         parts = card_parts(page._term_model.data_for_row(row))
-                        tag = delegate.category_rect(rect, index, view.font())
-                        check('category remains inside card', rect.contains(tag), dict(rect=rect.getRect(),tag=tag.getRect()))
-                        check('category label full width', tag.width() >= delegate._tag_width(view.font(), parts), dict(word=parts['word'],tag=tag.width(),needed=delegate._tag_width(view.font(),parts)))
-                        top = delegate.content_rects(rect, parts)[0]
-                        available = tag.left() - 8 - top.left() if tag.top() < top.bottom() else top.width()
+                        available = delegate.content_rects(rect, parts)[0].width()
                         font = delegate.word_font(view.font(), available, parts['word'])
                         check('whole name fits before eliding', QFontMetrics(font).horizontalAdvance(parts['word']) <= available, dict(word=parts['word'],available=available))
-                    check('short alias placeholder retained', page.term_alias_editor.placeholderText() == translate('常被听成（可不填）'))
-                    check('full alias guidance on hover', page.term_alias_editor.toolTip() == translate('常被听成（可不填，多个用顿号）'))
                     from PySide6.QtWidgets import QLabel, QPushButton
                     outside = []
-                    for child in page.term_toolbar.findChildren(QLabel) + page.term_toolbar.findChildren(QPushButton):
+                    for child in page.word_box.findChildren(QLabel) + page.word_box.findChildren(QPushButton):
                         if not child.isVisible():
                             continue
-                        position = child.mapTo(page.term_toolbar, QPoint())
-                        if not page.term_toolbar.rect().contains(QRect(position, child.size())):
+                        position = child.mapTo(page.word_box, QPoint())
+                        if not page.word_box.rect().contains(QRect(position, child.size())):
                             outside.append(child.objectName() or child.text())
-                    check('resized toolbar keeps controls within its bounds', not outside, outside)
+                    check('resized word box keeps controls within its bounds', not outside, outside)
                     shot(window, 'cards-' + theme + '-' + str(width))
             result['passed'] = True
         except Exception:

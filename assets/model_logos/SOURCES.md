@@ -7,8 +7,21 @@
 | 模型 | 本地文件 | 官方来源和许可 |
 | --- | --- | --- |
 | mfa_aligner | mfa.svg | [Montreal Forced Aligner 文档图标](https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner/blob/main/docs/source/_static/logo.svg)，[文档指定为 html_logo](https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner/blob/main/docs/source/conf.py)。原样保留。[项目 MIT 许可证](https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner/blob/main/LICENSE)一并保存在 [mfa-LICENSE.txt](mfa-LICENSE.txt)。仅用于识别该项目。 |
+| cohere_transcribe、cohere_transcribe_nano | cohere.png | [Cohere 的 GitHub 组织](https://github.com/cohere-ai)头像（GitHub 已验证该组织），[原图](https://avatars.githubusercontent.com/u/54850923?s=460&v=4)。 |
+| haas_ja | third-intelligence.png | 模型作者 Third Intelligence 的 [GitHub 组织](https://github.com/third-intelligence)头像，与其 [Hugging Face 组织](https://huggingface.co/third-intelligence)的相同，[原图](https://avatars.githubusercontent.com/u/205316339?s=460&v=4)。 |
+| spark_asr_v2 | iflytek-spark.png | 讯飞星火的 [App Store 图标](https://apps.apple.com/cn/search?term=%E8%AE%AF%E9%A3%9E%E6%98%9F%E7%81%AB)，与[讯飞星火网站](https://xinghuo.xfyun.cn/)的图标是同一个标志。 |
+| mai_latest | microsoft.png | [Microsoft 的 GitHub 组织](https://github.com/microsoft)头像，[原图](https://avatars.githubusercontent.com/u/6154722?s=460&v=4)。 |
 
 mfa.svg 的 SHA-256 为 3bc217ef065410bd2cb02bef1e58e95ca52927007edae8255c054d790305023a。
+
+后四个在 2026-12-21 下载（用户要求给没有图标的模型补官方或公司图标）。只裁掉四周空白、缩到 256 像素以内，图形和颜色没有改动。它们是各公司的商标，这里只用来指明模型是谁做的；各公司没有为本应用单独授权，收到异议时把对应条目的 `logo_asset` 去掉，就会退回字形。
+
+| 文件 | SHA-256 | 下载原图的 SHA-256 |
+| --- | --- | --- |
+| cohere.png | 00d3c0c713797360bdc11f155571b4881481ade0bbddf19a3d3ebdfb91c45e12 | 480fa5fa6317f1220926dd20e30c5d8eae61b4bdd503d312180c648983a55eb5 |
+| iflytek-spark.png | 50ef4d9d779d7241e6f65c2093f002aac1505ba91a64e3f43de34388687d3a30 | a12f37e0016d93635087b9811e2ebe626e0c47f97bc2170fe120c6744c2aa675 |
+| microsoft.png | ff68f1bf5f7f91de98cc9ff5a660d285e19db713d80749378088a07597940f52 | 45b898f579d3e610f40533bf9183524bbe82c93460b37842d7fe851b55219328 |
+| third-intelligence.png | e5a3e6c2dbf5fbd61d08a4f5131890b93c9d36f62e4b9f35a133ff082b138260 | 7bb11fb100e9284f4deeebff850a87dc2d59597a4a274548273c0e1cfbcfe770 |
 
 ## 未引入新品牌素材的条目
 
@@ -16,11 +29,7 @@ mfa.svg 的 SHA-256 为 3bc217ef065410bd2cb02bef1e58e95ca52927007edae8255c054d79
 
 | 条目 | 字形 | 核对结果 |
 | --- | --- | --- |
-| haas_ja | fa5s.language | [原模型](https://huggingface.co/third-intelligence/Haas-ja-v1.0)和 [GGUF](https://huggingface.co/cstr/Haas-ja-v1.0-GGUF) 未查到可单独分发的模型图标。 |
-| cohere_transcribe、cohere_transcribe_nano | fa5s.microphone | [Cohere 新闻资料](https://cohere.com/newsroom)有媒体包，未确认可随本应用分发。 |
-| spark_asr_v2 | mdi6.creation | [讯飞平台协议](https://www.xfyun.cn/doc/policy/agreement.html)涉及标识使用限制，保留原有星形图形。 |
 | custom_asr_api | fa5s.code | 可连接任意服务商，改用协议图形，去掉 OpenAI 图片。 |
-| mai_latest | fa5b.microsoft | 沿用既有字体字形，未下载新标识。[微软品牌指引](https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks)，原字形的品牌许可未复核。 |
 | puppet-core-pack、puppet-ai-decompose、puppet-ai-autorig | fa5s.cube、fa5s.layer-group、fa5s.project-diagram | 应用自有的扩展组件，分别表示核心包、拆层和绑定。 |
 
 ## 既有本地图片

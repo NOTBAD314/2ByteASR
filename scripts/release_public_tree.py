@@ -12,7 +12,10 @@ curated files of the public line are left as they are.  Large prebuilt inputs
 
 Nothing is pushed.  The working tree and index are not touched (a temporary
 index is used).  A scan report lists every added/changed blob checked for
-credentials, private keys, personal paths and media.
+credentials, private keys, personal paths and media.  ``--repo`` names the
+clone that holds ``--base`` (the public clone) when this script runs from the
+development checkout; ``--dry-run`` writes only the report: no objects enter
+that repository and no commit or branch is made.
 """
 from __future__ import annotations
 
@@ -27,24 +30,32 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # docs/api-setup/: the in-app 「申请与设置 API」 guides are read at runtime (2026-10-13).
-# assets/onboarding/: first-run cards and tutorial animations read at runtime (2026-10-14, 0.7.1);
-# without them a build from the public commit (macOS CI) has no tutorial animations.
+# assets/: both packaging specs install the folder whole, so a build from the public commit
+# (macOS CI) needs all of it.  Until 1.3.2 only assets/onboarding/ and the icons were taken and
+# 44 later files stayed out (brushes, the bunny's sound bank and atlases, model logos, the
+# browser helper...); the Mac Studio then stopped while building its paint card (2026-12-19).
 # puppet/: the GPL source of the separately downloaded puppet core pack; tests/ builds and runs it (2026-12-10).
 # native/twobyte_engine/: the Rust source of the 3D engine module inside the installer (2026-12-12, 1.3.0).
 SCOPED_PREFIXES = ("twobyteasr/", "scripts/", "packaging/", "installer/", "launcher/", "lexicons/",
                    "licenses/", ".github/workflows/", "docs/releases/", "docs/api-setup/", "renderer/", "tests/",
-                   "assets/onboarding/", "puppet/", "native/twobyte_engine/")
+                   "assets/", "puppet/", "native/twobyte_engine/")
+# The build snapshot admits only vetted audio under assets/ (build_release.PUBLIC_DIAGNOSTIC_AUDIO);
+# its .zip files are the bunny's own sound and atlas packs.
+ASSET_MEDIA_SUFFIXES = {".wav", ".zip"}
+# New non-Python test data needs a person's review first; these were reviewed.
+# package_layering_baseline.json: module pairs test_package_layout.py reads, no task data.
+TEST_INPUT_FILES = {"tests/package_layering_baseline.json"}
+# Trees the build snapshot holds whole: a base file under one of them that the snapshot lacks
+# was deleted from the source.  Licences are append-only, docs/releases/ keeps every
+# release's notes and pictures, and puppet/ and root files are not in the snapshot.
+SNAPSHOT_TREES = ("twobyteasr/", "scripts/", "packaging/", "installer/", "launcher/", "lexicons/", "renderer/",
+                  ".github/workflows/", "docs/api-setup/", "tests/", "assets/", "native/twobyte_engine/")
 ROOT_FILES = {"LICENSE", "THIRD_PARTY_NOTICES.md", "PROJECT_LICENSE.md", "SOURCE_DELIVERY.md",
               "BUILD_FROM_SOURCE.md", "CHANGELOG.md", "CONTRIBUTING.md", "UPDATING.md", "RELEASING.md",
               "2byteasr_version.json", "dependencies.lock.json", "game_profiles.json", "glossary.txt",
               "requirements-main.txt"}
 EXCLUDED_PREFIXES = ("native/twobyte_engine/artifacts/", "renderer/node_modules/", "renderer/public/", "renderer/prebuilt-export/",
                      "renderer/tmp/", "wheels/", "tools/", "tests/data/")
-# Build inputs outside the scoped prefixes: the EXE icon (PyInstaller spec), the Setup
-# icon (Inno script) and the window/brand images loaded at runtime.
-BUILD_INPUT_FILES = {"assets/app_icon.ico", "assets/2byteasr.ico", "assets/app_icon_256.png",
-                     "assets/2byteasr-icon.jpg", "assets/2byteasr-icon-source.png",
-                     "assets/2byteasr-icon-transparent.png"}
 MEDIA_SUFFIXES = {".wav", ".mp3", ".mp4", ".flv", ".mov", ".mkv", ".m4a", ".aac", ".log", ".2byteproj",
                   ".2byteasr", ".safetensors", ".ckpt", ".pt", ".pth", ".exe", ".dll", ".pyd", ".zip", ".whl"}
 PATTERNS = {
@@ -66,8 +77,11 @@ REVIEWED = {
 }
 
 
+REPO = ROOT
+
+
 def git(*args, env=None, input_bytes=None) -> str:
-    result = subprocess.run(["git", *args], cwd=ROOT, env=env, input=input_bytes, capture_output=True, check=True)
+    result = subprocess.run(["git", *args], cwd=REPO, env=env, input=input_bytes, capture_output=True, check=True)
     return result.stdout.decode("utf-8", errors="replace").strip()
 
 
@@ -75,9 +89,12 @@ PUBLIC_BASE_FILES: set[str] = set()
 
 
 def in_scope(rel: str) -> bool:
-    if rel in BUILD_INPUT_FILES:
+    if rel in TEST_INPUT_FILES:
         return True
-    if rel.startswith(EXCLUDED_PREFIXES) or Path(rel).suffix.lower() in MEDIA_SUFFIXES:
+    suffix = Path(rel).suffix.lower()
+    if rel.startswith(EXCLUDED_PREFIXES):
+        return False
+    if suffix in MEDIA_SUFFIXES and not (rel.startswith("assets/") and suffix in ASSET_MEDIA_SUFFIXES):
         return False
     if "/" not in rel:
         return rel in ROOT_FILES or (rel.endswith(".py") and not rel.startswith("tmp_"))
@@ -90,16 +107,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--stage", type=Path, required=True)
     parser.add_argument("--base", default="origin/main")
-    parser.add_argument("--branch", required=True)
-    parser.add_argument("--message", required=True)
+    parser.add_argument("--branch")
+    parser.add_argument("--message")
     parser.add_argument("--extra", nargs="*", default=[], help="Repository files to add after the build (docs/releases)")
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--repo", type=Path, default=ROOT, help="Clone that holds --base (default: this checkout)")
+    parser.add_argument("--dry-run", action="store_true", help="Report only: no objects, commit or branch")
     parser.add_argument("--full", action="store_true",
                         help="Private provenance commit: every non-ignored snapshot file (base usually HEAD); never push")
     args = parser.parse_args()
+    if not args.dry_run and not (args.branch and args.message):
+        parser.error("--branch and --message are required unless --dry-run")
+    global REPO
+    REPO = args.repo.resolve()
     stage = args.stage.resolve()
     base = git("rev-parse", args.base)
-    if git("branch", "--list", args.branch):
+    if not args.dry_run and git("branch", "--list", args.branch):
         raise SystemExit(f"Local branch {args.branch} exists; choose a new name")
     base_files = set(git("ls-tree", "-r", "--name-only", base).splitlines())
     PUBLIC_BASE_FILES.update(base_files)
@@ -126,6 +149,12 @@ def main() -> None:
             return Path(rel).suffix.lower() not in MEDIA_SUFFIXES or rel in base_files
     with tempfile.TemporaryDirectory() as folder:
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(folder) / "index"))
+        if args.dry_run:
+            # New blobs and the tree go to a throwaway object store; the repository is only read.
+            objects = REPO / git("rev-parse", "--git-path", "objects")
+            (Path(folder) / "objects").mkdir()
+            env.update(GIT_OBJECT_DIRECTORY=str(Path(folder) / "objects"),
+                       GIT_ALTERNATE_OBJECT_DIRECTORIES=str(objects.resolve()))
         git("read-tree", base, env=env)
         changed, added, removed, findings, reviewed = [], [], [], [], []
         for rel, source in sorted(stage_files.items()):
@@ -134,7 +163,7 @@ def main() -> None:
             # Exact bytes: the development checkout's .gitattributes must not normalize
             # line endings (the public line stores files unconverted, `* -text`), or a
             # checkout of the release commit no longer reproduces the build fingerprint.
-            blob = git("hash-object", "-w", "--no-filters", str(source))
+            blob = git("hash-object", "-w", "--no-filters", str(source), env=env)
             current = git("ls-files", "-s", "--", rel, env=env)
             if current and current.split()[1] == blob:
                 continue
@@ -148,18 +177,28 @@ def main() -> None:
                     (reviewed if reason else findings).append({**item, "reviewed": reason} if reason else item)
             git("update-index", "--add", "--cacheinfo", f"100644,{blob},{rel}", env=env)
             (changed if current else added).append(rel)
+        # Only the snapshot says what the source still has.  Asking whether the file existed
+        # beside this script removed nothing when it ran in the public clone, where the base
+        # is checked out (1.3.2 still had tests/test_tutorial_path.py, deleted 2026-11-27).
+        carried = tuple(prefix for prefix in SNAPSHOT_TREES if any(rel.startswith(prefix) for rel in stage_files))
         for rel in sorted(base_files):
             # Licence/notice material is append-only on the public line.
-            if scope(rel) and rel not in stage_files and not (ROOT / rel).exists() and not rel.startswith("licenses/"):
+            if not scope(rel) or rel in stage_files or rel.startswith("licenses/"):
+                continue
+            if (not (ROOT / rel).exists()) if args.full else rel.startswith(carried):
                 git("update-index", "--force-remove", "--", rel, env=env)
                 removed.append(rel)
         tree = git("write-tree", env=env)
     report = {"base": base, "tree": tree, "added": added, "changed": changed, "removed": removed,
               "findings": findings, "reviewed_findings": reviewed, "scope": {"prefixes": SCOPED_PREFIXES, "root_files": sorted(ROOT_FILES),
                                               "excluded": EXCLUDED_PREFIXES}}
+    if findings or args.dry_run:
+        args.report.write_text(json.dumps({**report, "dry_run": args.dry_run}, ensure_ascii=False, indent=1), "utf-8")
     if findings:
-        args.report.write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
         raise SystemExit(f"Scan findings in {len(findings)} files; see {args.report}. No commit created.")
+    if args.dry_run:
+        print(json.dumps({k: (len(v) if isinstance(v, list) else v) for k, v in report.items() if k != "scope"}))
+        return
     commit = git("commit-tree", tree, "-p", base, "-m", args.message)
     git("branch", args.branch, commit)
     report["commit"] = commit

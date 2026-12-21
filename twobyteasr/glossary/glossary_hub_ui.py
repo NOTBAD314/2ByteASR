@@ -54,6 +54,7 @@ from PySide6.QtGui import QColor
 from ..i18n import bind_text, tr, user_text
 from . import glossary_hub as hub
 from .glossary_lint import BLOCK, WARN, blocking, findings_by_row, lint_rows
+from .glossary_plates import CARD_RADIUS, PageDim, Plate, SearchField
 from ..design.typography import emphasis_qss
 
 _STATUS_TEXT = {"none": "未安装", "installed": "已安装", "update": "有更新"}
@@ -103,19 +104,14 @@ class _Sheet:
     """A dimmed, centred sheet hosted inside the term library dialog."""
 
     def __init__(self, dialog, name: str, width: int = 860, height: int = 640):
-        theme = _theme()
         self.dialog, self.width, self.height = dialog, width, height
-        self.dim = QFrame(dialog)
+        self.dim = PageDim(dialog)
         self.dim.setObjectName(name + "Dim")
-        self.dim.setStyleSheet(f"background: {getattr(theme, 'overlay_scrim', 'rgba(0,0,0,0.35)')}; border:0;")
-        self.frame = QFrame(dialog)
+        self.frame = Plate(CARD_RADIUS, parent=dialog)
         self.frame.setObjectName(name)
-        self.frame.setStyleSheet(
-            f"QFrame#{name} {{ background:{theme.surface}; border:1px solid {theme.border}; border-radius:12px; }}")
-        self.frame.setAutoFillBackground(True)
         self.layout = QVBoxLayout(self.frame)
-        self.layout.setContentsMargins(16, 14, 16, 14)
-        self.layout.setSpacing(8)
+        self.layout.setContentsMargins(26, 20, 26, 20)
+        self.layout.setSpacing(10)
         self.closed = False
         self._resize = _ResizeWatcher(dialog, self.place)
 
@@ -403,11 +399,9 @@ class HubPanel(QWidget):
         text.setWordWrap(True)
         intro.addWidget(text)
         head.addLayout(intro, 1)
-        self.search = QLineEdit()
-        self.search.setObjectName("termHubSearch")
-        bind_text(self.search, "搜索游戏或词库", property="placeholderText")
+        self.search = SearchField("搜索游戏或词库")
         self.search.setClearButtonEnabled(True)
-        self.search.setFixedWidth(300)
+        self.search.setMaximumWidth(300)
         self.search.textChanged.connect(self._render)
         head.addWidget(self.search, 0, Qt.AlignmentFlag.AlignBottom)
         self.submit_button = bind_text(QPushButton(), "投稿我的词库")
@@ -620,7 +614,7 @@ class PreviewSheet:
         self.table.setRowCount(len(order))
         self._checks: list[tuple[QTableWidgetItem, hub.PlanRow]] = []
         muted = QColor(_theme().text_muted)
-        from .main_ui_glossary import _reference_category_label
+        from .library_words import reference_category_label
         for row, index in enumerate(order):
             item = plan.rows[index]
             check = QTableWidgetItem("")
@@ -643,7 +637,7 @@ class PreviewSheet:
                 notes.append(tr("投稿人在实际音频里核对过"))
             if installable and item.row.get("note"):
                 notes.append(item.row["note"])
-            cells = (check, _item(text), _item(_reference_category_label(item.row.get("category", ""))),
+            cells = (check, _item(text), _item(reference_category_label(item.row.get("category", ""))),
                      _item("；".join(notes), "；".join(notes)))
             for column, cell in enumerate(cells):
                 if not installable:
@@ -1094,9 +1088,7 @@ class SubmitSheet:
             chips.addWidget(chip)
             self.chips[name] = chip
         chips.addStretch(1)
-        self.search = QLineEdit()
-        self.search.setObjectName("termHubSearch")
-        bind_text(self.search, "搜索词", property="placeholderText")
+        self.search = SearchField("搜索词", height=36)
         self.search.setClearButtonEnabled(True)
         self.search.setFixedWidth(200)
         self.search.textChanged.connect(self._apply_filter)
@@ -1150,7 +1142,7 @@ class SubmitSheet:
                 return 0
             return 1 if found else (2 if row["from"] != row["to"] else 3)
 
-        from .main_ui_glossary import _reference_category_label
+        from .library_words import reference_category_label
         ordered = sorted(rows, key=rank)
         self._bulk = True
         self.table.setRowCount(len(ordered))
@@ -1176,7 +1168,7 @@ class SubmitSheet:
             marks.setFlags(Qt.ItemFlag.ItemIsEnabled)
             marks.setData(_TAG_ROLE, tags)
             marks.setToolTip("；".join(dict.fromkeys(notes)))
-            category = _reference_category_label(row.get("category", ""))
+            category = reference_category_label(row.get("category", ""))
             for column, cell in enumerate((check, _item(_pair_text(*item.pair)), _item(category), marks)):
                 self.table.setItem(index, column, cell)
             self.rows.append(item)

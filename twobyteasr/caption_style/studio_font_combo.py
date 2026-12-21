@@ -36,6 +36,14 @@ class FontPreviewEdit(QLineEdit):
         painter=QPainter(self);option=QStyleOptionFrame();self.initStyleOption(option)
         self.style().drawPrimitive(QStyle.PrimitiveElement.PE_PanelLineEdit,option,painter,self)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing,True)
+        if not self.text():
+            # 2026-12-20: 英文字体 left to follow said 「无法预览」 beside an empty name.
+            combo._last_font_preview={}
+            color=QColor(option.palette.color(QPalette.ColorRole.Text));color.setAlphaF(.68)
+            painter.setPen(color);painter.setFont(self.font())
+            painter.drawText(QRectF(self.contentsRect()).adjusted(2,0,-2,0),Qt.AlignmentFlag.AlignVCenter|Qt.AlignmentFlag.AlignLeft,
+                             self.fontMetrics().elidedText(self.placeholderText(),Qt.TextElideMode.ElideRight,max(0,self.width()-4)))
+            painter.end();return
         visible=QRectF(self.contentsRect()).intersected(QRectF(combo.rect()).translated(-self.x(),-self.y()))
         combo._last_font_preview=draw_font_preview(painter,visible.adjusted(2,3,-2,-3),
             self.text(),combo.preview_request_for(self.text(),current=True),self.font(),

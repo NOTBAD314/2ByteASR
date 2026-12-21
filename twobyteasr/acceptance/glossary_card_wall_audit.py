@@ -7,6 +7,8 @@ def start(window, output):
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
     from ..design.theme_manager import apply_theme
+    from ..glossary.glossary_term_cards import card_parts
+    from .glossary_page_steps import show_status
     from ..diagnostics.build_identity import load_build_identity
     out=Path(output);win=window;legacy=window.legacy;app=QApplication.instance()
     GAME="卡片界面验收";themes=("grape","plum","warm");width=1440
@@ -31,7 +33,7 @@ def start(window, output):
 
             win._manage_terms()
             app.processEvents()
-            page = win._term_library_dialog
+            page = win.term_library_page._ensure_library()
             page.sidebar_new_button.click()
             page.game_input.setText(GAME)
             page.add_game_button.click()
@@ -59,25 +61,17 @@ def start(window, output):
                 win.grab().save(str(out / f"page-{theme}-{width}.png"))
             check("cards_shown", page._term_model.rowCount() >= 20, page._term_model.rowCount())
             check("columns_at_width", page.listing.columns() >= 4, page.listing.columns())
-            check("guide_visible_first_time", page.term_guide.isVisible())
 
-            # click the second card: in-place edit box over the card
+            # click the second card: the names drawer opens beside the wall
             index = page._term_model.index(1, 0)
-            rect = page.listing.visualRect(index)
-            QTest.mouseClick(page.listing.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, rect.center())
-            app.processEvents()
-            QTest.qWait(200)
-            sheet = getattr(page, "_edit_sheet", None)
-            card_top_left = page.listing.viewport().mapTo(page, rect.topLeft())
-            check("edit_sheet_opens", sheet is not None and sheet.isVisible())
-            if sheet is not None:
-                check("edit_sheet_on_card", abs(sheet.y() - card_top_left.y()) <= 4 or sheet.geometry().contains(card_top_left),
-                      (sheet.geometry().getRect(), card_top_left.toTuple()))
-                win.grab().save(str(out / f"edit-{themes[-1]}.png"))
-                QTest.keyClick(page.edit_canonical, Qt.Key.Key_Escape)
-                app.processEvents()
-                QTest.qWait(100)
-                check("escape_closes", getattr(page, "_edit_sheet", None) is None)
+            QTest.mouseClick(page.listing.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                             page.listing.visualRect(index).center())
+            QTest.qWait(300)
+            check("click_opens_the_names_drawer", page.names_drawer.isVisible() and page._names_editor is not None)
+            win.grab().save(str(out / f"edit-{themes[-1]}.png"))
+            page._names_editor.close_button.click()
+            QTest.qWait(300)
+            check("the_drawer_closes", not page.names_drawer.isVisible())
 
             # ctrl-click two cards: the selection bar
             for row in (2, 5):
@@ -88,20 +82,15 @@ def start(window, output):
             win.grab().save(str(out / f"select-{themes[-1]}.png"))
             page.clear_selection.click()
 
-            # status segment
-            page.status_buttons["confirmed"].click()
+            # the 「只看」 filter
+            show_status(page, "confirmed")
             app.processEvents()
-            check("segment_drives_filter", page.filter_status.currentData() == "confirmed")
+            check("status_drives_filter", page.filter_status.currentData() == "confirmed")
             grouped=[page._term_model.data_for_row(i) for i in range(page._term_model.rowCount())
                      if page._term_model.data_for_row(i).get('target')=='倾泻']
-            check('one_card_for_three_mappings',len(grouped)==1 and len(grouped[0].get('members',[]))==3)
-            page.status_buttons[""].click()
+            check('one_card_for_three_mappings', len(grouped) == 1 and {'倾斜', '清线'} <= set(card_parts(grouped[0])['chips']))
+            show_status(page, "")
             app.processEvents()
-
-            # guide dismiss is remembered
-            page.term_guide_close.click()
-            page.refresh_current_game()
-            check("guide_dismissed", not page.term_guide.isVisible())
 
             # try panel
             page.term_try_toggle.click()
@@ -111,17 +100,21 @@ def start(window, output):
             win.grab().save(str(out / f"try-{themes[-1]}.png"))
             check("try_panel_visible", page.term_try_panel.isVisible())
 
-            page.status_buttons['confirmed'].click()
+            show_status(page, 'confirmed')
             app.processEvents()
             row=next(i for i in range(page._term_model.rowCount()) if page._term_model.data_for_row(i).get('target')=='倾泻')
             index=page._term_model.index(row,0)
             page.listing.scrollTo(index);app.processEvents()
-            QTest.mouseClick(page.listing.viewport(),Qt.MouseButton.LeftButton,Qt.KeyboardModifier.NoModifier,page.listing.visualRect(index).center())
-            app.processEvents()
-            check('grouped_edit_lists_all_aliases',set(page.edit_alias.text().split('、'))=={'倾斜','清线'})
-            page.edit_alias.setText('倾斜、清线、青谢')
-            QTest.mouseClick(page.edit_save_button,Qt.MouseButton.LeftButton)
-            app.processEvents()
+            QTest.mouseClick(page.listing.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                             page.listing.visualRect(index).center())
+            QTest.qWait(300)
+            editor = page._names_editor
+
+            check('the_drawer_lists_every_heard_spelling', editor is not None and editor.heard_flow.count() == 4)     # words, two chips, ＋
+            editor.heard_input.setText('青谢')
+            editor.add_heard()
+            editor.save()
+            QTest.qWait(300)
             stored=legacy.learned_mappings_for_game(key)
             check('grouped_edit_saved_all_aliases',{'倾泻','倾斜','清线','青谢'}=={r['from'] for r in stored if r['to']=='倾泻'})
             check('grouped_edit_preserved_category',all(r['category']=='技能' for r in stored if r['to']=='倾泻'))

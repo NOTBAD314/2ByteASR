@@ -46,7 +46,7 @@ def test_downloaded_apple_silicon_aligner_is_ready_on_the_home_card(window, monk
                    primary="firered", timeline="mlx_qwen_aligner", review="sensevoice")
     assert roles["timeline"]["status_key"] == "已就绪"
     assert roles["timeline"]["recovery"] == ""
-    assert roles["timeline"]["short"] == "Aligner"   # not the raw key mlx_qwen_aligner
+    assert roles["timeline"]["short"] == "Qwen3 对齐"   # not the raw key mlx_qwen_aligner
     assert {role: facts["status_key"] for role, facts in roles.items()} == dict.fromkeys(roles, "已就绪")
 
 

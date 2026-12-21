@@ -10,7 +10,7 @@ import uuid
 import weakref
 from collections.abc import Mapping
 
-from PySide6.QtCore import Qt, QTimer, QSignalBlocker, QObject, QEvent
+from PySide6.QtCore import QSize, Qt, QTimer, QSignalBlocker, QObject, QEvent
 from PySide6.QtGui import QColor, QFontDatabase, QImage
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -145,6 +145,7 @@ from .studio_style_widgets import (
     StyleGridLabel,
     StyleLabelColumn,
 )
+from .style_tiles import BAR_HEIGHT, CELL_HEIGHT, OPTION_HEIGHT, TILE_GAP, StepCell, StyleCell, StyleTile, side_by_side
 from ..design.controls import (
     CompactNumericField,
     offset_to_polar,
@@ -398,9 +399,9 @@ class StudioStyleController:
         panel = QWidget()
         page._selection_style_panel = panel
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(10, 8, 10, 12)
+        layout.setContentsMargins(12, 10, 12, 12)
         yield from _gui_slice.checkpoint()
-        layout.setSpacing(6)
+        layout.setSpacing(8)
         page._updating_style_ui = False
         page._style_debounce_timer = page._new_style_timer()
         page._style_debounce_timer.setSingleShot(True)
@@ -428,14 +429,11 @@ class StudioStyleController:
         # (used constantly) leads, the preview is slimmer and shows the
         # selected line ("Aa" switches to the sample), presets are one row
         # and every appearance property is one line.
-        # 2026-10-17 (user: "文字元素不太整齊"): one label column for the
-        # whole tab. Labels outside a section start at the section headers
-        # and end where the in-section labels end, so every control (scope
-        # chips, preset, font, swatches) starts on the same vertical line.
+        # 2026-12-20 (user, 工具面板 B): no caption column on screen any more.
+        # Every control is a plate as wide as the tab with its caption inside,
+        # so all of them start and end on the same two lines. The column is
+        # left for the retired 位置 card, which keeps its controls only.
         page._style_label_column = label_column = StyleLabelColumn()
-
-        def outer_label(text: str) -> QLabel:
-            return label_column.add(StyleGridLabel(text), extra=STYLE_ROW_INSET)
 
         def section_label(text: str) -> QLabel:
             return label_column.add(StyleGridLabel(text))
@@ -459,22 +457,19 @@ class StudioStyleController:
         scope_card = QFrame()
         yield from _gui_slice.checkpoint()
         scope_card.setObjectName("styleScopeBar")
-        # 2026-11-12 (user, design A): 应用到, 预设 and 套用时 share one card.
-        scope_card.setProperty("softCard", True)
+        # 2026-12-20 (user): who gets the change, then the preset and the line
+        # it goes to, then what a preset brings along: three rows of plates.
         scope_layout = QVBoxLayout(scope_card)
-        scope_layout.setContentsMargins(6, 8, 6, 8)
-        scope_layout.setSpacing(8)
+        scope_layout.setContentsMargins(0, 0, 0, 0)
+        scope_layout.setSpacing(TILE_GAP)
         yield from _gui_slice.checkpoint()
         scope_block = QVBoxLayout()
         scope_block.setContentsMargins(0, 0, 0, 0)
         scope_block.setSpacing(4)
-        scope_row = QHBoxLayout()
-        scope_row.setContentsMargins(0, 0, 0, 0)
-        scope_row.setSpacing(STYLE_LABEL_GAP)
-        scope_caption = outer_label("应用到")
+        scope_tile = StyleTile(name="styleScopeTile")
         yield from _gui_slice.checkpoint()
-        scope_row.addWidget(scope_caption)
         page.style_scope = page._new_style_scope_selector()
+        bind_text(page.style_scope, "应用到", property="accessibleName")
         page.style_scope.addItem("当前字幕", "current")
         page.style_scope.addItem("已选择字幕", "selected")
         yield from _gui_slice.checkpoint()
@@ -484,13 +479,12 @@ class StudioStyleController:
         page.style_scope.setCurrentIndex(max(0, page.style_scope.findData("all")))
         yield from _gui_slice.checkpoint()
         bind_text(page.style_scope, '选择后，后续样式调整会自动作用于该范围', property='toolTip')
-        scope_row.addWidget(page.style_scope, 1)
-        scope_block.addLayout(scope_row)
+        scope_tile.layout().addWidget(page.style_scope, 1)
+        scope_block.addWidget(scope_tile)
         page._style_single_cue_hint_row = QWidget()
         single_hint_layout = QHBoxLayout(page._style_single_cue_hint_row)
         single_hint_layout.setContentsMargins(0, 0, 0, 0)
         single_hint_layout.setSpacing(0)
-        single_hint_layout.addWidget(label_column.control_indent(extra=STYLE_ROW_INSET))
         page.style_single_cue_hint = QLabel("仅改当前句")
         page.style_single_cue_hint.setObjectName("styleSingleCueHint")
         page.style_single_cue_hint.setProperty("softPill", "warn")
@@ -506,21 +500,22 @@ class StudioStyleController:
         # 2026-11-11 (user): the lone checkbox became two buttons that say
         # what applying a preset does. ``style_apply_geometry`` stays the
         # checkable control the rest of the page reads and toggles.
-        page.style_apply_mode = QFrame()
-        page.style_apply_mode.setObjectName("styleApplyMode")
-        apply_row = QHBoxLayout(page.style_apply_mode)
-        apply_row.setContentsMargins(0, 0, 0, 0)
-        apply_row.setSpacing(4)
+        page.style_apply_mode = StyleTile(name="styleApplyMode")
+        apply_row = page.style_apply_mode.layout()
+        apply_caption = QLabel("套用时")
+        apply_caption.setObjectName("styleTileCaption")
+        apply_caption.setContentsMargins(9, 0, 5, 0)
         page.style_apply_style_only = QPushButton("只套样式")
         page.style_apply_geometry = QPushButton("连位置与缩放")
         for option in (page.style_apply_style_only, page.style_apply_geometry):
             option.setObjectName("styleApplyOption")
             option.setCheckable(True)
             option.setCursor(Qt.CursorShape.PointingHandCursor)
-            option.setFixedHeight(STYLE_FIELD_HEIGHT - 6)
+            option.setFixedHeight(OPTION_HEIGHT)
             option.setMinimumWidth(0)
             option.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            apply_row.addWidget(option, 1)
+            apply_row.addWidget(option)  # equal shares, unless a translation needs more
+        page.style_apply_mode.set_heading(apply_caption)
         page.style_apply_style_only.setChecked(True)
         yield from _gui_slice.checkpoint()
         page.style_apply_geometry.setChecked(False)
@@ -532,12 +527,7 @@ class StudioStyleController:
                                     page.style_apply_style_only.setChecked(True)))
         page.style_apply_geometry.toggled.connect(self._preset_geometry_changed)
         yield from _gui_slice.checkpoint()
-        apply_line = QHBoxLayout()
-        apply_line.setContentsMargins(0, 0, 0, 0)
-        apply_line.setSpacing(STYLE_LABEL_GAP)
-        apply_line.addWidget(outer_label("套用时"))
-        apply_line.addWidget(page.style_apply_mode, 1)
-        scope_layout.addLayout(apply_line)
+        scope_layout.addWidget(page.style_apply_mode)
         page._style_scope_layout = scope_layout
         layout.addWidget(scope_card)
 
@@ -819,27 +809,23 @@ class StudioStyleController:
         # shares the same transaction through a one-shot marker, so a popup
         # click applies exactly once.
         page.style_preset.activated.connect(page._preset_activated)
-        preset_row = QHBoxLayout()
         yield from _gui_slice.checkpoint()
-        preset_row.setSpacing(STYLE_LABEL_GAP)
         # The preset keeps the flexible width; the language picker is compact.
         page.style_preset.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         page.style_preset.setMinimumContentsLength(6)
         grid_width(page.style_preset, 110)
         yield from _gui_slice.checkpoint()
-        # Preset and property fields share the same control-column origin.
-        preset_caption = outer_label('预设')
-        preset_row.addWidget(preset_caption)
-        preset_row.addWidget(page.style_preset, 1)
         preset_more = QToolButton()
         yield from _gui_slice.checkpoint()
-        preset_more.setObjectName("studioTool")
-        preset_more.setText("…")
-        grid_width(preset_more,STYLE_FIELD_HEIGHT)
-        preset_more.setFixedWidth(STYLE_FIELD_HEIGHT)
+        preset_more.setObjectName("styleTileMore")
+        from ..design.themed_icons import install_themed_icon
+        install_themed_icon(preset_more, "fa5s.ellipsis-h", "accent")
+        preset_more.setIconSize(QSize(15, 15))
+        preset_more.setFixedSize(40, CELL_HEIGHT)
+        preset_more.setCursor(Qt.CursorShape.PointingHandCursor)
         yield from _gui_slice.checkpoint()
-        preset_more.setStyleSheet('QToolButton { padding:0; min-width:30px; max-width:30px; } QToolButton::menu-indicator { image:none; width:0; height:0; }')
         bind_text(preset_more, '管理样式预设', property='toolTip')
+        bind_text(preset_more, '管理样式预设', property='accessibleName')
         preset_menu = create_studio_menu(preset_more)
         for caption, slot in (
             ("新建", page._new_style_preset),
@@ -859,43 +845,29 @@ class StudioStyleController:
         yield from _gui_slice.checkpoint()
         for value,title in LAYER_TITLES.items():
             page.style_layer.addItem(tr(title),value)
-            page.style_layer.setItemData(page.style_layer.count()-1,Qt.AlignmentFlag.AlignCenter,Qt.ItemDataRole.TextAlignmentRole)
         grid_width(page.style_layer,0)
-        page.style_layer.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Fixed)
         bind_text(page.style_layer,'选择要编辑的语言层',property='toolTip')
         yield from _gui_slice.checkpoint()
-        preset_row.addWidget(page.style_layer)
-        preset_row.addWidget(preset_more, 0, Qt.AlignmentFlag.AlignVCenter)
-        # The preset row sits between 应用到 and 套用时 in the top card.
-        page._style_scope_layout.insertLayout(1, preset_row)
+        preset_cell = StyleCell('预设', page.style_preset)
+        layer_cell = StyleCell('改哪一行', page.style_layer)
+        layer_cell.setMinimumWidth(112)
+        layer_cell.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        # The preset row sits between 应用到 and 套用时.
+        page._style_scope_layout.insertLayout(1, side_by_side(preset_cell, (layer_cell, 0), (preset_more, 0)))
         preset_card.hide()
         layout.addWidget(preset_card)
         yield from _gui_slice.checkpoint()
 
         yield '样式预设'
         typography_card, typography_layout = page._style_section("文字")
-        # Same insets as a property row's content: labels and right edges
-        # line up with 外观 (填充…发光).
-        typography_layout.setContentsMargins(STYLE_ROW_INSET, 0, 8, 0)
         page.style_font = page._new_lazy_font_combo()
         yield from _gui_slice.checkpoint()
         page.style_font.setEditable(True)
         page.style_font.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         page.style_font.fontPicked.connect(lambda _family, _weight: page._style_control_changed("font_family"))
-        font_row = QHBoxLayout()
         yield from _gui_slice.checkpoint()
-        font_row.setSpacing(STYLE_LABEL_GAP)
-        font_caption = section_label("字体")
-        font_row.addWidget(font_caption)
-        # prepare_controls() would cap the combo at 360 px; a wider panel then
-        # centred label + combo and broke the label column.
-        grid_width(page.style_font, 120)
+        typography_layout.addWidget(StyleCell("字体", page.style_font))
         yield from _gui_slice.checkpoint()
-        font_row.addWidget(page.style_font, 1)
-        typography_layout.addLayout(font_row)
-        latin_row = QHBoxLayout()
-        latin_row.setSpacing(STYLE_LABEL_GAP)
-        latin_row.addWidget(section_label("英文字体"))
         page.style_font_latin = page._new_lazy_font_combo()
         page.style_font_latin.setObjectName('studioCaptionLatinFont')
         page.style_font_latin.setEditable(True)
@@ -904,63 +876,50 @@ class StudioStyleController:
         bind_text(page.style_font_latin, '同一句内的英文字母和相连数字；其他文字跟随主字体', property='toolTip')
         page.style_font_latin.fontPicked.connect(
             lambda _family, _weight: page._style_control_changed("latin_font_family"))
-        grid_width(page.style_font_latin, 100)
-        latin_row.addWidget(page.style_font_latin, 1)
+        # The way back to 跟随主字体 stands in the plate only while a font is set.
         page.style_font_latin_reset = QPushButton(tr('跟随'))
+        page.style_font_latin_reset.setObjectName('styleFollow')
+        page.style_font_latin_reset.setCursor(Qt.CursorShape.PointingHandCursor)
         bind_text(page.style_font_latin_reset, '英文字体跟随主字体', property='toolTip')
         page.style_font_latin_reset.clicked.connect(self._reset_latin_font)
-        latin_row.addWidget(page.style_font_latin_reset)
-        typography_layout.addLayout(latin_row)
+        page.style_font_latin_reset.hide()
+        typography_layout.addWidget(StyleCell("英文字体", page.style_font_latin, trailing=page.style_font_latin_reset))
         page.style_font_warning = QLabel()
         page.style_font_warning.setWordWrap(True)
         yield from _gui_slice.checkpoint()
         page.style_font_warning.setObjectName("cardMeta")
         page.style_font_warning.hide()
         typography_layout.addWidget(page.style_font_warning)
-        text_grid = QGridLayout()
         yield from _gui_slice.checkpoint()
-        text_grid.setContentsMargins(0, 0, 0, 0)
-        text_grid.setHorizontalSpacing(STYLE_LABEL_GAP)
         page.style_font_size = ScrubSpinBox()
         page.style_font_size.setRange(8, 500)
         yield from _gui_slice.checkpoint()
         page.style_spacing = ScrubSpinBox()
         page.style_spacing.setRange(-100, 200)
-        size_caption = section_label("字号")
-        spacing_caption = QLabel("字距")
         yield from _gui_slice.checkpoint()
-        spacing_caption.setObjectName("styleInlineLabel")
-        grid_width(page.style_font_size, 58)
-        grid_width(page.style_spacing, 58)
-        text_grid.addWidget(size_caption, 0, 0)
+        typography_layout.addLayout(side_by_side(StepCell("字号", page.style_font_size),
+                                                 StepCell("字距", page.style_spacing)))
         yield from _gui_slice.checkpoint()
-        text_grid.addWidget(page.style_font_size, 0, 1)
-        text_grid.addWidget(spacing_caption, 0, 2)
-        text_grid.addWidget(page.style_spacing, 0, 3)
-        text_grid.setColumnStretch(1, 1)
-        yield from _gui_slice.checkpoint()
-        text_grid.setColumnStretch(3, 1)
         page.style_bold = QToolButton()
         page.style_italic = QToolButton()
         page.style_underline = QToolButton()
         yield from _gui_slice.checkpoint()
-        for control, text_value, tip in (
-            (page.style_bold, "B", "粗体"),
-            (page.style_italic, "I", "斜体"),
-            (page.style_underline, "U", "下划线"),
+        emphasis_tile = StyleTile()
+        emphasis_row = emphasis_tile.layout()
+        for control, text_value, tip, mark in (
+            (page.style_bold, "B", "粗体", "bold"),
+            (page.style_italic, "I", "斜体", "italic"),
+            (page.style_underline, "U", "下划线", "underline"),
         ):
             control.setObjectName("styleEmphasis")
+            control.setProperty("mark", mark)
             control.setText(text_value)
             control.setToolTip(tip)
             control.setCheckable(True)
-            control.setStyleSheet('QToolButton { min-width:0; max-width:16777215px; min-height:32px; max-height:32px; padding:0; }')
+            control.setCursor(Qt.CursorShape.PointingHandCursor)
             control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             control.setMinimumWidth(0)
-        emphasis_host = QWidget()
-        emphasis_row = QHBoxLayout(emphasis_host)
-        emphasis_row.setContentsMargins(0, 0, 0, 0)
         yield from _gui_slice.checkpoint()
-        emphasis_row.setSpacing(8)
         emphasis_row.addWidget(page.style_bold)
         emphasis_row.addWidget(page.style_italic)
         emphasis_row.addWidget(page.style_underline)
@@ -970,25 +929,18 @@ class StudioStyleController:
         math_button.setObjectName("styleEmphasis")
         math_button.setText("∑")
         math_button.setCheckable(True)
+        math_button.setCursor(Qt.CursorShape.PointingHandCursor)
         yield from _gui_slice.checkpoint()
         math_button.setToolTip(tr('数学公式：字幕里用 $…$ 写的公式（LaTeX）在画面和所有导出里显示成 x²、∫₀¹ 这样的符号；文稿不变'))
-        math_button.setStyleSheet('QToolButton { min-width:0; max-width:16777215px; min-height:32px; max-height:32px; padding:0; }')
         math_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         math_button.setMinimumWidth(0)
         emphasis_row.addWidget(math_button)
         from ..studio.studio_punctuation import bind_math_button
         yield from _gui_slice.checkpoint()
         bind_math_button(page, math_button)
-        emphasis_host.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
-        emphasis_row.setSpacing(6)
-        # A full row of numeric fields plus three toggles cannot fit the
-        # narrow inspector. Keep all click targets intact on a second row;
-        # 2026-11-12 (user, design A): the four fill the row's width.
-        text_grid.addWidget(section_label('字形'),1,0)
-        text_grid.addWidget(emphasis_host,1,1,1,3)
+        # 2026-11-12 (user): the four fill the row's width.
+        typography_layout.addWidget(emphasis_tile)
         yield from _gui_slice.checkpoint()
-        text_grid.setVerticalSpacing(8)
-        typography_layout.addLayout(text_grid)
         layout.addWidget(typography_card)
 
         yield '字幕文字'
@@ -1067,6 +1019,7 @@ class StudioStyleController:
 
         # Square color swatches (the color is the control, 2026-10-18).
         swatch_width = STYLE_FIELD_HEIGHT
+        appearance_layout.setSpacing(6)
 
         def inline_swatch(host):
             # The swatch only (its label would repeat the row's summary).
@@ -1076,14 +1029,15 @@ class StudioStyleController:
         def colour_well(row, host, role):
             # 2026-11-13 (user): the well is ink on the capsule's paper. It
             # takes the row's spare width; the value is written on the wash.
-            host.setFixedHeight(swatch_width)
-            host.setMinimumWidth(swatch_width)
+            host.setFixedHeight(BAR_HEIGHT)
+            host.setMinimumWidth(BAR_HEIGHT)
             host.setMaximumWidth(16777215)
             host.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             row.inline_layout().addWidget(host, 1)
             button = host.findChild(page._style_color_button_type())
             if button is not None:
                 button.set_ink_role(role)
+                button.set_ink_label(row.title_label)
                 row.capsule.set_well(button)
             return host
 
@@ -1212,10 +1166,9 @@ class StudioStyleController:
         page.style_outline2_fields.hide()
         outline_row.content_layout().addLayout(outline_stack)
         yield from _gui_slice.checkpoint()
-        for button in (page.style_outline_button, page.style_outline2_button):
-            if button is not None:
-                button.setMinimumHeight(28)
-                button.setMaximumHeight(16777215)
+        if page.style_outline2_button is not None:
+            page.style_outline2_button.setMinimumHeight(28)
+            page.style_outline2_button.setMaximumHeight(16777215)
         appearance_layout.addWidget(outline_row)
 
         background_row = StylePropertyRow("背景")
@@ -1805,19 +1758,19 @@ class StudioStyleController:
         yield from _gui_slice.checkpoint()
         page.style_scope.currentIndexChanged.connect(page._scope_changed)
         page.style_scope.activated.connect(self._scope_activated)
+        for value in (page.style_preset, page.style_layer, page.style_font, page.style_font_latin,
+                      page.style_font_size, page.style_spacing):
+            value.setFixedHeight(22)  # the line under the caption of its plate
         for compact_control in (
-            page.style_preset, page.style_layer, page.style_font, page.style_font_size, page.style_spacing,
             page.style_outline_width, page.style_shadow, page.style_shadow_opacity,
             page.style_shadow_offset_x, page.style_shadow_offset_y, page.style_shadow_blur,
             page.style_shadow_angle_value, page.style_shadow_distance,
             page.style_shadow_spread, page.effect_preset,
             page.motion_preset, page.effect_duration, page.effect_exit, page.effect_strength,
-            page.effect_curve, page.style_back_button, page.style_fill_button,
-            page.style_outline_button, page.style_shadow_button,
-            page.style_alignment,
+            page.effect_curve, page.style_alignment,
         ):
             compact_control.setFixedHeight(STYLE_FIELD_HEIGHT)
-        page.style_scope.setFixedHeight(STYLE_FIELD_HEIGHT - 6)
+        page.style_scope.setFixedHeight(OPTION_HEIGHT)
         yield from _gui_slice.checkpoint()
         page._style_single_shot(0, page._load_style_inspector)
         return panel
@@ -3926,6 +3879,7 @@ class StudioStyleController:
         combo.set_preview_face(family, bold=bold)
         combo.setEditText(family)
         self.page.style_font_latin_reset.setEnabled(bool(family))
+        self.page.style_font_latin_reset.setVisible(bool(family))
 
     def _reset_latin_font(self):
         self._show_latin_font('')

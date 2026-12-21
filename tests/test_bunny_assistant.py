@@ -450,7 +450,7 @@ def test_she_looks_at_this_computer_herself(monkeypatch):
     monkeypatch.setattr(vram_check, 'read_gpu_inventory', lambda **_k: vram_check.GpuInventory('no_nvidia'))
     text = bunny_lookup.hardware_summary({'models': {'primary_asr_backend': 'moss'}})
     assert '没有找到可用的 NVIDIA 显卡' in text and '处理器：' in text and '内存：' in text
-    assert '现在的识别方案：需要 NVIDIA 显卡' in text
+    assert '现在用的模型：需要 NVIDIA 显卡' in text
     monkeypatch.setattr(vram_check, 'read_gpu_inventory',
                         lambda **_k: vram_check.GpuInventory('nvidia', name='NVIDIA GeForce RTX 4060', total_mb=8192))
     text = bunny_lookup.hardware_summary(None)

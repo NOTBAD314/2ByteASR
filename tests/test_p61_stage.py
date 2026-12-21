@@ -155,10 +155,8 @@ def test_home_cta_and_window_minimum_are_usable(tmp_path, monkeypatch):
     window = MainWindow([], legacy, object(), None)
     assert window.minimumWidth() <= 1080
     assert window.minimumHeight() <= 640
-    assert window.studio_footer_button.minimumHeight() == window.start_button.minimumHeight()
-    assert window.studio_footer_button.objectName() == "studioFooterButton"
-    assert window.start_button.objectName() == "primary"
-    assert window.header_status.isHidden()
+    assert window.start_button.sizeHint().height() >= 40 and window.start_button.objectName() == "primary"
+    assert window.studio_entry_open.sizeHint().height() >= 36
     window.close()
     window.deleteLater()
 

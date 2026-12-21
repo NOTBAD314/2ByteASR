@@ -39,6 +39,8 @@ def failure_reason(code) -> str:
         return "没用词库里的译名"
     if code == "echo_source":
         return "模型照抄了原文"
+    if code == "misaligned":
+        return "译文对到了别的字幕上"
     if code in ("too_long", "timestamp"):
         return "译文格式不对"
     if code.endswith("_output") or code.startswith("not_") or code == "no_chinese":
@@ -190,12 +192,9 @@ class SubtitleTranslationDialog(QDialog):
         self.language_note = QLabel()
         self.language_note.setObjectName('translationSafeNote')
         self.language_note.setWordWrap(True)
-        bind_text(self.language_note, '只发字幕文字，不发音频；译文单独保存，原文、说话人和时间都不动。')
         bind_text(self.language_note, '翻译读取已提交的正文。', property='toolTip')
-        if not language:
-            self.language_note.setText(self.language_note.text() + str(tr('旧工程没有记录原文语言，按日语处理，请确认。')))
-        elif not project_language(self.project):
-            self.language_note.setText(self.language_note.text() + str(tr('语言依据导入标记或明确词库方向，请确认。')))
+        self._language_doubt = ('旧工程没有记录原文语言，按日语处理，请确认。' if not language else
+                                '' if project_language(self.project) else '语言依据导入标记或明确词库方向，请确认。')
         note_row.addWidget(lock)
         note_row.addWidget(self.language_note, 1)
         head.addLayout(note_row)
@@ -275,6 +274,11 @@ class SubtitleTranslationDialog(QDialog):
         row.addWidget(self.style_pill)
         row.addWidget(self.style_peek, 1)
         row.addWidget(self.style_button)
+        self.local_tone_note = ElidedLabel(mode=Qt.TextElideMode.ElideRight)
+        self.local_tone_note.setObjectName('translationStylePeek')
+        self.local_tone_note.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        bind_text(self.local_tone_note, '对 Hy-MT3 不起作用，背景说明也是；术语库照用')
+        row.addWidget(self.local_tone_note, 1)
         # 2026-12-09 精翻: literal → reflection → polish; unticked = the single-step translation.
         self.refine_check = QCheckBox(tr('精翻'))
         self.refine_check.setObjectName('translationRefine')
@@ -494,6 +498,11 @@ class SubtitleTranslationDialog(QDialog):
         self.settings_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.settings_button.setToolTip(tr('前往设置：AI 文字翻译服务 / API Key'))
         self.settings_button.clicked.connect(self._go_to_settings)
+        self.engine_button = QPushButton()          # 2026-12-20: the AI service or Hy-MT3 on this computer
+        self.engine_button.setObjectName('translationLink')
+        self.engine_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        bind_text(self.engine_button, '选 AI 文字服务，或者在这台电脑上用 Hy-MT3 翻译', property='toolTip')
+        self.engine_button.clicked.connect(self._choose_engine)
         self.start_button = QPushButton(tr("开始翻译"))
         self.start_button.setObjectName("translationStart")
         self.start_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -506,13 +515,14 @@ class SubtitleTranslationDialog(QDialog):
         buttons.addSpacing(2)
         buttons.addWidget(self.service, 1)
         buttons.addWidget(self.settings_button)
+        buttons.addWidget(self.engine_button)
         buttons.addSpacing(8)
         buttons.addWidget(self.cancel_button)
         buttons.addWidget(self.start_button)
         outer.addWidget(footer)
         self._footer = footer
 
-        self._provider_ready = self._describe_service()
+        self._show_engine()
         self._refresh_counts()
         self._refresh_target_flag()
         self._refresh_advanced_summary()
@@ -844,6 +854,69 @@ class SubtitleTranslationDialog(QDialog):
             table.scrollTo(model.index(row, 3), QAbstractItemView.ScrollHint.EnsureVisible)
         self._refresh_failed()
 
+    def _show_engine(self) -> None:
+        """Who translates, and what that one can take besides the text."""
+        from ..local_models import local_translation
+        choice = local_translation.chosen()
+        self._provider_ready = self._describe_service() if choice is None else self._describe_local(choice)
+        self.settings_button.setVisible(choice is None and (
+            not local_translation.offered() or self.service_dot.property('state') != 'ready'))
+        self.engine_button.setVisible(local_translation.offered())
+        bind_text(self.engine_button, '用本机翻译' if self.settings_button.isVisibleTo(self._footer) else '更换')
+        self._enable_tone()
+        bind_text(self.language_note, '只发字幕文字，不发音频；译文单独保存，原文、说话人和时间都不动。' if choice is None
+                  else '在这台电脑上翻译，字幕不会发出去；译文单独保存，原文、说话人和时间都不动。')
+        if self._language_doubt:
+            self.language_note.setText(self.language_note.text() + str(tr(self._language_doubt)))
+
+    def _enable_tone(self) -> None:
+        """Hy-MT3 only translates: it takes neither a tone nor a second, polishing pass."""
+        from ..local_models import local_translation
+        chat = local_translation.chosen() is None
+        self.style_button.setEnabled(chat)
+        self.refine_check.setEnabled(chat)
+        for widget in (self.style_pill, self.style_peek, self.style_button, self.refine_check):
+            widget.setVisible(chat)
+        self.local_tone_note.setVisible(not chat)
+
+    def _describe_local(self, choice) -> bool:
+        if choice.ready:
+            bind_text(self.service, '本机 {name} · 不花钱，字幕不离开电脑', name=choice.title)
+        else:
+            bind_text(self.service, '找不到本机的 {name}，请重新选择', name=choice.title)
+        self.service.setToolTip(str(choice.path))
+        self.service_dot.setProperty('state', 'ready' if choice.ready else 'none')
+        self._repolish(self.service_dot)
+        self.start_button.setEnabled(choice.ready)
+        return choice.ready
+
+    def _choose_engine(self) -> None:
+        from ..caption_design.studio_ai import GLOBAL_PROVIDER_REGISTRY
+        from .translation_engine_dialog import TranslationEngineDialog, download_job
+        name, ready = '', False
+        try:
+            settings = GLOBAL_PROVIDER_REGISTRY.settings()
+            selection = GLOBAL_PROVIDER_REGISTRY.selection(settings, stage='polish')
+            ready, _source = GLOBAL_PROVIDER_REGISTRY.credential(selection)
+            model = str(getattr(selection, 'model', '') or '')
+            name = f"{selection.service or selection.provider}{' · ' + model if model else ''}"
+        except Exception:  # noqa: BLE001 - shown as "not configured"
+            pass
+        job = download_job()
+        job.changed.connect(self._engine_changed, Qt.ConnectionType.UniqueConnection)
+        dialog = TranslationEngineDialog(self, service=name, service_ready=ready)
+        dialog.exec()
+        wants_settings = dialog.wants_settings
+        dialog.deleteLater()
+        self._show_engine()
+        if wants_settings:
+            self._go_to_settings()
+
+    def _engine_changed(self) -> None:
+        """A download that went on after its window closed has ended."""
+        if self._thread is None:
+            self._show_engine()
+
     def _describe_service(self) -> bool:
         from ..caption_design.studio_ai import GLOBAL_PROVIDER_REGISTRY
         from ..providers.llm_config import text_ai_key_missing
@@ -911,7 +984,6 @@ class SubtitleTranslationDialog(QDialog):
             self._show_result('info', '没有开始')
             return
         from ..caption_design.studio_ai import GLOBAL_PROVIDER_REGISTRY
-        from ..providers.ai_providers import provider_for_stage
         from ..subtitle_rules.subtitle_translation import translation_source
         from copy import copy
         pairs = parse_glossary(self.glossary.toPlainText())
@@ -930,8 +1002,10 @@ class SubtitleTranslationDialog(QDialog):
             bind_text(self.status, "所选内容没有属于本次源语言的待处理原文；独立译文轨道请使用译文校对。")
             self._show_result('info', '没有要翻译的字幕')
             return
+        from ..local_models import local_translation
         from ..providers.llm_config import text_ai_key_missing
-        if text_ai_key_missing(GLOBAL_PROVIDER_REGISTRY.settings(), 'polish'):
+        choice = local_translation.chosen()
+        if choice is None and text_ai_key_missing(GLOBAL_PROVIDER_REGISTRY.settings(), 'polish'):
             self._describe_service()
             bind_text(self.status, '翻译没有运行：请点击右下角“去填写”填写当前文字服务的 API Key；保存后会检查原文并继续。')
             self._show_result('info', '还差一步：填写 API Key')
@@ -949,7 +1023,9 @@ class SubtitleTranslationDialog(QDialog):
         self.project.generation_metadata["translation_context"] = self.context.text().strip()
         from ..subtitle_rules.translation_styles import clean_prompt, remember_project_style
         remember_project_style(self.project, self._style)
-        if self.refine_check.isChecked():
+        if choice is not None:
+            pass                                    # what was chosen for the AI service stays in the project
+        elif self.refine_check.isChecked():
             self.project.generation_metadata["translation_mode"] = "refined"
         else:
             self.project.generation_metadata.pop("translation_mode", None)
@@ -958,7 +1034,7 @@ class SubtitleTranslationDialog(QDialog):
         source = replace(source, inline_pairs=normalize_glossary(pairs))
         self._session_generation = getattr(getattr(self.page, "session", None), "generation", None)
         try:
-            provider = provider_for_stage(GLOBAL_PROVIDER_REGISTRY.settings(), "polish")
+            provider = local_translation.translation_provider(GLOBAL_PROVIDER_REGISTRY.settings())
         except Exception as exc:
             self._log({"event": "error", "error": str(exc)})
             self._on_finished(exc)
@@ -980,6 +1056,7 @@ class SubtitleTranslationDialog(QDialog):
         self.style_button.setEnabled(False)
         self.refine_check.setEnabled(False)
         self.settings_button.setEnabled(False)
+        self.engine_button.setEnabled(False)
         for button in self.scope_buttons.values():
             button.setEnabled(False)
         bind_text(self.cancel_button, "停止")
@@ -1004,6 +1081,9 @@ class SubtitleTranslationDialog(QDialog):
         def work():
             from ..subtitle_rules.subtitle_translation import translate
             try:
+                if isinstance(provider, local_translation.LocalTranslator):
+                    progress(0, self._run_total, tr('正在载入本机翻译模型，第一次约需半分钟…'))
+                    provider.start(self._cancel.is_set)
                 from ..providers.usage_ledger import usage_scope
                 with usage_scope(project_id=source.project_id, task_id=self._usage_task_id,
                                  task_label=getattr(getattr(self.project, 'media', None), 'display_name', '')):
@@ -1107,9 +1187,9 @@ class SubtitleTranslationDialog(QDialog):
         self._thread = None
         self._set_phase('done')
         self.script.setEnabled(True)
-        self.style_button.setEnabled(True)
-        self.refine_check.setEnabled(True)
+        self._enable_tone()
         self.settings_button.setEnabled(True)
+        self.engine_button.setEnabled(True)
         for key, button in self.scope_buttons.items():
             button.setEnabled(key != 'selected' or bool(self._selected))
         if not self._owns_project():
@@ -1219,7 +1299,9 @@ class SubtitleTranslationDialog(QDialog):
             from ..providers.provider_diagnostics import redact_diagnostics
             reason = str(redact_diagnostics(result.fatal_error or next(iter(result.failed.values()))))
             if result.fatal_error:
-                parts.append(tr("失败原因：{error}（详情见请求日志）", error=reason[:180]))
+                from .translation_actions import failure_hint
+                category, _, words = reason.removeprefix('provider_error:').partition(': ')
+                parts.append(tr("失败原因：{error}（详情见请求日志）", error=(failure_hint(category) or words or reason)[:180]))
             else:
                 parts.append(tr("失败原因：{reason}（{error}，详情见请求日志）", reason=tr(failure_reason(reason)),
                                 error=reason.removeprefix("terminology_mismatch:")[:180]))

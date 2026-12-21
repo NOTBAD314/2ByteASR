@@ -190,6 +190,7 @@ def paint_folder_media_clip(
     offline: bool,
     thumbnails=None,
     cutout=None,
+    shape_layer=False,
     flush_left: bool = False,
     flush_right: bool = False,
     fold: bool | None = None,
@@ -206,8 +207,15 @@ def paint_folder_media_clip(
                        flush_left=flush_left, flush_right=flush_right)
     if shape.body.width() <= 0:
         return shape
-    paint_video_card(painter, shape, colors)
-    if thumbnails is not None and hasattr(thumbnails, "paint") and source and not offline and right > left:
+    if shape_layer:
+        # A shape's source image is transparent. Its drawing lives on
+        # the clip, so even a ready filmstrip cannot identify this layer.
+        from .media_clip_folder import paint_shape_card
+        paint_shape_card(painter, shape, palette, selected)
+        label = "◇  " + label
+    else:
+        paint_video_card(painter, shape, colors)
+    if not shape_layer and thumbnails is not None and hasattr(thumbnails, "paint") and source and not offline and right > left:
         lod = filmstrip_lod_ms((right - left) * 1000 / max(1, source_out - source_in), thumbnail_height(shape))
         cells = thumbnail_cells(shape, source_in, source_out, header_width, content_right, lod)
         if cells:
@@ -422,6 +430,7 @@ def paint_video_track(
             header_width=header_width, content_right=content_right, source=source,
             source_in=segment.source_in_ms, source_out=segment.source_out_ms, label=name_text,
             duration_ms=segment.duration_ms, selected=selected, offline=offline,
+            shape_layer=(((effects or {}).get(segment.id) or {}).get('contentLayer') or {}).get('kind') == 'shape',
             thumbnails=thumbnails, flush_left=previous is not None, flush_right=following is not None,
             fold=folds(track_id, segment.id, (effects or {}).get(segment.id)) if folds is not None else None,
         )
@@ -526,6 +535,7 @@ def paint_project_video_track(
             header_width=header_width, content_right=content_right, source=source or clip.asset_id,
             source_in=clip.source_in_ms, source_out=clip.source_out_ms, label=label,
             duration_ms=out_ms - in_ms, selected=clip.id == selected_clip_id, offline=offline,
+            shape_layer=((clip.effects or {}).get('contentLayer') or {}).get('kind') == 'shape',
             thumbnails=thumbnails if source else None, cutout=cutout,
             flush_left=previous is not None, flush_right=following is not None,
             fold=folds(video_track.id, clip.id, clip.effects) if folds is not None else None,

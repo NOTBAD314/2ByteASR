@@ -14,6 +14,7 @@ def run_glossary_checks(owner, output):
     from ..glossary.terminology import TermResolver, snapshot_glossaries
     from ..recognition.service import RunOptions
     from ..recognition.run_context import activate_runtime_context
+    from .glossary_page_steps import use_library, write_word
 
     output = Path(output)
     app = QApplication.instance()
@@ -53,12 +54,12 @@ def run_glossary_checks(owner, output):
     results['library_ids'].append(primary_id)
     check('new library immediately in Home choices', owner.game_box.findData(primary_id) >= 0,
           [owner.game_box.itemText(i) for i in range(owner.game_box.count())])
-    page.term_editor.setText('BerLIN')
-    page.term_alias_editor.setText('Borlin')
-    check('quick form parses raw canonical and alias', 'BerLIN' in page.term_parse_preview.text() and 'Borlin' in page.term_parse_preview.text())
-    click(page.add_term_button)
-    page.term_editor.setText('S0PP')
-    click(page.add_term_button)
+    write_word(page, 'BerLIN', 'Borlin')
+    check('the box parses raw canonical and alias',
+          [(word.target, tuple(word.heard)) for word in page.word_box.found.words] == [('BerLIN', ('Borlin',))])
+    click(page.word_box.remember_button)
+    write_word(page, 'S0PP')
+    click(page.word_box.remember_button)
     records = owner.legacy.learned_mappings_for_game(primary_id)
     check('real persisted case and digit zero', {(r['from'], r['to']) for r in records} == {
         ('BerLIN', 'BerLIN'), ('Borlin', 'BerLIN'), ('S0PP', 'S0PP')}, records)
@@ -66,7 +67,7 @@ def run_glossary_checks(owner, output):
     page.try_sentence()
     check('same resolver trial actual three hits', 'BerLIN也没有接住，BerLIN和S0PP，sopp不改' in page.term_try_result.text()
           and '替换 3 处' in page.term_try_result.text(), page.term_try_result.text())
-    click(page.use_game)
+    use_library(page)
     check('page explicit enable persisted', primary_id in owner._enabled_glossary_ids())
     shot('glossary-canonical-and-trial')
     # A text assertion alone missed a squeezed/clipped result on the actual
@@ -130,9 +131,9 @@ def run_glossary_checks(owner, output):
     click(page.add_game_button)
     second_id = page._library_key()
     results['library_ids'].append(second_id)
-    page.term_editor.setText('NovaID')
-    click(page.add_term_button)
-    click(page.use_game)
+    write_word(page, 'NovaID')
+    click(page.word_box.remember_button)
+    use_library(page)
     check('two independent libraries enabled', owner._enabled_glossary_ids() == [primary_id, second_id], owner._enabled_glossary_ids())
     page._rename_library(second_id, '验收选手词库')
     check('rename retains ID and immediate Home choice', second_id in owner._enabled_glossary_ids()

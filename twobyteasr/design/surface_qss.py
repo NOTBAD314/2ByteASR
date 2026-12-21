@@ -1,6 +1,6 @@
 """Token-authored application surfaces. No warm-literal substitution."""
 from .tokens import RADIUS_SCALE, TYPE_SCALE, WEIGHT_SCALE
-from .typography import PLAYFUL_FONT_STACK, TITLE_FONT_STACK, UI_FONT_STACK
+from .typography import TITLE_FONT_STACK, UI_FONT_STACK
 from .typography import emphasized
 
 
@@ -11,48 +11,8 @@ def build_surface_qss(t):
     return _build_surface_qss(t) + build_semantic_qss(t) + build_home_qss(t)
 
 
-def _header_navigation_qss(t):
-    """Header buttons (2026-10-23, home design A): tonal fills, no outline.
-    字幕工作台 and 模型工坊 take the accent tint; 检查更新, 设置, 说明 and the
-    language menu a quiet neutral one; 支持我 the Studio pink.
-    2026-11-26 (user): this row is one of the few places in 猫啃什锦黑; content stays 思源黑体."""
-    from .ui_theme import blend_hex
-    light = t.is_light
-
-    def tone(color, rest, dark):
-        return blend_hex(t.surface, color, rest if light else dark)
-    nav, nav_hover, nav_down = tone(t.accent, 0.11, 0.16), tone(t.accent, 0.17, 0.23), tone(t.accent, 0.23, 0.29)
-    quiet, quiet_hover, quiet_down = tone(t.text, 0.055, 0.07), tone(t.text, 0.1, 0.12), tone(t.text, 0.14, 0.16)
-    studio = t.zone_colors.get("studio", t.accent)
-    pink, pink_hover = tone(studio, 0.14, 0.18), tone(studio, 0.2, 0.25)
-    chevron = tone(t.accent, 0.15, 0.22)
-    nav_sel = 'QPushButton#softAction[homeNavigation="true"]'
-    quiet_sel = nav_sel + '[homeTone="quiet"]'
-    return f"""
-{nav_sel}, QPushButton#supportEntry {{ min-height: 38px; max-height: 38px; padding: 0 14px;
-    border-radius: 12px; font-size: 14px; font-weight: 600; font-family: {PLAYFUL_FONT_STACK}; background: {nav};
-    border: 1px solid transparent; color: {t.text}; }}
-{nav_sel}:hover {{ background: {nav_hover}; }}
-{nav_sel}:pressed {{ background: {nav_down}; }}
-{quiet_sel} {{ background: {quiet}; }}
-{quiet_sel}:hover {{ background: {quiet_hover}; }}
-{quiet_sel}:pressed {{ background: {quiet_down}; }}
-QPushButton#supportEntry {{ background: {pink}; }}
-QPushButton#supportEntry:hover, QPushButton#supportEntry:pressed {{ background: {pink_hover}; }}
-{nav_sel}:focus, QPushButton#supportEntry:focus {{ border-color: {t.focus}; }}
-QComboBox#headerLanguage {{ background: {quiet}; color: {t.text}; border: 1px solid transparent; border-radius: 12px;
-    min-height: 38px; max-height: 38px; padding: 0 6px 0 13px; font-size: 14px; font-weight: 600; }}
-QComboBox#headerLanguage:hover, QComboBox#headerLanguage:on {{ background: {quiet_hover}; border-color: transparent; }}
-QComboBox#headerLanguage:focus {{ background: {quiet}; border: 1px solid {t.focus}; }}
-QComboBox#headerLanguage::drop-down {{ subcontrol-origin: content; subcontrol-position: center right;
-    width: 24px; height: 24px; border-radius: 11px; background: {chevron}; border: 0; }}
-"""
-
-
 def _build_surface_qss(t):
-    from ..app.home_studio_entry import studio_paper_colors
     from .soft_dialog_qss import build_script_match_qss, build_settings_qss
-    paper, paper_hover, paper_edge, paper_ink, paper_muted = studio_paper_colors(t)
     r=RADIUS_SCALE
     return f"""
 QLabel[typography="title"] {{ font-family: {TITLE_FONT_STACK}; font-size: {TYPE_SCALE['heading1']}px; font-weight: {WEIGHT_SCALE['heavy']}; color: {t.text}; }}
@@ -100,29 +60,6 @@ QPushButton#libraryManageDanger:disabled {{ color: {t.disabled}; border-color: {
 QTabWidget#contextDrawer QTabBar::tab {{ min-width: 36px; min-height: 32px; padding: 2px 4px; font-size: 12px; }}
 QTabWidget#contextDrawer[tabMode="icon"] QTabBar::tab {{ min-width: 36px; max-width: 44px; min-height: 32px; padding: 2px 4px; }}
 QFrame#settingsSurface {{ background: transparent; border: 0; border-radius: 0; }}
-{_header_navigation_qss(t)}
-QFrame#studioEntryCard {{ background: {paper}; border: 1px solid {paper_edge}; border-radius: 20px; }}
-QFrame#studioEntryCard:hover {{ background: {paper_hover}; border-color: {paper_muted}; }}
-QFrame#studioEntryCard:focus {{ border: 2px solid {paper_muted}; }}
-QLabel#studioEntryEyebrow {{ color: {paper_muted}; font-size: 12px; font-weight: 500;
-    background: transparent; border: 0; }}
-QLabel#studioEntryTitle {{ font-family: {TITLE_FONT_STACK}; color: {paper_ink}; font-size: 22px; font-weight: 800; }}
-QLabel#studioEntryHint {{ color: {paper_muted}; font-size: 13px; font-weight: 500; background: transparent; }}
-QFrame#studioEntryCard QPushButton#studioEntryPrimary {{ background: {paper_hover}; color: {paper_ink}; border: 1px solid {paper_edge}; border-radius: 10px;
-    min-height: 44px; font-size: 15px; font-weight: 600; padding: 0 12px; }}
-QFrame#studioEntryCard QPushButton#studioEntryPrimary:hover {{ background: {paper}; border-color: {paper_muted}; }}
-QPushButton#primary[homeGenerate="true"][buttonRole="primary"] {{ min-height: 56px; max-height: 56px; padding: 0 32px;
-    border-radius: 12px; border: 1px solid {t.accent};
-    font-family: {UI_FONT_STACK}; font-size: 18px; font-weight: 600;
-    background: {t.accent}; color: {t.text_on_accent}; }}
-QPushButton#primary[homeGenerate="true"][buttonRole="primary"]:hover {{ background: {t.accent_hover}; border-color: {t.accent_hover}; }}
-QPushButton#primary[homeGenerate="true"][buttonRole="primary"]:pressed {{ background: {t.accent_pressed}; border-color: {t.accent_pressed}; }}
-QPushButton#primary[homeGenerate="true"][buttonRole="primary"]:focus {{ border: 2px solid {t.focus}; }}
-QPushButton#primary[homeGenerate="true"][buttonRole="primary"]:disabled {{ background: {t.panel};
-    color: {t.disabled}; border-color: {t.border}; }}
-/* 四十九轮：#homeContentProfile/#recognitionRoleCard/#accordion 三组选择器曾把
-   识别首页从无边框通栏布局改成 boxed 卡片并钳制图标尺寸（用户"主页变丑"），
-   已摘除；识别首页外观归 ui.py 内联 QSS 所有，勿在此文件重建。 */
 QFrame#workshopContent {{ background: transparent; border: 0; }}
 QFrame#workshopSidebar, QFrame#workshopDetail {{ background: {t.panel}; border: 0; border-radius: {r['surface']}px; }}
 QFrame#workshopComboCard, QFrame#workshopHealthCard {{ background: transparent; border: 0; border-top: 1px solid {t.border}; border-radius: 0; }}

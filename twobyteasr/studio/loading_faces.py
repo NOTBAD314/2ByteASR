@@ -15,7 +15,7 @@ import math
 import time
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QLinearGradient, QPainter,
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter,
                            QPainterPath, QPen, QPixmap, QTransform)
 from PySide6.QtWidgets import QWidget
 from ..design.typography import weighted_font
@@ -359,6 +359,7 @@ class RecentFan(QWidget):
     """Up to five recent projects fanned out; clicking one picks it to open when ready."""
 
     picked = Signal(int)
+    EDGE = 10       # room round a card's picture for its shadow and the ring of a picked one
 
     FAN = {1: [(0, 0)], 2: [(-6, 2), (6, 2)], 3: [(-10, 4), (0, 0), (10, 4)],
            4: [(-14, 8), (-5, 1), (5, 1), (14, 8)], 5: [(-16, 10), (-8, 2), (0, 0), (8, 2), (16, 10)]}
@@ -368,6 +369,7 @@ class RecentFan(QWidget):
         self.entries: list[dict] = []
         self.selected = 0
         self.armed = False
+        self.dealt = False          # ``library_arrival`` has the cards: nothing to paint here
         self._covers: dict = {}
         self.setMouseTracking(True)
         self.setMinimumSize(320, 260)
@@ -388,9 +390,40 @@ class RecentFan(QWidget):
     def selected_entry(self):
         return self.entries[self.selected] if self.entries and 0 <= self.selected < len(self.entries) else None
 
+    def card_width(self) -> float:
+        return min(300.0, self.width() * .44)
+
     def _card_size(self):
-        width = min(300.0, self.width() * .44)
+        width = self.card_width()
         return width, width * 10 / 16 + 66
+
+    # ------------------------------------------------ the cards as pictures, for the way to the shelf
+    def cards(self) -> list[dict]:
+        """Each card from the lowest to the top one: its entry, the middle of it in the fan, and its angle."""
+        width, height = self._card_size()
+        angles = self.FAN.get(len(self.entries), [])
+        return [dict(index=index, entry=self.entries[index], angle=float(angles[index][0]),
+                     centre=transform.map(QPointF(width / 2, height / 2))) for index, transform in self._transforms()]
+
+    def card_picture(self, index: int, ratio: float) -> QImage:
+        """One card upright, in desktop pixels, with ``EDGE`` around it."""
+        width, height = self._card_size()
+        image = QImage(round((width + 2 * self.EDGE) * ratio), round((height + 2 * self.EDGE) * ratio),
+                       QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.scale(ratio, ratio)
+        painter.translate(self.EDGE, self.EDGE)
+        self._paint_card(painter, index, ratio)
+        painter.end()
+        return image
+
+    @classmethod
+    def cover_in_picture(cls, width: float) -> QRectF:
+        """Where the project's picture is in ``card_picture`` of a card ``width`` wide."""
+        return QRectF(cls.EDGE + 10, cls.EDGE + 10, width - 20, (width - 20) * 10 / 16)
 
     def _transforms(self):
         width, height = self._card_size()
@@ -426,69 +459,72 @@ class RecentFan(QWidget):
         return pixmap
 
     def paintEvent(self, _event):
-        if not self.entries:
+        if not self.entries or self.dealt:
             return
-        theme = active_theme()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        ratio = self.devicePixelRatioF()
+        for index, transform in self._transforms():
+            painter.save()
+            painter.setTransform(transform)
+            self._paint_card(painter, index, ratio)
+            painter.restore()
+        painter.end()
+
+    def _paint_card(self, painter, index, ratio):
+        theme = active_theme()
         width, height = self._card_size()
         card = QRectF(0, 0, width, height)
         cover = QRectF(10, 10, width - 20, (width - 20) * 10 / 16)
-        ratio = self.devicePixelRatioF()
         base = QFont(self.font())
-        for index, transform in self._transforms():
-            entry = self.entries[index]
-            top = index == self.selected
-            painter.save()
-            painter.setTransform(transform)
+        entry = self.entries[index]
+        top = index == self.selected
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(30, 18, 10, 26))
+        painter.drawRoundedRect(card.translated(0, 6), 22, 22)
+        painter.setBrush(QColor(theme.surface))
+        painter.setPen(QPen(QColor(theme.border), 1))
+        painter.drawRoundedRect(card, 22, 22)
+        painter.save()
+        painter.setClipPath(_rounded(cover, 15))
+        painter.drawPixmap(cover.topLeft(), self._cover(index, cover.size().toSize(), ratio))
+        painter.restore()
+        if top:
+            title = QFont(base)
+            title.setPixelSize(14)
+            weighted_font(title, QFont.Weight.Bold)
+            painter.setFont(title)
+            painter.setPen(QColor(theme.text))
+            text_rect = QRectF(14, cover.bottom() + 8, width - 28, 22)
+            painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                             QFontMetricsF(title).elidedText(str(entry.get('name') or ''), Qt.TextElideMode.ElideRight, text_rect.width()))
+            meta = QFont(base)
+            meta.setPixelSize(12)
+            painter.setFont(meta)
+            painter.setPen(QColor(theme.text_muted))
+            parts = []
+            if entry.get('count'):
+                parts.append(_tr('{count} 条字幕').replace('{count}', str(entry['count'])))
+            if entry.get('edited'):
+                parts.append(str(entry['edited']))
+            painter.drawText(QRectF(14, cover.bottom() + 30, width - 28, 20),
+                             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, ' · '.join(parts))
+        if top and self.armed:
+            painter.setPen(QPen(QColor(theme.accent), 3))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(card.adjusted(-1.5, -1.5, 1.5, 1.5), 23, 23)
+            badge_font = QFont(base)
+            badge_font.setPixelSize(11)
+            weighted_font(badge_font, QFont.Weight.Bold)
+            text = _tr('就绪后打开')
+            badge = QRectF(18, 18, QFontMetricsF(badge_font).horizontalAdvance(text) + 20, 24)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(30, 18, 10, 26))
-            painter.drawRoundedRect(card.translated(0, 6), 22, 22)
-            painter.setBrush(QColor(theme.surface))
-            painter.setPen(QPen(QColor(theme.border), 1))
-            painter.drawRoundedRect(card, 22, 22)
-            painter.save()
-            painter.setClipPath(_rounded(cover, 15))
-            painter.drawPixmap(cover.topLeft(), self._cover(index, cover.size().toSize(), ratio))
-            painter.restore()
-            if top:
-                title = QFont(base)
-                title.setPixelSize(14)
-                weighted_font(title, QFont.Weight.Bold)
-                painter.setFont(title)
-                painter.setPen(QColor(theme.text))
-                text_rect = QRectF(14, cover.bottom() + 8, width - 28, 22)
-                painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                                 QFontMetricsF(title).elidedText(str(entry.get('name') or ''), Qt.TextElideMode.ElideRight, text_rect.width()))
-                meta = QFont(base)
-                meta.setPixelSize(12)
-                painter.setFont(meta)
-                painter.setPen(QColor(theme.text_muted))
-                parts = []
-                if entry.get('count'):
-                    parts.append(_tr('{count} 条字幕').replace('{count}', str(entry['count'])))
-                if entry.get('edited'):
-                    parts.append(str(entry['edited']))
-                painter.drawText(QRectF(14, cover.bottom() + 30, width - 28, 20),
-                                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, ' · '.join(parts))
-            if top and self.armed:
-                painter.setPen(QPen(QColor(theme.accent), 3))
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawRoundedRect(card.adjusted(-1.5, -1.5, 1.5, 1.5), 23, 23)
-                badge_font = QFont(base)
-                badge_font.setPixelSize(11)
-                weighted_font(badge_font, QFont.Weight.Bold)
-                text = _tr('就绪后打开')
-                badge = QRectF(18, 18, QFontMetricsF(badge_font).horizontalAdvance(text) + 20, 24)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor(theme.accent))
-                painter.drawRoundedRect(badge, 12, 12)
-                painter.setFont(badge_font)
-                painter.setPen(QColor(theme.text_on_accent))
-                painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
-            painter.restore()
-        painter.end()
+            painter.setBrush(QColor(theme.accent))
+            painter.drawRoundedRect(badge, 12, 12)
+            painter.setFont(badge_font)
+            painter.setPen(QColor(theme.text_on_accent))
+            painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
 
     def _hit(self, point):
         width, height = self._card_size()

@@ -17,6 +17,11 @@ the wordmark over a waveform timeline - on the theme's background instead of Hom
 kept picture, and at the end the wordmark flies to Home's title while Home appears under it
 (``_land``). The kept files (place, skeleton for a native launcher) are still written at a close.
 
+2026-12-21 (the user's pick of three drafts, 「掛在播放頭上」): 兔白 hangs from the playhead, the clips are
+the covers of the last projects (small copies kept beside the skeleton, ``launch_art.keep``), and at the end
+she jumps to the corner of Home where she lives: her still is put there under the launch window
+(``_stand_bunny``) and her chat takes that one over (``take_still``), so she never leaves the screen.
+
 The Qt window is disabled in isolated tests unless explicitly enabled.
 
 No application imports at module level: ``show`` runs before the heavy imports.
@@ -39,6 +44,7 @@ _FADING = []
 _COVER_EVENT = ''                        # the launcher's skeleton is up: set this event to end it
 COVER_FORMAT = 1
 _WRITER: threading.Thread | None = None
+_COVERS: threading.Thread | None = None  # copies the last projects' covers for the next start
 _SHOWN_AT = None                         # perf_counter when the launch window went up
 _LOAD_S = None                           # how long this start took until the real window was up
 _WINDOW = None                           # the real window, from ``adopt`` (the end flies onto its title)
@@ -209,11 +215,12 @@ def _make_shell(app, meta: dict, kind: str):
     from PySide6.QtGui import QColor, QPainter
     from PySide6.QtWidgets import QWidget
     from . import launch_motion
+    from .launch_art import covers
     from .launch_screen import LaunchScreen, Sprites, palette, unit_for
 
     if not kind:
         return None
-    colors = palette(meta.get('theme'))
+    colors = palette(meta.get('theme'), meta.get('decorated', True))
     language = meta.get('language')
     if kind == 'first':
         x, y, width, height = meta['geometry']
@@ -243,15 +250,16 @@ def _make_shell(app, meta: dict, kind: str):
             self.screen = None              # launch_screen.LaunchScreen, made at the window's scale
             # Drawn moving (``launch_motion``) the still picture is only the background, the frames
             # bring the screen in; without motion it is the whole screen at rest.
-            self.still_t = 0.0 if launch_motion.enabled() else 1.2
+            self.at_rest = not launch_motion.enabled()
 
         def ensure_screen(self):
             if self.screen is None:
                 # Text pictures at the size they are drawn (the layout grows with the window), so
                 # the wordmark stays sharp.
-                ratio = (float(self.devicePixelRatioF()) or 1.0) * max(1.0, unit_for(self.width(), self.height()))
-                sprites = Sprites.build(colors, language, ratio)
-                self.screen = LaunchScreen(self.width(), self.height(), colors, sprites, language, expected)
+                scale = float(self.devicePixelRatioF()) or 1.0
+                sprites = Sprites.build(colors, language, scale * unit_for(self.width(), self.height()))
+                self.screen = LaunchScreen(self.width(), self.height(), colors, sprites, language, expected,
+                                           scale=scale, covers=covers(_directory()))
             return self.screen
 
         def paintEvent(self, _event):  # noqa: N802 - Qt override
@@ -266,9 +274,9 @@ def _make_shell(app, meta: dict, kind: str):
                 painter.end()
                 return
             painter.fillRect(self.rect(), QColor(self.background))
-            if self.still_t > 0:
+            if self.at_rest:
                 try:
-                    self.ensure_screen().draw(painter, self.still_t)
+                    self.ensure_screen().draw_still(painter)
                 except Exception:  # noqa: BLE001 - the background alone
                     pass
             painter.end()
@@ -303,7 +311,7 @@ def _start_motion(shell, meta: dict) -> None:
         shell.repaint()
         if not motion.start():
             shell.motion = None
-            shell.still_t = 1.2
+            shell.at_rest = True
             shell.setWindowOpacity(0.999)
             shell.repaint()
     except Exception:  # noqa: BLE001 - the still picture stays
@@ -381,9 +389,8 @@ def _first_start_meta(app):
             candidate = QRect(*(int(value) for value in saved[:4]))
             if avail.contains(candidate.center()) and candidate.width() >= 320 and candidate.height() >= 200:
                 rect = candidate
-        from ..design.ui_theme import DEFAULT_THEME_KEY, THEMES
-        key = str(settings.value('appearance/theme') or DEFAULT_THEME_KEY)
-        theme = THEMES.get(key) or THEMES[DEFAULT_THEME_KEY]
+        from ..design.ui_theme import theme_definition
+        theme = theme_definition(str(settings.value('appearance/theme') or ''))
         return dict(geometry=(rect.x(), rect.y(), rect.width(), rect.height()), theme=str(theme.key),
                     background=str(theme.app_background), maximized=maximized)
     except Exception:  # noqa: BLE001
@@ -470,6 +477,58 @@ def _brand_targets(shell, window) -> dict | None:
     return targets
 
 
+def _card_target(shell, window) -> tuple | None:
+    """The cover on Home's 字幕工作台 card, where the timeline shrinks to; None when it is not on the screen."""
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtWidgets import QWidget
+    try:
+        cover = window.findChild(QWidget, 'homeRecentHero')
+        if cover is None or not cover.isVisible():
+            return None
+        rect = QRect(shell.mapFromGlobal(cover.mapToGlobal(QPoint())), cover.size())
+        return tuple(float(value) for value in rect.getRect()) if shell.rect().contains(rect.center()) else None
+    except RuntimeError:
+        return None
+
+
+def _stand_bunny(shell, window, screen) -> tuple | None:
+    """Put her still where she lives on Home (the launch window hides it until the end) and return its place
+    in the launch window; None when she is not to be on Home. ``take_still`` hands it on."""
+    try:
+        from PySide6.QtGui import QPixmap
+        from ..design.bunny_mascot import RESIDENT_HEIGHT, RESIDENT_MARGIN, ResidentStill
+        from . import bunny_events, bunny_resident, ui_zoom
+        page = window.pages.currentWidget()
+        if (screen.bunny is None or page is None or not page.isVisible() or not bunny_resident.auto_start_allowed()
+                or not bunny_events.auto_visible(window) or bunny_resident.tour_open(window)):
+            return None
+        still = ResidentStill(window, page, ui_zoom.px(RESIDENT_HEIGHT), ui_zoom.px(RESIDENT_MARGIN), None)
+        place = still.destination
+        still.art = QPixmap.fromImage(screen.bunny.picture(place.width(), place.height(), still.devicePixelRatioF()))
+        still.standing = True
+        still.show()
+        still.raise_()
+        take_still(window, None)
+        window._launch_bunny = still
+        at = shell.mapFromGlobal(still.mapToGlobal(place.topLeft()))
+        return float(at.x()), float(at.y()), float(place.width()), float(place.height())
+    except Exception:  # noqa: BLE001 - she comes in by herself as before
+        return None
+
+
+def take_still(window, page):
+    """Her still that the launch screen left on ``page``, once; None (and the still gone) for another page."""
+    still = window.__dict__.pop('_launch_bunny', None)
+    try:
+        if still is not None and still.parentWidget() is not page:
+            still.hide()
+            still.deleteLater()
+            still = None
+    except RuntimeError:
+        still = None
+    return still
+
+
 def _text_width(label) -> float:
     """How wide ``label``'s text is drawn (rich text, like the brand, through a text document)."""
     from PySide6.QtCore import Qt
@@ -504,13 +563,12 @@ def settle_layout(window) -> None:
 
 
 def _land(shell, window) -> bool:
-    """B2's end (2026-11-23): the launch screen's drawer draws Home coming in under it and the
-    wordmark flying onto Home's title, ending on Home's picture; then the window goes. The drawer
+    """The end: the launch screen's drawer draws Home coming in under it, the wordmark flying onto Home's
+    title and 兔白 jumping to her corner, ending on Home as the real window shows it; then the window goes. The drawer
     (the helper process) keeps going while the GUI thread is busy with Home's first moments, so a
     late ``hide`` shows nothing but Home. False when it cannot (no motion, no title): the caller
     fades as before."""
     try:
-        from ..design import motion_tokens as tokens
         from ..design.transitions import enabled
         motion = getattr(shell, 'motion', None)
         if (window is None or motion is None or not enabled() or not shell.isVisible()
@@ -530,13 +588,16 @@ def _land(shell, window) -> bool:
             return False
         from PySide6.QtCore import QPoint, Qt, QTimer
         at = shell.mapFromGlobal(window.mapToGlobal(QPoint(0, 0)))
+        card, bunny = _card_target(shell, window), _stand_bunny(shell, window, motion.screen)
+        targets.update({name: rect for name, rect in (('card', card), ('bunny', bunny)) if rect is not None})
         if not motion.land(picture, (float(at.x()), float(at.y())), targets):
+            take_still(window, None)            # fades instead: she comes in by herself as before
             return False
         _trace_handoff("landing_started", shell, window)
         _click_through(shell)                   # clicks reach the real window during the flight
         shell.setCursor(Qt.CursorShape.ArrowCursor)
         began = time.perf_counter()
-        limit = (tokens.PAGE_IN.ms + LAND_GRACE_MS) / 1000
+        limit = (motion.screen.landing_ms() + LAND_GRACE_MS) / 1000
         timer = QTimer(shell)
         timer.setTimerType(Qt.TimerType.PreciseTimer)
         stopped = None
@@ -620,9 +681,10 @@ def release_cover() -> None:
 
 
 # Home's parts the launcher draws, by object name (several widgets may share one), and how.
-_COVER_NAMES = (('mediaRow', 'dash'), ('studioEntryCard', 'panel'), ('homeRecentHero', 'block'),
-                ('studioEntryPrimary', 'block'), ('homeSettingsCard', 'panel'), ('recognitionRoleCard', 'block'),
-                ('homeAiCard', 'block'), ('homeContentBody', 'block'), ('homeLanguageField', 'block'))
+_COVER_NAMES = (('mediaRow', 'panel'), ('studioEntryCard', 'panel'), ('homeRecentHero', 'block'),
+                ('studioEntryPrimary', 'block'), ('homePlanBlock', 'panel'), ('recognitionRoleCard', 'block'),
+                ('homeAiCard', 'panel'), ('homeContentProfile', 'panel'), ('homeContentTile', 'block'),
+                ('homeLanguagePanel', 'panel'), ('homeSegments', 'block'), ('homeLanguageField', 'block'))
 
 
 def cover_parts(window) -> list:
@@ -744,13 +806,13 @@ def covering() -> bool:
 # ---------------------------------------------------------------------------- keeping it
 def _conditions(window) -> dict:
     """What the picture depends on besides the window's place."""
-    from ..design.theme_manager import theme_definition, theme_key
+    from ..design.theme_manager import theme_decorated, theme_definition, theme_key
     from ..i18n import current_language
     from . import ui_zoom
     key = theme_key()
     theme = theme_definition(key)
     return dict(theme=str(key), language=str(getattr(window, '_ui_language', None) or current_language()),
-                zoom=int(ui_zoom.zoom_percent()), background=str(theme.app_background), foreground=str(theme.text_muted))
+                zoom=int(ui_zoom.zoom_percent()), decorated=bool(theme_decorated()), background=str(theme.app_background), foreground=str(theme.text_muted))
 
 
 def _home_is_clean(window) -> bool:
@@ -857,9 +919,27 @@ def remember(window, *, next_page: str | None = None, take_picture: bool = True)
             return False
         _WRITER = threading.Thread(target=write, name='launch-picture', daemon=True)
         _WRITER.start()
+        _keep_covers(directory)
         return image is not None or cover is not None
     except Exception:  # noqa: BLE001 - keeping the picture never gets in the way of closing
         return False
+
+
+def _keep_covers(directory: Path) -> None:
+    """In a thread of its own: the projects may lie on a slow network drive, and closing does not wait for it."""
+    global _COVERS
+    if _COVERS is not None and _COVERS.is_alive():
+        return
+
+    def keep():
+        try:
+            from .launch_art import keep as keep_covers
+            keep_covers(directory)
+        except Exception:  # noqa: BLE001 - the ones kept before stay
+            pass
+
+    _COVERS = threading.Thread(target=keep, name='launch-covers', daemon=True)
+    _COVERS.start()
 
 
 def _refresh_cover_header(path: Path, meta: dict) -> None:
@@ -874,10 +954,12 @@ def _refresh_cover_header(path: Path, meta: dict) -> None:
 
 def flush(timeout: float = 2.0) -> None:
     """Wait for a picture still being written (before the process is ended)."""
-    writer = _WRITER
+    writer, copier = _WRITER, _COVERS
     if writer is not None and writer.is_alive():
         writer.join(timeout)
+    if copier is not None and copier.is_alive():
+        copier.join(min(timeout, 0.5))
 
 
 __all__ = ['adopt', 'cover_parts', 'dismiss', 'enabled', 'flush', 'read', 'read_cover', 'release_cover', 'remember', 'show',
-           'showing', 'usable']
+           'showing', 'take_still', 'usable']

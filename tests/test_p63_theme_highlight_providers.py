@@ -88,7 +88,7 @@ def test_xml_recall_ignores_subtitle_density(tmp_path):
     fallback = candidates_from_local(project, candidates, limit=3, max_seconds=60)
     # 2026-09-19 P1：本地回退标题诚实化（时间范围+待核实，不用台词截断）。
     assert fallback[0].title.startswith("00:00")
-    assert "弹幕集中" in fallback[0].title and fallback[0].clip_range is None
+    assert "暂无线索" in fallback[0].title and fallback[0].clip_range is None
     assert "哈哈哈哈哈哈" not in fallback[0].title
     assert fallback[0].origin == "local"
     assert fallback[0].reason.count("；") <= 2

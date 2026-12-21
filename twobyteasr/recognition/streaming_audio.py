@@ -184,7 +184,7 @@ class StreamingAudio:
     def _decode(self):
         import numpy as np
         from ..system.processes import popen_hidden_subprocess,stop_process_tree
-        from ..providers.mosi_asr import _quietest_cut
+        from ..providers.audio_request_ranges import quietest_cut as _quietest_cut
         from .cache import record_run_event
         stderr=deque(maxlen=24);started=time.perf_counter()
         try:

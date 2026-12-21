@@ -265,6 +265,13 @@ def future_page_rect(page, stack):
                 and bar.parentWidget() is stack.parentWidget()):
             layout = getattr(window, 'content_layout', None)
             rect.setHeight(rect.height() + bar.height() + (layout.spacing() if layout is not None else 0))
+            room = getattr(window, '_page_margins', None)
+            if layout is not None and callable(room):
+                # 2026-12-21: Home's margins are smaller, so a page was prepared 7 px too high and
+                # laid out again on its first visit.
+                now, (left, top, right, bottom) = layout.contentsMargins(), room(page)
+                rect.setWidth(rect.width() + now.left() + now.right() - left - right)
+                rect.setHeight(rect.height() + now.top() + now.bottom() - top - bottom)
     except RuntimeError:
         pass
     return rect
@@ -296,6 +303,12 @@ def prerender_hidden_page(window, page):
     yield
     if not isValid(page) or page.isVisible() or page.width() < 2 or page.height() < 2:
         return
+    settle = getattr(page, 'settle_hidden_page', None)   # its own last layout passes (2026-12-21)
+    if callable(settle):
+        settle()
+        yield
+        if not isValid(page) or page.isVisible():
+            return
     from PySide6.QtGui import QPixmap
     ratio = page.devicePixelRatioF() or 1.0
     picture = QPixmap(max(1, round(page.width() * ratio)), max(1, round(page.height() * ratio)))

@@ -188,7 +188,6 @@ def main() -> int:
         }
         export.subtitle_destination_modes["custom"].setChecked(True)
         export.subtitle_custom_directory.setText(str(run / "exports"))
-        export.advanced_button.setChecked(True)
         export.expert_button.setChecked(True)
         settle()
         export.settings_scroll.ensureWidgetVisible(export.quality_value)

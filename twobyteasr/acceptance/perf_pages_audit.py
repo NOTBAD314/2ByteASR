@@ -396,9 +396,8 @@ def start(window, out: Path):
                 return False
             if not page.studio_empty.isVisible():
                 return False
-            mode = getattr(page, "_project_library_view_mode", "card")
-            widgets = getattr(page, "_hub_row_widgets" if mode == "list" else "_hub_card_widgets", None) or []
-            return bool(widgets) and widgets[0].isVisible()
+            shelf = getattr(page, "project_shelf", None)      # 2026-12-20: one list view paints the projects
+            return shelf is not None and shelf.isVisible() and shelf.shelf.rowCount() > 0
 
         def library_background(self):
             page = self.page("studio")
@@ -534,8 +533,8 @@ def start(window, out: Path):
         def library_extra(self):
             page = self.page("studio")
             return {"library_records": len(getattr(page, "_hub_display_records", []) or []),
-                    "library_cards": len(getattr(page, "_hub_card_widgets", []) or []),
-                    "library_rows": len(getattr(page, "_hub_row_widgets", []) or []),
+                    "library_cards": page.project_shelf.shelf.rowCount() if hasattr(page, "project_shelf") else 0,
+                    "library_view": getattr(getattr(page, "project_shelf", None), "mode", ""),
                     "library_rebuilds": (getattr(page, "_library_build_generation", 0) or 0)}
 
         def largest_record(self):

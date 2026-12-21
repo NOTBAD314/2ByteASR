@@ -55,6 +55,7 @@ class Tween:
 APPLE_EASE = (0.32, 0.72, 0.0, 1.0)     # long, soft deceleration (iOS sheets, macOS windows)
 EXIT_EASE = (0.4, 0.0, 1.0, 1.0)        # leaves quickly, no lingering
 FADE_EASE = (0.33, 1.0, 0.68, 1.0)      # OutCubic: short fades and scrims
+MOVE_EASE = (0.65, 0.0, 0.35, 1.0)      # InOutCubic: something travels across the window
 
 # Pages: the old page steps back and fades, the new one rises a little and fades in.
 PAGE_IN = Tween(380, APPLE_EASE)
@@ -139,6 +140,10 @@ NAV_GLIDE_FADE = Tween(160, FADE_EASE)
 # real window once it has painted, instead of vanishing. Longer and softer than a page fade: the two
 # pictures may differ after an update, and the change should read as one calm dissolve.
 LAUNCH_HANDOFF = Tween(260, FADE_EASE)
+# 2026-12-21: the launch screen's end (兔白 jumps to her corner, the timeline shrinks into Home's cover, the
+# wordmark flies to the title), then Home's own words take over from it while she lands.
+LAUNCH_LAND = Tween(620, MOVE_EASE)
+LAUNCH_SETTLE_MS = 130
 # A frame later than this during a motion does not move it on by more than one normal frame (no
 # jump); after MAX_LATE_FRAMES of them the motion ends on its final picture: a busy GUI thread gets
 # no motion rather than a 5 fps one (user, 2026-11-18: "fps only 5", "twitching"). Until

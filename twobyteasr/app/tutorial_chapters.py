@@ -8,7 +8,7 @@ the glossary and using 「问问兔白」. Each chapter is a list of ``TourStep`
   Shift+F / A / D / E / S candidates, Shift+C at the text cursor, Ctrl+A then Alt+← / →,
   = / - zoom, I / O and 「只重新识别这一段字幕…」, J / K / L.
 * ``terms``   - the glossary page, on a throw-away 「兔白教学词库」 (deleted when the chapter
-  ends): the right spelling + what it is heard as, 「添加」, 「试一句」, 「本批字幕使用」.
+  ends): a word in the box, 「记住」, 「试一句」 in 「⋯」, 「识别时用这本」, 「让 AI 上网找」.
 * ``bunny``   - 「问问兔白」 with demo answers (``BunnyChat.stand_in``: no AI, nothing billed,
   nothing saved): asking, 「帮我做」, the checklist, 「兔白做过什么」, 「兔白权限」.
 
@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from PySide6.QtCore import QRectF, QTimer
+from PySide6.QtCore import QRectF, QTimer, Qt
 from PySide6.QtWidgets import QWidget
 
 from ..i18n import tr
@@ -59,7 +59,7 @@ class Chapter:
 
 CATALOG = (
     Chapter('first', '做出第一份字幕', 3, '基础', 'drop',
-            ('选识别方案和视频的语言', '放入示范视频，看三张模型卡', 'AI Key 是什么、要不要填', '开始生成、看结果、导出字幕')),
+            ('选推荐搭配和视频的语言', '放入示范视频，看三张模型卡', 'AI Key 是什么、要不要填', '开始生成、看结果、导出字幕')),
     Chapter('how', '软件怎么做出字幕', 3, '基础', 'firered',
             ('三个模型各管什么', '三份写法怎么比、哪些留给你挑', '术语库、AI 断句和本地规则', '怎样让字幕更准'), new=True),
     Chapter('timeline', '看懂时间轴', 5, '基础', 'studio_open',
@@ -80,8 +80,8 @@ CATALOG = (
             ('Shift+F 直接换代称，Shift+E 确认编辑', 'Shift+C 在光标处切开', 'Ctrl+A 再 Alt+← / → 整片微调',
              'I / O 框一段，只重新识别这一段', '= / - 缩放时间轴、J / K / L 播放'), new=True),
     Chapter('terms', '术语库：加一个词、试一句', 2, '进阶', 'glossary',
-            ('用一本教学词库，学完自动删除', '写正确写法和常被听成的错字', '「试一句」马上看会改成什么',
-             '本批字幕使用、AI 帮忙'), new=True),
+            ('用一本教学词库，学完自动删除', '把词和常被听成的错字写进一个框', '「试一句」马上看会改成什么',
+             '识别时用这本、让 AI 上网找'), new=True),
     Chapter('bunny', '问问兔白', 2, '进阶', 'key_what',
             ('怎么问她（示范回答，不花钱）', '「帮我做」按了才会做', '步骤清单、兔白做过什么', '兔白权限三档'), new=True),
     Chapter('render', '压制导出视频：编码、码率与 CQ', 5, '进阶', 'burn',
@@ -442,9 +442,10 @@ def speakers_steps(w) -> list:
     """说话人管理 (2026-11-16): rename, colour, merge, names before lines, per-speaker export.
     The manager is opened without blocking (``show``) so the tutorial's buttons keep working;
     it is closed when the chapter ends."""
-    from .home_tour import TourAction, TourStep
+    from .home_tour import GuidedTour, TourAction, TourStep
     s = _Studio(w)
     names = {}
+    embedded = not GuidedTour.uses_floating_overlay()
 
     def dialog():
         found = w.__dict__.get('_tutorial_speakers')
@@ -461,8 +462,17 @@ def speakers_steps(w) -> list:
         names.update({speaker.id: speaker.name for speaker in page.project.speakers})
         manager = SpeakerManagerDialog(page)
         manager.setModal(False)
+        if embedded:
+            # A child tour cannot cover another native window. Keep this
+            # throwaway practice manager in the same canvas on Mac/Linux.
+            manager.setParent(w, Qt.WindowType.Widget)
+            manager.resize(min(manager.width(), max(1, w.width()-32)),
+                           min(manager.height(), max(1, w.height()-32)))
+            manager.move(max(0, (w.width()-manager.width())//2),
+                         max(0, (w.height()-manager.height())//2))
         w._tutorial_speakers = manager
         manager.show()
+        manager.raise_()
 
     def card(key='S00'):
         def find():
@@ -515,7 +525,7 @@ def speakers_steps(w) -> list:
                 return child
         return None
 
-    host = dialog
+    host = None if embedded else dialog
     return [
         TourStep('这一章学==说话人管理==：改名、换颜色、合并同一个人、字幕前带名字', None,
                  note='用示范工程练习；主角是「主播」和「嘉宾」，另有两位配角', enter=s.open, anim='speakers'),
@@ -671,7 +681,7 @@ def how_steps(w) -> list:
         TourStep('⑦ 最后整理时间：按阅读速度补足显示、对齐画面帧，==不拖到下一句开口==', None,
                  note='真正开口、收尾以逐字时间为准；可能漏掉的人声会标出来让你试听，不会自己乱补'),
         TourStep('想要更准：选对==视频语言==、填==游戏名==、常错的名字加进==术语库==', get('spoken_language_field'),
-                 note='「识别方案」：有 NVIDIA 显卡选本地识别，没有就选 API 转写，日语视频选日语。声音清楚、背景音乐小也会更准',
+                 note='「推荐搭配」按视频说的话选；没有 NVIDIA 显卡时，「搭配本」里有一套全用云端的。声音清楚、背景音乐小也会更准',
                  ready=on_home, page=home, anim='spoken', optional=True),
         TourStep('用云端识别时：服务商只负责写文字，==逐字时间==由本机对齐模型补上', None,
                  note='只回传句段时间的云端服务，字幕时间会标「估算」；本机识别不上传，文字 AI 只发送字幕文字'),
@@ -723,12 +733,9 @@ def render_steps(w) -> list:
         return find
 
     def advanced_open():
-        card = getattr(workspace(), 'advanced_card', None)
-        if card is not None:
-            try:
-                card.set_expanded(True, notify=False)
-            except TypeError:
-                card.set_expanded(True)
+        page = workspace()
+        if page is not None:        # on the page since 2026-12-20; a small window has to scroll down to it
+            page.settings_scroll.ensureWidgetVisible(page.encoding_card)
 
     def studio_button():
         page = studio()
@@ -829,17 +836,16 @@ def terms_steps(w) -> list:
                 return page.game_list.viewport(), QRectF(page.game_list.visualItemRect(item))
         return page.game_list
 
-    def text_of(name):
-        box = getattr(library(), name, None)
-        return box.text().strip() if box is not None else ''
+    def box_text():
+        return library().word_box.text if library() is not None else None
 
-    def fill(name, value):
-        def run():
-            box = getattr(library(), name, None)
-            if box is not None:
-                box.setText(value)
-                box.setFocus()
-        return run
+    def written():
+        """派蒙 with 派门 behind it stands in the box."""
+        page = library()
+        return page is not None and any(word.target == '派蒙' and '派门' in word.heard for word in page.word_box.found.words)
+
+    def write():
+        library().word_box.take_text('派蒙（派门）')     # the demo words are the data, not UI text
 
     def word_saved():
         identity = w.__dict__.get('_tutorial_terms_library')
@@ -872,19 +878,15 @@ def terms_steps(w) -> list:
         TourStep('这是**术语库**：每个游戏一本「==正确写法小本本==」，识别和校对都照着改',
                  library_item, note='教学先用一本「兔白教学词库」，学完会自动删掉',
                  enter=open_library, ready=selected, page=open_library, anim='glossary'),
-        TourStep('在这里写==正确写法==：「派蒙」', part('term_editor'),
-                 [TourAction('帮我填', fill('term_editor', '派蒙'))], show_next=False, interactive=True,
-                 done=lambda: text_of('term_editor') == '派蒙', ready=selected, focus=part('term_editor'),
-                 page=open_library),
-        TourStep('再写它==常被听成==什么：「派门」', part('term_alias_editor'),
-                 [TourAction('帮我填', fill('term_alias_editor', '派门'))],
-                 note='识别成「派门」时就会自动改成「派蒙」；可以写好几个，用逗号分开', show_next=False,
-                 interactive=True, done=lambda: '派门' in text_of('term_alias_editor'), ready=selected,
-                 focus=part('term_alias_editor'), page=open_library),
-        TourStep('点「==添加==」存进词库', part('add_term_button'),
-                 [TourAction('帮我点', lambda: library().add_term_button.click())], show_next=False,
+        TourStep('词都写进==这个框==：正确写法在前，常被听成的放在括号里：「派蒙（派门）」', part('word_box'),
+                 [TourAction('帮我填', write)],
+                 note='一行一个；直接贴一大段攻略、把表格文件拖进来也行，它会自己把词挑出来', show_next=False,
+                 interactive=True, done=written, ready=selected, focus=box_text, page=open_library),
+        TourStep('点「==记住==」存进词库；以后识别成「派门」就会自动改成「派蒙」',
+                 lambda: library().word_box.remember_button if library() is not None else None,
+                 [TourAction('帮我点', lambda: library().word_box.remember_button.click())], show_next=False,
                  interactive=True, done=word_saved, ready=selected, page=open_library),
-        TourStep('点「==试一句==」：写一句字幕，马上看会改成什么', part('term_try_toggle'),
+        TourStep('不常用的都收在右上角「==⋯==」里；点里面的「==试一句==」，看看词库会怎么改', part('more_button'),
                  [TourAction('帮我点', open_try)], show_next=False, interactive=True,
                  done=lambda: library() is not None and library().term_try_panel.isVisible(),
                  ready=selected, page=open_library),
@@ -895,10 +897,11 @@ def terms_steps(w) -> list:
                  focus=part('term_try_input'), page=open_library),
         TourStep('结果写着会改成「==派蒙==」：词库生效啦', part('term_try_result'),
                  ready=tried, optional=True, page=open_library),
-        TourStep('要让这一批字幕用这本词库，打开「==本批字幕使用==」', part('use_game'),
-                 note='首页的「游戏 / 内容名称」选这个游戏，也会用上它', ready=selected, page=open_library),
-        TourStep('「==AI 帮忙==」能从一段攻略文字里挑词、补上新版本的词、加外语名', part('ai_menu_button'),
-                 note='要先设置文字 AI（用你自己的 Key）', ready=selected, optional=True, page=open_library),
+        TourStep('要让字幕用上这本词库，打开「==识别时用这本==」', part('use_game'),
+                 note='首页的「内容与术语」选这个游戏，也会用上它', ready=selected, page=open_library),
+        TourStep('懒得自己写？「==让 AI 上网找==」会把新角色、新技能找来给你挑；左下角「用别人做好的」能直接下载',
+                 lambda: library().word_box.web_button if library() is not None else None,
+                 note='让 AI 找之前要先设置文字 AI（用你自己的 Key）', ready=selected, optional=True, page=open_library),
         TourStep('术语库学会啦！「兔白教学词库」现在会删掉，去建你自己的游戏词库吧', next_label='完成'),
     ]
 
@@ -955,8 +958,10 @@ def demo_reply(question: str):
 
 
 def bunny_steps(w) -> list:
-    from .bunny_chat import _floating
+    from .bunny_chat import MODE_KEY, _floating
     from .home_tour import TourAction, TourStep
+    from .onboarding import load_state
+    column = load_state().get(MODE_KEY, 'thread') == 'thread'       # else the small dialog box
 
     def chat():
         found = getattr(w, '_bunny_chat', None)
@@ -1013,7 +1018,7 @@ def bunny_steps(w) -> list:
                  done=lambda: chat() is not None, anim=''),
         TourStep('在这里打字问她，按 **Enter** 发送', part('input'),
                  [TourAction('帮我问', ask('怎么把整片字幕提前半秒？'))],
-                 note='教学里是示范回答：不联网、不花钱。她说完一句，点一下对话框看下一句', show_next=False,
+                 note='教学里是示范回答：不联网、不花钱', show_next=False,
                  interactive=True,
                  enter=remember, done=answered, ready=lambda: chat() is not None, focus=part('input'), host=host),
         TourStep('她要动手时会出现「==帮我做==」：==你按了才会做==', visible('do_button'),
@@ -1021,7 +1026,9 @@ def bunny_steps(w) -> list:
                  ready=lambda: visible('do_button')() is not None, host=host, patience=12000),
         TourStep('要好几步的事，她会在上面列出==步骤清单==，一次讲一步', visible('steps_label'),
                  ready=lambda: visible('steps_label')() is not None, host=host, optional=True),
-        TourStep('这个时钟是「==兔白做过什么==」：她改过的都能逐项撤销', part('log_button'),
+        TourStep('「==以前的==」里有从前的对话，还有「==兔白做过什么==」：她改过的都能逐项撤销' if column else
+                 '这个时钟是「==兔白做过什么==」：她改过的都能逐项撤销',
+                 (lambda: getattr(getattr(chat(), 'thread', None), 'past_button', None)) if column else part('log_button'),
                  ready=lambda: chat() is not None, host=host),
         TourStep('在「设置 → ==兔白权限==」决定她能做多少：只指路、小操作直接做、修改也直接做',
                  note='没填文字 AI 的 Key 时，她只能帮你指出功能在哪里', next_label='完成'),

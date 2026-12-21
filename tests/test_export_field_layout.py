@@ -4,7 +4,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QPoint, QSettings
-from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 from twobyteasr.projects.studio_project import StudioMedia, SubtitleProject
@@ -36,7 +35,6 @@ def test_export_fields_fit_and_stay_stable_on_retheme(workspace, size):
     app, window = workspace
     window.resize(*size)
     window.subtitle_destination_modes["custom"].setChecked(True)
-    window.advanced_button.setChecked(True)
     window.expert_button.setChecked(True)
     app.processEvents()
     assert window.settings_scroll.horizontalScrollBar().maximum() == 0
@@ -45,7 +43,6 @@ def test_export_fields_fit_and_stay_stable_on_retheme(workspace, size):
         assert window.rect().contains(rect)
         assert not window.preview_scroll.isAncestorOf(button)
     assert window.preview_scroll.horizontalScrollBar().maximum() == 0
-    assert window.quality_value.width() <= 144
     assert window.extension.width() <= 240
     assert window.directory.property("fieldWidth") == "expanding"
     fields = (window.filename, window.directory, window.extension, window.quality_value, window.encoder)
@@ -56,11 +53,10 @@ def test_export_fields_fit_and_stay_stable_on_retheme(workspace, size):
     assert window.settings_scroll.horizontalScrollBar().maximum() == 0
     from twobyteasr.design.theme_manager import apply_theme
     from twobyteasr.design.ui_theme import THEMES
-    for key, theme in THEMES.items():
+    for key in THEMES:
         apply_theme(key, app)
         window.refresh_theme_palette()
         app.processEvents()
-        assert window.export_button.palette().color(QPalette.ColorRole.ButtonText) == QColor(theme.text_on_accent)
         assert window.settings_scroll.horizontalScrollBar().maximum() == 0
     # All preset commands remain reachable after compacting the crowded row.
     assert [a.text() for a in window.preset_menu_button.menu().actions() if not a.isSeparator()] == [

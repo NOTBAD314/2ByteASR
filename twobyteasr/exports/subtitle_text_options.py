@@ -30,8 +30,8 @@ class HomeTranscriptLabels(QCheckBox):
         super().showEvent(event)
 
 
-def plain_checkbox(project):
-    check = QCheckBox()
+def plain_checkbox(project, factory=QCheckBox):
+    check = factory()
     bind_text(check, "去除标点（纯文字）")
     check.setChecked(project_mode(project) == MODE_NONE)
     bind_text(check, "仅影响本次导出。保留小数、时间和术语中的必要符号。", property="toolTip")
@@ -48,13 +48,15 @@ def punctuation_override(project, checked):
 class SubtitleTextOptions(QWidget):
     changed = Signal()
 
-    def __init__(self, project):
+    def __init__(self, project, checkbox=QCheckBox, *, sample=True):
+        """``sample=False``: the page shows the files themselves, and may place ``plain`` and ``labels`` elsewhere."""
         super().__init__()
+        self._sample = bool(sample)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         choices = QHBoxLayout()
-        self.plain = plain_checkbox(project)
-        self.labels = QCheckBox()
+        self.plain = plain_checkbox(project, checkbox)
+        self.labels = checkbox()
         bind_text(self.labels, "在合并 TXT 中标注说话人")
         self.labels.setChecked(saved_txt_labels())
         choices.addWidget(self.plain)
@@ -137,8 +139,8 @@ class SubtitleTextOptions(QWidget):
         self.karaoke_row.setVisible("ass" in formats and bool(self._karaoke_ready or self._karaoke_stale))
         active = "txt" in formats and mode in {"combined", "both"}
         self.labels.setEnabled(active)
-        self.preview.setVisible(active)
-        if active:
+        self.preview.setVisible(active and self._sample)
+        if active and self._sample:
             options = self.options(project, formats, mode)
             key = (project.project_id, project.updated_at, selection, options.punctuation_mode,
                    project_mode(project), options.label_combined_txt)

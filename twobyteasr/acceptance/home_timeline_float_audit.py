@@ -88,9 +88,12 @@ def start(window, output):
                     check(f'home footer stays inside original pinned card {percent}/{maximized}',
                           card.isAncestorOf(footer) and card.parentWidget() is window.settings_scroll.viewport()
                           and footer.mapTo(window,QPoint()).y()+footer.height()<window.bottom_bar.mapTo(window,QPoint()).y(),data)
-                    check(f'home full rows {percent}/{maximized}',recent.height()==len(recent.entries)*recent.row_height())
+                    check(f'home full rows {percent}/{maximized}',recent.height()==recent.lines*recent.row_height())
                     paths=[e['path'] for e in recent.entries]
-                    check(f'home no repeated hero {percent}/{maximized}',window.studio_recent_hero.entry.get('path') not in paths and len(paths)==len(set(paths)))
+                    check(f'home no project twice {percent}/{maximized}',len(paths)==len(set(paths)))
+                    # 2026-12-21: the row holds the one on the cover too, with a ring.
+                    check(f'home the ring is on the one the cover shows {percent}/{maximized}',not paths or
+                          [r.entry.get('path') for r in recent.rows if r.isVisible() and r.current]==[window.studio_recent_hero.entry.get('path')])
                     counts=[]
                     for _ in range(5):QTest.qWait(40);counts.append(len(recent.entries))
                     check(f'home row count settles {percent}/{maximized}',len(set(counts))==1,counts)

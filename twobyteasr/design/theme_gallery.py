@@ -1,31 +1,31 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Appearance picker: theme cards that paint a miniature of each interface.
+"""Theme cards: a small picture of the home page in each theme, its name below.
 
-2026-10-14 (user: "下拉列表裡是否可以有更直觀的視覺預覽"): the plain theme
-combo became grouped cards (light / dark / high contrast).  Each card paints
-its own theme's window, sidebar selection, card, input, buttons, status dots
-and timeline, so the choice is made by looking, not by reading names.  The
-card chrome (border, selection ring, text) follows the *active* theme, which
-the settings dialog switches live while a card is chosen.
+2026-10-14 (user: "下拉列表裡是否可以有更直觀的視覺預覽"): the plain theme combo became cards.
+2026-12-20 (user, approved draft): up to five in a row under 兔白, 经典配色, 色卡 and the fifteen from before;
+兔白 and the classics share the first row. Each card paints the header, the drop zone, the workbench frame, the
+three model cards and the main button in the colours the home page really has in that theme.
 
 The gallery keeps the small combo-like API the settings code and audits use
-(``currentData``, ``currentText``, ``findData``, ``setCurrentIndex``).
+(``currentData``, ``currentText``, ``findData``, ``setCurrentIndex``). A theme that is not in the list (the user's
+own picture) leaves every card unchosen.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QGridLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QGridLayout, QLabel, QSizePolicy, QWidget
 
-from .theme_manager import theme_key
-from .ui_theme import (THEME_FAMILIES, ThemeDefinition, blend_hex, ordered_themes, theme_definition,
-                       theme_display_label, theme_family_label)
+from .home_colours import home_colours
+from .theme_manager import theme_decorated, theme_key
+from .ui_theme import (THEME_COLLECTIONS, ThemeDefinition, ordered_themes, theme_collection_label, theme_definition,
+                       theme_display_label)
 from ..app.ui_zoom import px
 from .typography import weighted_font
 
-CARD_MIN_WIDTH = 164
-CARD_GAP = 12
-MAX_COLUMNS = 3
+CARD_MIN_WIDTH = 128
+CARD_GAP = 10
+MAX_COLUMNS = 5
 
 
 def _color(value: str, alpha: int | None = None) -> QColor:
@@ -35,115 +35,44 @@ def _color(value: str, alpha: int | None = None) -> QColor:
     return color
 
 
-def _bar(painter: QPainter, x: float, y: float, width: float, height: float, color: str) -> None:
-    if width <= 0 or height <= 0:
-        return
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(_color(color))
-    painter.drawRoundedRect(QRectF(x, y, width, height), height / 2, height / 2)
-
-
 def paint_theme_miniature(painter: QPainter, rect: QRectF, theme: ThemeDefinition) -> None:
-    """A tiny, faithful sketch of the app in ``theme`` (window, nav, card, timeline)."""
-    from .timeline_theme import timeline_palette
+    """The home page in ``theme``, small: header, drop zone, workbench frame, three model cards, main button."""
+    colours = home_colours(theme, decorated=theme_decorated())
+    unit = rect.height() / 78.0
 
+    def block(x, y, width, height, radius, colour):
+        painter.setBrush(_color(colour))
+        painter.drawRoundedRect(QRectF(rect.left() + x, rect.top() + y, width, height), radius * unit, radius * unit)
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    radius = max(4.0, rect.height() * 0.07)
     clip = QPainterPath()
-    clip.addRoundedRect(rect, radius, radius)
+    clip.addRoundedRect(rect, 9 * unit, 9 * unit)
     painter.setClipPath(clip)
-    painter.fillRect(rect, _color(theme.app_background))
-    w, h = rect.width(), rect.height()
-    x0, y0 = rect.left(), rect.top()
-    unit = h / 100.0
-
-    # Title bar with a brand mark.
-    title_h = 13 * unit
-    painter.fillRect(QRectF(x0, y0, w, title_h), _color(theme.shell))
-    painter.fillRect(QRectF(x0, y0 + title_h - 1, w, 1), _color(theme.shell_border))
-    mark = 5.5 * unit
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(_color(theme.accent))
-    painter.drawRoundedRect(QRectF(x0 + 5 * unit, y0 + (title_h - mark) / 2, mark, mark), 1.5, 1.5)
-    _bar(painter, x0 + 13 * unit, y0 + title_h / 2 - 1.2 * unit, w * 0.16, 2.4 * unit, theme.text_secondary)
-
-    # Sidebar: one selected item (brand wash + accent bar), two quiet ones.
-    side_w = w * 0.21
-    painter.fillRect(QRectF(x0, y0 + title_h, side_w, h - title_h), _color(theme.panel))
-    painter.fillRect(QRectF(x0 + side_w - 1, y0 + title_h, 1, h - title_h), _color(theme.border))
-    item_y = y0 + title_h + 6 * unit
-    for index in range(4):
-        top = item_y + index * 11 * unit
-        if index == 0:
-            painter.setBrush(_color(theme.accent_tint))
-            painter.drawRoundedRect(QRectF(x0 + 3 * unit, top - 2.5 * unit, side_w - 6 * unit, 8 * unit), 2, 2)
-            painter.fillRect(QRectF(x0 + 3 * unit, top - 2.5 * unit, 1.6 * unit, 8 * unit), _color(theme.accent))
-            _bar(painter, x0 + 7 * unit, top, side_w * 0.5, 2.6 * unit, theme.text)
-        else:
-            _bar(painter, x0 + 7 * unit, top, side_w * (0.55 - 0.08 * index), 2.6 * unit, theme.text_muted)
-
-    # Timeline strip with three clips and the playhead.
-    palette = timeline_palette(theme.key)
-    strip_h = 21 * unit
-    strip = QRectF(x0 + side_w, y0 + h - strip_h, w - side_w, strip_h)
-    painter.fillRect(strip, _color(palette.background))
-    painter.fillRect(QRectF(strip.left(), strip.top(), strip.width(), 1), _color(theme.border))
-    clips = ((0.05, 0.27), (0.36, 0.25), (0.66, 0.29))
-    for (start, length), speaker in zip(clips, palette.speaker_accents):
-        clip_rect = QRectF(strip.left() + strip.width() * start, strip.top() + strip_h * 0.28,
-                           strip.width() * length, strip_h * 0.46)
-        speaker_color = QColor(speaker)
-        painter.setBrush(palette.clip_fill(speaker_color))
-        painter.setPen(QPen(palette.clip_border(speaker_color), 1))
-        painter.drawRoundedRect(clip_rect, 2, 2)
-        _bar(painter, clip_rect.left() + 3 * unit, clip_rect.center().y() - 0.9 * unit,
-             clip_rect.width() * 0.5, 1.8 * unit, palette.clip_text)
-    head_x = strip.left() + strip.width() * 0.6
-    painter.setPen(QPen(_color(palette.playhead), max(1.2, 0.9 * unit)))
-    painter.drawLine(QPointF(head_x, strip.top() + 1), QPointF(head_x, strip.bottom()))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(_color(palette.playhead))
-    tip = 2.6 * unit
-    painter.drawPolygon([QPointF(head_x - tip, strip.top() + 1), QPointF(head_x + tip, strip.top() + 1),
-                         QPointF(head_x, strip.top() + 1 + tip * 1.4)])
-
-    # Content card: heading, text lines, status dots, an input and two buttons.
-    left = x0 + side_w + 6 * unit
-    top = y0 + title_h + 6 * unit
-    card = QRectF(left, top, x0 + w - 6 * unit - left, strip.top() - 5 * unit - top)
-    if card.height() > 20 * unit:
-        painter.setBrush(_color(theme.surface))
-        painter.setPen(QPen(_color(theme.border), 1))
-        painter.drawRoundedRect(card, 3.5, 3.5)
-        pad = 5 * unit
-        cx, cy, cw = card.left() + pad, card.top() + pad, card.width() - 2 * pad
-        _bar(painter, cx, cy, cw * 0.42, 3.4 * unit, theme.text)
-        for index, status in enumerate((theme.success, theme.warning, theme.danger)):
-            painter.setBrush(_color(status))
-            dot = 3.6 * unit
-            painter.drawEllipse(QRectF(card.right() - pad - (index + 1) * dot * 1.7, cy - 0.1 * unit, dot, dot))
-        _bar(painter, cx, cy + 7 * unit, cw * 0.7, 2.4 * unit, theme.text_secondary)
-        _bar(painter, cx, cy + 12 * unit, cw * 0.5, 2.4 * unit, theme.text_muted)
-        row_y = card.bottom() - pad - 9 * unit
-        field = QRectF(cx, row_y, cw * 0.46, 9 * unit)
-        painter.setBrush(_color(theme.input_surface))
-        painter.setPen(QPen(_color(theme.border_strong), 1))
-        painter.drawRoundedRect(field, 2, 2)
-        _bar(painter, field.left() + 2.5 * unit, field.center().y() - 0.9 * unit, field.width() * 0.4, 1.8 * unit,
-             theme.text_muted)
-        primary = QRectF(card.right() - pad - cw * 0.24, row_y, cw * 0.24, 9 * unit)
-        painter.setBrush(_color(theme.accent))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawRoundedRect(primary, 2, 2)
-        _bar(painter, primary.left() + primary.width() * 0.25, primary.center().y() - 0.9 * unit,
-             primary.width() * 0.5, 1.8 * unit, theme.text_on_accent)
-        secondary = QRectF(primary.left() - 3 * unit - cw * 0.2, row_y, cw * 0.2, 9 * unit)
-        painter.setBrush(_color(theme.surface_elevated))
-        painter.setPen(QPen(_color(theme.border_strong), 1))
-        painter.drawRoundedRect(secondary, 2, 2)
-        _bar(painter, secondary.left() + secondary.width() * 0.25, secondary.center().y() - 0.9 * unit,
-             secondary.width() * 0.5, 1.8 * unit, theme.text_secondary)
+    painter.fillRect(rect, _color(colours.window))
+    painter.fillRect(QRectF(rect.left(), rect.top(), rect.width(), 11 * unit), _color(colours.header))
+    edge, width = 5 * unit, rect.width()
+    block(edge, 15 * unit, width - 2 * edge, 10 * unit, 3, colours.theme)
+    left = min(49 * unit, width * 0.34)
+    block(edge, 29 * unit, left, 44 * unit, 3.5, colours.work.ground)
+    right = edge * 2 + left
+    block(right, 29 * unit, width - right - edge, 44 * unit, 3.5, colours.work.ground)
+    inner = width - right - 3 * edge
+    tile = (inner - 2 * edge) / 3
+    for index, (ground, _ink) in enumerate((colours.first, colours.second, colours.third)):
+        block(right + edge + index * (tile + edge), 34 * unit, tile, 14 * unit, 3, ground)
+    block(right + edge + inner - 37 * unit, 58 * unit, 37 * unit, 10 * unit, 5, colours.main.face)
+    if theme.collection == "bunny":
+        from .bunny_mascot import bunny_head_pixmap
+        ratio = painter.device().devicePixelRatioF()
+        head = bunny_head_pixmap(round(42 * unit), ratio)
+        if not head.isNull():
+            size = head.deviceIndependentSize()
+            scale = min(1.0, (left - 4 * unit) / size.width())
+            size *= scale
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+            painter.drawPixmap(QRectF(rect.left() + edge + (left - size.width()) / 2, rect.top() + 73 * unit - size.height(),
+                                      size.width(), size.height()), head, QRectF(head.rect()))
     painter.restore()
 
 
@@ -183,11 +112,14 @@ class ThemeCard(QAbstractButton):
         super().keyPressEvent(event)
 
     def _preview_height(self) -> int:
-        return px(100)
+        return px(78)
+
+    def _ring(self) -> int:
+        return px(5)                      # room for the ring round the chosen one
 
     def _name_font(self) -> QFont:
         name_font = QFont(self.font())
-        name_font.setPixelSize(px(14))
+        name_font.setPixelSize(px(13))
         weighted_font(name_font, QFont.Weight.DemiBold)
         return name_font
 
@@ -196,7 +128,7 @@ class ThemeCard(QAbstractButton):
         return round(QFontMetricsF(self._name_font()).height())
 
     def sizeHint(self) -> QSize:
-        return QSize(px(CARD_MIN_WIDTH), self._preview_height() + px(8) + self._text_height() + px(14))
+        return QSize(px(CARD_MIN_WIDTH), 2 * self._ring() + self._preview_height() + px(4) + self._text_height() + px(4))
 
     def minimumSizeHint(self) -> QSize:
         return QSize(px(CARD_MIN_WIDTH - 20), self.sizeHint().height())
@@ -205,53 +137,38 @@ class ThemeCard(QAbstractButton):
         host = theme_definition(theme_key())
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-        outer = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
-        checked, hovered = self.isChecked(), self.underMouse() or self.isDown()
-        fill = blend_hex(host.surface_elevated, host.accent, 0.08) if checked else (
-            host.selected if hovered else host.surface_elevated)
-        edge = host.accent if checked else (host.control_border_hover if hovered else host.border)
-        painter.setPen(QPen(_color(edge), 2.0 if checked else 1.0))
-        painter.setBrush(_color(fill))
-        painter.drawRoundedRect(outer, px(10), px(10))
-        if self.hasFocus() and not checked:
-            painter.setPen(QPen(_color(host.focus), 1.5))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(outer.adjusted(2, 2, -2, -2), px(8), px(8))
-
-        pad = px(8)
-        preview = QRectF(pad, pad, self.width() - 2 * pad, self._preview_height())
+        ring, radius = self._ring(), px(9)
+        preview = QRectF(ring, ring, self.width() - 2 * ring, self._preview_height())
         paint_theme_miniature(painter, preview, self.theme)
-        painter.setPen(QPen(_color(host.border), 1))
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(preview, max(4.0, preview.height() * 0.07), max(4.0, preview.height() * 0.07))
-
-        if checked:  # check badge on the miniature's corner
+        painter.setPen(QPen(_color(host.text, 46), 1))
+        painter.drawRoundedRect(preview.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
+        checked, near = self.isChecked(), self.underMouse() or self.isDown() or self.hasFocus()
+        if checked or near:
+            out = ring - px(1) - 0.5
+            painter.setPen(QPen(_color(host.accent if checked else host.control_border_hover), px(2)))
+            painter.drawRoundedRect(preview.adjusted(-out, -out, out, out), radius + out, radius + out)
+        if checked:                        # a check mark on the miniature's corner
             size = px(20)
-            badge = QRectF(preview.right() - size - px(5), preview.top() + px(5), size, size)
+            badge = QRectF(preview.right() - size - px(4), preview.top() + px(4), size, size)
             painter.setPen(QPen(_color(host.surface_elevated), 2))
             painter.setBrush(_color(host.accent))
             painter.drawEllipse(badge)
             tick = QPainterPath(QPointF(badge.left() + size * 0.28, badge.top() + size * 0.52))
             tick.lineTo(badge.left() + size * 0.44, badge.top() + size * 0.68)
             tick.lineTo(badge.left() + size * 0.73, badge.top() + size * 0.35)
-            pen = QPen(_color(host.text_on_accent), max(1.6, size * 0.11))
-            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-            painter.setPen(pen)
+            painter.setPen(QPen(_color(host.text_on_accent), max(1.6, size * 0.11), Qt.PenStyle.SolidLine,
+                                Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPath(tick)
-
-        text_left = pad + px(2)
-        text_width = self.width() - 2 * text_left
-        name_font = self._name_font()
-        painter.setFont(name_font)
+        font = self._name_font()
+        painter.setFont(font)
         painter.setPen(_color(host.text))
-        name_metrics = QFontMetricsF(name_font)
-        name_top = preview.bottom() + px(8)
-        name = name_metrics.elidedText(self.text(), Qt.TextElideMode.ElideRight, text_width)
-        painter.drawText(QRectF(text_left, name_top, text_width, name_metrics.height()),
-                         int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), name)
+        metrics = QFontMetricsF(font)
+        width = self.width() - 2 * ring
+        painter.drawText(QRectF(ring, preview.bottom() + px(6), width, metrics.height()),
+                         int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                         metrics.elidedText(self.text(), Qt.TextElideMode.ElideRight, width))
 
 
 class ThemeGallery(QWidget):
@@ -264,40 +181,31 @@ class ThemeGallery(QWidget):
     def __init__(self, current_key: str | None = None, parent=None):
         super().__init__(parent)
         self.setObjectName("themeGallery")
-        self._themes = list(ordered_themes())
+        self._themes = [theme for theme in ordered_themes() if theme.collection in dict(THEME_COLLECTIONS)]
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
         self._cards: list[ThemeCard] = []
-        self._sections: list[tuple[str, QLabel, QGridLayout, list[ThemeCard]]] = []
+        self._sections: list[tuple[str, QLabel, list[ThemeCard]]] = []
         self._columns = 0
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(px(10))
-        for family, _labels in THEME_FAMILIES:
-            members = [theme for theme in self._themes if theme.family == family]
-            if not members:
-                continue
-            header = QLabel(theme_family_label(family))
+        self._grid = QGridLayout(self)
+        self._grid.setSizeConstraint(QGridLayout.SizeConstraint.SetNoConstraint)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setHorizontalSpacing(px(CARD_GAP))
+        self._grid.setVerticalSpacing(px(4))
+        for collection, _labels in THEME_COLLECTIONS:
+            header = QLabel(theme_collection_label(collection), self)
             header.setObjectName("themeFamilyTitle")
-            header.setProperty("typography", "meta")
             header.setProperty("i18nUserText", True)  # retranslate_ui owns this text
-            outer.addWidget(header)
-            holder = QWidget()
-            holder.setObjectName("themeFamilyGrid")
-            grid = QGridLayout(holder)
-            grid.setContentsMargins(0, 0, 0, px(6))
-            grid.setHorizontalSpacing(px(CARD_GAP))
-            grid.setVerticalSpacing(px(CARD_GAP))
             cards = []
-            for theme in members:
-                card = ThemeCard(theme, holder)
+            for theme in self._themes:
+                if theme.collection != collection:
+                    continue
+                card = ThemeCard(theme, self)
                 self._group.addButton(card)
                 card.clicked.connect(lambda _checked=False, key=theme.key: self._chosen(key))
                 cards.append(card)
             self._cards.extend(cards)
-            self._sections.append((family, header, grid, cards))
-            outer.addWidget(holder)
-        self._cards.sort(key=lambda card: self._themes.index(card.theme))
+            self._sections.append((collection, header, cards))
         self._relayout(MAX_COLUMNS)
         self.setCurrentKey(current_key or theme_key())
 
@@ -331,7 +239,13 @@ class ThemeGallery(QWidget):
 
     def setCurrentKey(self, key: str) -> None:
         index = self.findData(key)
-        self.setCurrentIndex(index if index >= 0 else 0)
+        if index >= 0:
+            self.setCurrentIndex(index)
+            return
+        self._group.setExclusive(False)      # the user's own picture is not one of the cards
+        for card in self._cards:
+            card.setChecked(False)
+        self._group.setExclusive(True)
 
     def card(self, key: str) -> ThemeCard | None:
         index = self.findData(key)
@@ -370,6 +284,10 @@ class ThemeGallery(QWidget):
         if node is not None and index >= 0:
             node.ensureWidgetVisible(self._cards[index], 0, px(24))
 
+    def minimumSizeHint(self) -> QSize:
+        # Not the grid's own (five cards wide): that would keep it from ever going down to fewer columns.
+        return QSize(px(CARD_MIN_WIDTH), super().minimumSizeHint().height())
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         columns = max(1, min(MAX_COLUMNS, (event.size().width() + px(CARD_GAP)) // (px(CARD_MIN_WIDTH) + px(CARD_GAP))))
@@ -378,17 +296,28 @@ class ThemeGallery(QWidget):
 
     def _relayout(self, columns: int) -> None:
         self._columns = columns
-        for _family, _header, grid, cards in self._sections:
-            for card in cards:
-                grid.removeWidget(card)
+        grid = self._grid
+        while grid.count():
+            grid.takeAt(0)
+        row, shared = 0, None                # shared: (header row, column) next to a short section
+        for _collection, header, cards in self._sections:
+            beside = shared is not None and shared[1] + len(cards) <= columns
+            top, start = shared if beside else (row, 0)
+            header.setContentsMargins(px(5), 0 if top == 0 else px(12), 0, 0)
+            grid.addWidget(header, top, start, 1, len(cards) if beside or len(cards) < columns else columns)
             for index, card in enumerate(cards):
-                grid.addWidget(card, index // columns, index % columns)
-            for column in range(MAX_COLUMNS):
-                grid.setColumnStretch(column, 1 if column < columns else 0)
+                grid.addWidget(card, top + 1 + index // columns, start + index % columns)
+            if not beside:
+                row += 1 + (len(cards) + columns - 1) // columns
+                shared = (top, len(cards)) if len(cards) < columns else None
+            else:
+                shared = None
+        for column in range(MAX_COLUMNS):
+            grid.setColumnStretch(column, 1 if column < columns else 0)
 
     def retranslate_ui(self) -> None:
-        for family, header, _grid, cards in self._sections:
-            header.setText(theme_family_label(family))
+        for collection, header, cards in self._sections:
+            header.setText(theme_collection_label(collection))
             for card in cards:
                 card.retranslate_ui()
         self.languageRefreshed.emit()

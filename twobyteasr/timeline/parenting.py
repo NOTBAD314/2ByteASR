@@ -468,6 +468,14 @@ class Family:
         """A new reference with the parent's pose of this moment as its rest."""
         if parent_id not in self.clips:
             raise KeyError(parent_id)
+        # A newly chosen cutout carries the tracked outline. Stored clip
+        # references keep their original meaning, including legacy projects.
+        if not mask_id:
+            candidates = [row for row in self.effects(parent_id).get('object_masks') or ()
+                          if row.get('use') == 'cutout' and len(row.get('keys') or ()) > 1
+                          and anchor_curves(row)]
+            if len(candidates) == 1:
+                mask_id = candidates[0]['id']
         ref = dict(kind='mask_anchor', clip_id=parent_id, mask_id=mask_id, follow_size=bool(follow_size), rest={}) \
             if mask_id else dict(kind='clip', clip_id=parent_id, rest={})
         link = self._link(ref_of(ref))

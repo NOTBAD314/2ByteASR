@@ -36,20 +36,21 @@ def _close(page, owner):
     owner.close()
 
 
-def test_a_pasted_list_opens_the_import_sheet_previewed_and_import_can_be_undone(tmp_path, monkeypatch):
+def test_a_pasted_list_is_shown_as_words_and_remembering_them_can_be_undone(tmp_path, monkeypatch):
     app, legacy, owner, page = _qt_page(tmp_path, monkeypatch)
     try:
         key = _library(page, app)
         legacy.add_learned_mapping(key, "新海", "新星", origin="手动")
-        app.clipboard().setText("星海, 星孩, 新海\n星环：星还、行环\n时 → 石\n伊夏")
-        page.term_editor.setFocus()
-        QTest.keySequence(page.term_editor, QKeySequence.StandardKey.Paste)
+        app.clipboard().setText("星海（星孩、新海）\n星环：星还、行环\n时 → 石\n伊夏")
+        page.word_box.text.setFocus()
+        QTest.keySequence(page.word_box.text, QKeySequence.StandardKey.Paste)
+        page.word_box.settle()
         app.processEvents()
-        assert page._import_sheet is not None and page.term_editor.text() == ""
-        text = page.import_preview.toPlainText()
-        assert text.startswith("可导入 6") and "冲突 1" in text and "可疑 1" in text
-        assert page.import_risky.isVisibleTo(page) and not page.import_risky.isChecked()
-        page.import_save_button.click()
+        words = {word.target: word for word in page.word_box.found.words}
+        assert set(words) == {"星海", "星环", "石", "伊夏"}
+        assert words["星海"].heard == ["星孩"] and "新星" in words["星海"].note      # 新海 belongs to 新星 already
+        assert (words["石"].state, words["石"].on) == ("risky", False)
+        page.word_box.remember_button.click()
         app.processEvents()
         stored = _stored(legacy, key)
         assert {("星海", "星海"), ("星孩", "星海"), ("星环", "星环"), ("伊夏", "伊夏")} <= stored
@@ -62,22 +63,27 @@ def test_a_pasted_list_opens_the_import_sheet_previewed_and_import_can_be_undone
         _close(page, owner)
 
 
-def test_risky_rows_are_imported_only_when_ticked(tmp_path, monkeypatch):
+def test_risky_words_are_remembered_only_when_ticked(tmp_path, monkeypatch):
     app, legacy, owner, page = _qt_page(tmp_path, monkeypatch)
     try:
         key = _library(page, app, "测试可疑导入")
         page.open_import_with_text("时 → 石\n一下=伊夏\n骨龙")
         app.processEvents()
-        assert "可疑 2" in page.import_preview.toPlainText()
-        page.import_risky.setChecked(True)
-        page.import_save_button.click()
+        words = page.word_box.found.words
+        assert [(word.target, word.state, word.on) for word in words] == \
+            [("石", "risky", False), ("伊夏", "risky", False), ("骨龙", "new", True)]
+        for index, word in enumerate(words):
+            if word.state == "risky":
+                QTest.mouseClick(page.word_box.chips, Qt.MouseButton.LeftButton,
+                                 pos=page.word_box.chips.chip_rect(index).center().toPoint())
+        page.word_box.remember_button.click()
         app.processEvents()
         assert {("时", "石"), ("一下", "伊夏"), ("骨龙", "骨龙")} <= _stored(legacy, key)
     finally:
         _close(page, owner)
 
 
-def test_a_file_dropped_on_the_page_opens_the_import_sheet_with_it(tmp_path, monkeypatch):
+def test_a_file_dropped_anywhere_on_the_page_is_read_into_the_box(tmp_path, monkeypatch):
     app, legacy, owner, page = _qt_page(tmp_path, monkeypatch)
     try:
         _library(page, app, "测试拖入")
@@ -89,13 +95,12 @@ def test_a_file_dropped_on_the_page_opens_the_import_sheet_with_it(tmp_path, mon
                            Qt.KeyboardModifier.NoModifier)
         page.dropEvent(event)
         app.processEvents()
-        assert page._import_sheet is not None and "星海" in page.import_editor.toPlainText()
-        assert "list.csv" in page.import_sources.info.text()
+        assert [(word.target, word.heard) for word in page.word_box.found.words] == [("星海", ["星孩"])]
     finally:
         _close(page, owner)
 
 
-def test_batch_delete_has_undo_and_the_suspicious_sheet_deletes_or_disables(tmp_path, monkeypatch):
+def test_batch_delete_has_undo_and_odd_words_are_asked_about(tmp_path, monkeypatch):
     app, legacy, owner, page = _qt_page(tmp_path, monkeypatch)
     try:
         key = _library(page, app, "测试批删")
@@ -116,31 +121,17 @@ def test_batch_delete_has_undo_and_the_suspicious_sheet_deletes_or_disables(tmp_
         page.term_undo_button.click()
         app.processEvents()
         assert {("古龙", "骨龙"), ("米亚", "蜜雅")} <= _stored(legacy, key)
-        # 可疑词条: 伊夏 (alias 一下), 石 (one character), 然后 (everyday word)
-        page._refresh_suspicious_chip()
-        assert not page.suspicious_chip.isHidden() and page.suspicious_chip.label.text().startswith("3")
-        page.show_suspicious_terms()
-        names = [page.suspicious_list.item(i).data(Qt.ItemDataRole.UserRole)[1]
-                 for i in range(page.suspicious_list.count())]
-        assert sorted(names) == sorted(["伊夏", "石", "然后"])
-        for i in range(page.suspicious_list.count()):           # keep 然后 out of this one
-            item = page.suspicious_list.item(i)
-            if item.data(Qt.ItemDataRole.UserRole)[1] == "然后":
-                item.setCheckState(Qt.CheckState.Unchecked)
-        page.suspicious_disable.click()
+        # 2026-12-21: 伊夏 (heard as 一下), 石 (one character), 然后 (everyday word) wait for a nod
+        assert page._odd_waiting == 3 and page.nod_strip.isVisibleTo(page)
+        page.nod_button.click()
         app.processEvents()
-        rows = legacy.learned_mappings_for_game(key)
-        assert all(row["correction_enabled"] is False for row in rows if row["to"] in {"伊夏", "石"})
-        assert all(row.get("correction_enabled", True) for row in rows if row["to"] == "然后")
-        page._refresh_suspicious_chip()
-        assert page.suspicious_chip.label.text().startswith("1")              # disabled ones no longer count
-        page.term_undo_button.click()
-        app.processEvents()
-        assert all(row.get("correction_enabled", True) for row in legacy.learned_mappings_for_game(key))
-        page.show_suspicious_terms()
-        page.suspicious_delete.click()
-        app.processEvents()
-        assert {to for _f, to in _stored(legacy, key)} == {"骨龙", "蜜雅"}
+        assert sorted(one.word for one in page.ask_page.questions) == sorted(["伊夏", "石", "然后"])
+        while page.ask_page.question is not None:
+            want = page.ask_page.question.word == "然后"
+            (page.ask_page.yes_button if want else page.ask_page.no_button).click()
+            app.processEvents()
+        assert {to for _f, to in _stored(legacy, key)} == {"骨龙", "蜜雅", "然后"}
+        assert not page._odd_waiting                                      # 然后 is kept: never asked again
         page.term_undo_button.click()
         app.processEvents()
         assert {to for _f, to in _stored(legacy, key)} == {"伊夏", "石", "骨龙", "蜜雅", "然后"}

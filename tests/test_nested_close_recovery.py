@@ -35,7 +35,10 @@ def test_close_writes_edits_before_drawing(monkeypatch, error):
     main._refresh_video_transform_panel = lambda: None
     main._sync_video_compositor = lambda *_: None
     main.timeline = SimpleNamespace(playhead_ms=0)
-    win.page = SimpleNamespace(project=inner, close_page=lambda: None, save_state=QLabel())
+    win.page = SimpleNamespace(project=inner, close_page=lambda: None, save_state=QLabel(), session=SimpleNamespace(generation=1),
+                               project_path="copy", _nested_work_path="copy")
+    win._parent_project, win._parent_generation = project, None      # what the window checks before it writes back
+    win._child_project, win._child_generation, win._child_id = inner, 1, inner.project_id
     win.sequence_id, win.finished, win.ready = sid, False, True
     main._nested_editors = {sid: win}
     win.show()

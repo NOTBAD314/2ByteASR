@@ -197,6 +197,25 @@ def _clean_model_region(alpha, points, box, previous):
         main = int(overlap.argmax())
     else:
         main = max(plus, key=areas.__getitem__)
+    if len(areas) == 2 and not points and box is None:
+        # One island has no competitors. Preserve its entire connected soft fringe
+        # and use the same hole fill rule as the multi-component path.
+        try:
+            from scipy.ndimage import label
+        except ImportError:
+            pass
+        else:
+            support, count = label(alpha > 0, np.ones((3, 3), bool))
+            if count == 1:
+                holes, count = label(labels == 0, np.ones((3, 3), bool))
+                if count <= 1 and (not count or holes[0].any() or holes[-1].any()
+                                   or holes[:, 0].any() or holes[:, -1].any()):
+                    return alpha.copy()
+                fill = np.bincount(holes.ravel()) <= max(16, min(128, .01 * areas[1]))
+                fill[0] = False
+                for border in (holes[0], holes[-1], holes[:, 0], holes[:, -1]):
+                    fill[border] = False
+                return np.where(fill[holes], np.uint8(255), alpha)
     if main:
         keep[main] = True
         ys, xs = np.nonzero(labels == main)
@@ -213,7 +232,12 @@ def _clean_model_region(alpha, points, box, previous):
                 (areas[candidates]>=max(6,areas[main]*.001)) & (strong[candidates]>=.75*areas[candidates])]
             if options.size:
                 radius = min(6,max(2,round(.04*max(np.ptp(xs),np.ptp(ys)))))
-                nearby = np.asarray(Image.fromarray(previous).filter(ImageFilter.MaxFilter(2*radius+1)))>=128
+                try:
+                    from scipy.ndimage import maximum_filter
+                except ImportError:
+                    nearby = np.asarray(Image.fromarray(previous).filter(ImageFilter.MaxFilter(2*radius+1)))>=128
+                else:
+                    nearby = maximum_filter(previous >= 128, size=2*radius+1)
                 votes = np.bincount(labels[nearby],minlength=len(areas))
                 for label in options[votes[options]>=.55*areas[options]]:
                     yy,xx = np.nonzero(labels==label)
@@ -713,9 +737,12 @@ class Frame:
     rgb: np.ndarray
     duration_ms: int = 1
     alpha: np.ndarray | None = None     # how opaque each pixel is, when some are not: for the canvas, nothing else reads it
+    proxy: bool = False   # A transient UI thumbnail cannot become an editing frame.
 
 
 class _DeferredFrame:
+    alpha = None  # Tracking asks for RGB only. The progress overlay also accepts ordinary Frame.
+
     def __init__(self, ms, duration_ms, convert):
         self.ms, self.duration_ms, self._convert = ms, duration_ms, convert
 
@@ -1329,13 +1356,15 @@ def propagate(source, ms, mask, direction, low, high, *, cancel=lambda:False,
         source = VideoFrames(source.path, source.max_side)
         source.hardware = hardware_decode_pays(source.path)
     cache = None
+    # Keep the requested stride in the identity even after adapting it to source FPS.
+    requested_step = step
     if (use_sam2 and isinstance(source, VideoFrames) and (on_frame is None or on_reuse is not None)
             and sam2_engine.status() == 'ready'):
         from ..runtime_paths import get_runtime_paths
         folder = get_runtime_paths().cache_root / 'object-mask'
         def identity():
-            return mask_track_cache.run_id(source,ms,mask,direction,low,high,step,
-                                           light or sam2_engine.model_path(),sam2_engine.worker_script())
+            return mask_track_cache.run_id(source,ms,mask,direction,low,high,requested_step,
+                                           light or sam2_engine.model_path(),sam2_engine.worker_script(), profile=profile)
         try:
             cache = identity()
         except OSError:
@@ -1396,11 +1425,33 @@ def propagate(source, ms, mask, direction, low, high, *, cancel=lambda:False,
             span[3] = max(span[3], frame.ms+frame.duration_ms)
             interrupted = on_frame is not None and on_frame(frame,key) is False
             return not interrupted
-        result = _propagate(source, anchor, first, seed, manual, mask, directions, low, high, cancel, progress,
-                            observed, additions, lost, restart, lambda: tracker, lambda: backend, step)
-        from dataclasses import replace
-        result = replace(result, step=step)
+        result = None
+        if (profile == 'standard' and requested_step == 1 and tracker is not None and type(source) is VideoFrames
+                and source.max_side == 1080 and (on_frame is None or on_reuse is not None)):
+            from .mask_stream_host import accelerated
+            import logging
+            engine.stream_metrics = []
+            try:
+                engine.start()
+                if getattr(engine, 'stream_supported', False):
+                    engine.tracking_label = expected
+                    result = accelerated(engine, source, anchor, seed, manual, mask, directions, low, high,
+                                         cancel, progress, observed, additions, step, expected)
+            except (RuntimeError, OSError, ValueError, AttributeError) as exc:
+                logging.getLogger(__name__).warning('NVDEC tracking unavailable: %s', exc)
+                engine.stream_metrics.append(dict(error=str(exc)))
+                if additions:
+                    return Tracking(tuple(sorted(additions, key=lambda k:k.ms)),(),bool(cancel()),expected,
+                                    (f'显卡追踪中断，已保留可用轮廓：{exc}',),span[2])
+        if result is None:
+            if profile == 'standard' and type(source) is VideoFrames:
+                cache = None  # a compatibility fallback is not a successful NVDEC session
+            result = _propagate(source, anchor, first, seed, manual, mask, directions, low, high, cancel, progress,
+                                observed, additions, lost, restart, lambda: tracker, lambda: backend, step)
+            from dataclasses import replace
+            result = replace(result, step=step)
         if tracker is not None and tracker.fell_back:
+            from dataclasses import replace
             result = replace(result,backend=sam2_engine.LABEL+' · 轻模型回退')
         if cache and result.backend == expected and anchor.ms == ms and result.keys and not result.stops and not result.lost and not result.cancelled and not interrupted and tracker is not None:
             try:

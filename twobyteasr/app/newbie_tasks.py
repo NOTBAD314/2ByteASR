@@ -36,7 +36,7 @@ TASKS = (
     Task('try_line', '用「试一句」看词库怎么改', '术语库 →「试一句」', 'terms'),
     Task('ask_bunny', '问兔白一个问题', '顶栏「问问兔白」', 'bunny'),
     Task('speakers', '在说话人管理里改名或合并', '工作台工具栏「说话人管理」', 'speakers'),
-    Task('translate', '翻译一次字幕', '工作台「翻译所选」，或首页「字幕显示」选双语', 'ai'),
+    Task('translate', '翻译一次字幕', '工作台「翻译所选」，或首页「字幕语言与输出」选双语', 'ai'),
     Task('cut_video', '在播放头切开一次视频', '工作台：播放头放好按 Ctrl+K', 'cut'),
     Task('render', '压制一段带字幕的视频', '工作台「导出音视频」（Ctrl+Shift+E）', 'render'),
     # 2026-12-10: the 章节向导 (ticked when it writes chapters).
@@ -53,10 +53,18 @@ def _practising() -> bool:
     return tour is not None and tour.live > 0
 
 
+watchers: list = []            # called with the key each time, ticked before or not (film_guide)
+
+
 def mark(key: str) -> bool:
     """The person just did ``key`` for real: tick it (once). True when newly ticked."""
     if key not in BY_KEY or _practising():
         return False
+    for told in list(watchers):
+        try:
+            told(key)
+        except Exception:  # noqa: BLE001 - a hint must never break what the person was doing
+            pass
     try:
         from . import onboarding
         state = onboarding.load_state()

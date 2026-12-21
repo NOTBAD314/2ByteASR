@@ -38,7 +38,7 @@ TINT_NAMES = dict(red='红', blue='蓝')
 TINT_ALPHA = 95
 # Tracking writes one contour key every N frames; the frames between are interpolated.
 TRACK_STEPS = (1, 'standard', 5)
-TRACK_REFRESH_MS = 120
+TRACK_REFRESH_MS = 190
 _quit_hooked = False
 
 
@@ -675,6 +675,7 @@ class MaskCanvas(QWidget):
         self.hover = self.pen_handle = None
         self.box = None
         self.fresh_pick = False
+        self.drag_op = self.pending_op = ''
         self.waiting_box = False
         self.draft_alpha = None
         self.drag_timer = QTimer(self, singleShot=True, interval=32)
@@ -723,6 +724,7 @@ class MaskCanvas(QWidget):
         self.start = self.end = self.draft_alpha = None
         self.knots.clear()
         self.hover = self.pen_handle = None
+        self.drag_op = self.pending_op = ''
         self.waiting_box = False
         if prompts:
             self.points.clear()
@@ -815,6 +817,9 @@ class MaskCanvas(QWidget):
         pos = self.normalized(event.position())
         if pos is None:
             return
+        if ai and self.owner.selection_waiting() and self.owner._combining_box:
+            self.owner.message('请等当前加减选完成再调整。')
+            return
         self.setFocus()
         tool = self.owner.tool
         if tool == 'pen':
@@ -830,7 +835,14 @@ class MaskCanvas(QWidget):
                         self.start = self.end = pos
                         self.owner.defer_paint()
                         return
-        subtract = event.button() == Qt.RightButton      # 2026-12-06: Alt switches the shape now
+        self.drag_op = ''
+        if tool in ('box', 'rect', 'ellipse') and event.button() == Qt.LeftButton:
+            mods = event.modifiers()
+            self.drag_op = ('subtract' if mods & Qt.AltModifier else 'add' if mods & Qt.ShiftModifier else '')
+            if self.drag_op and self.owner.selection_waiting():
+                self.owner.message('请等上一次框选完成后再加减。')
+                return
+        subtract = event.button() == Qt.RightButton
         if ai and (subtract or tool in ('positive', 'negative')):
             if subtract and not (self.owner.current() or self.box or self.points):
                 self.owner.message('先用左键点选或拖框，再减去杂物。')
@@ -898,6 +910,7 @@ class MaskCanvas(QWidget):
             return
         if event.button() != Qt.LeftButton or self.start is None:
             return
+        operation, self.drag_op = self.drag_op, ''
         start = self.start
         finish = self.normalized(event.position(), True) or start
         self.start = self.end = None
@@ -911,12 +924,14 @@ class MaskCanvas(QWidget):
             self.hover = start
             self.knots.append((*start, 2*start[0]-finish[0], 2*start[1]-finish[1], *finish))
         elif tool == 'box' and self._near(start, event.position(), radius=5):
-            self.point_click(finish, event.position(), True)
+            self.point_click(finish, event.position(), operation != 'subtract')
         elif min(abs(finish[0]-start[0]), abs(finish[1]-start[1])) > .002:
             if tool == 'box':
                 # A new box is a new selection: ± points left from the previous one would bend it.
                 self.points.clear()
                 self.box = (*start, *finish)
+                self.pending_op = operation
+                self.owner._combining_box = bool(operation)
                 if self.owner.frame is None:
                     self.waiting_box = True
                     self.owner.message('正在读取暂停帧，框选将在就绪后开始。')
@@ -924,7 +939,7 @@ class MaskCanvas(QWidget):
                 else:
                     self.owner.segment()
             elif tool in ('rect', 'ellipse'):
-                self.owner.commit_shape(Shape.box(tool, (*start, *finish)))
+                self.owner.commit_shape(Shape.box(tool, (*start, *finish)), operation=operation)
         self.owner.defer_paint()
 
     def close_pen(self):
@@ -997,6 +1012,7 @@ class MaskController(QObject):
         self._seek_debounce = QTimer(self, singleShot=True, interval=12)
         self._seek_debounce.timeout.connect(self._next_frame)
         self.seg_epoch = 0
+        self._combining_box = False
         self._extract_after_track = None
         self.tracking = self.cancel = None
         self.live_frame = self.track_span = self._contours = self._guide_state = None
@@ -1393,6 +1409,7 @@ class MaskController(QObject):
         self._work('frame', request, read)
 
     def discard_input(self, paint=True):
+        self._combining_box = False
         self.seg_epoch += 1
         self.seg_queue = None
         if self.canvas:
@@ -1418,9 +1435,9 @@ class MaskController(QObject):
         if self.panel:
             self.panel.controls[tool].setChecked(True)
         self.defer_paint()
-        box = '左键点选物体或拖框，左键加选，右键减选；再拖一个框就是重选。Alt 换形状。'
+        box = '拖框重画，Shift 加选，Alt 减选。左键加点，右键减点。轻按 Alt 换形状。'
         self.message({'pen':'点击落锚，拖动拉切线；点击起点、右键、双击或 Enter 闭合。退格撤点，Esc 退出。', 'positive':'左键加选，右键减选；点击锚点可移除。',
-                      'negative':'点击多选的地方减去，点击锚点可移除。', 'box':box}.get(tool, '在画面上拖出形状；已有蒙版时，只替换当前帧。'))
+                      'negative':'点击多选的地方减去，点击锚点可移除。', 'box':box}.get(tool, '拖框重画当前帧，Shift 加选，Alt 减选。轻按 Alt 换形状。'))
 
     def select(self, key):
         if key != self.selected:
@@ -1461,7 +1478,7 @@ class MaskController(QObject):
         self.reflect()
         self.defer_paint()
 
-    def commit_shape(self, shape, *, prompts=None):
+    def commit_shape(self, shape, *, prompts=None, operation=''):
         if not self.editable():
             return
         mask = self.current()
@@ -1475,12 +1492,26 @@ class MaskController(QObject):
         if mask and mask.range_locked and not mask.active_at(stamp):
             self.message('当前帧在蒙版范围外；请先调整 In / Out。')
             return
+        if operation:
+            if not mask or not mask.active_at(stamp):
+                if operation == 'subtract':
+                    self.message('当前帧没有可以减去的选区。')
+                    return
+            else:
+                # Compose the raw alpha once. Feather, expand and invert remain editable.
+                size = self.frame.rgb.shape[1::-1]
+                old = mask.alpha(stamp, size, styled=False)
+                new = mask_raster(shape, size)
+                shape = Shape.bitmap(np.maximum(old, new) if operation == 'add'
+                                     else np.minimum(old, 255 - new))
+                prompts = None
         value = (mask.with_keys([Key(stamp, shape, prompts=prompts)], frame_duration=duration) if mask else
                  replace(ObjectMask.new(stamp,shape,stamp+duration), **self.defaults))
         if mask is None and prompts is not None:
             value = replace(value, keys=(replace(value.keys[0], prompts=prompts),))
         self._write(value, '手修蒙版关键帧' if mask else '新建对象蒙版')
         self.message(f'已保存素材 {stamp} ms 的手动关键帧。' + self._unused_note(value))
+        return True
 
     @staticmethod
     def _unused_note(mask):
@@ -1705,7 +1736,8 @@ class MaskController(QObject):
         points, box = self.canvas.pixel_prompts()
         mask = self.current()
         prior = None
-        if mask and not self.canvas.fresh_pick and mask.active_at(self.frame.ms):
+        operation, self.canvas.pending_op = self.canvas.pending_op, ''
+        if not operation and mask and not self.canvas.fresh_pick and mask.active_at(self.frame.ms):
             prior = mask.alpha(self.frame.ms, self.frame.rgb.shape[1::-1], styled=False)
         remembered = self._saved_prompts() is not None
         if box is None and prior is not None and (not remembered or not any(p[2] for p in points)):
@@ -1720,7 +1752,7 @@ class MaskController(QObject):
         if not box and not any(point[2] for point in points):
             self.message('先给一个前景正点或框，再添加背景负点。')
             return
-        self.seg_queue = ((self.seg_epoch, self.target_token, self.selected), self.frame.rgb, points, box, prior)
+        self.seg_queue = ((self.seg_epoch, self.target_token, self.selected, operation), self.frame.rgb, points, box, prior)
         if self.panel is not None:
             self.panel.engine_offer.offer()
         self._watch_wait()
@@ -1853,7 +1885,8 @@ class MaskController(QObject):
             # 2026-12-08: an object that leaves the picture or is cut away from no longer ends the run.
             self.message(f'目标暂时不在画面，继续往后找（最多 20 秒）· 已到素材 {stamp} ms（序列 {timeline} ms）· 已写 {count} 个轮廓')
         else:
-            self.message(f'正在追踪 · 已到素材 {stamp} ms（序列 {timeline} ms）· 已写 {count} 个轮廓（每 {self._track_step} 帧）'
+            cadence = 'NVDEC · 运动补帧' if getattr(frame, 'proxy', False) else f'每 {self._track_step} 帧'
+            self.message(f'正在追踪 · 已到素材 {stamp} ms（序列 {timeline} ms）· 已写 {count} 个轮廓（{cadence}）'
                          f' · {speed:.1f} 倍速 · 素材 {self.track_span[0]}–{self.track_span[1]} ms')
         self.tracking_changed.emit()
 
@@ -2006,11 +2039,19 @@ class MaskController(QObject):
             self._next_frame()
         elif kind == 'segment':
             self.seg_job = None
-            if token == (self.seg_epoch, self.target_token, self.selected) and self.opened:
+            if token[:3] == (self.seg_epoch, self.target_token, self.selected) and self.opened:
+                self._combining_box = False
                 self.canvas.draft_alpha = None
                 if result is not None and np.any(result.alpha):
                     inputs = self.canvas.box, tuple(self.canvas.points)
-                    self.commit_shape(Shape.bitmap(result.alpha), prompts=inputs)
+                    operation = token[3]
+                    if operation:
+                        self.canvas.box = None
+                        self.canvas.points.clear()
+                    if not self.commit_shape(Shape.bitmap(result.alpha), prompts=inputs, operation=operation):
+                        self.defer_paint()
+                        self._next_segment()
+                        return
                     self.canvas.fresh_pick = False
                     self.message('轮廓已保存 · '+('本地颜色分割' if result.backend == 'local' else result.backend)
                                  + self._unused_note(self.current()))
@@ -2068,10 +2109,13 @@ class MaskController(QObject):
             if timeline is not None:
                 timeline = min(timeline, clip.timeline_out_ms-1)
                 self.paused_edit_ms = timeline
+                if getattr(self.frame, 'proxy', False):
+                    self.frame = self.desired = None
                 self.page._seek(timeline/1000)
                 self.page.timeline.set_playhead(timeline)
                 self.refresh()
-                if last_frame and last_frame.ms == final_stamp: self.frame = last_frame
+                if last_frame and last_frame.ms == final_stamp and not getattr(last_frame,'proxy',False):
+                    self.frame = last_frame
             detail = ('已暂停，可手修本帧后续追' if result.cancelled else
                       '；'.join(result.stops) if result.stops else
                       '目标失踪于素材 ' + ', '.join(map(str, result.lost)) + ' ms' if result.lost else
@@ -2358,6 +2402,17 @@ class MaskController(QObject):
             painter.setPen(QPen(QColor('#49e9d0'), 1.5, Qt.DashLine))
             if canvas.start and canvas.end:
                 bounds = QRectF(placed(canvas.start), placed(canvas.end)).normalized()
+                if canvas.drag_op:
+                    painter.save()
+                    at = placed(canvas.end) + QPointF(12, -12)
+                    painter.setPen(Qt.NoPen)
+                    painter.setBrush(QColor('#075b49' if canvas.drag_op == 'add' else '#992d32'))
+                    painter.drawEllipse(at, 9., 9.)
+                    painter.setPen(QPen(Qt.white, 2))
+                    painter.drawLine(at-QPointF(5, 0), at+QPointF(5, 0))
+                    if canvas.drag_op == 'add':
+                        painter.drawLine(at-QPointF(0, 5), at+QPointF(0, 5))
+                    painter.restore()
                 if self.tool == 'ellipse':
                     painter.drawEllipse(bounds)
                 elif self.tool == 'pen':

@@ -346,14 +346,21 @@ class TimelineSelectionMixin:
                 painter.drawLine(QPointF(c.x()-h+shift*h,c.y()+row*h),QPointF(c.x()+h*.6+shift*h,c.y()+row*h))
         painter.restore()
 
+    def _selection_tracks(self, kind):
+        from .timeline_lane_target import painting_snapshot
+        snapshot = painting_snapshot(self._clip_drag)
+        if snapshot:
+            return snapshot[0 if kind == 'video' else 1]
+        return self.project.video_tracks if kind == 'video' else self.project.audio_tracks
+
     def _selection_items(self, selection=None):
         if not self.project:
             return []
         from ..timeline.studio_clip_edit import video_track_locked
         result = []
         for kind, tracks, rectangles in (
-            ('video', self.project.video_tracks, self._video_track_rects),
-            ('audio', self.project.audio_tracks, self._audio_track_rects),
+            ('video', self._selection_tracks('video'), self._video_track_rects),
+            ('audio', self._selection_tracks('audio'), self._audio_track_rects),
         ):
             selected = getattr(selection, kind + '_ids') if selection is not None else None
             if selected is not None and not selected:
@@ -425,7 +432,7 @@ class TimelineSelectionMixin:
         """
         from .media_clip_folder import clip_outline
         flush_left = flush_right = False
-        tracks = self.project.video_tracks if kind == 'video' else self.project.audio_tracks
+        tracks = self._selection_tracks(kind)
         for track in tracks:
             clip = next((item for item in track.clips if item.id == key), None)
             if clip is None:

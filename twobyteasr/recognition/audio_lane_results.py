@@ -313,7 +313,8 @@ def combine_lane_results(snapshot: dict, outputs: list, target, *, job_id: str, 
     save_project(combined, target)
     reference = committed_result_reference(load_project(target), target)
     media = str(original.media.path or "")
-    register_recent_project(target, source_media=media, cue_count=len(combined.cues))
+    if not snapshot.get("merge_in_studio"):
+        register_recent_project(target, source_media=media, cue_count=len(combined.cues))
     _forget_recent([Path(path) for _run, path in outputs], studio_settings_path())
     return reference
 

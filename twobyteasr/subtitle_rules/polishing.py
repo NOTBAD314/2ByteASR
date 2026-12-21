@@ -1853,7 +1853,10 @@ def call_correction_api(
 
     # 2026-11-18: a batch whose answers keep missing the contract is halved once before it
     # falls back (smaller answers are copied more faithfully); truncation may go deeper.
-    split_limit = (structured_split_limit() if last_category in TRUNCATION_SPLIT_CATEGORIES
+    # 2026-12-20: 'request_too_large' comes from a server whose model was loaded with a small
+    # context (LM Studio, llama.cpp); 断句 already halves such a batch.
+    split_limit = (STRUCTURED_SPLIT_MAX_DEPTH if last_category == 'request_too_large'
+                   else structured_split_limit() if last_category in TRUNCATION_SPLIT_CATEGORIES
                    else min(structured_split_limit(), FORMAT_SPLIT_MAX_DEPTH)
                    if last_category in FORMAT_SPLIT_CATEGORIES else 0)
     from ..providers.adaptive_chunks import format_isolation_for

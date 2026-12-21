@@ -26,6 +26,34 @@ def _check(cancelled):
         raise InterruptedError('镜头检测已取消')
 
 
+def _decode_threads(stream):
+    """Frame-parallel decoding with bounded reference surfaces and UI headroom."""
+    import os
+    pixels = stream.width * stream.height
+    if stream.codec_context.name not in {"h264", "hevc", "av1"} or pixels < 1280 * 720:
+        return 4
+    # Keep the same decoder and every frame (even 1-frame flashes). Avoid
+    # multiplying UHD buffers by the full logical CPU count.
+    cap = max(4, min(28, 28 * 1920 * 1080 // pixels))
+    cpus = os.cpu_count() or 6
+    normal = max(1, min(cap, cpus - 2))
+    # H.264 reference dependencies block many worker threads. A deeper
+    # libavcodec frame queue lets ready macroblock rows run while references
+    # complete, without seeking across GOPs or changing the decode policy.
+    # Limit the extra surfaces to long 8-bit HD streams on roomy machines.
+    if (cpus >= 24 and pixels <= 1920 * 1080 and stream.codec_context.name == 'h264'
+            and stream.codec_context.pix_fmt == 'yuv420p'
+            and (stream.frames >= 1800 or (not stream.frames and stream.duration
+                                           and stream.time_base and stream.duration * stream.time_base >= 30))):
+        try:
+            import psutil
+            if psutil.virtual_memory().available >= 6 * 1024**3:
+                return min(64, 2 * cpus)
+        except (ImportError, OSError):
+            pass
+    return normal
+
+
 def _decode(path, sensitivity, cancelled, progress):
     import av
     import numpy as np
@@ -55,7 +83,7 @@ def _decode(path, sensitivity, cancelled, progress):
             raise ValueError('素材没有视频轨道')
         stream = media.streams.video[0]
         stream.thread_type = 'AUTO'
-        stream.thread_count = 4
+        stream.thread_count = _decode_threads(stream)
         duration = (float(stream.duration * stream.time_base)*1000 if stream.duration
                     else (media.duration or 0)/1000)
         for frame in media.decode(stream):
@@ -97,7 +125,15 @@ def _decode(path, sensitivity, cancelled, progress):
                 # Mean pixel difference plus a global colour shift. A camera
                 # pan may change many pixels without changing the whole palette.
                 delta = image - prior
-                score = min(1., float((np.abs(delta).mean() + np.abs(delta.mean(axis=(0,1))).mean()*.6)/255))
+                pixel = np.abs(delta).mean()
+                # |mean(delta)| <= mean(|delta|) per channel. Even a global
+                # shift cannot reach the threshold on most adjacent frames.
+                # Keep the full history for the next A-B-A flash comparison.
+                if pixel * 1.6 < sensitivity * 255 - 1e-9:
+                    history.append(image)
+                    continue
+                shift = np.abs(delta.mean(axis=(0, 1))).mean()
+                score = min(1., float((pixel + shift * .6) / 255))
                 if score >= sensitivity:
                     span = index-events[-1][1] if events and events[-1][0] == 'cut' else 0
                     if (white is None and 1 <= span <= 3 and len(history) > span and

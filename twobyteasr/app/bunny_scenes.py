@@ -393,7 +393,7 @@ class SceneErrands:
     def _may_talk(self) -> bool:
         chat, puck = self.chat, self.puck
         try:
-            return (puck is not None and not puck.docked and chat.collapsed and self.window.isVisible()
+            return (puck is not None and not puck.docked and (chat.collapsed or chat.nest.open) and self.window.isVisible()
                     and not self.window.isMinimized() and not chat.busy)
         except RuntimeError:
             return False

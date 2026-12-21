@@ -107,7 +107,7 @@ def start(window,output):
             window.resize(1600,950);window.show()
             def hub_ready():
                 p=window.built_page('studio')
-                return p is not None and p.studio_empty.isVisible() and bool(getattr(p,'_hub_card_widgets',()))
+                return p is not None and p.studio_empty.isVisible() and bool(p.project_shelf.shelf.rowCount())
             measure('library_cold_first_screen',lambda:window.open_studio_project(mode='hub'),hub_ready)
             page=window.built_page('studio');wait(lambda:not getattr(page,'_hub_scan_pending',False),300)
             pause(500);resources('library_cold');_capture(window,out/'library.png')

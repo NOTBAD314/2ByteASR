@@ -67,7 +67,11 @@ def test_wrapped_actual_toolbar_parent_minimum_and_splitter_resize_roundtrip(tmp
             theme_manager.apply_application_theme(app,theme)
             shell.setStyleSheet(build_studio_qss(theme_definition(theme)))
             current=inspect('narrow-'+theme)
-            assert all(w.font().pixelSize()==13 for w in page._timeline_command_groups[3])
+            # The transport group: 13 px; the time itself 15 and the length after it 12 (2026-12-20, toolbar layout 甲).
+            transport=page._timeline_command_groups[3]
+            assert page.play_button in transport and page.timecode_input in transport
+            sizes=[(w.objectName(),w.font().pixelSize()) for w in transport]
+            assert all(size=={'timelineTimecodeInput':15,'timelineDuration':12}.get(name,13) for name,size in sizes),sizes
             assert current['bar'][1]>=narrow['bar'][1]
         shell.resize(2048,1105)
         restored=inspect('wide-restored')

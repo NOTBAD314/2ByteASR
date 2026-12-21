@@ -41,7 +41,7 @@ MAX_STATES = 1500
 MASK_USES = {'replace', 'cover', 'grade', 'foreground'}
 CURVES = {'position_x', 'position_y', 'scale_x', 'scale_y', 'rotation', 'anchor_x', 'anchor_y'}
 EFFECT_KEYS = {'video_keyframes', 'object_masks', 'blendMode', 'chromaKey', 'nestedSequence'}
-KERNELS = ('nv12_to_bgra', 'blend_mask', 'spans', 'composite', 'chroma_420')
+KERNELS = ('nv12_to_bgra', 'blend_mask', 'shape_over', 'spans', 'composite', 'chroma_420')
 _failed = {}
 
 
@@ -84,9 +84,15 @@ def eligible(job, graph, ffmpeg):
     if shows(normalized(graph.get('canvas_background'))) or graph.get('chapter_bar') or graph.get('clip_transitions'):
         raise Unsupported('project')
     clips = [c for t in graph.get('video_tracks', ()) for c in t['clips']]
+    overlays = []
     if len(clips) != 1:
-        raise Unsupported('clips')
-    clip = clips[0]
+        from .cuda_shape_layers import stack
+        parts = stack(graph, settings.width or graph['width'], settings.height or graph['height'])
+        if not parts:
+            raise Unsupported('clips')
+        clip, overlays = parts
+    else:
+        clip = clips[0]
     effects = clip.get('effects') or {}
     curves = effects.get('video_keyframes') or {}
     transform = _transform(clip)
@@ -107,7 +113,9 @@ def eligible(job, graph, ffmpeg):
         if len({key.shape for key in mask.keys}) != 1:
             raise Unsupported('mask')        # a moving mask: drawn per frame on the CPU route
         masks.append(mask)
-    if not (curves or transform != _DEFAULTS or masks):
+    if overlays and masks:
+        raise Unsupported('shape_mask')
+    if not (curves or transform != _DEFAULTS or masks or overlays):
         raise Unsupported('effects')
     asset = next((a for a in graph['media_pool'] if a['asset_id'] == clip['asset_id']), None)
     if not asset:
@@ -140,7 +148,7 @@ def eligible(job, graph, ffmpeg):
         raise Unsupported('colour')          # BT.709 limited range (the tables and coefficients here)
     count = int(-(-duration * rate // 1))
     return dict(path=str(path), identity=(stat.st_size, stat.st_mtime_ns), width=width, height=height,
-                rate=rate, start=start, offset=offset, count=count, clip=clip, masks=masks,
+                rate=rate, start=start, offset=offset, count=count, clip=clip, masks=masks, overlays=overlays,
                 color_signature=signature)
 
 
@@ -855,6 +863,8 @@ class Lane:
         self.pump, self.first, self.last = pump, first, last
         driver, buffers, spec = pump.driver, pump.buffers, pump.spec
         w, h = spec['width'], spec['height']
+        from .cuda_shape_layers import Overlay
+        self.overlays = [Overlay(self, clip) for clip in spec.get('overlays', ())]
         self.stream = driver.stream()
         self.bgra = buffers.alloc(w * h * 4)
         self.scratch_u = buffers.alloc(w * h)
@@ -936,7 +946,7 @@ class Lane:
         h = pump.spec['height']
         source_ms = float(source * 1000)
         edits = tuple(i for i, item in enumerate(pump.edits) if item[0].active_at(source_ms))
-        key = (picture, edits)
+        key = (picture, edits, index if self.overlays else None)
         if self.prepared != key:
             if self.calls is None:
                 self.calls = self._calls(pump.load_tables(picture))
@@ -947,6 +957,10 @@ class Lane:
             convert.run()
             for i in edits:
                 self.calls['edits'][i].run()
+            if self.overlays:
+                clock = pump.spec['start'] + Fraction(index) / pump.spec['rate']
+                for overlay in self.overlays:
+                    overlay.draw(clock)
             self.prepared = key
         w = pump.spec['width']
         setup, fdx, fdy = placement(local, matrix, w, h, w, h)

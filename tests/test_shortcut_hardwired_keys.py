@@ -10,6 +10,7 @@ empty-timeline undo hints, the timeline's selected-gap hints, the audio track
 menu, the pronoun tip on review card 1 and the interface zoom toast.
 """
 import os
+from types import SimpleNamespace
 import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -205,6 +206,7 @@ def test_start_button_tooltip_keeps_the_rebound_key(qapp, store):
     window.start_button = QPushButton(window)
     window.start_hint = QLabel(window)
     window.readiness_chips_layout = QHBoxLayout()
+    window.action_bar = SimpleNamespace(chips=[], fit_chips=lambda: None)
     window._ui_language = "zh"
     window.media_paths = ["clip.mp4"]
     window._choose_media = lambda: None

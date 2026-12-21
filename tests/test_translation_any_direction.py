@@ -58,11 +58,11 @@ def test_targets_are_every_other_language_of_the_source():
 
 def test_chinese_targets_keep_their_prompts_and_versions():
     """Japanese/English -> Chinese records and caches stay valid."""
-    assert st.prompt_version_for("ja") == st.prompt_version_for("ja", "zh-Hant") == "ja-zh-subtitle-v1"
-    assert st.prompt_version_for("en", "zh-Hans") == "en-zh-subtitle-v1"
-    assert st.prompt_version_for("zh", "ko") == "zh-ko-subtitle-v1"
-    assert st.prompt_version_for("ja", "en") == "ja-en-subtitle-v1"
-    assert st.prompt_version_for("", "ko") == "ja-ko-subtitle-v1"
+    assert st.prompt_version_for("ja") == st.prompt_version_for("ja", "zh-Hant") == "ja-zh-subtitle-v2"
+    assert st.prompt_version_for("en", "zh-Hans") == "en-zh-subtitle-v2"
+    assert st.prompt_version_for("zh", "ko") == "zh-ko-subtitle-v2"
+    assert st.prompt_version_for("ja", "en") == "ja-en-subtitle-v2"
+    assert st.prompt_version_for("", "ko") == "ja-ko-subtitle-v2"
 
 
 def test_generic_prompt_names_the_pair_and_keys_the_glossary_by_language():
@@ -73,7 +73,7 @@ def test_generic_prompt_names_the_pair_and_keys_the_glossary_by_language():
     system, payload = messages[0]["content"], json.loads(messages[1]["content"])
     assert "Chinese game live-stream" in system and "Korean" in system and "Hangul" in system
     assert payload["task"] == "Chinese subtitles -> Korean subtitles" and payload["target"] == "ko"
-    assert payload["prompt_version"] == "zh-ko-subtitle-v1"
+    assert payload["prompt_version"] == "zh-ko-subtitle-v2"
     assert payload["glossary"] == [{"zh": "技能", "ko": "스킬"}]          # only terms in this batch
     japanese = st.build_messages(batch, target="zh-Hant", source_language="ja")
     assert "日语游戏实况" in japanese[0]["content"] and "繁體" in japanese[0]["content"]
@@ -108,11 +108,11 @@ def test_chinese_project_translates_into_korean_and_records_the_pair(tmp_path):
     provider = FakeProvider()
     result = st.translate(project, None, provider, target="ko")
     assert len(result.translations) == 4 and not result.failed
-    assert result.prompt_version == "zh-ko-subtitle-v1"     # was the ja->zh version for every pair
+    assert result.prompt_version == "zh-ko-subtitle-v2"     # was the ja->zh version for every pair
     st.apply_translation_result(project, result)
     records = project.generation_metadata["translation_records"]
     assert records["target"] == "ko"
-    assert {record["prompt_version"] for record in records["records"].values()} == {"zh-ko-subtitle-v1"}
+    assert {record["prompt_version"] for record in records["records"].values()} == {"zh-ko-subtitle-v2"}
     assert st.status_counts(project, target="ko")["done"] == 4
     assert st.status_counts(project, target="en")["needs_update"] == 4    # another target is not current
 

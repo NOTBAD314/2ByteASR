@@ -3,8 +3,10 @@
 User (2026-11-14): 「问问兔白」 moves out of the 说明 menu into its own button
 beside 设置, in an eye-catching colour; they picked draft A — a terracotta pill
 with 兔白's face that softly "breathes" (a halo grows and fades every 2.6 s).
-The colour is fixed, not the theme accent, so it stands out in every theme.
 Compact headers show the face alone.
+
+2026-12-20 (the new looks): the pill wears the window's own colour. The header is one strong
+colour now and the other places to go are pale, so this one still stands out, in every theme.
 """
 from __future__ import annotations
 
@@ -12,17 +14,15 @@ from PySide6.QtCore import QEasingCurve, QElapsedTimer, QRectF, QSize, Qt, QTime
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap, QRegion
 from PySide6.QtWidgets import QPushButton, QSizePolicy
 
+from ..design.home_colours import home_colours
+from .home_paint import brighter
+
 BREATH_MS = 2600
 BREATH_FRAME_MS = 40
 # 兔白's heights to prepare ahead: the chat card (BunnyChat.MASCOT_HEIGHT), the save question and
 # the recovery question. Plain numbers so this button never imports the big chat module.
 PREWARM_HEIGHTS = (150, 66, 70)
 
-FILL = '#c4532c'
-FILL_HOVER = '#d0603a'
-FILL_PRESSED = '#a8441f'
-LIP = '#8f3a1d'
-RING = '#ffd9c7'
 HALO = 7          # px the halo grows past the pill
 FACE = 30
 
@@ -130,23 +130,24 @@ class AskBunnyButton(QPushButton):
         radius = pill.height() / 2
         # Breathing halo.
         spread = HALO * self._phase
-        halo = QColor(FILL)
+        look = home_colours().ask
+        halo = QColor(look.face)
         halo.setAlphaF(.45 * (1. - self._phase))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(halo)
         painter.drawRoundedRect(pill.adjusted(-spread, -spread, spread, spread), radius + spread, radius + spread)
-        key=(self.size(),self.devicePixelRatioF(),self.text(),self.font().key(),down,self.underMouse(),self.hasFocus())
+        key=(self.size(),self.devicePixelRatioF(),self.text(),self.font().key(),down,self.underMouse(),self.hasFocus(),look)
         if key!=getattr(self,'_body_key',None):
             dpr=key[1]
             picture=QPixmap(self.size()*dpr)
             picture.setDevicePixelRatio(dpr)
             picture.fill(Qt.transparent)
-            self._draw_body(picture,pill,down,lift,radius)
+            self._draw_body(picture,pill,down,lift,radius,look)
             self._body_key,self._body=key,picture
         painter.drawPixmap(0,0,self._body)
         painter.end()
 
-    def _draw_body(self,picture,pill,down,lift,radius):
+    def _draw_body(self,picture,pill,down,lift,radius,look):
         from ..design.bunny_mascot import bunny_face_pixmap
         painter=QPainter(picture)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -154,19 +155,19 @@ class AskBunnyButton(QPushButton):
         painter.setPen(Qt.NoPen)
         # 3 px lip under the pill, the pill on it.
         if not down:
-            painter.setBrush(QColor(LIP))
+            painter.setBrush(QColor(look.side))
             painter.drawRoundedRect(pill.translated(0, 3), radius, radius)
         body = pill.translated(0, lift + (2 if down else 0))
-        painter.setBrush(QColor(FILL_PRESSED if down else FILL_HOVER if self.underMouse() else FILL))
+        painter.setBrush(QColor(look.face if down or not self.underMouse() else brighter(look.face)))
         painter.drawRoundedRect(body, radius, radius)
         if self.hasFocus():
-            painter.setPen(QPen(QColor('#ffffff'), 2))
+            painter.setPen(QPen(QColor(look.ink), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(body.adjusted(2, 2, -2, -2), radius - 2, radius - 2)
         # 兔白's face in a light ring.
         face = QRectF(body.left() + 5, body.center().y() - FACE / 2, FACE, FACE)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(RING))
+        painter.setBrush(QColor(look.icon))
         painter.drawEllipse(face.adjusted(-2, -2, 2, 2))
         painter.setBrush(QColor('#ffffff'))
         painter.drawEllipse(face)
@@ -179,7 +180,7 @@ class AskBunnyButton(QPushButton):
         painter.restore()
         if self.text():
             painter.setFont(self._font())
-            painter.setPen(QColor('#ffffff'))
+            painter.setPen(QColor(look.ink))
             painter.drawText(QRectF(face.right() + 8, body.top(), body.right() - face.right() - 8, body.height()),
                              Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
         painter.end()

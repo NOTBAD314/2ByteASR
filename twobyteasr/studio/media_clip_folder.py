@@ -198,6 +198,25 @@ def paint_video_card(painter: QPainter, shape: ClipShape, colors: MediaColors) -
     painter.drawPath(shape.path())
 
 
+def paint_shape_card(painter: QPainter, shape: ClipShape, palette: TimelinePalette, selected: bool) -> None:
+    """Opaque violet card with a contrasting keyline, including at thumbnail widths."""
+    body = shape.body
+    gradient = QLinearGradient(body.topLeft(), body.bottomLeft())
+    gradient.setColorAt(0, QColor("#574397" if palette.dark else "#4b3988"))
+    gradient.setColorAt(1, QColor("#9980dc" if palette.dark else "#8065c3"))
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.fillPath(shape.path(), gradient)
+    if body.width() >= 3:
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor("#d4c4ff" if palette.dark else "#483776"), 1))
+        painter.drawPath(shape.path(-0.5))
+    if selected and body.width() >= 7:
+        painter.setPen(QPen(QColor("#ffffff"), 1))
+        painter.drawPath(shape.path(-2.75))
+    painter.restore()
+
+
 def paint_video_card_finish(painter: QPainter, shape: ClipShape, colors: MediaColors,
                             palette: TimelinePalette, selected: bool) -> None:
     """Bottom source line and (if selected) the outline."""

@@ -358,16 +358,16 @@ def test_partial_failure_is_retried_once_in_a_smaller_batch():
     def flaky(payload, call_no):
         items = FakeProvider.translate_all(payload, call_no)["items"]
         if call_no == 1:
-            items = [item for item in items if item["id"] != "c3"]  # missing once
+            items = [item for item in items if item["id"] != "c2"]  # missing once, the lines around it in place
         return {"items": items}
 
     provider = FakeProvider(flaky)
     result = run(project, provider, max_items=4)
     assert not result.failed and len(result.translations) == len(JA)
     sizes = [len(call["payload"]["output_ids"]) for call in provider.calls]
-    assert sizes[:2] == [4, 1] and provider.calls[1]["payload"]["output_ids"] == ["c3"]
+    assert sizes[:2] == [4, 1] and provider.calls[1]["payload"]["output_ids"] == ["c2"]
     retry_context = {line["id"] for line in provider.calls[1]["payload"]["lines"] if not line["translate"]}
-    assert {"c2", "c4"} <= retry_context
+    assert {"c1", "c3"} <= retry_context
     assert result.requests == len(provider.calls)
 
 

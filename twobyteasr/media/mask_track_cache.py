@@ -12,7 +12,7 @@ from ..timeline.object_masks import Key, Shape
 MAX_BYTES = 128 << 20
 
 
-def run_id(source, anchor, mask, direction, low, high, step, model, worker):
+def run_id(source, anchor, mask, direction, low, high, step, model, worker, *, profile='standard'):
     def identity(path):
         path = Path(path).resolve(strict=True)
         stat = path.stat()
@@ -20,7 +20,9 @@ def run_id(source, anchor, mask, direction, low, high, step, model, worker):
     n = bisect_left(mask.keys, anchor, key=lambda k:k.ms)
     neighbours = mask.keys[n:n+1] if n < len(mask.keys) and mask.keys[n].ms == anchor else mask.keys[max(n-1,0):n+1]
     keys = [(k.ms,k.ease,k.shape.to_dict()) for k in mask.keys if k.manual or k in neighbours]
-    signature = (9,identity(source.path),source.max_side,identity(model),identity(worker),
+    helpers = [identity(p) for name in ('mask_motion_cuda.py','mask_nvdec.py','mask_stream.py')
+               if (p := Path(worker).with_name(name)).is_file()] if profile=='standard' else []
+    signature = (13,profile,helpers,identity(source.path),source.max_side,identity(model),identity(worker),
                  anchor,direction,low,high,step,keys)
     return hashlib.sha256(json.dumps(signature, separators=(',',':')).encode()).hexdigest()
 

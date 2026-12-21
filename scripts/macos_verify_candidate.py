@@ -59,6 +59,14 @@ def main(argv=None):
         if not all(result[label]['passed'] for label in ('direct','finder')):
             raise RuntimeError('Normal installed startup failed')
         run([sys.executable,ROOT/'scripts/verify_blank_project_macos.py','--app',app,'--output',out/'blank-project'],timeout=240)
+        run([sys.executable,ROOT/'scripts/macos_caret_split_smoke.py','--app',app,'--output',out/'caret-split'],timeout=660)
+        run([sys.executable,ROOT/'scripts/macos_glossary_worker_smoke.py','--app',app,
+             '--output',out/'glossary-worker'],timeout=150)
+        result['glossary_worker']=json.loads((out/'glossary-worker/result.json').read_text('utf8'))['passed']
+        for scenario in ('stable-captions', 'speaker-board', 'bunny-scenes'):
+            run([sys.executable,ROOT/'scripts/macos_caption_policy_smoke.py','--app',app,
+                 '--scenario',scenario,'--output',out/scenario],timeout=720)
+        run([sys.executable,ROOT/'scripts/macos_edit_save_smoke.py','--app',app,'--output',out/'edit-save'],timeout=840)
         run([app/'Contents/MacOS/2ByteASR','--macos-media-smoke',out/'native-media-smoke'],timeout=120)
         run([sys.executable,ROOT/'scripts/macos_renderer_smoke.py','--app',app,'--output',out/'renderer-smoke'],timeout=660)
         audio=out/'speech.wav'
@@ -66,6 +74,8 @@ def main(argv=None):
              '今天测试兔白字幕。字幕可以编辑，剪切后保存工程，最后导出视频。'])
         run([sys.executable,ROOT/'scripts/macos_desktop_smoke.py','--app',app,'--runtime',out/'unused-build-runtime',
              '--fresh-runtime','--audio',audio,'--output',out/'desktop-flow'],timeout=2100)
+        run([sys.executable,ROOT/'scripts/macos_verify_installed_seal.py','--app',app,
+             '--receipt',args.receipt,'--output',out/'build/installed-seal.json'],timeout=240)
         result['passed']=True
     except Exception:
         result['error']=traceback.format_exc()

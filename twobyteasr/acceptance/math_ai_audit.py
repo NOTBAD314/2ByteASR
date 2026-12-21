@@ -1,7 +1,7 @@
 """Real-window check: AI features keep math formulas; a term library's note to AI (2026-10-16, ADR 0124 stage 1B).
 
 Runs in the real application on a private desktop with isolated data, only loopback connections, no paid call
-(``scripts/verify_math_ai_headed.py``). In the 术语库 page it writes a library's 「给 AI 的说明」 from the
+(``scripts/verify_math_ai_headed.py``). In the 术语库 page it writes a library's 「写给 AI 的说明」 from the
 math example and reopens it; then, with an OpenAI-compatible stand-in on 127.0.0.1 saved as the AI service,
 it runs 查找替换 「按当前词库生成 AI 校对预览」 and 「AI 清理」 and 字幕翻译 on a project whose math switch is on,
 and checks every request the stand-in received: formulas only as ⟦Fn⟧, the formula rule and the user's note
@@ -230,7 +230,7 @@ def start(window, out):
     def run():
         try:
             library = spec['library']
-            # ---- 术语库页: 「给 AI 的说明」 ------------------------------------------
+            # ---- 术语库页: 「写给 AI 的说明」 ------------------------------------------
             window._manage_terms()
             pump(.8)
             page = window.term_library_page._ensure_library()
@@ -240,8 +240,8 @@ def start(window, out):
             QTest.mouseClick(page.more_button, Qt.MouseButton.LeftButton)  # 2026-10-17: the 「⋯」 menu
             pump(.3)
             button = page.ai_note_button
-            check('术语库页 has the 「给 AI 的说明」 button for the selected library',
-                  button.isVisible() and button.isEnabled() and button.text() == '给 AI 的说明', button.text())
+            check('术语库页 has the 「写给 AI 的说明」 button for the selected library',
+                  button.isVisible() and button.isEnabled() and button.text() == '写给 AI 的说明', button.text())
             QTest.mouseClick(button, Qt.MouseButton.LeftButton)
             wait(lambda: getattr(page, '_ai_note_sheet', None) is not None and page._ai_note_sheet.isVisible(), 10)
             sheet = page._ai_note_sheet
@@ -257,7 +257,7 @@ def start(window, out):
             QTest.mouseClick(save_button, Qt.MouseButton.LeftButton)
             pump(1.0)
             check('saving writes the note and marks the button',
-                  legacy.learned_content_note(library) == template and button.text() == '给 AI 的说明（已写）',
+                  legacy.learned_content_note(library) == template and button.text() == '写给 AI 的说明（已写）',
                   dict(button=button.text()))
             capture('ai-note-saved')
             QTest.mouseClick(button, Qt.MouseButton.LeftButton)

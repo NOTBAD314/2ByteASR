@@ -78,6 +78,7 @@ class _ProviderRuntime:
     ))
     failure_count: int = 0
     circuit_open_until: float = 0.0
+    circuit_reason: str = ""
     probe_lock: Any = field(default_factory=threading.Lock)
     login_lock: Any = field(default_factory=threading.Lock)
     executable_identity: Any = None
@@ -635,6 +636,23 @@ class ProviderService:
             return self._runtimes.setdefault(key, runtime)
 
     @staticmethod
+    def _settle_circuit(runtime: _ProviderRuntime) -> None:
+        """The pause is over: the next request may try again.
+
+        2026-12-20: DEGRADED used to outlive the pause, so after three failures every later
+        request was refused without being sent until the app was restarted. ``failure_count``
+        stays: one more failure starts the next pause at once, one success clears it.
+        """
+        if runtime.health.state is ProviderHealthState.DEGRADED and time.monotonic() >= runtime.circuit_open_until:
+            runtime.health = ProviderHealth(ProviderHealthState.UNKNOWN, '暂停已结束，等待下一次请求。', 0.0,
+                                            runtime.health.models)
+
+    @staticmethod
+    def _paused_message(runtime: _ProviderRuntime) -> str:
+        message = 'AI 服务连续失败，先暂停发送，稍后可以再试。'
+        return message + '最后一次的原因：' + runtime.circuit_reason if runtime.circuit_reason else message
+
+    @staticmethod
     def _health_from_status(status: ProviderStatus) -> ProviderHealthState:
         if getattr(status, 'category', '') == 'upgrade_required':
             return ProviderHealthState.UPGRADE_REQUIRED
@@ -741,10 +759,11 @@ class ProviderService:
                 ProviderHealthState.UNAVAILABLE, runtime.configuration_error, now_mono,
             )
             return runtime.health
+        self._settle_circuit(runtime)
         if runtime.circuit_open_until > now_mono:
             return ProviderHealth(
                 ProviderHealthState.DEGRADED,
-                "Provider 连续失败，暂时停止请求；请稍后重试。",
+                self._paused_message(runtime),
                 runtime.health.checked_monotonic,
                 runtime.health.models,
             )
@@ -1087,6 +1106,7 @@ class ProviderService:
         if failure_scope is not None:
             failure_scope[0].raise_if_rejected(*failure_scope[1:])
         started = time.monotonic()
+        self._settle_circuit(runtime)
         health = runtime.health
         policy = request.kwargs.get("_timeout_policy")
         design_operation = request.kwargs.get('operation_kind') is not None
@@ -1203,6 +1223,7 @@ class ProviderService:
                     raise AIProviderError('AI 请求已取消，丢弃迟到结果。', category='cancelled')
                 runtime.failure_count = 0
                 runtime.circuit_open_until = 0.0
+                runtime.circuit_reason = ""
                 runtime.health = ProviderHealth(
                     ProviderHealthState.READY,
                     "Provider 请求成功",
@@ -1297,6 +1318,8 @@ class ProviderService:
             "first_response_timeout", "idle_timeout",
             "empty_response", "format_mismatch", "parse_failure", "text_mutation_rejected",
             "request_too_large", "payload_too_large", "transport_length", "permission_denied",
+            # HTTP 400/404/422: the service answered, this one request is wrong (2026-12-20).
+            "request_rejected", "reasoning_parameter_incompatible", "unsupported_parameters",
             "unsupported_search",
             "upgrade_required",
             "unknown_model", "model_unavailable", "configuration_error",
@@ -1304,9 +1327,10 @@ class ProviderService:
             runtime.failure_count += 1
             if runtime.failure_count >= self._circuit_failures:
                 runtime.circuit_open_until = time.monotonic() + self._circuit_seconds
+                runtime.circuit_reason = str(redact_diagnostics(str(last_error)))[:300]
                 runtime.health = ProviderHealth(
                     ProviderHealthState.DEGRADED,
-                    "Provider 连续失败，circuit 已打开。",
+                    self._paused_message(runtime),
                     time.monotonic(),
                 )
         total_ms = (time.monotonic() - started) * 1000.0

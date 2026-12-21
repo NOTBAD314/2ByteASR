@@ -9,6 +9,7 @@ def start(owner, output):
     from PySide6.QtWidgets import QApplication
     from .blank_project_audit import _capture
     from .studio_acceptance_audit import require
+    from .glossary_page_steps import open_ai_menu
     from ..providers.provider_diagnostics import redact_diagnostics
     output=Path(output);app=QApplication.instance()
     app.setQuitOnLastWindowClosed(False)
@@ -46,7 +47,7 @@ def start(owner, output):
                 check('approved official provider exists',selected>=0)
                 page.ai_service_combo.setCurrentIndex(selected)
                 page.ai_model_combo.setCurrentText('deepseek-v4-pro')
-                QTest.mouseClick(page.ai_menu_button,Qt.MouseButton.LeftButton)  # 2026-10-17: 「AI 更新 ▾」 menu
+                open_ai_menu(page);QTest.qWait(300)
                 check('one direct full-build button',page.ai_full_button.text()=='从零整理一整个词库' and page.ai_full_button.menu() is None)
                 check('conservative numeric label',owner.prefer_arabic_numbers.text()=='数字规范化')
                 manager=page._ensure_task_manager();state['manager']=manager

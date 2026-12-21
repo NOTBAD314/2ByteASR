@@ -30,8 +30,7 @@ from PySide6.QtWidgets import (
 from ..projects.studio_project import project_library_root, studio_settings_path
 from ..diagnostics.build_identity import about_build_text
 from ..design.studio_theme import StudioComboBox, apply_secondary_surface_theme
-from ..design.theme_manager import apply_theme, available_themes, theme_key
-from ..design.ui_theme import DEFAULT_THEME_KEY, theme_display_label
+from ..design.theme_manager import theme_key
 
 from ..i18n import bind_text, tr
 from ..diagnostics.navigation_timing import timed as navigation_timed
@@ -504,8 +503,6 @@ def open_application_settings(
     if root_edit.text().strip() and Path(root_edit.text().strip()).expanduser() != Path(previous_root).expanduser():
         if callable(refresh_library):
             refresh_library()
-    if dialog.section_built('外观'):   # otherwise the theme was neither previewed nor changed
-        apply_theme(str(dialog.theme_gallery.currentData() or DEFAULT_THEME_KEY), QApplication.instance())
     dialog.deleteLater()
     owner._application_settings_dialog = None
     if faces_changed:

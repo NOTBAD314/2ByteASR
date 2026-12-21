@@ -1,4 +1,6 @@
 """GUI command adopts a private worker plan after its revision guard passes."""
+import sys
+
 from PySide6.QtGui import QUndoCommand
 from ..timeline.studio_commands import SetCuesPresentationCommand
 
@@ -12,6 +14,10 @@ class PreparedPresentationCommand(SetCuesPresentationCommand):
         self.before_effects=plan['before_effects'];self.after_effects=plan['effects']
         self.before_style_recipes=plan['before_recipes'];self.after_style_recipes=plan['recipes']
         self.changed=changed;self.merge_enabled=False
+        # Adopt the prepared snapshots without copying them on the GUI thread.
+        # Like a normal manual edit, redo and undo invalidate the preview epoch.
+        self.saved_generations = {}
+        self.error = ''
         self.group_changed=plan.get('group_changed',False)
         self.group_command=None
         if self.group_changed:
@@ -19,7 +25,14 @@ class PreparedPresentationCommand(SetCuesPresentationCommand):
             self.group_command=GroupTransformCommand(project,plan['group_after'])
 
     def redo(self):
-        self._combined(False)
+        """An error raised in here is only printed by Qt, which then keeps the command: the page said "applied" while
+        the transaction had put everything back. Obsolete, the command leaves the stack; ``error`` tells the page."""
+        try:
+            self._combined(False)
+        except Exception as exc:  # noqa: BLE001 - reported by whoever pushed the command
+            self.error = f'{type(exc).__name__}: {exc}'
+            self.setObsolete(True)
+            sys.excepthook(*sys.exc_info())
 
     def undo(self):
         self._combined(True)

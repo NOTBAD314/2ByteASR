@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QObject, Signal, Qt
+from PySide6.QtCore import QObject, QPoint, Signal, Qt
 from PySide6.QtWidgets import QWidget
 from PySide6.QtTest import QTest
 
@@ -14,6 +14,7 @@ import twobyteasr.projects.studio_project as studio_project
 import twobyteasr.studio.studio_project_flow as studio_project_flow
 import twobyteasr.studio.studio_ui as studio_ui
 from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject, save_project
+from twobyteasr.studio.hub_shelf import ShelfView
 from twobyteasr.studio.studio_hub import StudioHubMixin
 from twobyteasr.studio.studio_sentence_refine_ui import StudioSentenceRefineMixin
 from twobyteasr.studio.studio_review_ui import StudioReviewMixin
@@ -182,19 +183,38 @@ def test_recent_cards_real_mouse_click_open_five_projects(
     page = SubtitleStudioPage()
     monkeypatch.setattr(page.video, "load", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(page, "_generate_waveform", lambda *_args, **_kwargs: None)
+    # 2026-12-20: the cards are painted by the shelf (one list), so the mouse goes to the list at the
+    # card's place. With the details showing (a window this wide) a click chooses the project and a
+    # double click opens it.
+    page.resize(1500, 950)
+    page.show()
     page.show_project_hub()
     app.processEvents()
+    view = page.project_shelf
+    assert not view.click_opens and page.shelf_detail.isVisible()
+
+    def card(path):
+        row = view.shelf.row_of(str(path))
+        assert row >= 0, (path, view.shown())
+        cell = view.visualRect(view.shelf.index(row))
+        assert view.viewport().rect().contains(cell), "the card is not on screen"
+        return QPoint(cell.center().x(), cell.top() + 60)
 
     for expected in projects:
-        cards = page.findChildren(studio_ui.QToolButton, "recentProjectCard")
-        card = next(item for item in cards if str(expected) in item.toolTip())
-        QTest.mouseClick(card, Qt.MouseButton.LeftButton, pos=card.rect().center())
+        point = card(expected)
+        QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+        assert page.project is None and page._project_view_state != "open"
+        assert view.choice() == page.shelf_detail.target == str(expected)
+        assert card(expected) == point      # nothing moved under the pointer between the two clicks
+        QTest.mouseDClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+        QTest.mouseRelease(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
         app.processEvents()
         assert page._project_view_state == "open"
         assert page.project_path == expected
         assert page.project is not None
         page.show_project_hub()
         app.processEvents()
+        assert page.project is None
     page.close_page()
 
 
@@ -246,10 +266,12 @@ def test_missing_project_card_prioritizes_project_status(
     page = SubtitleStudioPage()
     page.show_project_hub()
     app.processEvents()
-    card = page.findChild(studio_ui.QToolButton, "recentProjectCard")
-    assert card is not None
-    assert "工程文件已移动" in card.text()
-    assert "素材离线" not in card.text()
+    # 2026-12-20: the card is painted by the shelf; ``shown()`` says what its state tag reads.
+    cards = page.project_shelf.shown()
+    assert cards
+    card = cards[0]
+    assert "工程文件已移动" in card["status"]
+    assert "素材离线" not in card["status"]
     page.close_page()
 
 
@@ -262,10 +284,16 @@ def test_project_hub_uses_one_searchable_scrollable_library(tmp_path, monkeypatc
     page.show_project_hub()
     app.processEvents()
     assert not hasattr(page, "recent_projects_host")
-    assert page.project_library_scroll.widgetResizable()
-    assert page.project_search.placeholderText() == "搜索工程..."
+    # 2026-12-20: the one library is the shelf, a list that scrolls by itself (before: a scroll area
+    # round a grid of card widgets, 24 apart; the cards' gap is now the shelf's own painting).
+    view = page.project_library_scroll
+    assert view is page.project_shelf and isinstance(view, ShelfView)
+    assert page.studio_empty.findChildren(ShelfView) == [view]
+    assert view.verticalScrollMode() == view.ScrollMode.ScrollPerPixel
+    assert view.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+    assert page.project_search.placeholderText() == "搜索工程名、素材名…"
     assert page.project_sort.currentData() == "recent"
-    assert page.all_projects_layout.horizontalSpacing() == 24
+    assert [page.project_sort.itemData(index) for index in range(page.project_sort.count())] == ["recent", "created", "name"]
     page.close_page()
 
 

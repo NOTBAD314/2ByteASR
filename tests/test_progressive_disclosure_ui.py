@@ -128,9 +128,7 @@ def test_settings_two_column_hides_advanced_by_default():
     import subtitle_core as legacy
 
     win = MainWindow([], legacy, object(), None)
-    assert win.settings_left_column is not None
-    assert win.settings_right_column is not None
-    # 识别方案 = 三张角色卡（不再是文本表格）
+    # 推荐搭配下面 = 三张角色卡
     assert set(win.recognition_plan.cards) == {"primary", "timeline", "review"}
     for card in win.recognition_plan.cards.values():
         assert card.model_label.text()

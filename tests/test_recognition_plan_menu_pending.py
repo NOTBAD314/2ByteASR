@@ -67,7 +67,7 @@ def fresh_install(monkeypatch):
     ("en", ("api", "qwen_aligner", "off"), "moss_pro_qwen"),      # 云端识别, other languages: Qwen3 对齐
     ("auto", ("moss", "local", "local"), "quality"),              # 本地识别: all three to download
     ("ja", ("moss", "qwen_aligner", "local"), "japanese"),
-    ("en", ("moss", "qwen_aligner", "local"), "english"),
+    ("en", ("moss", "qwen_aligner", "local"), "foreign_local"),
 ])
 def test_plan_menu_names_the_chosen_plan_while_its_models_download(fresh_install, spoken, backends, plan):
     home = Home(spoken)
@@ -79,7 +79,8 @@ def test_plan_menu_names_the_chosen_plan_while_its_models_download(fresh_install
     ui._apply_setup_choice(home, primary, timeline, review, keys, open_workshop=False, auto_download=False)
 
     # The selectors still fall back (the models are not there) ...
-    assert (home.firered_asr_backend.currentData(), home.qwen_asr_backend.currentData()) == ("off", "off")
+    assert home.firered_asr_backend.currentData() in ("off", "qwen_aligner")     # the aligner is always listed
+    assert home.qwen_asr_backend.currentData() == "off"
     # ... and the menu names the plan at once, without 自定义 in it.
     assert home.recognition_mode_combo.currentData() == plan
     assert home.recognition_mode_combo.findData("custom") < 0

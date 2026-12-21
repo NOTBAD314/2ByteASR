@@ -1,0 +1,21 @@
+<style>
+.cg .line{display:flex;justify-content:center;font-size:23px;font-weight:800;padding:18px 0 14px}
+.cg .line span{line-height:44px}
+.cg .line button{width:9px;height:44px;margin:0 1px;border-radius:5px;position:relative;transition:width .18s,background .18s}
+.cg .line button:before{content:"";position:absolute;left:3px;top:14px;height:16px;width:3px;border-radius:2px;background:var(--cool)}.cg .line button:hover{background:var(--cool)}.cg .line button.on:before{display:none}
+.cg .line button.on{width:22px}.cg .line button.on:after{content:"";position:absolute;left:9px;top:4px;bottom:4px;width:4px;border-radius:2px;background:var(--hot)}
+.cg .scr{height:176px;border-radius:16px;overflow:hidden;position:relative;background:#23262b}
+.cg .scr svg{position:absolute;inset:0;width:100%;height:100%}
+.cg .cap{position:absolute;left:0;right:0;bottom:15px;text-align:center;color:#fff;font-weight:800;font-size:24px;line-height:1.35;-webkit-text-stroke:5px #15171a;paint-order:stroke fill}
+.cg .bar{display:flex;gap:4px;margin-top:10px}.cg .bar i{display:block;height:10px;border-radius:5px;background:var(--cool);transition:flex .25s}.cg .bar i.now{background:var(--hot)}
+.cg .say{display:flex;align-items:center;gap:14px;margin-top:12px;min-height:48px}.cg .say p{flex:1}.cg .say b{color:var(--link)}
+</style>
+<div class="cg"><div class="scr"><svg viewBox="0 0 560 176" preserveAspectRatio="xMidYMax slice"><path d="M0 128 L90 96 L170 118 L280 82 L400 116 L560 88 V176 H0Z" fill="#30353c"/><circle cx="452" cy="44" r="21" fill="#5b626c"/><path d="M232 176v-52a18 18 0 0 1 36 0v52z" fill="#464d57"/><path d="M308 176v-44a15 15 0 0 1 30 0v44z" fill="#464d57"/></svg><div class="cap"></div></div><div class="bar"></div><div class="line"></div><div class="say"><p></p><button class="p">看她怎么断</button></div></div>
+<script>(()=>{const T='等一下我还没准备好你先别开门',W=['等一下','我还没准备好','你先别开门'],good=[3,9];let cut=[],i=0;const $=s=>document.querySelector('.cg '+s);
+const bad={1:'「等一下」是一个词，别拆开。',2:'「等一下」是一个词，别拆开。',4:'「我还没」要连着读。',5:'「还没」是一个词。',6:'「没准备好」拆开会愣一下。',7:'「准备」是一个词。',8:'「准备好」要连着读。',10:'「你先」要连着读。',11:'「先别」拆开意思会反过来。',12:'「别开门」拆开意思会反过来。',13:'「开门」是一个词。'};
+const parts=()=>{const c=[0,...cut,T.length];return c.slice(1).map((e,k)=>T.slice(c[k],e))};
+function draw(){const p=parts();i%=p.length;$('.line').innerHTML=[...T].map((ch,k)=>`<span>${ch}</span>`+(k<T.length-1?`<button data-k="${k+1}" class="${cut.includes(k+1)?'on':''}" aria-label="在这里断开"></button>`:'')).join('');
+$('.bar').innerHTML=p.map((t,k)=>`<i class="${k===i?'now':''}" style="flex:${t.length}"></i>`).join('');$('.cap').textContent=p[i];
+const w=cut.find(k=>bad[k]),long=p.find(t=>t.length>9);$('.say p').innerHTML=!cut.length?'十四个字挤在一条里。<b>点字和字中间，断开它。</b>':w?`<b>${bad[w]}</b>`:long?`「${long}」还是有点长，再断一刀。`:good.every(k=>cut.includes(k))&&cut.length===2?'<b>就是这样。</b>每条一口气读完，意思也完整。':'可以了，还能更顺一点。'}
+$('.line').onclick=e=>{const k=+e.target.dataset?.k;if(!k)return;cut=cut.includes(k)?cut.filter(x=>x!==k):[...cut,k].sort((a,b)=>a-b);i=0;draw()};
+$('.p').onclick=()=>{cut=[...good];i=0;draw()};draw();setInterval(()=>{if(cut.length){i++;draw()}},1500)})()</script>

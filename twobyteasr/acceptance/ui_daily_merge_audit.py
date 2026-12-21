@@ -62,8 +62,8 @@ def start(window, output):
                     rect=button.rect().translated(point)
                     check(f'{theme} {zoom}: home Studio entry fits first viewport',button.isVisible()
                           and scroll.viewport().rect().contains(rect),dict(rect=rect.getRect(),viewport=scroll.viewport().size().toTuple()))
-                    check(f'{theme} {zoom}: entry is in card header',button.mapTo(window.studio_entry_card,QPoint()).y()
-                          < window.studio_recent_hero.y(),button.geometry().getRect())
+                    check(f'{theme} {zoom}: the ways in stand under the picture',button.mapTo(window.studio_entry_card,QPoint()).y()
+                          > window.studio_recent_hero.y()+window.studio_recent_hero.height(),button.geometry().getRect())
                     _capture(window,output/f'home-{theme}-{zoom}.png')
                     QTest.mouseClick(button,Qt.MouseButton.LeftButton)
                     yield from wait_for(lambda: window.built_page('studio') is not None

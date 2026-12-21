@@ -126,7 +126,10 @@ def test_home_tile_draws_the_logo_or_the_glyph():
     assert moss.pixelColor(3, 22).name() == "#ffffff"  # white tile behind the logo
     assert moss.pixelColor(22, 22).name() != "#ffffff"  # the logo itself
     spark = model_tile_pixmap(by_key["spark_asr_v2"], 44).toImage()
-    assert spark.pixelColor(3, 22).name() == "#1f6fe5"  # glyph on iFlytek blue
+    assert spark.pixelColor(3, 22).name() == "#ffffff"  # 2026-12-21: iFlytek's own mark, on white like the others
+    own = model_tile_pixmap(by_key["custom_asr_api"], 44).toImage()     # any service of one's own: a glyph
+    ground = own.pixelColor(3, 22).name()
+    assert any(own.pixelColor(x, y).name() != ground for x in range(10, 34) for y in range(10, 34))
 
 
 def test_three_colours_and_a_text_free_legend():

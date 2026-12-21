@@ -50,7 +50,6 @@ def test_advanced_settings_edit_is_transactional(app, monkeypatch, tmp_path):
     monkeypatch.setattr(runtime, 'save_runtime_settings', lambda data: (saved.append(data.copy()) or data, None, []))
     monkeypatch.setattr(settings, 'save_hub_preferences', lambda *a: None)
     monkeypatch.setattr(settings, 'project_library_root', lambda: tmp_path)
-    monkeypatch.setattr(settings, 'apply_theme', lambda *a: None)
     def edit(dialog, accepted):
         assert dialog.pages.count() == 5
         dialog.advanced_controls['review_track'].setChecked(True)

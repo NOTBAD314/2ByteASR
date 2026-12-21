@@ -216,7 +216,7 @@ def start(window, output):
                 yield 1.5
                 page=window.studio_page
                 self.capture(language+'-library',page.window())
-                titles=[w.text() for w in page.findChildren(QLabel) if w.objectName()=='projectCardTitle']
+                titles=[item['name'] for item in page.project_shelf.shown()]     # the cards are painted (hub_shelf)
                 self.check(language+' rendered default titles',str(tr('未命名工程 {number}',number=30)) in titles and str(tr('未命名工程 {number}',number=35)) in titles,titles)
                 self.check(language+' rendered custom title','游戏剪辑第一版' in titles)
                 page.project_search.setText('no-matching-project-93993')
@@ -234,14 +234,16 @@ def start(window, output):
                 # for the project whose media is missing, not a hand-built one.
                 offline_path=self.paths[3].resolve()
                 def offline_card():
-                    for card in page.findChildren(QWidget,'recentProjectCard'):
-                        if Path(getattr(card,'_library_item_path','') or '.').resolve()==offline_path:
-                            return card,[w.text() for w in card.findChildren(QLabel,'projectCardStatus')]
+                    for item in page.project_shelf.shown():
+                        if Path(item['path'] or '.').resolve()==offline_path:
+                            return item,[item['status']]
                     return None,[]
                 deadline=time.monotonic()+10
                 while time.monotonic()<deadline and str(tr('素材离线')) not in offline_card()[1]:yield .2
                 card,statuses=offline_card()
-                if card is not None:self.capture(language+'-offline-project-card',card)
+                if card is not None:
+                    page.project_shelf.choose(card['path'], reveal=True)
+                    self.capture(language+'-offline-project-card',page.project_shelf)
                 self.check(language+' offline card status',str(tr('素材离线')) in statuses,
                            dict(found=card is not None,statuses=statuses,expected=str(tr('素材离线'))))
                 page._set_project_library_view('list')

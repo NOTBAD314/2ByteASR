@@ -34,6 +34,7 @@ def start(window, output):
     from ..caption_style.style_resolution import resolve_cue_visual
     from ..caption_style.visual_snapshot import _anchor
     from ..glossary.terminology import apply_to_segments, snapshot_glossaries, TermResolver
+    from .glossary_page_steps import write_word
     from ..subtitle_rules.output import render_srt, render_txt
 
     output = Path(output).resolve()
@@ -198,9 +199,8 @@ def start(window, output):
             self.check('copied library selected', page._library_key()=='瓦罗兰特', page._library_key())
             for canonical, alias in [('CHIOCHOO', '球球'), ('autumn', '奥特曼'),
                                      ('MyCAT', '小猫'), ('S0pp', 'sop'), ('BerLIN', 'Borlin')]:
-                page.term_editor.setText(canonical)
-                page.term_alias_editor.setText(alias)
-                self.click(page.add_term_button)
+                write_word(page, canonical, alias)
+                self.click(page.word_box.remember_button)
                 QApplication.processEvents()
             self.click(page.use_game)
             QApplication.processEvents()

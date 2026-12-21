@@ -1,0 +1,37 @@
+/* The ready-made cards (cards.js). The card's own ground is painted by the program, so is its padding. */
+.ct{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 12px;font-weight:800;font-size:17px;line-height:1.4}.ct small{font-size:14.5px;font-weight:500;color:var(--soft)}
+.big{font:800 46px/1 Tubai;letter-spacing:-.5px;font-variant-numeric:tabular-nums}.big small{font-size:22px;margin-left:5px}
+.go{font-weight:800;color:var(--link);font-size:15px;white-space:nowrap;padding:4px 0}.go:hover{text-decoration:underline;text-underline-offset:4px}
+.bars{position:relative;height:128px;margin-top:34px;border-bottom:2px solid var(--grid);display:flex;align-items:flex-end;gap:4px}
+.bars button{position:relative;flex:1;min-width:0;height:100%;display:flex;align-items:flex-end}.bars u{display:block;width:100%;background:var(--cool);border-radius:5px 5px 0 0;transition:height .5s cubic-bezier(.2,.8,.2,1)}
+.bars button:hover u{filter:brightness(.93)}.bars button.on u{background:var(--hot)}.bars b{position:absolute;left:-9px;right:-9px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums}
+.ax{display:flex;justify-content:space-between;font-size:14px;color:var(--soft);margin-top:6px}
+.cues{margin-top:8px}.cue{display:flex;align-items:center;gap:14px;padding:9px 0;border-top:1.5px solid var(--grid)}.cue:first-child{border:0}
+.cue time{font-weight:800;font-variant-numeric:tabular-nums;min-width:50px;flex:none}.cue div{flex:1;min-width:0;line-height:1.45}.cue small{display:block;font-size:14px;color:var(--soft)}
+.pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.pair{background:var(--cell);border-radius:20px;padding:17px 18px 20px;display:flex;flex-direction:column;gap:11px}.pair.best{background:var(--rose);color:var(--onrose)}.pair.best small{color:var(--onrose)}
+.pair h4{font-weight:800;font-size:18px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 9px}.pair h4 span{font-size:13.5px;background:var(--acc);color:var(--onacc);border-radius:9px;padding:2px 9px;white-space:nowrap}
+.md{display:flex;align-items:center;gap:11px;font-weight:800;line-height:1.3}.md img{width:38px;height:38px;border-radius:10px;background:#fff;padding:4px;object-fit:contain;flex:none}
+.md i{width:9px;height:9px;border-radius:50%;background:currentColor;opacity:.55;flex:none}.md small{display:block;font-size:13.5px;font-weight:500;color:var(--soft)}.pair .sp{flex:1}
+.sl{display:grid;grid-template-columns:76px 1fr 96px;align-items:center;gap:14px;margin-top:14px}.sl b{text-align:right;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:18px}
+.sty{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.sty button{display:block;border-radius:18px;background:var(--cell);padding:8px 8px 10px;box-shadow:0 4px 0 var(--cellside);font-weight:800;font-size:15.5px;text-align:center}
+.sty button.on{background:var(--rose);color:var(--onrose);box-shadow:0 4px 0 var(--roseside)}
+.sty .v{position:relative;height:112px;border-radius:12px;overflow:hidden;background:linear-gradient(90deg,#23262b 50%,#e4e6e3 50%);display:flex;align-items:flex-end;justify-content:center;padding:0 6px 15px;margin-bottom:8px;font:900 19px/1.25 Tubai}
+.sty .v span{paint-order:stroke fill;border-radius:7px;overflow-wrap:anywhere}
+.steps{display:flex;flex-direction:column;gap:3px}.st{display:flex;align-items:center;gap:14px;padding:10px 12px;border-radius:15px;font-size:16.5px;line-height:1.45}
+.st .n{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:800;font-size:16px;background:var(--sheet)}
+.st.ok .n{background:var(--deep)}.st.ok .n:after{content:"";width:12px;height:7px;border:solid var(--ondeep);border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg)}
+.st.now{background:var(--rose);color:var(--onrose)}.st.now .n{background:var(--acc);color:var(--onacc)}.st div{flex:1;min-width:0;font-weight:800}.st b{color:var(--link)}.st.now b{color:inherit}.st small{display:block;font-size:14.5px;font-weight:500;color:var(--soft)}.st.now small{color:var(--onrose)}
+.lane{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:10px;margin-top:10px;font-weight:800;font-size:15.5px}.lane>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr{position:relative;height:42px}.tr button{position:absolute;top:0;height:42px;border-radius:10px;background:var(--cool);color:var(--oncool);padding:0 9px;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 0 0 2px var(--cell)}
+.tr button.hot{background:var(--hot);color:var(--onhot)}.note{margin-top:14px;font-size:15.5px;line-height:1.6}
+.diff{display:flex;flex-direction:column;gap:7px;margin-top:10px;font-size:16.5px}.diff p{display:flex;gap:12px}.diff p span:first-child{width:36px;color:var(--soft);font-size:14.5px;flex:none;line-height:1.7}
+.diff del{text-decoration-color:var(--hot);text-decoration-thickness:2px;color:var(--soft)}.diff ins{text-decoration:none;font-weight:800;background:linear-gradient(transparent 58%,var(--mark) 58%)}
+.chk{display:flex;flex-direction:column;gap:2px;margin-top:6px}.chk label{display:flex;align-items:center;gap:12px;padding:6px 0;cursor:pointer}
+.nums{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin-top:12px;text-align:center}.nums div{padding:4px 6px}.nums div+div{border-left:2px solid var(--grid)}.nums .big{font-size:40px;display:block;white-space:nowrap}.nums span{display:block;font-size:15px;margin-top:8px}
+.hb{display:grid;grid-template-columns:minmax(60px,max-content) 1fr;gap:9px 14px;margin-top:14px;align-items:center}.hb>span{max-width:190px;line-height:1.35}.hb div{display:flex;align-items:center;gap:9px}
+.hb u{display:block;height:24px;min-width:3px;border-radius:0 7px 7px 0;background:var(--cool)}.hb .on u{background:var(--hot)}.hb b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tip{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);background:var(--ink);color:var(--sheet);font-size:14px;padding:4px 10px;border-radius:9px;white-space:nowrap;z-index:5;display:none}
+.bars button:hover .tip{display:block}.bars button:first-child .tip,.bars button:nth-child(2) .tip{left:0;transform:none}.bars button:last-child .tip,.bars button:nth-last-child(2) .tip{left:auto;right:0;transform:none}

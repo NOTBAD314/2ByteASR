@@ -35,6 +35,7 @@ from typing import Any, Sequence
 SCHEMA_VERSION = 1
 MIN_GAP_S = 35.0
 SESSION_CAP = 5
+LESS_GAP_S, LESS_CAP = 240.0, 2          # 「少一点」 on the 新手教学 page (2026-12-21)
 DISMISSES_BEFORE_QUIET = 2
 QUIET_DURATION_S = 7 * 24 * 3600.0
 PRONOUNS = frozenset(("他", "她", "它"))
@@ -67,6 +68,7 @@ def _load_prefs(path: Path) -> dict[str, Any]:
     return {
         "schema_version": SCHEMA_VERSION,
         "enabled": bool(raw.get("enabled", True)),
+        "less": bool(raw.get("less", False)),
         "dismissed": dict(raw.get("dismissed") or {}),
         "completed": list(raw.get("completed") or ()),
     }
@@ -114,14 +116,24 @@ class MicroUpgradeTracker:
         self._prefs["enabled"] = bool(on)
         _save_prefs(self.path, self._prefs)
 
+    @property
+    def level(self) -> str:
+        """How often she speaks up: "all", "less" or "off"."""
+        return "off" if not self.enabled else "less" if self._prefs.get("less") else "all"
+
+    def set_level(self, level: str) -> None:
+        self._prefs["less"] = level == "less"
+        self.set_enabled(level != "off")
+
     def _allowed(self, kind: str, dedupe_key: str, now: float) -> bool:
         if not self.enabled:
             return False
         if dedupe_key in self._shown_keys:
             return False
-        if self._shown_this_session >= SESSION_CAP:
+        less = self.level == "less"
+        if self._shown_this_session >= (LESS_CAP if less else SESSION_CAP):
             return False
-        if now - self._last_shown_at < MIN_GAP_S:
+        if now - self._last_shown_at < (LESS_GAP_S if less else MIN_GAP_S):
             return False
         entry = self._prefs["dismissed"].get(kind)
         if isinstance(entry, (list, tuple)) and len(entry) == 2:

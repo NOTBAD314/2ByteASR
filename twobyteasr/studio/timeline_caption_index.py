@@ -292,6 +292,11 @@ class TimelineCaptionIndexMixin:
             return
         affected = set(affected)
         by_id = self._timeline_cue_by_id
+        if not isinstance(by_id, dict):
+            # 2026-12-19: the index was the caption tree's read-only view and this edit gave the
+            # project its own list; take that list once. .pop() used to fail here, the error was
+            # swallowed, and a split made in the caption editor never showed its second half.
+            by_id = self._timeline_cue_by_id = {c.id: c for c in runtime.view_cues}
         for key in affected:
             by_id.pop(key, None)
         by_id.update((c.id, c) for c in runtime.view_cues if c.id in affected)

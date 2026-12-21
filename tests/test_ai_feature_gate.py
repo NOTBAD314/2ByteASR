@@ -126,7 +126,7 @@ def test_local_glossary_is_independent_while_translation_waits_for_a_tested_serv
     assert w._ai_gate_state == record.NO_KEY
     assert w.terms.isEnabled() and w.terms.isChecked()
     assert not w.term_search.isEnabled() and not w.term_search.isChecked()
-    assert 'API Key' not in w.term_state_label.text() and not w.terms_unlock_button.isHidden()
+    assert 'API Key' not in w.term_state_label.text()
     output = w.subtitle_output
     assert output.currentData() == 'original'
     locked = [output.model().item(i).isEnabled() for i in range(output.count())]
@@ -150,7 +150,6 @@ def test_local_glossary_is_independent_while_translation_waits_for_a_tested_serv
     w._refresh_home_process_facts()
     assert w._ai_gate_state == record.READY and w.home_ai_test_button.isHidden()
     assert w.terms.isEnabled() and w.terms.isChecked() and w.term_search.isEnabled()
-    assert w.terms_unlock_button.isHidden()
     assert output.currentData() == 'bilingual' and all(output.model().item(i).isEnabled() for i in range(3))
     assert 'API Key' not in output.itemText(1)
     assert w._subtitle_language_options()['subtitle_output'] == 'bilingual'

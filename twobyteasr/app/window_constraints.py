@@ -40,6 +40,17 @@ def _special_window_state(widget):
             or _native_window_is_special(widget))
 
 
+def settled_window_state(widget_or_state):
+    """The window state without the full-screen flag Qt adds to a maximized window (2026-12-21).
+
+    A maximized window that covers its whole screen (the taskbar hides itself, or the screen has
+    none) is reported by Qt as maximized *and* full screen. Real full screen never carries the
+    maximized flag. Reading the pair as full screen made the restore button maximize again.
+    """
+    state = widget_or_state if isinstance(widget_or_state, Qt.WindowState) else widget_or_state.windowState()
+    return state & ~Qt.WindowState.WindowFullScreen if state & Qt.WindowState.WindowMaximized else state
+
+
 def restore_minimized_window(widget):
     """Clear only minimization, preserving maximized/fullscreen state."""
     if widget.isMinimized():
@@ -133,7 +144,10 @@ def maximize_window(widget):
         if native and not native['zoomed'] and not native['iconic']:
             trace_motion(widget,'native-maximize',actor='maximize-command',reason='qt-frame-needs-native-state')
             _user32().ShowWindow(existing_native_handle(widget),3)
-        QWidget.showMaximized(widget)
+        if not (widget.isVisible() and widget.isMaximized()) or widget.isMinimized():
+            # Already there: asking Qt again takes off the full-screen flag of a window that
+            # covers its screen, which restores and maximizes the HWND once more.
+            QWidget.showMaximized(widget)
     finally:
         widget._window_geometry_transition=False
 
@@ -870,7 +884,7 @@ class WindowBounds(QObject):
             # Consume this once; a later user restore-to-normal remains valid.
             wanted, self.resume_state = self.resume_state, None
             screen, self.resume_screen = self.resume_screen, None
-            if wanted and self.widget.windowState() != wanted:
+            if wanted and settled_window_state(self.widget) != wanted:
                 self.widget.setWindowState(wanted)
             if (wanted & Qt.WindowMaximized and not wanted & Qt.WindowFullScreen
                     and QApplication.platformName() == 'windows'):
@@ -955,7 +969,7 @@ class WindowBounds(QObject):
         """Minimize/restore of a frameless window maximized on a secondary
         monitor came back maximized on the primary one (2026-10-15)."""
         if (not self._alive() or self.widget.isMinimized() or in_move_size_loop(self.widget)
-                or not self.widget.isVisible() or self.widget.windowState() != wanted
+                or not self.widget.isVisible() or settled_window_state(self.widget) != wanted
                 or screen not in QApplication.screens()
                 or self.widget.screen() is screen):
             if self._alive():
@@ -996,7 +1010,7 @@ class WindowBounds(QObject):
                 from .window_native_frame import configure
                 configure(self.widget)
             if self.widget.isMinimized() and not (event.oldState() & Qt.WindowMinimized):
-                self.resume_state = event.oldState() & (Qt.WindowMaximized | Qt.WindowFullScreen)
+                self.resume_state = settled_window_state(event.oldState()) & (Qt.WindowMaximized | Qt.WindowFullScreen)
                 self.resume_screen = self.last_screen
             elif not event.oldState() & Qt.WindowMinimized:
                 self.resume_state = self.resume_screen = None

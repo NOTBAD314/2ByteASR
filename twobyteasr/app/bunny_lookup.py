@@ -157,7 +157,7 @@ def hardware_summary(settings: dict | None = None) -> str:
         try:
             from ..system.hardware import selected_cuda_components
             needs = selected_cuda_components(settings)
-            lines.append('现在的识别方案：' + ('需要 NVIDIA 显卡（' + '、'.join(needs[:4]) + '）' if needs
+            lines.append('现在用的模型：' + ('需要 NVIDIA 显卡（' + '、'.join(needs[:4]) + '）' if needs
                                              else '不需要 NVIDIA 显卡'))
         except Exception:  # noqa: BLE001
             pass

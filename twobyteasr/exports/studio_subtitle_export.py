@@ -1434,6 +1434,7 @@ class PlannedSubtitleFile:
     # "new"; "replace" (an existing file is replaced after read-back);
     # "renamed" (language layers never replace: the set moves to "(2)").
     status: str = "new"
+    layer: str = ""         # the language layer it holds ("" = as the editor shows it)
 
 
 def _planned_scope_stems(project: SubtitleProject, stem: str, speaker_mode: str, *, all_language_layers=False,
@@ -1505,7 +1506,8 @@ def planned_subtitle_files(
             for layer in layer_list:
                 planned.append(PlannedSubtitleFile(
                     _layer_filename(scope_stem, layer, source_suffix(speaker_id), translation_suffix, counter),
-                    "json" if layer == "json" else "srt", speaker_id, "renamed" if counter > 1 else "new"))
+                    "json" if layer == "json" else "srt", speaker_id, "renamed" if counter > 1 else "new",
+                    "" if layer == "json" else layer))
         formats -= {"srt", "json"}
     from dataclasses import replace
     from .subtitle_formats_extra import artifact_name
@@ -1517,7 +1519,7 @@ def planned_subtitle_files(
             for format_name in sorted(format_names):
                 name = artifact_name(f"{scope_stem}.{suffix(layer, speaker_id)}" if layer else scope_stem, format_name)
                 exists = target_dir is not None and (target_dir / name).exists()
-                planned.append(PlannedSubtitleFile(name, format_name, speaker_id, "replace" if exists else "new"))
+                planned.append(PlannedSubtitleFile(name, format_name, speaker_id, "replace" if exists else "new", layer or ""))
     add(scopes, formats - layered)
     if layered:
         from ..subtitle_rules.display_continuity import visible_display_cues

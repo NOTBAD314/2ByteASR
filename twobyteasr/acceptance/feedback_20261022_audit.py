@@ -45,24 +45,26 @@ def start(window, output):
         began = time.monotonic()
         page.show_project_hub()
         window._switch_page(page) if hasattr(window, '_switch_page') else None
-        yield lambda: len(page._hub_card_widgets) >= 1
+        shelf = page.project_shelf
+        yield lambda: shelf.shelf.rowCount() >= 1
         yield lambda: not getattr(page, '_hub_scan_pending', False)
         yield 2.0
-        columns = page._hub_grid_metrics[0]
-        built = len(page._hub_card_widgets)
+        columns = shelf.columns()
         total = len(getattr(page, '_hub_display_records', ()) or ())
-        result['metrics'].update(library_total=total, library_first=built, library_columns=columns,
+        result['metrics'].update(library_total=total, library_first=shelf.shelf.rowCount(), library_columns=columns,
                                  library_seconds=round(time.monotonic() - began, 2))
-        check('library builds about 10 projects first (rows completed)',
-              total > 12 and 10 <= built <= -(-10 // columns) * columns, dict(built=built, total=total, columns=columns))
+        # 2026-12-20: the library is a shelf painted by one list view. Opening it used to build ten cards
+        # first and more on scrolling; now no project gets a widget, so every one has its place at once.
+        check('library shows every project without a widget for each',
+              total > 12 and shelf.shelf.rowCount() == total and not shelf.viewport().children(),
+              dict(total=total, columns=columns, widgets=len(shelf.viewport().children())))
         capture('01-library')
-        bar = page.project_library_scroll.verticalScrollBar()
+        bar = shelf.verticalScrollBar()
+        whole = bar.maximum()
         bar.setValue(bar.maximum())
         yield 1.0
-        check('scrolling near the end builds the next page', len(page._hub_card_widgets) > built,
-              len(page._hub_card_widgets))
-        renamed = [card for card in page._hub_card_widgets
-                   if card.text().splitlines()[0] != __import__('pathlib').Path(card._library_item_path).stem]
+        check('scrolling to the end leaves the scroll range as it was', bar.maximum() == whole, [whole, bar.maximum()])
+        renamed = [item for item in shelf.shown() if item['name'] != __import__('pathlib').Path(item['path']).stem]
         result['metrics']['library_named_cards'] = len(renamed)
         window.open_studio_project(spec['project'], mode='edit', source='feedback_20261022_audit')
         yield ready

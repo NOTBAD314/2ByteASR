@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDoubleSpinBox,
 from ..app import ui_zoom
 from ..app.rounded_window import SHADOW, RoundedWindow, WindowButtons
 from ..app.ui_zoom import px
+from ..design.combo_items import set_choice_enabled
 from ..design.studio_theme import apply_secondary_surface_theme, create_studio_menu
 from ..design.themed_icons import install_themed_icon
 from ..design.vocal_split_qss import build_vocal_split_qss
@@ -546,7 +547,7 @@ class MixDialog(QDialog):
         for index in range(self.mode.count()):
             mode = self.mode.itemData(index)
             available = mode in engines or mode in self.offers
-            self.mode.model().item(index).setEnabled(available)
+            set_choice_enabled(self.mode, index, available)
             self.mode.setItemData(index, None if available or not self.runtime else self.runtime.reasons.get(mode), Qt.ItemDataRole.ToolTipRole)
         if engines and self.mode.currentData() not in engines and not self.needs_model():
             self.mode.setCurrentIndex(self.mode.findData(next(iter(engines))))

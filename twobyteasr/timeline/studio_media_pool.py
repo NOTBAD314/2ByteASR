@@ -583,7 +583,9 @@ def prune_emptied_tracks(project, occupied):
                                    if g.video_track_id not in videos and g.audio_track_id not in audio]
 
 
-def remove_video_clip(project: SubtitleProject, track_id: str, clip_id: str) -> None:
+def remove_video_clip(project: SubtitleProject, track_id: str, clip_id: str, *, prune: bool = True) -> None:
+    """``prune=False`` leaves the track there when this empties it: for a caller that still counts tracks
+    or puts something back on it, and calls ``prune_emptied_tracks`` itself when it is done."""
     track = track_by_id(project, track_id)
     if track.locked:
         raise ValueError(f"track {track_id} is locked")
@@ -592,7 +594,8 @@ def remove_video_clip(project: SubtitleProject, track_id: str, clip_id: str) -> 
     if len(track.clips) == before:
         raise KeyError(clip_id)
     sync_linked_av_contract(project)
-    prune_emptied_tracks(project, {track_id})
+    if prune:
+        prune_emptied_tracks(project, {track_id})
 
 
 def move_video_clip(project: SubtitleProject, track_id: str, clip_id: str, timeline_in_ms: int) -> None:

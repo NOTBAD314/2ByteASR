@@ -210,10 +210,9 @@ def test_recognition_plan_options_match_home_and_apply_api(monkeypatch, tmp_path
     controls = _open_sheet(page, tmp_path)
     plan = controls["plan"]
     keys = {plan.itemData(i) for i in range(plan.count())}
-    # 2026-10-23: 本地识别 / API 转写 / 日语 / 外语 + 当前主页方案; 自定义 only
-    # while the models were changed by hand. API 转写 = MOSS Pro + FireRedASR2
-    # for Chinese / auto (Qwen3 对齐 for other languages), no review.
-    assert keys == {"quality", "japanese", "english", "moss_pro_qwen", "home"}
+    # 2026-12-20: every set of the home page + 和首页一样; 自己搭配的 only while the models were
+    # changed by hand. 先用免费额度试试 = MOSS Pro + FireRedASR2 for Chinese / auto, no review.
+    assert keys == {"quality", "japanese", "english", "cloud_long", "foreign_local", "japanese_solo", "dialect", "moss_pro_qwen", "home"}
     plan.setCurrentIndex(plan.findData("moss_pro_qwen"))
     _app().processEvents()
     assert controls["primary"].currentData() == "api"
@@ -221,7 +220,7 @@ def test_recognition_plan_options_match_home_and_apply_api(monkeypatch, tmp_path
     assert controls["review"].currentData() == "off"
     controls["review"].setCurrentIndex(controls["review"].findData("local"))
     _app().processEvents()
-    assert plan.currentData() == "custom" and plan.currentText() == "自定义"
+    assert plan.currentData() == "custom" and plan.currentText() == "自己搭配的"
     plan.setCurrentIndex(plan.findData("quality"))
     _app().processEvents()
     assert plan.findData("custom") < 0
@@ -291,7 +290,7 @@ def test_recognition_sheet_layout_c_plan_roles_left_summary_right(monkeypatch, t
     # No description line under the plan (user, 10-23): what it does is its tooltip.
     controls["plan"].setCurrentIndex(controls["plan"].findData("quality"))
     _app().processEvents()
-    assert controls["plan"].toolTip().startswith("主稿 + 字级时间轴")
+    assert controls["plan"].toolTip().startswith("分得清谁在说话")
     assert not sheet.findChildren(QFrame, "recognitionFooter")
     assert not [b for b in sheet.findChildren(QPushButton) if "在主页管理" in b.text()]
     # Plan, glossary and translation are the same kind of dropdown.

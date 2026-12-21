@@ -6,7 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import QByteArray, QBuffer, QEvent, QIODevice, QMimeData, QObject, QRectF, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDrag, QImageReader, QPainter, QPen, QPixmap, QUndoCommand
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                               QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+                               QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..i18n import tr
 from .local_asset_vault import AssetVault, VaultWatcher
@@ -18,6 +18,7 @@ VAULT_RANGE_MIME = 'application/x-2byteasr-vault-range'
 KINDS = {'sfx': '音效', 'bgm': '配乐', 'sticker': '表情贴纸', 'green': '绿幕视频', 'video': '视频', 'image': '图片'}
 ROLE = Qt.ItemDataRole.UserRole
 STILL_MS = 3000         # how long a still picture from the library lasts, as in the media pool
+TOOL_FACE, TOOL_RADIUS = 36, 10     # the search field and the buttons beside it (2026-12-20)
 
 
 def is_library_still(path) -> bool:
@@ -320,19 +321,20 @@ class VaultPanel(QWidget):
         layout.setContentsMargins(10, 10, 10, 8)
         layout.setSpacing(8)
         tools = QHBoxLayout()
-        tools.setSpacing(4)
+        tools.setSpacing(6)
         self.query = QLineEdit()
         bind_text(self.query, '搜素材名、拼音、首字母或标签', property='placeholderText')
         self.query.setObjectName('mediaPoolSearch')
         self.query.setClearButtonEnabled(True)
         self.query.addAction(themed_icon('fa5s.search', 'muted'), QLineEdit.ActionPosition.LeadingPosition)
-        tools.addWidget(self.query, 1)
+        self.query.setFixedHeight(TOOL_FACE)
+        tools.addWidget(self.query, 1, Qt.AlignmentFlag.AlignTop)
         self.favorite_button = self._tool('fa5s.star', '只看收藏', None)
         self.favorite_button.setCheckable(True)
         self.filter_button = self._tool('fa5s.filter', '按类型筛选', self._show_filter_menu)
         self.folder_button = self._tool('fa5s.folder-open', '素材目录：挂载、卸载、刷新', self._show_folder_menu)
         for button in (self.favorite_button, self.filter_button, self.folder_button):
-            tools.addWidget(button)
+            tools.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
         layout.addLayout(tools)
         # State holders kept for scripts and older callers; the tool row drives them.
         self.kinds = QComboBox(self)
@@ -370,14 +372,42 @@ class VaultPanel(QWidget):
         self.grid.insert_requested.connect(lambda row: self.insert(row))
         self.grid.favorite_requested.connect(lambda row: self.favorite(row))
         self.grid.menu_requested.connect(self._show_card_menu)
+        self._dressed = None
+        self._dress()
         self.refresh()
+
+    def _dress(self):
+        """2026-12-20 (user: the page's parts were hard to make out): the search field and the three
+        buttons beside it get a fine edge, the buttons a darker lower edge; colours from the theme."""
+        from ..design.tray_colours import tray_colours
+        from .edged_controls import edged_sheet, field_sheet
+        colours = tray_colours()
+        if colours == self._dressed:
+            return
+        self._dressed = colours
+        self.setStyleSheet(field_sheet('QLineEdit#mediaPoolSearch', colours, radius=TOOL_RADIUS)
+                           + edged_sheet('QToolButton#vaultTool', colours, radius=TOOL_RADIUS))
+        for button in (self.favorite_button, self.filter_button, self.folder_button):
+            button.set_lip(colours.lip, TOOL_RADIUS)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._dress()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.PaletteChange) and getattr(self, '_dressed', None) is not None:
+            self._dress()             # the theme changed while the page is open
 
     @staticmethod
     def _tool(icon, tip, slot):
         from ..design.themed_icons import themed_icon
         from ..i18n import bind_text
-        button = QToolButton()
-        button.setObjectName('studioTool')
+        from .edged_controls import LIP, EdgedToolButton
+        button = EdgedToolButton()
+        button.setObjectName('vaultTool')
+        button.setFixedSize(TOOL_FACE, TOOL_FACE + LIP)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setIcon(themed_icon(icon, 'primary'))
         bind_text(button, tip, property='toolTip')
         button.setAccessibleName(tr(tip))

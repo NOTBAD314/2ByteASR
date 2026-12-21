@@ -21,6 +21,7 @@ from ..subtitle_rules.studio_review import cached_qc_result, cached_review_risks
 from ..subtitle_rules.current_issues import DECISIONS, reviewed_version
 from ..design.studio_theme import studio_status_colors
 from ..design.timeline_theme import TimelinePalette, timeline_palette
+from ..design.tray_colours import tray_colours
 from ..design.ui_theme import GREEN
 
 _KNOWN_SPEAKER_COLORS = {
@@ -88,6 +89,24 @@ def _paint_theme():
     settings read per painted row instead of five."""
     key = _lazy('theme_key')()
     return _lazy('theme_definition')(key), timeline_palette(key), studio_status_colors()
+
+
+_CHIP_INKS: dict[int, QColor] = {}
+
+
+def _speaker_chip_ink(color: QColor) -> QColor:
+    """The name's colour on a block filled with the speaker's colour: a deep shade of the same hue on a
+    light block, a pale one on a dark block."""
+    key = color.rgb()
+    ink = _CHIP_INKS.get(key)
+    if ink is None:
+        luminance = (color.red() * 0.299 + color.green() * 0.587 + color.blue() * 0.114) / 255.0
+        target, share = ((0, 0, 0), 0.70) if luminance >= 0.5 else ((255, 255, 255), 0.88)
+        ink = QColor(*(round(part + (goal - part) * share) for part, goal in zip((color.red(), color.green(), color.blue()), target)))
+        if len(_CHIP_INKS) >= 256:
+            _CHIP_INKS.clear()
+        _CHIP_INKS[key] = ink
+    return ink
 
 
 def _source_key(cue: StudioCue) -> str:
@@ -839,6 +858,11 @@ class CueReadingDelegate(QStyledItemDelegate):
     # small gap to the next; the chosen row has an accent outline.
     CARD_INSET_X = 2
     CARD_INSET_Y = 3
+    # 2026-12-20 (user: 「字幕白色框也有些單薄不過顯眼」; board 6): the card has a fine edge and a darker
+    # lower edge, lies on a ground one step darker, and the chosen one is washed in the accent with a bar
+    # on its left. The row is as tall as before: the card moved up 1 px to leave room for the lower edge.
+    CARD_RADIUS = 12
+    LIP = 2
     # 2026-11-09 (user, redesign): review reasons show in the row itself and
     # a ✓ on the right confirms the cue without entering review mode.
     review_confirm_requested = Signal(str)
@@ -852,6 +876,20 @@ class CueReadingDelegate(QStyledItemDelegate):
         self._metrics_cache = {}
         self._rough_cut_rects: dict[int, QRectF] = {}
         self._hidden_retranslate_rows: set[int] = set()
+        self._font_cache: dict[tuple, QFont] = {}
+
+    def _font(self, base: QFont, kind: str) -> QFont:
+        """``mono_font`` / ``chip_font`` of ``base``, made once per base font (they are asked for every row)."""
+        key = (base.key(), kind)
+        font = self._font_cache.get(key)
+        if font is None:
+            if len(self._font_cache) >= 16:
+                self._font_cache.clear()
+            font = self._font_cache[key] = self.mono_font(base) if kind == 'mono' else self.chip_font(base)
+        return font
+
+    def _number_width(self, option, model, row) -> int:
+        return self._metrics(self._font(option.font, 'mono')).horizontalAdvance(str(model.source_row(row) + 1)) + 2
 
     def _metrics(self, font):
         key = font.key()
@@ -882,20 +920,18 @@ class CueReadingDelegate(QStyledItemDelegate):
 
     def _confirm_rect(self, option, model, row) -> QRectF:
         """The ✓ left of the cue number on line one (risky cues only)."""
-        meta_metrics = self._metrics(self.meta_font(option.font))
         line_h = self._meta_line_height(option)
-        number_w = meta_metrics.horizontalAdvance(str(model.source_row(row) + 1)) + 2
+        number_w = self._number_width(option, model, row)
         size = line_h - 4
         right = option.rect.right() - self.PAD_X - number_w - 16
         return QRectF(right - size, option.rect.top() + self.PAD_Y + 2, size, size)
 
     def _retranslate_rect(self, option, model, row, *, level: str | None = None) -> QRectF:
         """Compact ``重翻此句`` pill on the right of line one (dirty translated cues)."""
-        meta_metrics = self._metrics(self.meta_font(option.font))
         action_metrics = QFontMetrics(self.action_font(option.font))
         line_h = self._meta_line_height(option)
         cue = model.cue_at(row)
-        number_w = meta_metrics.horizontalAdvance(str(model.source_row(row) + 1)) + 2
+        number_w = self._number_width(option, model, row)
         right = option.rect.right() - self.PAD_X - number_w - 16
         cue_level = _cue_review_level(model.project, cue) if level is None else level
         if cue_level != "confident":
@@ -982,6 +1018,26 @@ class CueReadingDelegate(QStyledItemDelegate):
         font = QFont(base)
         font.setPixelSize(12)
         return font
+
+    @staticmethod
+    def mono_font(base: QFont) -> QFont:
+        """Start time and cue number: the app's monospace faces, so the digits keep one width."""
+        from ..design.typography import MONO_FONT_FAMILIES
+        font = QFont(base)
+        font.setStyleName("")
+        font.setFamilies(list(MONO_FONT_FAMILIES))
+        font.setPixelSize(12)
+        font.setWeight(QFont.Weight.Medium)
+        return font
+
+    @staticmethod
+    def chip_font(base: QFont) -> QFont:
+        """The speaker's name on its colour block and 「已处理」: 12 px in the heavy face."""
+        from ..design.typography import heavy_font
+        font = QFont(base)
+        font.setStyleName("")
+        font.setPixelSize(12)
+        return heavy_font(font)
 
     @staticmethod
     def action_font(base: QFont) -> QFont:
@@ -1116,20 +1172,19 @@ class CueReadingDelegate(QStyledItemDelegate):
         return lines
 
     def card_rect(self, option) -> QRectF:
-        return QRectF(option.rect).adjusted(self.CARD_INSET_X + 0.5, self.CARD_INSET_Y + 0.5,
-                                            -self.CARD_INSET_X - 0.5, -self.CARD_INSET_Y - 0.5)
+        """The card's face; its darker lower edge is the ``LIP`` px under it, still inside the row."""
+        return QRectF(option.rect).adjusted(self.CARD_INSET_X + 0.5, self.CARD_INSET_Y - 0.5,
+                                            -self.CARD_INSET_X - 0.5, -self.CARD_INSET_Y - 1.5)
 
-    def card_colors(self, option, theme) -> tuple[str, str, float]:
-        """(fill, outline, outline width) for the row's card."""
+    def card_colors(self, option, theme) -> tuple[str, str, float, str]:
+        """(fill, outline, outline width, lower edge) for the row's card, from the theme's tray colours."""
         from ..design.ui_theme import blend_hex
-        selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
-        card = theme.surface_elevated
-        if selected:
-            return blend_hex(card, theme.accent, 0.10), theme.accent, 1.6
-        if hover:
-            return blend_hex(card, theme.text, 0.03), blend_hex(card, theme.text, 0.22), 1.0
-        return card, blend_hex(card, theme.text, 0.12), 1.0
+        c = tray_colours(theme)
+        if option.state & QStyle.StateFlag.State_Selected:
+            return c.accent_wash, c.accent, 1.5, c.accent_deep
+        if option.state & QStyle.StateFlag.State_MouseOver:
+            return blend_hex(c.card, c.ink, 0.03), blend_hex(c.card_line, c.ink, 0.30), 1.0, c.lip
+        return c.card, c.card_line, 1.0, c.lip
 
     def paint(self, painter, option, index) -> None:
         from ..design.ui_theme import blend_hex
@@ -1139,18 +1194,38 @@ class CueReadingDelegate(QStyledItemDelegate):
         # One theme lookup per row (2026-11-19: five settings reads per row
         # were half of every list repaint while a project opened).
         theme, palette, status_colors = _paint_theme()
+        colours = tray_colours(theme)
         rect = option.rect
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        fill, outline, outline_width = self.card_colors(option, theme)
+        fill, outline, outline_width, lip = self.card_colors(option, theme)
         cut_reason = _rough_cut_reason(project, cue)
         if cut_reason:
             fill = blend_hex(fill, theme.app_background, 0.42)
+        card = self.card_rect(option)
+        if option.state & QStyle.StateFlag.State_Selected:
+            # The view fills a chosen row with its highlight before the delegate runs; on the darker
+            # ground that showed as a square behind the round card.
+            painter.fillRect(rect, QColor(colours.ground))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(lip))
+        # As wide as the card with its edge, and ending on a whole pixel: the lower edge is two crisp pixels.
+        painter.drawRoundedRect(card.adjusted(-0.5, 0, 0.5, 0.5).translated(0, self.LIP), self.CARD_RADIUS, self.CARD_RADIUS)
         painter.setPen(QPen(QColor(outline), outline_width))
         painter.setBrush(QColor(fill))
-        painter.drawRoundedRect(self.card_rect(option), 10, 10)
+        painter.drawRoundedRect(card, self.CARD_RADIUS, self.CARD_RADIUS)
+        if option.state & QStyle.StateFlag.State_Selected:
+            # The chosen card's bar: 4 px of the accent down its left edge, round on the inner side.
+            painter.save()
+            painter.setClipRect(QRectF(card.left(), card.top(), 4.5, card.height()), Qt.ClipOperation.IntersectClip)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(colours.accent))
+            painter.drawRoundedRect(QRectF(card.left() - 4, card.top() + 10, 8.5, card.height() - 20), 3, 3)
+            painter.restore()
         meta_font = self.meta_font(option.font)
         meta_metrics = QFontMetrics(meta_font)
+        mono_font = self._font(option.font, 'mono')
+        mono_metrics = self._metrics(mono_font)
         top = rect.top() + self.PAD_Y
         line_h = max(22, meta_metrics.height() + 6)
         x = rect.left() + self.PAD_X
@@ -1164,7 +1239,7 @@ class CueReadingDelegate(QStyledItemDelegate):
         # Compute right-side anchors first so left meta chips never overlap them.
         number = str(model.source_row(index.row()) + 1)
         right = rect.right() - self.PAD_X
-        number_w = meta_metrics.horizontalAdvance(number) + 2
+        number_w = mono_metrics.horizontalAdvance(number) + 2
         right_bound = float(right - number_w - 16)
         confirm = None
         if level != "confident":
@@ -1173,7 +1248,7 @@ class CueReadingDelegate(QStyledItemDelegate):
 
         # start time width (needed early to decide narrow-width pill priority)
         stamp = _format_ms(cue.start_ms)
-        stamp_w = meta_metrics.horizontalAdvance(stamp) + 2
+        stamp_w = mono_metrics.horizontalAdvance(stamp) + 2
         cut_tag_w = (meta_metrics.horizontalAdvance(cut_reason) + 12) if cut_reason else 0
 
         retranslate_rect = None
@@ -1191,38 +1266,37 @@ class CueReadingDelegate(QStyledItemDelegate):
         else:
             self._hidden_retranslate_rows.discard(index.row())
 
-        # start time
-        painter.setFont(meta_font)
-        painter.setPen(muted)
+        # start time, in the monospace face
+        painter.setFont(mono_font)
+        painter.setPen(QColor(colours.ink_soft))
         painter.drawText(QRectF(x, top, stamp_w, line_h),
                          int(Qt.AlignmentFlag.AlignVCenter), stamp)
         x += stamp_w + 8
 
-        # speaker chip (display name of the stable identity)
+        # speaker chip (display name of the stable identity): a block in the speaker's own colour,
+        # the one the timeline draws that speaker's subtitles in
         name = _speaker_name(project, cue.speaker_id)
         color = _speaker_color(project, cue.speaker_id, palette)
-        dark = palette.dark
+        chip_font = self._font(option.font, 'chip')
+        chip_metrics = self._metrics(chip_font)
         reserve_cut = (cut_tag_w + 6) if cut_reason else 0
         max_chip_w = max(36, int(right_bound - x - 4 - reserve_cut))
-        chip_text = meta_metrics.elidedText(name, Qt.TextElideMode.ElideRight, max(20, max_chip_w - 14))
-        chip_w = min(max_chip_w, meta_metrics.horizontalAdvance(chip_text) + 14)
+        chip_text = chip_metrics.elidedText(name, Qt.TextElideMode.ElideRight, max(20, max_chip_w - 14))
+        chip_w = min(max_chip_w, chip_metrics.horizontalAdvance(chip_text) + 14)
         if chip_w >= 28:
             chip = QRectF(x, top + 2, chip_w, line_h - 4)
-            chip_fill = QColor(color)
-            chip_fill.setAlpha(62 if dark else 46)
-            border = QColor(color)
-            border.setAlpha(200 if dark else 225)
-            luminance = (color.red() * 0.299 + color.green() * 0.587 + color.blue() * 0.114) / 255.0
-            foreground = (QColor(color) if luminance >= 0.55 else color.lighter(150)) if dark else color.darker(160)
-            painter.setPen(QPen(border, 1.2))
-            painter.setBrush(chip_fill)
-            painter.drawRoundedRect(chip, 5, 5)
-            painter.setPen(foreground)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(color)
+            painter.drawRoundedRect(chip, 6, 6)
+            painter.setFont(chip_font)
+            painter.setPen(_speaker_chip_ink(color))
             painter.drawText(chip, int(Qt.AlignmentFlag.AlignCenter), chip_text)
             x += chip_w + 6
+        painter.setFont(meta_font)
 
         # status (or review level in the priority filters)
         status = None
+        plain = False       # 未审核 is grey words and 已处理 a green tick with heavy words: neither has a box
         if level != "confident":
             high = level == "high"
             fill_color, status_color = status_colors["issue" if high else "pending"]
@@ -1232,17 +1306,34 @@ class CueReadingDelegate(QStyledItemDelegate):
             fill_color, status_color = status_colors[status]
             label = tr({'pending': '未审核', 'issue': '有问题', 'done': '已处理'}[status])
             if status == 'pending':
-                fill_color = 'transparent'
-                status_color = option.palette.color(QPalette.ColorRole.PlaceholderText)
-        status_w = meta_metrics.horizontalAdvance(label) + 12
+                plain, status_color = True, colours.ink_mute
+            elif status == 'done':
+                plain, status_color = True, colours.ok
+        done = plain and status == 'done'
+        tick_w = 13 if done else 0
+        status_metrics = chip_metrics if done else meta_metrics
+        status_w = status_metrics.horizontalAdvance(label) + tick_w + (4 if plain else 12)
         status_needed_right = x + status_w + reserve_cut
         if status_needed_right <= right_bound + 2 and not (show_retranslate and status == 'pending' and status_needed_right + 8 > right_bound):
             badge = QRectF(x, top + 2, status_w, line_h - 4)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(fill_color))
-            painter.drawRoundedRect(badge, 5, 5)
-            painter.setPen(QColor(status_color))
-            painter.drawText(badge, int(Qt.AlignmentFlag.AlignCenter), label)
+            if plain:
+                ink = QColor(status_color)
+                if done:
+                    painter.setPen(QPen(ink, 1.9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+                    middle = badge.center().y()
+                    painter.drawPolyline([QPointF(badge.left() + 2.0, middle + 0.5), QPointF(badge.left() + 5.0, middle + 3.5),
+                                          QPointF(badge.left() + 10.5, middle - 3.0)])
+                    painter.setFont(chip_font)
+                painter.setPen(ink)
+                painter.drawText(badge.adjusted(2 + tick_w, 0, 0, 0),
+                                 int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), label)
+                painter.setFont(meta_font)
+            else:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(fill_color))
+                painter.drawRoundedRect(badge, 5, 5)
+                painter.setPen(QColor(status_color))
+                painter.drawText(badge, int(Qt.AlignmentFlag.AlignCenter), label)
             x += status_w + 6
 
         # Task 4: compact clickable rough-cut reason pill (guaranteed inside right_bound)
@@ -1304,6 +1395,7 @@ class CueReadingDelegate(QStyledItemDelegate):
             painter.setFont(meta_font)
 
         # cue number and playback marker on the right of line one
+        painter.setFont(mono_font)
         painter.setPen(muted)
         painter.drawText(QRectF(right - number_w, top, number_w, line_h),
                          int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), number)

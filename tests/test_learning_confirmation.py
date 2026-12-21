@@ -233,7 +233,7 @@ def test_symbol_name_extraction_keeps_token_boundaries(before, after, pair):
     assert extract_term_replacements(before, after) == ([pair] if pair else [])
 
 
-def test_ui_check_all_edit_close_and_ignore_are_separate_from_commit(tmp_path, libraries):
+def test_ui_edit_and_close_are_separate_from_the_nod(tmp_path, libraries):
     from tests.test_glossary_manual_case_ui import Owner
     from twobyteasr.glossary.main_ui_glossary import TermLibraryDialog
     app = QApplication.instance() or QApplication([])
@@ -247,17 +247,16 @@ def test_ui_check_all_edit_close_and_ignore_are_separate_from_commit(tmp_path, l
         candidate(panel.store, first, before, after)
     try:
         panel.refresh()
-        assert panel.checked_ids() == []
-        panel.listing.setCurrentRow(0)
-        panel.edit_current()
+        assert len(panel.entries) == 2
+        page.show_page('ask')
+        page._edit_question(page.ask_page.question)
         panel.editor.close()
-        panel._select_all()
         panel.refresh()
-        assert len(panel.checked_ids()) == 2
+        assert len(panel.entries) == 2
         assert legacy.user_confirmed_mappings_for_game(first) == []
-        panel.commit(panel.checked_ids())
+        page.ask_page.all_button.click()
         assert len(legacy.user_confirmed_mappings_for_game(first)) == 2
-        assert panel.listing.count() == 0
+        assert not panel.entries
     finally:
         if page._task_manager:
             page._task_manager.shutdown(wait_ms=300)

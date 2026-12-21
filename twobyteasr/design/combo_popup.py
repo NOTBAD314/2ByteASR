@@ -225,6 +225,8 @@ def place_native_popup(container: QWidget) -> None:
     heights = [max(1, view.sizeHintForRow(row)) for row in rows]
     natural = chrome + sum(heights)
     least = chrome + sum(heights[:MIN_ROWS])
-    width = max(container.width() - 2 * shadow, combo.width(),
-                min(content_width(combo, view.fontMetrics()), combo.width() * 3))
-    container.setGeometry(below_rect(combo, width + 2 * shadow, natural, least).translated(-shadow, 0))
+    # A box inside a captioned plate opens under the plate (2026-12-20).
+    anchor = combo.__dict__.get("popup_anchor") or combo
+    width = max(container.width() - 2 * shadow, anchor.width(),
+                min(content_width(combo, view.fontMetrics()), anchor.width() * 3))
+    container.setGeometry(below_rect(anchor, width + 2 * shadow, natural, least).translated(-shadow, 0))

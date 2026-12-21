@@ -12,27 +12,17 @@ def test_model_card_size_changes_settle_after_native_resize_returns():
     class ObservedCard(RecognitionRoleCard):
         def __init__(self):
             self.in_resize = False
-            self.nested_updates = []
-            self.updates = 0
+            self.own_resizes = 0
             super().__init__('primary')
 
         def resizeEvent(self, event):
+            assert not self.in_resize                # the card never asks for another size of its own
             self.in_resize = True
             try:
                 super().resizeEvent(event)
             finally:
                 self.in_resize = False
-
-        def _sync_model_slot_height(self):
-            if self.in_resize:
-                self.nested_updates.append('name-height')
-            self.updates += 1
-            return super()._sync_model_slot_height()
-
-        def _layout_status(self):
-            if self.in_resize:
-                self.nested_updates.append('status-layout')
-            return super()._layout_status()
+            self.own_resizes += 1
 
     card = ObservedCard()
     card.set_state('Qwen3-ForcedAligner Ultra + Local Head', '本地', '已就绪', 'good')
@@ -40,14 +30,13 @@ def test_model_card_size_changes_settle_after_native_resize_returns():
     card.show()
     for _ in range(4):
         app.processEvents()
-    card.nested_updates.clear()
-    before = card.updates
+    assert card.layout() is None                     # nothing for a native resize to re-enter
+    before = card.own_resizes
     for width in range(351, 371):
         card.resize(width, 240)
-    assert not card.nested_updates, card.nested_updates
     for _ in range(4):
         app.processEvents()
-    assert card.updates > before
+    assert card.own_resizes == before + 20 and card.width() == 370
     assert card.model_label.height() >= card.model_label.fontMetrics().lineSpacing()
     card.close()
     card.deleteLater()

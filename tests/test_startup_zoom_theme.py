@@ -96,23 +96,23 @@ def test_set_size_keeps_logical_values_for_responsive_code():
 
 
 def test_zoomed_page_takes_the_layout_of_a_smaller_window():
-    """At 200% on a maximized window the role cards kept the wide-window
-    profile, doubled, and clipped the model name (EXE check, 2026-10-10)."""
+    """At 200% on a maximized window the model cards kept the wide-window
+    layout, doubled, and clipped the model name (EXE check, 2026-10-10)."""
     from twobyteasr.app import ui_zoom
     from twobyteasr.app.ui_recognition import RecognitionPlanWidget
     plan = RecognitionPlanWidget()
-    plan.resize(1400, 480)
+    plan.resize(1400, 320)
     plan.show()
     APP.processEvents()
+    card = plan.cards["primary"]
     try:
-        plan._responsive_profile = ""
-        plan._update_responsive_profile(True)
-        assert plan._responsive_profile == "extra_large"
+        roomy = card.scale()
+        assert roomy > 1.2
         ui_zoom.set_zoom_percent(200)
+        ui_zoom.apply_to(plan)
         assert ui_zoom.logical(1600) == 800 and ui_zoom.px(800) == 1600
-        plan._responsive_profile = ""
-        plan._update_responsive_profile(True)
-        assert plan._responsive_profile == "normal"  # what a 700x240 band gets at 100%
+        assert card.scale() == 1.0                          # what a 700 x 160 band gets at 100 %
+        assert card.model_label.text_width() <= card.model_label.width()
     finally:
         _reset_zoom()
         plan.close()

@@ -15,6 +15,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QToolButton
 
+from ..design.tool_menu import MenuPushButton
 from ..i18n import tr
 
 
@@ -222,3 +223,41 @@ class SecondaryRolesButton(_PaintedTool):
             painter.setPen(QColor(theme.text_on_accent))
             painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
         painter.end()
+
+
+class AudioProcessButton(MenuPushButton):
+    """「音频处理」 on the title bar (2026-12-20, user, toolbar layout 甲): 工程音量 / 响度, 人声分离, BGM 自动闪避与关键帧
+    and AI 配音 are about the whole sound, not about a place on the timeline, so they left its bar. It keeps what the
+    page asks of the loudness button: ``readout`` (the predicted loudness while a measurement still holds; the menu's
+    first line shows it) and ``refresh``."""
+
+    def __init__(self, page, parent=None):
+        super().__init__(parent)
+        self.page = page
+        self.readout = None
+        from ..design.presentation import button_role
+        from ..design.studio_theme import create_studio_menu
+        from ..i18n import bind_text
+        bind_text(self, '音频处理')
+        bind_text(self, '音频处理：工程音量 / 响度、人声分离、BGM 自动闪避与关键帧、AI 配音', property='toolTip')
+        self.setObjectName('studioButton')
+        button_role(self, 'secondary', icon='fa5s.music')
+        self.setProperty('hasMenu', True)
+        menu = create_studio_menu(self, theme_on_show=True)
+        menu.aboutToShow.connect(self._fill)     # also when ⋯ shows it as a submenu on a narrow window
+        self.setMenu(menu)
+
+    def _fill(self) -> None:
+        from .toolbar_more_menu import fill_audio_menu
+        self.refresh()
+        fill_audio_menu(self.page, self.menu())
+
+    def refresh(self) -> None:
+        readout = None
+        if getattr(self.page, '_loudness_cache', None):
+            try:
+                from .project_loudness_panel import loudness_readout
+                readout = loudness_readout(self.page)
+            except Exception:  # noqa: BLE001 - a readout must never break the title bar
+                readout = None
+        self.readout = None if readout is None else tuple(round(value, 1) for value in readout)

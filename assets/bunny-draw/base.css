@@ -1,0 +1,19 @@
+/* What every drawing in 问问兔白 starts from. The colours arrive as variables (design/chat_colours.py). */
+@font-face{font-family:Tubai;src:url(https://tubai.invalid/sans-500.woff);font-weight:100 650;font-display:block}
+@font-face{font-family:Tubai;src:url(https://tubai.invalid/sans-800.woff);font-weight:651 900;font-display:block}
+*{box-sizing:border-box;margin:0;padding:0}html{background:transparent}
+body{background:transparent;color:var(--ink);font:500 16px/1.5 Tubai,"Source Han Sans SC","Microsoft YaHei","PingFang SC",sans-serif;overflow:hidden;padding-bottom:5px;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:left}b,strong{font-weight:800}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,textarea{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
+input[type=text],input[type=number],textarea{background:var(--input);border:0;border-radius:12px;padding:8px 12px}
+.p{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 17px;border-radius:13px;background:var(--sheet);box-shadow:0 4px 0 var(--cellside);font-weight:800;font-size:15px;white-space:nowrap}
+.p:active{transform:translateY(3px);box-shadow:0 1px 0 var(--cellside)}.p.a{background:var(--acc);color:var(--onacc);box-shadow:0 4px 0 var(--accside)}.p.a:active{box-shadow:0 1px 0 var(--accside)}
+.p.on{background:var(--rose);color:var(--onrose);box-shadow:0 4px 0 var(--roseside)}
+input[type=range]{-webkit-appearance:none;appearance:none;height:24px;width:100%;background:none;padding:0;margin:0;--v:50%}
+input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(90deg,var(--hot) var(--v),var(--cellside) var(--v))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-7px;border-radius:50%;background:var(--sheet);border:5px solid var(--hot)}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:24px;height:24px;border-radius:8px;background:var(--sheet);display:grid;place-items:center;flex:none;border:2px solid var(--cellside);cursor:pointer}
+input[type=checkbox]:checked{background:var(--deep);border-color:var(--deep)}
+input[type=checkbox]:checked:after{content:"";width:12px;height:7px;border:solid var(--ondeep);border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

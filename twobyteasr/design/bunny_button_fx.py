@@ -135,6 +135,8 @@ def themed_icon_of(button):
 def restore_icon(button) -> None:
     from .themed_icons import refresh_widget_icons
     try:
+        if callable(getattr(button, 'turn_icon', None)):       # a button that draws its icon itself (Home)
+            button.turn_icon(0.0)
         if isinstance(button.property('_themed_icon'), tuple):
             refresh_widget_icons(button)
     except RuntimeError:
@@ -323,6 +325,9 @@ class ButtonFx:
 
 def _set_turned_icon(button, icon, angle: float) -> None:
     from PySide6.QtGui import QIcon, QPainter, QPixmap
+    if callable(getattr(button, 'turn_icon', None)):
+        button.turn_icon(angle)
+        return
     size = button.iconSize()
     ratio = button.devicePixelRatioF()
     base = icon.pixmap(size, ratio)

@@ -51,10 +51,11 @@ class CompactLayerComboBox(StudioComboBox):
     """A full-hit-area language picker sized from the current UI font."""
     def sizeHint(self):
         result=super().sizeHint()
+        self.ensurePolished()  # the plate's bold face is wider than the default one
         width=max((self.fontMetrics().horizontalAdvance(self.itemText(i)) for i in range(self.count())),default=0)
-        # Keep label padding and the themed arrow separate, including the
-        # larger UI-font modes. This remains compact beside the preset.
-        result.setWidth(width+56)
+        # Keep the label and the themed arrow apart, including the larger
+        # UI-font modes. This remains compact beside the preset.
+        result.setWidth(width+30)
         return result
 
     def minimumSizeHint(self):
@@ -67,9 +68,11 @@ class CompactLayerComboBox(StudioComboBox):
         painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox,option)
         rect=self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox,option,
                                         QStyle.SubControl.SC_ComboBoxEditField,self)
-        painter.drawText(rect,Qt.AlignmentFlag.AlignCenter,text)
+        # 2026-12-20: under its caption in a plate, so it starts where the caption starts.
+        painter.drawText(rect,Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,text)
 
 from ..i18n import bind_text, tr
+from .style_tiles import BAR_HEIGHT, OPTION_HEIGHT, TILE_RADIUS
 
 def motion_preview_pacing(effect: Mapping) -> int:
     """Hold time between library preview loops, by motion category.
@@ -147,27 +150,28 @@ STYLE_CHEVRON_SLOT = 26  # 2026-11-13: a round chevron inside the capsule
 
 
 def ink_paper(theme, ink: QColor | None = None) -> tuple[QColor, QColor]:
-    """Paper and edge colours of an ink capsule.  An ink too close to the
-    paper (white on a light theme, black on a dark one) gets a toned sheet,
-    so it still shows."""
+    """Paper and edge colours of an ink capsule.  2026-12-20 (工具面板 B): the
+    paper is the plate every other control of the tab lies on.  Only an ink
+    of almost the same tone gets a toned sheet, so that it still shows: white
+    and black show on every theme's plate, and toning for them left the rows
+    of one card in two colours."""
     from ..design.ink_wash import luminance
+    from ..design.soft_qss import tile_tokens
     from ..design.ui_theme import blend_hex
 
-    paper = QColor(blend_hex(theme.surface_elevated, "#ffffff", 0.65) if theme.is_light
-                   else blend_hex(theme.panel, theme.text, 0.10))
-    edge = QColor(blend_hex(theme.surface_elevated, theme.text, 0.16))
-    # A dark sheet hides dark inks sooner than a light sheet hides light ones.
-    near = 36 if theme.is_light else 64
+    tiles = tile_tokens(theme)
+    paper = QColor(tiles.plate)
+    edge = QColor(tiles.well_hover)
+    near = 14
     if ink is not None and ink.isValid() and abs(luminance(ink) - luminance(paper)) < near:
-        paper = QColor(blend_hex(paper.name(), theme.selected, 0.85) if theme.is_light
-                       else blend_hex(paper.name(), theme.text, 0.22))
+        paper = QColor(blend_hex(tiles.plate, theme.text, 0.07 if theme.is_light else 0.10))
     return paper, edge
 
 
 class InkCapsule(QFrame):
-    """The pill a property row keeps its controls in (2026-11-13, user): the
-    colour well, the row's number and the round expand button share one frame;
-    the well's ink runs across its paper."""
+    """The plate a property row keeps its controls in (2026-11-13, user): the
+    colour well, the row's number, the round expand button and (2026-12-20)
+    the switch share one frame; the well's ink runs across its paper."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -185,7 +189,8 @@ class InkCapsule(QFrame):
     def outline_path(self) -> QPainterPath:
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         path = QPainterPath()
-        path.addRoundedRect(rect, rect.height() / 2.0, rect.height() / 2.0)
+        radius = min(TILE_RADIUS, rect.height() / 2.0)
+        path.addRoundedRect(rect, radius, radius)
         return path
 
     def paintEvent(self, _event) -> None:
@@ -196,8 +201,8 @@ class InkCapsule(QFrame):
             ink = self._well.ink_color() if self._well is not None else None
         except RuntimeError:  # the well was deleted with its page
             self._well = None
-        paper, edge = ink_paper(theme_definition(theme_key()), ink)
-        painter.setPen(QPen(edge, 1.0))
+        paper, _edge = ink_paper(theme_definition(theme_key()), ink)
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(paper)
         painter.drawPath(self.outline_path())
         painter.end()
@@ -217,6 +222,9 @@ class StyleGridLabel(QLabel):
         column = getattr(self, "_label_column", None)
         if column is not None:
             column.refresh()
+        well = getattr(self, "_ink_well", None)
+        if well is not None:
+            well.update()  # the plate writes this name on its ink
 
 
 class StyleLabelColumn:
@@ -453,7 +461,16 @@ class StylePropertyRow(QFrame):
         (only when there is more) a chevron (2026-10-09, M16, user)."""
         self._inline_mode = bool(inline)
         self._expandable = bool(expandable)
-        self._header_layout.setSpacing(STYLE_LABEL_GAP)
+        self._header_layout.setSpacing(0)
+        # 2026-12-20 (工具面板 B): one plate per property. The name is written
+        # on the ink (the label keeps the translated text) and the switch
+        # stands inside, at the plate's right end.
+        self.title_label.setVisible(not inline)
+        if inline:
+            self.capsule.setFixedHeight(BAR_HEIGHT)
+            self.capsule.layout().setContentsMargins(0, 0, 12, 0)
+            self.capsule.layout().setSpacing(8)
+            self.capsule.layout().addWidget(self.trailing, 0, Qt.AlignmentFlag.AlignVCenter)
         # 2026-11-12 (user): no empty slots at the end of a row. A row with a
         # switch ends with the switch, one with settings ends with the
         # sliders button, so the last control of every row lines up.
@@ -475,9 +492,8 @@ class StylePropertyRow(QFrame):
             policy.setRetainSizeWhenHidden(False)
             self.chevron.setSizePolicy(policy)
         layout = self.layout()
-        # STYLE_ROW_INSET on the left, as when the row had a 3 px accent border.
-        layout.setContentsMargins(STYLE_ROW_INSET, 4, 8, 4)
-        layout.setSpacing(8)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
 
     def _show_trailing_icon(self, open_: bool) -> None:
         """The inline row's expand control: a round chevron at the end of
@@ -488,7 +504,7 @@ class StylePropertyRow(QFrame):
         self.chevron.setText("")
         name = ("fa5s.chevron-right" if callable(self._on_activate)
                 else "fa5s.chevron-up" if open_ else "fa5s.chevron-down")
-        self.chevron.setPixmap(colored_icon(name, theme.text_on_accent if open_ else theme.text_muted).pixmap(10, 10))
+        self.chevron.setPixmap(colored_icon(name, theme.text_on_accent if open_ else theme.accent_text).pixmap(10, 10))
         caption = tr("收起") if open_ else tr("更多设置")
         self.chevron.setToolTip(caption)
         self.chevron.setAccessibleName(caption)
@@ -578,8 +594,40 @@ class StylePropertyRow(QFrame):
 
 
 class _ScopeButton(QRadioButton):
+    """One choice of 应用到, painted: a style sheet cannot centre the words of
+    a radio button (they stood at the left of their box until 2026-12-20)."""
+
     def hitButton(self, pos):
         return self.rect().contains(pos)
+
+    def paintEvent(self, _event) -> None:
+        from ..design.soft_qss import tile_tokens
+        from ..design.typography import weighted_font
+
+        theme = theme_definition(theme_key())
+        tiles = tile_tokens(theme)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        chosen, on = self.isChecked(), self.isEnabled()
+        if not on:
+            painter.setOpacity(0.5)
+        if chosen or (on and self.underMouse()):
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(theme.accent if chosen else tiles.well))
+            painter.drawRoundedRect(rect, 10.0, 10.0)
+        if self.hasFocus():
+            painter.setPen(QPen(QColor(theme.focus), 1.4))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 9.5, 9.5)
+        font = QFont(self.font())
+        weighted_font(font, QFont.Weight.Bold if chosen else QFont.Weight.DemiBold)
+        painter.setFont(font)
+        painter.setPen(QColor(theme.text_on_accent if chosen else theme.text))
+        room = rect.adjusted(4.0, 0.0, -4.0, 0.0)
+        text = QFontMetrics(font).elidedText(self.text(), Qt.TextElideMode.ElideRight, int(room.width()) + 2)
+        painter.drawText(room, Qt.AlignmentFlag.AlignCenter, text)
+        painter.end()
 
 
 class StyleScopeSelector(QWidget):
@@ -608,7 +656,7 @@ class StyleScopeSelector(QWidget):
         self._short = dict(short_labels)
         self._layout.setHorizontalSpacing(4)
         for index, button in enumerate(self._buttons):
-            button.setFixedHeight(STYLE_FIELD_HEIGHT - 6)
+            button.setFixedHeight(OPTION_HEIGHT)
             self._apply_label(index)
         self.setMinimumHeight(0)
         self._reflow()
@@ -742,6 +790,7 @@ class StyleColorButton(QToolButton):
         self._enabled = True
         # Ink mode (set_ink_role): the well of an appearance row.
         self._ink_role = ""
+        self._ink_label = None
         self._ink_level = 1.0
         self._ink_velocity = 0.0
         self._ink_hover = 0.0
@@ -821,6 +870,16 @@ class StyleColorButton(QToolButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMinimumHeight(STYLE_FIELD_HEIGHT)
         self.setMaximumHeight(STYLE_FIELD_HEIGHT)
+        self._ink_changed()
+
+    def set_ink_label(self, label: QLabel) -> None:
+        """Write ``label``'s text over the value on the ink (2026-12-20): the
+        row is one plate and has no caption column beside it."""
+        self._ink_label = label
+        label._ink_well = self
+        self.setProperty("bar", True)
+        self.setMinimumHeight(BAR_HEIGHT)
+        self.setMaximumHeight(BAR_HEIGHT)
         self._ink_changed()
 
     def set_ink_on(self, on: bool) -> None:
@@ -954,12 +1013,19 @@ class StyleColorButton(QToolButton):
             painter.drawPath(drop)
         painter.restore()
 
+    def _ink_name(self) -> str:
+        try:
+            return self._ink_label.text() if self._ink_label is not None else ""
+        except RuntimeError:  # the label was deleted with its page
+            self._ink_label = None
+            return ""
+
     def _paint_ink(self, painter: QPainter, theme) -> None:
         from ..design import ink_wash
 
         width, height = float(self.width()), float(self.height())
         colors = self._ink_colors()
-        paper, edge = ink_paper(theme, self.ink_color())
+        paper, _edge = ink_paper(theme, self.ink_color())
         path = self._capsule_path()
         painter.save()
         painter.setClipPath(path)
@@ -985,13 +1051,11 @@ class StyleColorButton(QToolButton):
             fade.setColorAt(1.0, clear)
             painter.fillRect(QRectF(0.0, 0.0, reach, height), QBrush(fade))
         painter.restore()
-        # The capsule's own line, over the ink.
-        painter.setPen(QPen(edge, 1.0))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawPath(path)
         on = self._enabled
         pool_ink = self.value_ink(pool=True)
-        self._ink_icon(painter, QRectF(10.0, (height - 14.0) / 2.0, 14.0, 14.0), pool_ink)
+        name = self._ink_name()
+        icon, left = (16.0, 45.0) if name else (14.0, 32.0)
+        self._ink_icon(painter, QRectF(13.0 if name else 10.0, (height - icon) / 2.0, icon, icon), pool_ink)
         text = self.value_text() or tr("混合")
         from ..design.typography import MONO_FONT_FAMILIES, weighted_font
         font = QFont(self.font())
@@ -1002,12 +1066,22 @@ class StyleColorButton(QToolButton):
         # Emphasis takes the Heavy face (2026-11-13 app-wide rule); the mono value just takes the weight.
         weighted_font(font, QFont.Weight.DemiBold if on else QFont.Weight.Medium)
         metrics = QFontMetrics(font)
-        left = 32.0 + (0.0 if on else 6.0)
-        if width - left - 4.0 < metrics.horizontalAdvance(text):
-            return
-        baseline = (height + metrics.ascent() - metrics.descent()) / 2.0
+        if not name:
+            left += 0.0 if on else 6.0
         glyphs = QPainterPath()
-        glyphs.addText(left, baseline, font, text)
+        if name:
+            title = QFont(self.font())
+            title.setPixelSize(14)
+            weighted_font(title, QFont.Weight.ExtraBold if on else QFont.Weight.Bold)
+            heading = QFontMetrics(title)
+            name = heading.elidedText(name, Qt.TextElideMode.ElideRight, max(0, int(width - left - 4.0)))
+            glyphs.addText(left, height / 2.0 - 2.0, title, name)
+            if width - left - 4.0 >= metrics.horizontalAdvance(text):
+                glyphs.addText(left, height / 2.0 + metrics.ascent() + 1.0, font, text)
+        elif width - left - 4.0 < metrics.horizontalAdvance(text):
+            return
+        else:
+            glyphs.addText(left, (height + metrics.ascent() - metrics.descent()) / 2.0, font, text)
         if on:
             ink = self.value_ink()
             light = ink.lightness() > 128

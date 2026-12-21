@@ -8,6 +8,7 @@ from ..i18n import bind_text, tr, current_language
 
 class ProjectRangeBar(QWidget):
     changed = Signal()
+    problem_shown = Signal(bool)        # the status line tells what is wrong (True) or how long the range is
 
     def __init__(self, project, position, seek, undo_stack=None, parent=None):
         super().__init__(parent)
@@ -68,7 +69,14 @@ class ProjectRangeBar(QWidget):
             points = list(range_points(p)); value = self.fields[index].text().strip()
             points[index] = parse_clock(value) if value else None
             self.apply(points)
-        except ValueError as exc:self.status.setText(tr(str(exc)))
+        except ValueError as exc:self._tell_problem(str(exc))
+
+    def _tell_problem(self, text):
+        if text:self.status.setText(tr(text))
+        if self.status.property('problem') != bool(text):
+            self.status.setProperty('problem', bool(text))
+            self.status.style().unpolish(self.status);self.status.style().polish(self.status)
+        self.problem_shown.emit(bool(text))
 
     def jump(self,index):
         p = self.project_getter()
@@ -89,5 +97,6 @@ class ProjectRangeBar(QWidget):
         try:
             start,end = validated_range(p)
             bind_text(self.status, '时长 {duration} · 出点帧不包含', duration=clock_text(end-start))
-        except ValueError as exc:self.status.setText(tr(str(exc)))
+            self._tell_problem('')
+        except ValueError as exc:self._tell_problem(str(exc))
         self.changed.emit()

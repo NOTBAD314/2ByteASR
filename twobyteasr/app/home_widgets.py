@@ -1,117 +1,23 @@
 """Home-page widgets.
 
-``QuickPickRow`` came with the 2026-10-08 home redesign.  The workflow strip,
-media pick card and name label, collapsible panels and the drag-and-drop
+The workflow strip, media pick card, collapsible panels and the drag-and-drop
 overlay moved here from ``app/ui.py`` on 2026-10-15 (``ui`` still exports them).
-``MarkedPill`` and ``LanguageField`` belong to the 2026-10-23 widget redesign
-(design A: tonal fills, no hairlines; facts are pills, actions rounded squares).
+The page's painted parts are in ``home_paint`` and the modules that use it.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPalette
-from PySide6.QtWidgets import (QAbstractButton, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
-                               QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import QAbstractButton, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from ..design.home_colours import home_colours
 from ..design.theme_manager import theme_key
 from ..design.ui_theme import AMBER, BLUE, CORAL, GREEN, theme_definition
 from ..design.ui_widgets import AnimatedButton
 from ..i18n import bind_text
-from ..i18n_widgets import user_text
+from .home_paint import FRAME_RADIUS, PlateMixin
 from .main_ui_helpers import _active_theme_definition, _icon
-
-
-class QuickPickRow(QWidget):
-    """Recent content names as one-click chips on a single line.
-
-    Chips that do not fit the current width are hidden instead of wrapping,
-    so the content card keeps a stable height at every window size.
-    """
-
-    picked = Signal(str)
-    GAP = 6
-
-    def __init__(self, caption: str, parent=None):
-        super().__init__(parent)
-        self.caption = QLabel(caption, self)
-        self.caption.setObjectName("homeQuickCaption")
-        self.chips: list[QPushButton] = []
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-
-    def set_items(self, names, current: str = "") -> None:
-        names = [str(name) for name in names if str(name).strip()]
-        if names != [chip.property("contentName") for chip in self.chips]:
-            for chip in self.chips:
-                chip.deleteLater()
-            self.chips = []
-            for name in names:
-                chip = QPushButton(self)
-                chip.setObjectName("contentQuickChip")
-                chip.setCheckable(True)
-                chip.setCursor(Qt.CursorShape.PointingHandCursor)
-                chip.setProperty("contentName", name)
-                # Names are user data laid out here; skip the i18n width guard.
-                chip.setProperty("flexibleWidth", True)
-                text = name if len(name) <= 12 else name[:11] + "…"
-                user_text(chip).setText(text)
-                bind_text(chip, '设为本批内容', property='toolTip')
-                chip.clicked.connect(lambda _=False, value=name: self.picked.emit(value))
-                self.chips.append(chip)
-        for chip in self.chips:
-            chip.blockSignals(True)
-            chip.setChecked(chip.property("contentName") == current)
-            chip.blockSignals(False)
-        self.setVisible(bool(self.chips))
-        self.updateGeometry()
-        self._relayout()
-
-    CHIP = 32
-
-    def _chip_height(self) -> int:
-        # The chip's own height (its style sheet min/max-height, scaled by the
-        # interface zoom), not a constant: a fixed 32 px row cut the bottom
-        # border off 37 px chips at 110% zoom (2026-10-14 user screenshot).
-        heights = [chip.sizeHint().expandedTo(chip.minimumSize()).height() for chip in self.chips]
-        if not heights:
-            from .ui_zoom import px
-            return px(self.CHIP)
-        return max(heights)
-
-    def sizeHint(self):
-        return QSize(320, self._chip_height() + 4)
-
-    def minimumSizeHint(self):
-        return QSize(0, self._chip_height() + 4)
-
-    def event(self, event):
-        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange, QEvent.Type.LayoutRequest):
-            self.updateGeometry()
-            self._relayout()
-        return super().event(event)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._relayout()
-
-    def _relayout(self) -> None:
-        chip_height = self._chip_height()
-        if self.height() and self.height() < chip_height + 4:
-            self.updateGeometry()  # the parent layout gives the taller row next pass
-        height = self.height() or chip_height + 4
-        chip_height = min(chip_height, height)
-        caption = self.caption.sizeHint()
-        self.caption.setGeometry(0, (height - caption.height()) // 2, caption.width(), caption.height())
-        x = caption.width() + 10
-        full = False
-        for chip in self.chips:
-            size = chip.sizeHint().expandedTo(chip.minimumSize())
-            full = full or x + size.width() > self.width()
-            if full:
-                chip.hide()
-                continue
-            chip.setGeometry(x, (height - chip_height) // 2, size.width(), chip_height)
-            chip.show()
-            x += size.width() + self.GAP
+from .ui_zoom import px
 
 
 class FlowStage(QWidget):
@@ -213,18 +119,34 @@ class WorkflowStrip(QFrame):
             stage.set_state(state)
 
 
-class MediaPickCard(QFrame):
-    """Whole local-media card is one accessible pick/drop target."""
+class MediaPickCard(PlateMixin, QFrame):
+    """The whole material bar is one accessible pick/drop target."""
 
     activated = Signal()
+    plate_kind = "theme"
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("mediaRow")
+        self.setProperty("uiZoomOwnSize", True)     # home_page.fit_home gives the height, zoom included
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         bind_text(self, '选择本地视频或音频', property='accessibleName')
         self.setAccessibleDescription("按回车或空格打开文件选择，也可以把文件拖到这里")
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        dropping = bool(self.property("dropActive"))
+        if not dropping and not self.hasFocus():
+            return
+        home = home_colours()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect, inset = QRectF(self.rect()), px(5)
+        painter.setPen(QPen(QColor(home.theme_ink), 2, Qt.PenStyle.DashLine if dropping else Qt.PenStyle.SolidLine))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), px(FRAME_RADIUS) - inset, px(FRAME_RADIUS) - inset)
+        painter.end()
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -247,47 +169,6 @@ class MediaPickCard(QFrame):
             event.accept()
             return
         super().keyPressEvent(event)
-
-
-class MediaNameLabel(QLabel):
-    """Media file name that elides in the middle instead of widening the page."""
-
-    def __init__(self, text="", parent=None):
-        super().__init__(parent)
-        self._full_text = ""
-        self.setText(text)
-
-    def text(self):
-        return self._full_text
-
-    def setText(self, text):
-        self._full_text = str(text)
-        self._elide()
-        self.updateGeometry()
-
-    def sizeHint(self):
-        margins = self.contentsMargins()
-        width = self.fontMetrics().horizontalAdvance(self._full_text) + margins.left() + margins.right() + 4
-        return QSize(width, super().sizeHint().height())
-
-    def minimumSizeHint(self):
-        return QSize(min(self.sizeHint().width(), 120), super().minimumSizeHint().height())
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._elide()
-
-    def changeEvent(self, event):
-        super().changeEvent(event)
-        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
-            self._elide()
-
-    def _elide(self):
-        shown = self.fontMetrics().elidedText(
-            self._full_text, Qt.TextElideMode.ElideMiddle, max(20, self.contentsRect().width())
-        )
-        if shown != super().text():
-            super().setText(shown)
 
 
 class CollapsibleFrame(QFrame):
@@ -481,120 +362,3 @@ class DropOverlay(QFrame):
     def _finish_animation(self):
         if not self._requested_visible:
             self.hide()
-
-
-class MarkedPill(QLabel):
-    """A pill label with a mark before its text: a status dot (``mark="dot"``)
-    or a qtawesome glyph (``mark="fa5s.check"``), both in the label's own text
-    colour, which the stylesheet sets (2026-10-23, design A).
-
-    The mark sits in a left contents margin, so the stylesheet keeps the
-    plain ``padding`` of a text-only pill and ``text()`` stays the words."""
-
-    def __init__(self, text: str = "", mark: str = "dot", parent=None):
-        super().__init__(text, parent)
-        self._mark = ""
-        self._pixmaps: dict[tuple, object] = {}
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.set_mark(mark)
-
-    def set_mark(self, mark: str) -> None:
-        mark = str(mark or "")
-        if mark == self._mark:
-            return
-        self._mark = mark
-        from . import ui_zoom
-        self.setContentsMargins(ui_zoom.px(0 if not mark else 22 if mark == "dot" else 26), 0, 0, 0)
-        self.update()
-
-    def mark(self) -> str:
-        return self._mark
-
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        if not self._mark:
-            return
-        from . import ui_zoom
-        color = self.palette().color(QPalette.ColorRole.WindowText)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        middle = self.height() / 2
-        left = ui_zoom.px(10)
-        if self._mark == "dot":
-            side = ui_zoom.px(7)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(color)
-            painter.drawEllipse(QRectF(left, middle - side / 2, side, side))
-        else:
-            side = ui_zoom.px(12)
-            key = (self._mark, color.name(), side, self.devicePixelRatioF())
-            pixmap = self._pixmaps.get(key)
-            if pixmap is None:
-                import qtawesome as qta
-                self._pixmaps.clear()
-                pixmap = self._pixmaps[key] = qta.icon(self._mark, color=QColor(color)).pixmap(QSize(side, side))
-            painter.drawPixmap(round(left - 1), round(middle - side / 2), pixmap)
-        painter.end()
-
-
-def refilled_combo(refill):
-    """A dropdown that calls ``refill`` just before its list opens: its choices live in a file
-    that another window also edits (the translation styles, 2026-12-08)."""
-    from ..design.main_ui_popup import FramelessPopupCombo
-
-    class RefilledCombo(FramelessPopupCombo):
-        def showPopup(self):  # noqa: N802 - Qt override
-            refill()
-            super().showPopup()
-
-    return RefilledCombo()
-
-
-class LanguageField(QFrame):
-    """One filled 字幕语言与输出 field: its caption inside, over the dropdown,
-    and a round chevron; a click anywhere opens the dropdown (2026-10-23)."""
-
-    def __init__(self, caption: str, combo, parent=None):
-        super().__init__(parent)
-        self.setObjectName("homeLanguageField")
-        self.combo = combo
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(14, 5, 8, 5)
-        row.setSpacing(8)
-        lines = QVBoxLayout()
-        lines.setContentsMargins(0, 0, 0, 0)
-        lines.setSpacing(0)
-        self.caption = QLabel(" ")
-        if caption:
-            bind_text(self.caption, caption)
-        self.caption.setObjectName("homeLanguageCaption")
-        # A long caption (other interface languages) may clip; it never widens the row.
-        self.caption.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        lines.addWidget(self.caption)
-        lines.addWidget(combo)
-        row.addLayout(lines, 1)
-        self.chevron = QLabel()
-        self.chevron.setObjectName("homeLanguageChevron")
-        self.chevron.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        from . import ui_zoom
-        ui_zoom.set_size(self.chevron, fixed_w=26, fixed_h=26)
-        self.chevron.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        row.addWidget(self.chevron, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.caption.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.refresh_theme()
-
-    def refresh_theme(self) -> None:
-        from . import ui_zoom
-        theme = theme_definition(theme_key())
-        locked = bool(self.combo.property("aiLock"))
-        color = theme.text_muted if locked or not self.combo.isEnabled() else theme.accent_text
-        side = ui_zoom.px(11)
-        self.chevron.setPixmap(_icon("fa5s.chevron-down", color).pixmap(QSize(side, side)))
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and self.combo.isEnabled():
-            self.combo.showPopup()
-            event.accept()
-            return
-        super().mousePressEvent(event)

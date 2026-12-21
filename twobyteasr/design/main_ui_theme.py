@@ -48,8 +48,7 @@ QPushButton#windowControl:pressed {{ background: #e3ddd1; }}
 QPushButton#windowControlClose:pressed {{ background: #e2b9ae; color: #663229; }}
 QLabel#chromeBrandMark {{ color: {GREEN}; font-size: 12px; font-weight: 700; }}
 QLabel#headerSubtitle {{ color: {INK}; font-family: {PLAYFUL_FONT_STACK}; font-size: 32px; font-weight: 800; padding: 0; letter-spacing: 1px; }}
-QLabel#brand, QLabel#recognitionModelName, QLabel#contentHeroTitle, QLabel#sectionTitle,
-QLabel#termLibraryTitle, QLabel#termGameTitle, QLabel#smartDialogTitle {{
+QLabel#brand, QLabel#contentHeroTitle, QLabel#sectionTitle, QLabel#smartDialogTitle {{
     font-family: {TITLE_FONT_STACK};
 }}
 QLabel#headerStatus {{
@@ -74,11 +73,6 @@ QFrame#modalFooter {{
     border: 1px solid {LINE};
     border-radius: 14px;
 }}
-QFrame#actionBar {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 16px;
-}}
 QDialog {{
     background-color: {IVORY};
     color: {INK};
@@ -96,129 +90,11 @@ QMessageBox {{
     border: 1px solid {LINE};
     border-radius: 12px;
 }}
-QFrame#workflow, QFrame#accordion, QFrame#mediaRow {{
+QFrame#workflow, QFrame#accordion {{
     background: {SURFACE};
     border: 1px solid {LINE};
     border-radius: 16px;
 }}
-/* 识别方案三角色卡（批准图 #1） */
-QFrame#recognitionRoleCard {{
-    background: {GREEN_SUBTLE};
-    border: 1px solid #bfd2bd;
-    border-radius: 14px;
-}}
-QFrame#recognitionRoleCard:hover {{ border-color: {GREEN}; background: #eef5ea; }}
-QFrame#recognitionRoleCard:focus {{ border: 1px solid {GREEN}; }}
-/* 时间轴卡：暖黄底（批准图 #1 三卡 绿/暖黄/绿） */
-QFrame#recognitionRoleCard[role="timeline"] {{
-    background: #f4ecd9;
-    border-color: #d8c9a3;
-}}
-QFrame#recognitionRoleCard[role="timeline"]:hover {{ background: #faf3e2; border-color: {AMBER}; }}
-QLabel#recognitionRoleIcon {{
-    background: {GREEN};
-    color: #ffffff;
-    border-radius: 22px;
-    min-width: 44px;
-    min-height: 44px;
-    max-width: 44px;
-    max-height: 44px;
-    padding: 0px;
-}}
-/* 2026-10-17 主页 C′：图标在模型名左边，四档都是圆角方块。 */
-/* 2026-11-10（用户：三张主力卡可以更大更显眼）：每档图标大一号。 */
-QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionRoleIcon {{
-    border-radius: 12px;
-    min-width: 42px; min-height: 42px;
-    max-width: 42px; max-height: 42px;
-}}
-QFrame#recognitionRoleCard[density="normal"] QLabel#recognitionRoleIcon {{
-    border-radius: 14px;
-    min-width: 48px; min-height: 48px;
-    max-width: 48px; max-height: 48px;
-}}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionRoleIcon {{
-    border-radius: 15px;
-    min-width: 56px; min-height: 56px;
-    max-width: 56px; max-height: 56px;
-}}
-QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionRoleIcon {{
-    border-radius: 16px;
-    min-width: 60px; min-height: 60px;
-    max-width: 60px; max-height: 60px;
-}}
-QFrame#recognitionRoleCard[role="timeline"] QLabel#recognitionRoleIcon {{
-    background: #e4c36a;
-    color: #ffffff;
-}}
-QFrame#recognitionRoleCard[role="review"] QLabel#recognitionRoleIcon {{
-    background: {GREEN};
-    color: #ffffff;
-}}
-QLabel#recognitionRoleLabel {{ color: {INK}; font-family: {TITLE_FONT_STACK}; font-size: 14px; font-weight: 700; }}
-QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionRoleLabel {{ font-size: 13px; }}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionRoleLabel {{ font-size: 14px; }}
-QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionRoleLabel {{ font-size: 15px; }}
-QLabel#recognitionModelName {{
-    color: {INK};
-    font-size: 20px;
-    font-weight: {WEIGHT_SCALE['heavy']};
-    border: 0;
-    background: transparent;
-}}
-/* 2026-11-09 主页 B：模型名收一档、只占一行；型号移到下方小字（#recognitionModelSub）。 */
-QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionModelName {{ font-size: 19px; }}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionModelName {{ font-size: 23px; }}
-QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionModelName {{ font-size: 25px; }}
-QLabel#recognitionModelDescription {{
-    color: {MUTED}; font-size: 14px; font-weight: 500;
-    background: transparent; border: 0;
-}}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionModelDescription {{ font-size: 14px; }}
-QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionModelDescription {{ font-size: 15px; }}
-QLabel#recognitionKindBadge {{
-    background: #efe8da;
-    color: #5b564c;
-    border-radius: 8px;
-    padding: 2px 8px;
-    font-size: 12px;
-    font-weight: 600;
-}}
-QLabel#recognitionStatusGood {{
-    background: {GREEN_SOFT};
-    color: {GREEN};
-    border-radius: 8px;
-    padding: 2px 8px;
-    font-size: 12px;
-    font-weight: 700;
-}}
-QLabel#recognitionStatusWarn {{
-    background: {AMBER};
-    color: #ffffff;
-    border-radius: 8px;
-    padding: 2px 8px;
-    font-size: 12px;
-    font-weight: 700;
-}}
-QLabel#recognitionStatusMuted {{
-    background: #e4e0d6;
-    color: {MUTED};
-    border-radius: 8px;
-    padding: 2px 8px;
-    font-size: 12px;
-    font-weight: 700;
-}}
-QPushButton#recognitionRecovery {{
-    background: {GREEN_SOFT};
-    color: {GREEN};
-    border: 1px solid #c4d3ba;
-    border-radius: 8px;
-    padding: 4px 10px;
-    font-size: 12px;
-    font-weight: 600;
-}}
-QPushButton#recognitionRecovery:hover {{ background: #dcead2; }}
-QLabel#recognitionChangeHint {{ color: {MUTED}; font-size: 12px; }}
 QPushButton#glossaryChip {{
     background: {GREEN_SOFT};
     color: {GREEN};
@@ -329,20 +205,14 @@ QFrame#registryStrip {{
     border-radius: 10px;
 }}
 /* 绿主题 checkbox（禁止 Windows 蓝色系统复选框） */
-QListWidget#smartCandidateList::indicator,
-QListWidget#glossaryPickerList::indicator,
-QListWidget#termGameList::indicator {{
+QListWidget#smartCandidateList::indicator, QListWidget#glossaryPickerList::indicator {{
     width: 18px; height: 18px;
     border-radius: 4px;
     border: 1px solid #bdb8ae;
     background: #fffefa;
 }}
-QListWidget#smartCandidateList::indicator:hover,
-QListWidget#glossaryPickerList::indicator:hover,
-QListWidget#termGameList::indicator:hover {{ border-color: {GREEN}; }}
-QListWidget#smartCandidateList::indicator:checked,
-QListWidget#glossaryPickerList::indicator:checked,
-QListWidget#termGameList::indicator:checked {{
+QListWidget#smartCandidateList::indicator:hover, QListWidget#glossaryPickerList::indicator:hover {{ border-color: {GREEN}; }}
+QListWidget#smartCandidateList::indicator:checked, QListWidget#glossaryPickerList::indicator:checked {{
     background: {GREEN};
     border-color: {GREEN};
     image: url(assets/ui-check.png);
@@ -351,80 +221,10 @@ QFrame#settingsSurface {{
     background: transparent;
     border: 0;
 }}
-QFrame#homeContentProfile, QFrame#homeBatchGlossary {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 10px;
-}}
-QFrame#homeBatchGlossary {{
-    background: {SURFACE};
-    border-color: {LINE};
-}}
-QFrame#homeContentProfile QFrame#homeBatchGlossary {{
-    background: transparent; border: 0; border-top: 1px solid {LINE}; border-radius: 0;
-}}
-QLabel#homeCardTitle {{
-    color: {INK};
-    font-size: 15px;
-    font-weight: 600;
-}}
-QLabel#homeGlossaryStatus {{
-    color: #3d4639;
-    font-size: 14px;
-    font-weight: 600;
-}}
-QFrame#termLibrarySidebar {{
-    background: #f6f2ea;
-    border: 1px solid #ddd5c7;
-    border-radius: 12px;
-}}
 QFrame#termLibraryContent {{
     background: #fffefa;
     border: 1px solid #d9d0c1;
     border-radius: 12px;
-}}
-QFrame#termLibraryContentHeader {{
-    background: #fffefa;
-    border: 0;
-    border-bottom: 1px solid #ece4d8;
-    border-top-left-radius: 12px;
-    border-top-right-radius: 12px;
-}}
-QWidget#termLibraryBody {{
-    background: #fffefa;
-    border: 0;
-}}
-QFrame#termQuickAdd {{
-    background: #faf7f0;
-    border: 1px solid #e5dccd;
-    border-radius: 10px;
-}}
-QFrame#termLibraryFooter {{
-    background: #faf7f0;
-    border: 0;
-    border-top: 1px solid #e8dfd2;
-    border-bottom-left-radius: 12px;
-    border-bottom-right-radius: 12px;
-}}
-QFrame#termReferencePanel {{
-    background: #faf8f3;
-    border: 1px solid #e6ddcf;
-    border-radius: 10px;
-}}
-QLabel#termReferencePolicy {{
-    color: #6c6961;
-    font-size: 12px;
-    font-weight: 400;
-}}
-QLabel#termLibraryTitle {{
-    color: #28261f;
-    font-size: 21px;
-    font-weight: 700;
-}}
-QLabel#termGameTitle {{
-    color: #28261f;
-    font-size: 15px;
-    font-weight: 700;
 }}
 QLabel#termLibraryBadge {{
     background: #e4ebdd;
@@ -434,26 +234,6 @@ QLabel#termLibraryBadge {{
     padding: 3px 9px;
     font-size: 12px;
     font-weight: 700;
-}}
-QLabel#termLibrarySectionTitle {{
-    color: {INK};
-    font-size: 14px;
-    font-weight: 600;
-}}
-QLabel#termLearnedTitle {{
-    color: #3f3b34;
-    font-size: 13px;
-    font-weight: 600;
-}}
-QLabel#termEmptyTitle {{
-    color: {INK};
-    font-size: 14px;
-    font-weight: 600;
-}}
-QLabel#termEmptyHint {{
-    color: {MUTED};
-    font-size: 13px;
-    font-weight: 400;
 }}
 QLabel#categoryChip {{
     background: {GREEN_SOFT};
@@ -476,99 +256,9 @@ QLabel#statusBadgeMuted {{
     background: #efebe3; color: {MUTED}; border-radius: 9px;
     padding: 3px 8px; font-size: 12px; font-weight: 600;
 }}
-QListWidget#termGameList {{
-    background: transparent;
-    border: 0;
-    border-radius: 10px;
-    padding: 0;
-    outline: 0;
-}}
-QListWidget#termGameList::item {{
-    color: #4d4a43;
-    border: 0;
-    border-radius: 10px;
-    padding: 0;
-    margin: 3px 0;
-}}
-QListWidget#termGameList::item:hover {{ background: #eeeae2; }}
-QListWidget#termGameList::item:selected {{
-    background: transparent;
-    color: {GREEN};
-    font-weight: 700;
-}}
-QFrame#termGameRow {{
-    background: #fffefa;
-    border: 1px solid #e2d9ca;
-    border-radius: 9px;
-}}
-QFrame#termGameRow:hover {{ background: #fbf8f1; border-color: #cfc2af; }}
-QFrame#termGameRow[selected="true"] {{
-    background: #e6efe2;
-    border: 1px solid #9fb994;
-}}
-QLabel#termGameRowName {{ color: {INK}; font-size: 14px; font-weight: 600; }}
-QLabel#termGameRowCount {{ color: {MUTED}; font-size: 12px; font-weight: 500; }}
-QLabel#termGameRowType {{
-    background: #eee8dc;
-    color: #746d61;
-    border-radius: 7px;
-    padding: 1px 6px;
-    font-size: 11px;
-    font-weight: 500;
-}}
-QLabel#termGameRowIcon {{ background: transparent; border: 0; }}
-QFrame#termGameRow[selected="true"] QLabel#termGameRowName {{ color: {GREEN}; }}
-QLabel#termSidebarSync {{ color: {MUTED}; font-size: 11px; font-weight: 500; }}
 QLabel#termQuickAddTitle {{ color: {INK}; font-size: 13px; font-weight: 600; }}
-QTableView#termMappingTable {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 10px;
-    gridline-color: #eee7dc;
-    outline: 0;
-    selection-background-color: {GREEN_SUBTLE};
-    selection-color: {INK};
-}}
-QTableView#termMappingTable QTableCornerButton::section,
-QTableView#termMappingTable QHeaderView::section {{
-    background: {PARCHMENT};
-    color: #5f5a51;
-    border: 0;
-    border-bottom: 1px solid {LINE};
-    padding: 8px 10px;
-    font-weight: 600;
-    font-family: "Source Han Sans SC", "思源黑体", "Microsoft YaHei UI", sans-serif;
-}}
-QTableView#termMappingTable QHeaderView::section:hover {{
-    background: #f0e9dc;
-}}
-QTableView#termMappingTable::item {{
-    background: {SURFACE};
-    color: {INK};
-    padding: 7px 10px;
-    border-bottom: 1px solid #eee7dc;
-}}
-QTableView#termMappingTable::item:hover {{ background: #f3f7ef; }}
-QTableView#termMappingTable::item:selected {{ background: {GREEN_SUBTLE}; color: {INK}; }}
 /* Empty area inside the viewport should not be a stark white block */
-QTableView#termMappingTable QScrollArea,
-QTableView#termMappingTable QWidget#qt_scrollarea_viewport {{
-    background: {SURFACE};
-}}
 /* Scrollbars follow DS warm neutrals */
-QTableView#termMappingTable QScrollBar:vertical {{
-    background: #f0e9dc; width: 10px; margin: 0; border-radius: 5px;
-}}
-QTableView#termMappingTable QScrollBar::handle:vertical {{
-    background: #c2b6a6; min-height: 28px; border-radius: 5px;
-}}
-QTableView#termMappingTable QScrollBar::add-line:vertical,
-QTableView#termMappingTable QScrollBar::sub-line:vertical {{ height: 0; }}
-QPushButton#termRowAction {{
-    background: transparent; color: {MUTED}; border: 0; border-radius: 7px;
-    padding: 4px 7px; min-height: 22px; font-weight: 600;
-}}
-QPushButton#termRowAction:hover {{ background: {GREEN_SOFT}; color: {GREEN}; }}
 QListWidget#smartCandidateList::item {{
     background: #fffefa;
     border: 1px solid #ece5d8;
@@ -577,14 +267,6 @@ QListWidget#smartCandidateList::item {{
     margin: 2px 0;
 }}
 QListWidget#smartCandidateList::item:hover {{ border-color: #d4b783; background: #fffaf2; }}
-QFrame#mediaRow[dropActive="true"] {{
-    background: #eef6ea;
-    border: 2px dashed {GREEN};
-}}
-QFrame#mediaRow[empty="true"] {{
-    background: #fffaf1;
-    border: 2px dashed #c7ad84;
-}}
 QFrame#dropOverlay {{
     background: transparent;
     border: 0;
@@ -600,7 +282,6 @@ QLabel#dropOverlayTitle {{
 QLabel#dropOverlayHint {{
     color: {MUTED}; font-size: 14px;
 }}
-QLabel#dropHint {{ color: {MUTED}; font-size: 13px; }}
 QFrame#endpointCard {{
     background: {SURFACE};
     border: 1px solid {LINE};
@@ -775,11 +456,6 @@ QPushButton {{
     min-height: 20px;
     font-weight: 600;
 }}
-QWidget#termMappingEmpty {{
-    background: #fbf8f1;
-    border: 1px dashed #ddd3c3;
-    border-radius: 12px;
-}}
 QPushButton:hover {{ background: #faf6ee; border-color: #c8b79f; }}
 QPushButton:pressed {{ background: #f0e9de; border-color: #b8a990; }}
 QPushButton#primary {{
@@ -792,13 +468,6 @@ QPushButton#primary:hover {{
     border-color: {GREEN_HOVER};
 }}
 QPushButton#primary:pressed {{ background: {GREEN_PRESSED}; border-color: {GREEN_PRESSED}; }}
-QPushButton#studioFooterButton {{
-    background: {SURFACE}; color: {INK}; border: 1px solid {LINE};
-    border-radius: 8px; padding: 11px 24px; min-width: 190px;
-    font-size: 15px; font-weight: 750;
-}}
-QPushButton#studioFooterButton:hover {{ background: {GREEN_SOFT}; border-color: {GREEN}; }}
-QPushButton#studioFooterButton:pressed {{ background: {GREEN_SUBTLE}; border-color: {GREEN}; }}
 QPushButton#outline {{
     background: transparent;
     border: 1px solid {GREEN};

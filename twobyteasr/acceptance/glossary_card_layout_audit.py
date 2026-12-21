@@ -9,8 +9,9 @@ def start(window, output):
     from PySide6.QtCore import QEvent, QPoint, QTimer, Qt
     from PySide6.QtGui import QHelpEvent
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QToolTip
+    from PySide6.QtWidgets import QApplication, QStyleOptionViewItem, QToolTip
     from ..design.theme_manager import apply_theme
+    from .glossary_page_steps import show_status
     from ..glossary.glossary_term_cards import card_parts
     from . import blank_project_audit
 
@@ -39,7 +40,7 @@ def start(window, output):
             apply_theme("grape")
             window._manage_terms()
             settle()
-            page = window._term_library_dialog
+            page = window.term_library_page._ensure_library()
             page.sidebar_new_button.click()
             page.game_input.setText("词卡布局验收")
             page.add_game_button.click()
@@ -80,24 +81,21 @@ def start(window, output):
                 view.verticalScrollBar().setValue(0)
                 settle()
                 rects = [view.visualRect(page._term_model.index(i, 0)) for i in range(25)]
-                metrics = view.card_delegate.metrics(rects[0])
+                columns = view.columns()        # 2026-12-21: as many as the wall holds, whole rows only
+                shown = columns * (view.viewport().height() // view.gridSize().height())
+                rects = [view.visualRect(page._term_model.index(i, 0)) for i in range(shown + 1)]
                 detail = dict(requested=[width, height], window=list(window.size().toTuple()),
                               viewport=list(view.viewport().size().toTuple()), grid=list(view.gridSize().toTuple()),
                               card=list(rects[0].size().toTuple()), columns=view.columns(),
-                              word_font_px=metrics.px(15), category_font_px=metrics.px(11),
-                              detail_font_px=metrics.px(12), status_size=metrics.px(18),
-                              right_gap=view.viewport().width() - rects[5].right(),
-                              bottom_gap=view.viewport().height() - rects[23].bottom())
+                              right_gap=view.viewport().width() - rects[columns - 1].right(),
+                              bottom_gap=view.viewport().height() - rects[shown - 1].bottom())
                 result["layouts"].append(detail)
-                check(f"six_columns_{width}_{height}", len({r.top() for r in rects[:6]}) == 1 and view.columns() == 6, detail)
-                check(f"24_equal_cards_{width}_{height}", len({r.size().toTuple() for r in rects[:24]}) == 1
-                      and all(view.viewport().visibleRegion().contains(r) for r in rects[:24]), detail)
+                check(f"columns_{width}_{height}", len({r.top() for r in rects[:columns]}) == 1 and columns >= 4, detail)
+                check(f"equal_whole_cards_{width}_{height}", shown >= 12 and len({r.size().toTuple() for r in rects[:shown]}) == 1
+                      and all(view.viewport().visibleRegion().contains(r) for r in rects[:shown]), detail)
                 check(f"fills_viewport_{width}_{height}", detail["right_gap"] <= view.GAP + 6
-                      and detail["bottom_gap"] <= view.GAP + 4 and rects[24].top() >= view.viewport().height() - 4, detail)
+                      and detail["bottom_gap"] <= view.GAP + 4 and rects[shown].top() >= view.viewport().height() - 4, detail)
                 window.grab().save(str(out / f"layout-{width}x{height}.png"))
-            compact, large = result["layouts"][1:3]
-            check("type_labels_status_grow_with_card", all(large[key] >= compact[key] * 1.5
-                  for key in ("word_font_px", "category_font_px", "detail_font_px", "status_size")), [compact, large])
             check("no_explanatory_text_or_reference_aliases", all(not card_parts(page._term_model.data_for_row(i))["note"]
                   for i in range(page._term_model.rowCount())))
             view.verticalScrollBar().setValue(view.verticalScrollBar().maximum())
@@ -111,7 +109,7 @@ def start(window, output):
             check("search_by_misrecognition", page._term_model.rowCount() == 1 and page._term_model.data_for_row(0)["target"] == "倾泻")
             check("filter_removes_scrollbar", not view.verticalScrollBar().isVisible())
             page.search.clear()
-            page.status_buttons["confirmed"].click()
+            show_status(page, "confirmed")
             settle()
             check("confirmed_status_filter", page.filter_status.currentData() == "confirmed" and page._term_model.rowCount() == len(words))
             page.filter_category.setCurrentIndex(page.filter_category.findData("角色"))
@@ -119,10 +117,10 @@ def start(window, output):
             check("category_filter", page._term_model.rowCount() > 0 and all(page._term_model.data_for_row(i)["category"] == "角色"
                   for i in range(page._term_model.rowCount())))
             page.filter_category.setCurrentIndex(0)
-            page.status_buttons["hidden"].click()
+            show_status(page, "hidden")
             settle()
             check("empty_status_filter", page._term_model.rowCount() == 0)
-            page.status_buttons[""].click()
+            show_status(page, "")
             settle()
 
             index = index_for("倾泻")
@@ -130,12 +128,11 @@ def start(window, output):
             settle()
             QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, view.visualRect(index).center())
             settle()
-            check("click_opens_editor_with_all_mappings", page._edit_sheet is not None and page._edit_sheet.isVisible()
-                  and set(page.edit_alias.text().split("、")) == {"倾斜", "清线"})
+            check("click_opens_the_names_drawer", page.names_drawer.isVisible() and page._names_editor is not None)
             window.grab().save(str(out / "click-edit.png"))
-            QTest.keyClick(page.edit_canonical, Qt.Key.Key_Escape)
+            page._names_editor.close_button.click()
             settle()
-            check("escape_closes_editor", page._edit_sheet is None)
+            check("the_drawer_closes", not page.names_drawer.isVisible())
 
             before = view.gridSize()
             for row, modifiers in ((0, Qt.KeyboardModifier.ControlModifier), (1, Qt.KeyboardModifier.ControlModifier)):
@@ -155,7 +152,8 @@ def start(window, output):
             settle()
             pos = view.visualRect(index).center()
             event = QHelpEvent(QEvent.Type.ToolTip, pos, view.viewport().mapToGlobal(pos))
-            app.sendEvent(view.viewport(), event)
+            # The view passes it on only in an active window, and a private desktop has none.
+            view.itemDelegate().helpEvent(event, view, QStyleOptionViewItem(), index)
             settle()
             check("hover_full_word_and_all_misrecognitions", long_word in QToolTip.text()
                   and all(heard in QToolTip.text() for heard in mistakes[long_word]))
@@ -173,14 +171,14 @@ def start(window, output):
             item = next(page.game_list.item(i) for i in range(page.game_list.count())
                         if page.game_list.item(i).data(Qt.ItemDataRole.UserRole) == "绝区零")
             page.game_list.setCurrentItem(item)
-            page.status_buttons["reference"].click()
+            show_status(page, "reference")
             settle()
             check("reference_filter_has_cards", page._term_model.rowCount() > 1)
             index = page._term_model.index(0, 0)
             row = page._term_model.data_for_row(0)
             reference_name = row["target"]
             check("reference_only_keeps_name_category_status_action", not card_parts(row)["note"]
-                  and not card_parts(row)["chips"] and card_parts(row)["action"] == "收下")
+                  and not card_parts(row)["chips"] and card_parts(row)["action"] == "记住", card_parts(row))
             window.grab().save(str(out / "reference-cards.png"))
             button = view.card_delegate.button_rect(view.visualRect(index), index)
             QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, button.center())
@@ -192,10 +190,10 @@ def start(window, output):
             hidden_name = page._term_model.data_for_row(0)["target"]
             QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ControlModifier, view.visualRect(index).center())
             page.hide_selected_references()
-            page.status_buttons["hidden"].click()
+            show_status(page, "hidden")
             settle()
             index = index_for(hidden_name)
-            check("hidden_filter_preserves_restore_action", card_parts(page._term_model.data_for_row(index.row()))["action"] == "恢复")
+            check("hidden_filter_preserves_restore_action", card_parts(page._term_model.data_for_row(index.row()))["action"] == "放回来")
             window.grab().save(str(out / "hidden-cards.png"))
             button = view.card_delegate.button_rect(view.visualRect(index), index)
             QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, button.center())

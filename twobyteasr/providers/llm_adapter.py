@@ -386,6 +386,8 @@ def _record_answered_call(diagnostics, *, stage, provider, model, request_mode, 
 
 # Endpoints that rejected ``stream_options``; their streams carry no usage.
 _STREAM_USAGE_REJECTED = set()
+# Endpoints that rejected JSON mode (LM Studio); the prompt alone asks them for JSON.
+_RESPONSE_FORMAT_REJECTED = set()
 
 
 def _rejects_stream_usage_option(exc, diagnostics):
@@ -579,7 +581,10 @@ def post_chat_completion(
             "structured_empty_retry": bool(_structured_empty_retry),
         }
         from .reasoning_adapter import rejected_reasoning
-        if rejected_reasoning(status, error_data, diagnostics):
+        from .endpoint_limits import context_overflow
+        if context_overflow(status, error_data):
+            category = "request_too_large"
+        elif rejected_reasoning(status, error_data, diagnostics):
             diagnostics["thinking_compatibility"] = "request_rejected"
             category = "reasoning_parameter_incompatible"
         _DIAGNOSTIC_LOCAL.value = diagnostics
@@ -856,7 +861,7 @@ def post_chat_completion_stream(
     usage_key = (str(provider or ""), str(base_url or url or ""))
     if usage_key not in _STREAM_USAGE_REJECTED:
         body['stream_options'] = {'include_usage': True}
-    if response_format is not None:
+    if response_format is not None and usage_key not in _RESPONSE_FORMAT_REJECTED:
         body['response_format'] = response_format
     tool_name = None
     if strict_tool is not None:
@@ -894,23 +899,32 @@ def post_chat_completion_stream(
     failure = 'incomplete'
     headers = {**auth_headers(api_key), 'Content-Type': 'application/json', 'Accept': 'text/event-stream'}
     try:
-        try:
-            value = request_chat(url, headers, body, timeout, diagnostics, public_event, cancel_check,
-                total_deadline=total_deadline,input_budget=input_budget,tool_name=tool_name,native_reply=staged)
-        except StreamProtocolError as exc:
-            if 'stream_options' not in body or not _rejects_stream_usage_option(exc, diagnostics):
-                raise
-            _STREAM_USAGE_REJECTED.add(usage_key)
-            body.pop('stream_options')
-            _record_event('llm_stream_usage_option_rejected', stage=stage or 'unknown',
-                provider=str(provider or 'custom'), model=str(model or ''), endpoint=str(url or ''),
-                http_status=diagnostics.get('http_status'))
-            for key in ('http_status', 'provider_error', 'provider_error_message', 'retry_after_seconds'):
-                diagnostics.pop(key, None)
-            diagnostics['stream_usage_option'] = 'rejected_by_endpoint'
-            diagnostics['retry_reason'] = 'stream_options_rejected'
-            value = request_chat(url, headers, body, timeout, diagnostics, public_event, cancel_check,
-                total_deadline=total_deadline,input_budget=input_budget,tool_name=tool_name,native_reply=staged)
+        from .endpoint_limits import response_format_rejected
+        while True:             # one resend per optional field the endpoint does not know
+            try:
+                value = request_chat(url, headers, body, timeout, diagnostics, public_event, cancel_check,
+                    total_deadline=total_deadline,input_budget=input_budget,tool_name=tool_name,native_reply=staged)
+                break
+            except StreamProtocolError as exc:
+                if 'stream_options' in body and _rejects_stream_usage_option(exc, diagnostics):
+                    _STREAM_USAGE_REJECTED.add(usage_key)
+                    body.pop('stream_options')
+                    event, reason = 'llm_stream_usage_option_rejected', 'stream_options_rejected'
+                    diagnostics['stream_usage_option'] = 'rejected_by_endpoint'
+                elif 'response_format' in body and response_format_rejected(
+                        diagnostics.get('http_status'), diagnostics.get('provider_error_message')):
+                    _RESPONSE_FORMAT_REJECTED.add(usage_key)
+                    body.pop('response_format')
+                    event, reason = 'llm_response_format_fallback', 'response_format_rejected'
+                    diagnostics['response_format_fallback'] = True
+                else:
+                    raise
+                _record_event(event, stage=stage or 'unknown',
+                    provider=str(provider or 'custom'), model=str(model or ''), endpoint=str(url or ''),
+                    http_status=diagnostics.get('http_status'))
+                for key in ('http_status', 'provider_error', 'provider_error_message', 'retry_after_seconds'):
+                    diagnostics.pop(key, None)
+                diagnostics['retry_reason'] = reason
         diagnostics.update(summary(diagnostics))
         if on_stream_event is not None:
             on_stream_event('public_response', summary(diagnostics))

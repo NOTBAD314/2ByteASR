@@ -199,7 +199,17 @@ def test_quiet_for_long_she_dozes_and_wakes_when_spoken_to(chat, monkeypatch):
     monkeypatch.setattr(bunny_chat, 'IDLE_DOZE_S', 0.0)
     card._active_at -= 1
     card._heartbeat()
-    assert card._dozing and card.mascot.current_move == 'doze' and 'zzz' in card.mascot.stickers
+    assert card._dozing and card.nest.asleep and card.mascot.current_move == 'curl_nap' and 'zzz' in card.mascot.stickers
+    card._typing('h')                                        # she sleeps on in her nest while the user types
+    assert card._dozing and card.mascot.current_move == 'curl_nap' and card.mascot.lean_target == 0
+    card._awake()
+    assert not card._dozing and not card.nest.asleep and card.mascot.current_move == 'wake'
+    assert 'zzz' not in card.mascot.stickers
+    card.set_mode('dialog')                                  # the small box has no nest: she dozes where she sits
+    card.mascot.stop_move()
+    card._active_at -= 1
+    card._heartbeat()
+    assert card._dozing and card.mascot.current_move == 'doze'
     card._typing('h')
     assert not card._dozing and card.mascot.current_move == 'wake' and card.mascot.lean_target < 0
 

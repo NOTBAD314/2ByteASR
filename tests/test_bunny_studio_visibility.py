@@ -123,7 +123,7 @@ def test_suppressed_undock_does_not_show_carrier():
     from twobyteasr.app.bunny_puck import BunnyPuck
     shown = []
     nothing = lambda *a: None
-    puck = NS(docked=True, chat=NS(_resident_suppressed=True),
+    puck = NS(docked=True, chat=NS(_resident_suppressed=True, nest=NS(left=nothing)),
               home_timer=NS(stop=nothing), home_point=QPointF,
               mascot=NS(set_roomy=nothing, scale=1, life=None, room=QPointF()),
               phys=NS(pose=NS()), _sync_body=nothing,

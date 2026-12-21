@@ -277,7 +277,7 @@ def test_local_fallback_is_honest_not_fabricated(tmp_path):
     assert fallback
     item=fallback[0]
     assert item.origin=='local' and item.clip_range is None
-    assert '附近' in item.title and '弹幕集中' in item.title
+    assert '暂无线索' in item.title and '弹幕集中' not in item.title
     assert item.grade=='待确认' and '热窗' not in item.clip_reason
     assert any(r['kind']=='danmaku' and r['text'] in {'哈哈哈','？？？','真的假的'} for r in item.evidence)
     assert any(r['kind']=='subtitle' for r in item.evidence)

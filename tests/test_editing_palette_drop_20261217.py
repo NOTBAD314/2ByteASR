@@ -63,11 +63,15 @@ def test_selection_keeps_tools_closed(page):
     assert not page.context_panel.isHidden()
 
 
-def test_ripple_shortcut_and_undo(page):
+@pytest.mark.parametrize("native", [False, True])
+def test_ripple_shortcut_and_undo(page, native):
     choose(page, 'clip', 0)
     page.timeline.setFocus()
     QApplication.processEvents()
-    QTest.keyClick(page.timeline, Qt.Key_Delete, Qt.ShiftModifier)
+    if native:
+        assert page._dispatch_shortcut_key("Shift+Del", native=True)
+    else:
+        QTest.keyClick(page.timeline, Qt.Key_Delete, Qt.ShiftModifier)
     QApplication.processEvents()
     assert page.undo_stack.index() == 1, page.save_state.text()
     assert len(clips(page)) == 1 and clips(page)[0][1].timeline_in_ms == 0

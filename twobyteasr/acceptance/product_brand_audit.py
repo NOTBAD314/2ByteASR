@@ -138,10 +138,10 @@ def start(window, output):
 
             def inspect_settings():
                 try:
-                    dialog = next(w for w in app.allWidgets() if w.isVisible() and hasattr(w, 'theme_combo'))
+                    dialog = next(w for w in app.allWidgets() if w.isVisible() and hasattr(w, 'ensure_section'))
                     dialog.navigation.setCurrentRow(2)
-                    self.check('appearance selector agrees with palette', dialog.theme_combo.currentData() == 'grape')
-                    self.check('appearance name says dark purple / berry', '深紫 / 莓红' in dialog.theme_combo.currentText())
+                    self.check('appearance selector agrees with palette', dialog.theme_now.currentData() == 'grape')
+                    self.check('appearance name says dark purple / berry', '深紫 / 莓红' in dialog.theme_now.currentText())
                     dialog.grab().save(str(output/'appearance.png'))
                     QDialog.done(dialog, QDialog.DialogCode.Rejected)
                 except Exception:

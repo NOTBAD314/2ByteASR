@@ -96,9 +96,9 @@ def test_home_store_write_invalidates_resident_rows_without_resetting_search(dia
 
 def test_old_batch_summary_cannot_replace_a_new_library(dialog):
     dialog._batch_request_key = ('current',)
-    dialog.batch_status.setText('current library')
+    dialog.use_game.setToolTip('current library')
     dialog._receive_batch_summary(('previous',), (['previous'], {'effective_terms':99}, {}))
-    assert dialog.batch_status.text() == 'current library'
+    assert dialog.use_game.toolTip() == 'current library'
 
 
 def test_switching_game_keeps_task_visible_and_button_semantic(dialog, monkeypatch):

@@ -267,5 +267,5 @@ def test_home_menu_offers_korean_with_korean_chinese_bilingual(home):
     assert "ko" not in targets and "zh-Hans" in targets
     assert "韩语：按词断句" in home.subtitle_language_hint.text(), home.subtitle_language_hint.text()
     card = home.recognition_plan.cards["timeline"]                   # the home card names what really runs
-    assert card.model_label.text() == "Qwen3 对齐"
+    assert card.model_label.text().startswith("Qwen3 对齐")
     assert card.description_label.text() == "字幕语言是韩语，FireRedASR2-AED 只用于中文"

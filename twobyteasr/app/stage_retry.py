@@ -107,9 +107,9 @@ def execute_unit(project,report,options,unit,token):
         result.update(status='failed' if failed else 'completed',failed_cue_ids=sorted(failed),
             reason=answer.llm_error or ('缺少可匹配的字词时间边界，已保留原文' if failed else '断句及文字、时间校验完成'))
     elif stage=='translation':
-        from ..providers.ai_providers import provider_for_stage
+        from ..local_models.local_translation import translation_provider
         from ..subtitle_rules.subtitle_translation import translate,translation_source
-        client=provider_for_stage(provider.execution_settings(),'polish')
+        client=translation_provider(provider.execution_settings())
         answer=translate(translation_source(project),unit['cue_ids'],client,target=unit['target'],
             cancel_check=lambda:token.is_cancelled,workers=1)
         result.update(status='failed' if answer.failed or answer.cancelled else 'completed',

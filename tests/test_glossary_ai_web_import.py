@@ -187,17 +187,22 @@ def _qt_page(tmp_path, monkeypatch):
     return app, legacy, owner, page
 
 
-def test_web_ai_card_prompt_and_import_sheet(tmp_path, monkeypatch):
+def test_web_ai_prompt_and_its_answer_in_the_box_and_in_the_table(tmp_path, monkeypatch):
     app, legacy, owner, page = _qt_page(tmp_path, monkeypatch)
     try:
         page.game_input.setText('测试星海')
         page.create_game()
         app.processEvents()
         page.refresh_current_game()
-        assert page.listing_empty_web_card.isVisibleTo(page)
         page.listing_empty_web_prompt.click()
         assert '《测试星海》' in app.clipboard().text()
-        page.listing_empty_web_import.click()
+        assert page.listing_empty_web_prompt.isVisibleTo(page)
+        page.word_box.take_text(GPT_STYLE)
+        found = {word.target: word.category for word in page.word_box.found.words}
+        assert found['艾琳娜'] == '角色' and found['深渊吞噬者'] == '怪物/Boss' and found['晨光港'] == '地点'
+        page.word_box.clear()
+        # The table (「有 N 行没看懂」 opens it) is where a category nobody knows is chosen.
+        page.show_import_dialog()
         page.import_sources.prompt.click()
         assert '常见误听或错写' in app.clipboard().text()
         page.import_editor.setPlainText(GPT_STYLE)

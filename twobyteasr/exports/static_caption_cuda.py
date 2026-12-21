@@ -1,5 +1,6 @@
 """Static Qt PNGs over NVDEC frames. Only compressed packets and sampled previews leave the GPU."""
 from bisect import bisect_right
+from math import ceil
 from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
@@ -95,10 +96,14 @@ class StaticLane(Lane):
             rgb = Launch(pump.driver, pump.kernels['static_rgba'], w//2, h,
                          (Pointer(0), Pointer(0), y.line_size, w, h, Pointer(0), left, top,
                           right-left, bottom-top, int(spec['color_signature'][1] == 1),
-                          Pointer(0), pump.pitch, Pointer(self.bgra)), stream=self.stream)
+                          Pointer(0), pump.pitch, Pointer(self.bgra), Pointer(0), 0, 0, 0), stream=self.stream)
             chroma = Launch(pump.driver, pump.kernels['static_uv'], w//2, h//2,
                             (Pointer(self.bgra), w, h, Pointer(0), pump.pitch), stream=self.stream)
             self.calls = rgb, chroma
+            self.shape_windows = [(ceil((Fraction(item.clip['timeline_in_ms'], 1000) - spec['start'])*spec['rate']),
+                                   ceil((Fraction(item.clip['timeline_out_ms'], 1000) - spec['start'])*spec['rate']), item)
+                                  for item in self.overlays]
+            self.shape_bound = False
         rgb, chroma = self.calls
         out = self.slot()
         rgb.set(0, y.buffer_ptr)
@@ -106,6 +111,17 @@ class StaticLane(Lane):
         rgb.set(2, y.line_size)
         rgb.set(5, self._png(index))
         rgb.set(11, out)
+        for first, last, overlay in self.shape_windows:
+            if first <= index < last:
+                clock = spec['start'] + Fraction(index) / spec['rate']
+                for i, arg in enumerate(overlay.texture(clock)):
+                    rgb.set(14 + i, arg)
+                self.shape_bound = True
+                break
+        else:
+            if self.shape_bound:
+                rgb.set(14, 0)
+                self.shape_bound = False
         rgb.run()
         chroma.set(3, out + pump.pitch*h)
         chroma.run()
@@ -227,7 +243,17 @@ def attempt(job, binary, sparse, encoder, width, height, fps, duration, progress
         settings.audio_codec = 'aac'  # the static graph mixes, even on a copy request
     ready = replace(job, settings=settings, duration_seconds=duration, export_context=dict(job.export_context))
     try:
+        pair = (ready.export_context.get('effect_stream') or {}).get('shape_stack')
+        if pair and ready.direct_video_graph:
+            # A full-duration raster window leaves no tracks in the clean graph.
+            # Reinstate only the original base for the exact-clock CUDA planner.
+            tracks = [dict(id='base', clips=[pair[0]])]
+            ready = replace(ready, direct_video_graph=dict(ready.direct_video_graph, video_tracks=tracks))
+            ready.export_context.pop('effects_prepared', None)
+            ready.export_context.pop('effect_stream', None)
         spec = plan(ready, binary, sparse)
+        if pair:
+            spec['overlays'] = pair[1]
         workers = spec['workers']
         decision = dict(segments=workers, requested_segments=requested_segments(job),
                         reason='static Qt PNGs on CUDA, exact CFR partitions')
@@ -236,6 +262,8 @@ def attempt(job, binary, sparse, encoder, width, height, fps, duration, progress
                                        parallel_selection=decision, parallel_segments=workers)
         note_export('parallel_selection', decision)
         result = render_parallel_native(binary, ready, progress=progress, cancelled=cancelled, trace=trace)
+        if pair:
+            job.completion_metadata['effects_route'] = dict(route='cuda')
         job.completion_metadata.update(actual_encoder=encoder, actual_rate_control=settings.quality_mode)
         return result
     except (InterruptedError, SourceChanged):
@@ -252,7 +280,7 @@ def attempt(job, binary, sparse, encoder, width, height, fps, duration, progress
         note_export('static_cuda_failure', detail)
         if trace:
             trace('static_cuda_failure', detail)
-        if sparse.get('path') and (reason == 'clock' or
+        if not pair and sparse.get('path') and (reason == 'clock' or
                 (reason == 'static_failed' and ready.export_context.get('static_cuda'))):
             ready.export_context.pop('static_cuda', None)
             job.completion_metadata.pop('static_ffmpeg_failure', None)

@@ -75,6 +75,120 @@ def profile_lexicon_paths(profile, root):
     return list(dict.fromkeys(paths))
 
 
+def entry_key(value, games):
+    """Resolve immutable storage IDs first; ambiguous display names are unsafe."""
+    value = str(value or "").strip()
+    if value in games:
+        return value
+    matches = [str(key) for key, entry in games.items() if isinstance(entry, dict)
+               and str(entry.get("library_id", key)) == value]
+    if len(matches) == 1:
+        return matches[0]
+    display_matches = [str(key) for key, entry in games.items() if isinstance(entry, dict)
+                       and runtime_game_identity(entry.get("game", "")) == runtime_game_identity(value)]
+    return display_matches[0] if len(display_matches) == 1 else ""
+
+
+def profile_of(profiles, game_name):
+    """The program's own profile of one game; {} when it has none."""
+    identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
+    return next((profile for name, profile in profiles.items()
+                 if runtime_game_identity(str(profile.get("identity", name))) == identity), {})
+
+
+def hidden_references(entry):
+    """The words of the program's own lists the user has put away, from the library's saved entry."""
+    names = entry.get("hidden_reference_terms", ()) if isinstance(entry, dict) else ()
+    return {text for text in map(clean_subtitle_text, names) if text}
+
+
+def lexicon_names(paths, game_name, hidden=()):
+    """(names, [(category, entries, names kept)]) of a profile's lexicon files."""
+    import json
+    identity = runtime_game_identity(game_name)
+    names, loaded = [], []
+    for path in paths:
+        try:
+            with open(path, "r", encoding="utf-8-sig") as file:
+                payload = json.load(file)
+            if runtime_game_identity(payload.get("game", "")) != identity:
+                continue
+            entries = payload.get("entries", [])
+            # Clean each name once (it was cleaned three times; 2026-11-18).
+            cleaned = (clean_subtitle_text(item.get("name", "")) for item in entries if isinstance(item, dict))
+            current = [name for name in cleaned if name and name not in hidden]
+            names.extend(current)
+            loaded.append((payload.get("category", os.path.basename(path)), len(entries), len(set(current))))
+        except (OSError, ValueError, TypeError):
+            continue
+    return list(dict.fromkeys(names)), loaded
+
+
+def user_confirmed_term(item):
+    """A profile row whose source says the user had confirmed it."""
+    source = str(item.get("source") or "").strip().lower() if isinstance(item, dict) else ""
+    return "user_verified" in source or "user_manual" in source or "manual_srt" in source
+
+
+def profile_reference_names(profile, hidden=()):
+    names = (clean_subtitle_text(item.get("canonical", "")) for item in profile.get("terms", [])
+             if isinstance(item, dict) and not user_confirmed_term(item))
+    return list(dict.fromkeys(name for name in names if name and name not in hidden))
+
+
+def unmoved_user_rows(profile, mappings):
+    """The profile's user-confirmed words that are not in the user's file yet, as rows for it
+    (``subtitle_core.migrate_user_verified_profile_terms`` writes them there)."""
+    import time
+    from ..subtitle_rules.text_rules import content_only
+    existing = {(content_only(item.get("from", "")), content_only(item.get("to", "")))
+                for item in mappings if isinstance(item, dict)}
+    rows = []
+    for term in filter(user_confirmed_term, profile.get("terms", [])):
+        target = content_only(term.get("canonical", ""))
+        if not target:
+            continue
+        for source in map(content_only, (target, *term.get("aliases", []))):
+            if not source or (source, target) in existing:
+                continue
+            existing.add((source, target))
+            rows.append({
+                "from": source,
+                "to": target,
+                "reason": "从旧版用户核验 profile 迁移",
+                "sources": [clean_subtitle_text(term.get("source", "user_verified"))],
+                "verification": "user_profile_migration",
+                "confirmed": True,
+                "provenance": "user_confirmed",
+                "category": clean_subtitle_text(term.get("category", "其他")) or "其他",
+                "origin": "用户整理",
+                "updated": time.strftime("%Y-%m-%d"),
+            })
+    return rows
+
+
+MAPPING_PROVENANCES = {"builtin", "official", "user_confirmed", "learned", "candidate"}
+
+
+def mapping_provenance(mapping):
+    """Who a saved word comes from; what still needs the user's yes is a candidate."""
+    from .learning_review import requires_review
+    if requires_review(mapping):
+        return "candidate"
+    explicit = str(mapping.get("provenance") or "").strip().lower()
+    if explicit in MAPPING_PROVENANCES:
+        return explicit
+    verification = str(mapping.get("verification") or "").strip().lower()
+    sources = {str(item).strip().lower() for item in mapping.get("sources", [])}
+    origin = str(mapping.get("origin") or "").strip().lower()
+    if (verification == "user_manual" or "user_manual" in sources
+            or origin in {"手动", "批量导入", "用户确认", "ai 学习"}):
+        return "user_confirmed"
+    if bool(mapping.get("confirmed")) and verification.startswith("user_"):
+        return "user_confirmed"
+    return "learned" if bool(mapping.get("confirmed")) else "candidate"
+
+
 def recent_games(path):
     import json
     try:

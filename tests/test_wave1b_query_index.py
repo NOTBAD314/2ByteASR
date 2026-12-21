@@ -30,12 +30,13 @@ def test_all_filter_ids_order_conflicts_and_snapshot_pinning(tmp_path):
     assert reader.db.execute("SELECT source_hash FROM revision WHERE library_id='A'").fetchone() == ("hash1",)
     assert reader.db.execute("SELECT count(*) FROM provenance").fetchone()[0] > 0
     for text in ('','试','前','缀_','前缀_1','"_x','%','未确认','a"_x%',"％"):
-        for category,status,lang in [('','',''),('组1','',''),('','conflict',''),('','','pending'),('','','missing'),('','','has')]:
+        for category,status,lang in [('','',''),('组1','',''),(('组1','组2'),'',''),(('组1','来源'),'','missing'),('','conflict',''),('','','pending'),('','','missing'),('','','has')]:
             view = reader.query(text,category,status,"en",lang)
             expected = []
             for row in rows:
                 if text not in row["searchable"]:continue
-                if category and category not in row.get("categories",[row["category"]]):continue
+                wanted = (category,) if isinstance(category,str) else category     # several names of one category
+                if category and not set(wanted) & set(row.get("categories",[row["category"]])):continue
                 if status=="conflict" and row["target"]!="試し2":continue
                 if row.get("concept") and lang:
                     state = translation_state(row["concept"],"en")
@@ -45,7 +46,7 @@ def test_all_filter_ids_order_conflicts_and_snapshot_pinning(tmp_path):
                 expected.append(stable_id(row))
             assert [stable_id(view[i]) for i in range(len(view))] == expected
             assert len(view.pages)<=2
-    for category in ("", "角色", "组1", "来源"):
+    for category in ("", "角色", "组1", "来源", ("组1", "来源")):
         for status in ("", "confirmed", "reference", "hidden", "conflict"):
             for language in ("", "pending", "missing", "has"):
                 for code in ("", "en", "ja", "und"):

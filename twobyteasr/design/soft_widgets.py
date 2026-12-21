@@ -259,9 +259,9 @@ class SegmentedControl(QFrame):
         widths = [button.sizeHint().width() for button in self.buttons]
         return sum(widths) + self._row.spacing() * max(0, len(widths) - 1) + margins.left() + margins.right()
 
-    def _fit(self) -> None:
+    def _fit(self, *, again: bool = False) -> None:
         collapsed = bool(self.buttons) and self._needed_width() > self.width()
-        if collapsed == self._collapsed:
+        if collapsed == self._collapsed and not again:
             return
         self._collapsed = collapsed
         for button in self.buttons:
@@ -281,8 +281,7 @@ class SegmentedControl(QFrame):
             # A language switch translates the buttons before the combo's
             # items, so the words can be new here: measure again.
             self.sync()
-            self._collapsed = not self._collapsed
-            self._fit()
+            self._fit(again=True)
             return
         for button in self.buttons:
             self.group.removeButton(button)
@@ -308,8 +307,7 @@ class SegmentedControl(QFrame):
             self.buttons.append(button)
         self.sync()
         self._follow_combo()
-        self._collapsed = not self._collapsed  # force a fresh decision
-        self._fit()
+        self._fit(again=True)
 
     def sync(self, *_):
         current = self.combo.currentIndex()

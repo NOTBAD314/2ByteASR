@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .ui_theme import blend_hex, contrast_ratio
-from .typography import emphasized
+from .typography import MONO_FONT_STACK, emphasized
 
 _ICON_DIR = Path(tempfile.gettempdir()) / "2byteasr-qss-icons"
 
@@ -63,6 +63,42 @@ def soft_tokens(t) -> SoftTokens:
         primary_disabled=blend_hex(base, t.accent, 0.42),
         ok=t.success, ok_tint=blend_hex(base, t.success, 0.16 if light else 0.2),
         warn=t.warning, warn_tint=blend_hex(base, t.warning, 0.16 if light else 0.2),
+    )
+
+
+@dataclass(frozen=True)
+class TileTokens:
+    """The plates of the tool panel (2026-12-20, 工具面板 B): the panel's own
+    tone with some of the accent in it, never white, no outline."""
+    plate: str          # a plate on the panel
+    plate_hover: str
+    plate_off: str      # a plate whose control is switched off
+    well: str           # a field or button lying on a plate
+    well_hover: str
+    soft: str           # the chosen one of a soft choice
+    soft_text: str
+
+
+def tile_tokens(t) -> TileTokens:
+    base = t.panel
+    # A pale accent needs more of itself before a plate is seen at all.
+    for share in (0.09, 0.12, 0.15, 0.18, 0.22):
+        plate = blend_hex(base, t.accent, share)
+        if contrast_ratio(plate, base) >= 1.09:
+            break
+    for amount in (0.22, 0.18, 0.14):
+        soft = blend_hex(plate, t.accent, amount)
+        soft_text = t.accent_text if contrast_ratio(t.accent_text, soft) >= 4.5 else t.text
+        if contrast_ratio(soft_text, soft) >= 4.5:
+            break
+    return TileTokens(
+        plate=plate,
+        plate_hover=blend_hex(plate, t.accent, 0.08),
+        plate_off=blend_hex(base, plate, 0.55),
+        well=blend_hex(plate, t.accent, 0.10),
+        well_hover=blend_hex(plate, t.accent, 0.18),
+        soft=soft,
+        soft_text=soft_text,
     )
 
 
@@ -147,6 +183,11 @@ def qss_svg(name: str, svg: str) -> str:
     return path.as_posix()
 
 
+def chevron_icon(color: str) -> str:
+    """Path of a small arrow pointing down, in ``color``."""
+    return qss_svg("chevron", _chevron(color))
+
+
 def _chevron(color: str, up: bool = False) -> str:
     d = "M3.5 10 L8 5.5 L12.5 10" if up else "M3.5 6 L8 10.5 L12.5 6"
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
@@ -197,6 +238,7 @@ def _sel(scopes, *parts) -> str:
 @emphasized
 def build_soft_studio_qss(t) -> str:
     k = soft_tokens(t)
+    p = tile_tokens(t)
     icon = control_icons(t)
     # Every Studio area with input boxes; plain selectors cover the rest.
     areas = ("QFrame#contextPanel", "QFrame#cueListPanel", "QFrame#timelineHost", "QFrame#studioToolbar", "")
@@ -231,13 +273,13 @@ def build_soft_studio_qss(t) -> str:
     background: transparent; border: 0; padding: 0; border-radius: 0;
 }}
 {_sel(areas, "QAbstractSpinBox::up-button", "QAbstractSpinBox::down-button")} {{ width: 0; border: 0; }}
-{_sel((card,), *fields)} {{ background: {k.card_fill}; }}
-{_sel((card,), *(f + ':hover' for f in fields))} {{ background: {k.card_fill_hover}; }}
+{_sel((card,), *fields)} {{ background: {p.well}; }}
+{_sel((card,), *(f + ':hover' for f in fields))} {{ background: {p.well_hover}; }}
 {_sel((panel,), "QPlainTextEdit", "QTextEdit")} {{
     background: {k.fill}; color: {t.text}; border: 1px solid transparent; border-radius: 12px; padding: 6px 8px;
     selection-background-color: {t.accent}; selection-color: {t.text_on_accent};
 }}
-{_sel((card,), "QPlainTextEdit", "QTextEdit")} {{ background: {k.card_fill}; }}
+{_sel((card,), "QPlainTextEdit", "QTextEdit")} {{ background: {p.well}; }}
 {_sel((panel,), "QPlainTextEdit:focus", "QTextEdit:focus")} {{ border-color: {t.accent}; }}
 
 /* ---- caption inside the field (B) ---- */
@@ -247,9 +289,9 @@ def build_soft_studio_qss(t) -> str:
 {caption}[slim="true"] QLabel#softUnit {{ font-size: 11px; }}
 {caption}[focused="true"] {{ border-color: {t.accent}; }}
 {caption}:disabled, {caption}[off="true"] {{ background: {k.fill_disabled}; }}
-{card} {caption}[off="true"] {{ background: {k.fill_disabled}; }}
-{card} {caption} {{ background: {k.card_fill}; }}
-{card} {caption}:hover {{ background: {k.card_fill_hover}; }}
+{card} {caption}[off="true"] {{ background: {p.plate_hover}; }}
+{card} {caption} {{ background: {p.well}; }}
+{card} {caption}:hover {{ background: {p.well_hover}; }}
 {card} {caption}[focused="true"] {{ border-color: {t.accent}; }}
 {caption} QLabel#softCaption {{ background: transparent; color: {t.text_muted}; font-size: 11px; font-weight: 600; }}
 {caption} QLabel#softUnit, {caption} QLabel#softAxis {{ background: transparent; color: {t.text_muted}; font-size: 12px; font-weight: 600; }}
@@ -276,8 +318,8 @@ def build_soft_studio_qss(t) -> str:
 {panel} QPushButton:checked {{ background: {k.chip}; color: {t.accent_text}; border-color: transparent; }}
 {panel} QPushButton:focus {{ border-color: {t.focus}; }}
 {panel} QPushButton:disabled {{ background: {k.fill_disabled}; color: {t.disabled}; border-color: transparent; }}
-{card} QPushButton {{ background: {k.card_fill}; }}
-{card} QPushButton:hover {{ background: {k.card_fill_hover}; }}
+{card} QPushButton {{ background: {p.well}; }}
+{card} QPushButton:hover {{ background: {p.well_hover}; }}
 {_sel((panel,), 'QPushButton#studioPrimary', 'QPushButton#studioPrimaryButton', 'QPushButton[buttonRole="primary"]', 'QPushButton[softRole="primary"]')} {{
     background: {t.accent}; color: {t.text_on_accent}; border-color: transparent;
 }}
@@ -304,7 +346,7 @@ def build_soft_studio_qss(t) -> str:
 
 /* ---- segments and filter chips: the chosen one in the accent (A) ---- */
 QFrame#softSegmented {{ background: {k.fill}; border: 0; border-radius: 10px; }}
-{card} QFrame#softSegmented {{ background: {k.card_fill}; }}
+{card} QFrame#softSegmented {{ background: {p.well}; }}
 QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="true"] {{ background: transparent; }}
 {_sel((panel, ""), "QFrame#softSegmented QPushButton")} {{
     background: transparent; color: {t.text_secondary}; border: 0; border-radius: 8px;
@@ -314,6 +356,7 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
 {_sel((panel, ""), "QFrame#softSegmented QPushButton:checked")} {{ background: {t.accent}; color: {t.text_on_accent}; }}
 {_sel((panel, ""), "QFrame#softSegmented QPushButton:disabled")} {{ background: transparent; color: {t.disabled}; }}
 {_sel((panel, ""), 'QFrame#softSegmented[tone="soft"] QPushButton:checked')} {{ background: {k.raised}; color: {t.accent_text}; }}
+{panel} QFrame#softSegmented[tone="soft"] QPushButton:checked {{ background: {p.soft}; color: {p.soft_text}; }}
 {_sel((panel, ""), "QFrame#softSegmented QPushButton:checked:disabled")} {{ background: {k.primary_disabled}; color: {t.text_on_accent}; }}
 
 /* ---- check boxes and switches (A) ---- */
@@ -355,7 +398,8 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
     subcontrol-origin: margin; subcontrol-position: top left; left: 0; padding: 0;
     color: {t.text_secondary}; background: transparent;
 }}
-{panel} QFrame[softCard="true"] {{ background: {k.card}; border: 0; border-radius: 14px; }}
+/* 2026-12-20 (user, 工具面板 B): the cards were white boxes on the panel; they are plates now. */
+{panel} QFrame[softCard="true"] {{ background: {p.plate}; border: 0; border-radius: 13px; }}
 {_sel((panel,), "QPushButton#softFoldHeader", "QPushButton#softFoldHeader:hover", "QPushButton#softFoldHeader:pressed",
       "QPushButton#softFoldHeader:focus", "QPushButton#softFoldHeader:checked")} {{
     background: transparent; border: 0; border-radius: 0; padding: 0; min-height: 28px; max-height: 32px;
@@ -430,22 +474,64 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
     border-radius: 6px; padding: 0 5px;
 }}
 
-/* ---- 样式 panel: scope choices and B / I / U follow the soft controls ---- */
-{panel} QFrame#styleScopeBar QRadioButton#scopeOption {{
-    background: {k.fill}; color: {t.text_secondary}; border: 0; border-radius: 9px;
-    min-height: 30px; padding: 0 5px; font-weight: 600; spacing: 0;
+/* ---- 样式 panel (2026-12-20, 工具面板 B): plates with the caption inside, no white boxes ---- */
+{panel} QFrame[styleTile="true"] {{ background: {p.plate}; border: 0; border-radius: 13px; }}
+{panel} {caption}[tile="true"] {{ background: {p.plate}; border: 1px solid transparent; border-radius: 13px; }}
+{panel} {caption}[tile="true"]:hover {{ background: {p.plate_hover}; }}
+{panel} {caption}[tile="true"][off="true"] {{ background: {p.plate_off}; }}
+{panel} {caption}[tile="true"][focused="true"] {{ border-color: {t.accent}; }}
+{panel} {caption}[tile="true"] QLabel#softCaption {{ color: {t.text_secondary}; font-size: 12px; font-weight: 500; }}
+{_sel((panel,), *(f'{caption}[tile="true"] {f}' for f in fields), *(f'{caption}[tile="true"] {f}:hover' for f in fields),
+      *(f'{caption}[tile="true"] {f}:focus' for f in fields), *(f'{caption}[tile="true"] {f}:disabled' for f in fields))} {{
+    background: transparent; border: 0; padding: 0; min-height: 20px; font-size: 14px; font-weight: 700;
 }}
-{panel} QFrame#styleScopeBar QRadioButton#scopeOption::indicator {{
-    width: 0; height: 0; margin: 0; border: 0; background: transparent; image: none;
+{panel} {caption}[tile="true"] QComboBox::down-arrow {{ image: url({icon['chevron']}); width: 12px; height: 12px; }}
+{panel} {caption}[tile="true"] QComboBox::down-arrow:on {{ image: url({icon['chevron_up']}); }}
+{panel} {caption}[tile="true"] QComboBox::down-arrow:disabled {{ image: url({icon['chevron_disabled']}); }}
+{panel} QToolButton#styleStep {{
+    background: transparent; color: {t.accent_text}; border: 0; border-radius: 7px; padding: 0; font-size: 17px; font-weight: 500;
 }}
-{panel} QFrame#styleScopeBar QRadioButton#scopeOption:hover {{ background: {k.fill_hover}; color: {t.text}; }}
-{panel} QFrame#styleScopeBar QRadioButton#scopeOption:checked {{ background: {t.accent}; color: {t.text_on_accent}; }}
-{_sel((panel,), "QToolButton#styleEmphasis", "QToolButton#styleAnchor")} {{
-    background: {k.fill}; color: {t.text}; border: 0; border-radius: 8px;
+{panel} QToolButton#styleStep:hover {{ background: {p.soft}; color: {p.soft_text}; }}
+{panel} QToolButton#styleStep:pressed {{ background: {p.well_hover}; }}
+{panel} QToolButton#styleStep:disabled {{ color: {t.disabled}; }}
+{panel} QPushButton#styleFollow {{
+    background: {p.soft}; color: {p.soft_text}; border: 0; border-radius: 8px; padding: 0 8px;
+    min-height: 22px; max-height: 22px; font-size: 12px; font-weight: 600;
 }}
-{_sel((panel,), "QToolButton#styleEmphasis:hover", "QToolButton#styleAnchor:hover")} {{ background: {k.fill_hover}; }}
-{_sel((panel,), "QToolButton#styleEmphasis:checked", "QToolButton#styleAnchor:checked")} {{
-    background: {k.chip}; color: {t.accent_text}; border: 0;
+{panel} QPushButton#styleFollow:hover {{ background: {p.well_hover}; }}
+{panel} QToolButton#styleTileMore {{ background: {p.plate}; border: 0; border-radius: 13px; padding: 0; }}
+{panel} QToolButton#styleTileMore:hover {{ background: {p.plate_hover}; }}
+{panel} QToolButton#styleTileMore::menu-indicator {{ image: none; width: 0; height: 0; }}
+{panel} QRadioButton#scopeOption {{ background: transparent; border: 0; padding: 0; min-height: 0; spacing: 0; font-size: 13px; font-weight: 600; }}
+{panel} QRadioButton#scopeOption::indicator {{ width: 0; height: 0; margin: 0; border: 0; background: transparent; image: none; }}
+{panel} QLabel#styleTileCaption {{ background: transparent; color: {t.text_secondary}; font-size: 12px; font-weight: 500; }}
+{_sel((panel,), "QPushButton#styleApplyOption", "QToolButton#styleEmphasis", "QToolButton#styleAnchor")} {{
+    background: transparent; color: {t.text}; border: 0; border-radius: 10px; padding: 0 6px;
+    min-height: 34px; max-height: 34px; font-size: 13px; font-weight: 600;
+}}
+{_sel((panel,), "QToolButton#styleEmphasis", "QToolButton#styleAnchor")} {{ padding: 0; min-width: 0; max-width: 16777215px; font-size: 15px; }}
+/* The panel's own face has no serifs: its slanted I read as a stroke. */
+{panel} QToolButton#styleEmphasis[mark="italic"] {{ font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 16px; }}
+{panel} QToolButton#styleEmphasis[mark="underline"] {{ text-decoration: underline; }}
+{_sel((panel,), "QPushButton#styleApplyOption:hover", "QToolButton#styleEmphasis:hover", "QToolButton#styleAnchor:hover")} {{
+    background: {p.well}; color: {t.text};
+}}
+{_sel((panel,), "QPushButton#styleApplyOption:checked", "QPushButton#styleApplyOption:checked:hover",
+      "QToolButton#styleEmphasis:checked", "QToolButton#styleAnchor:checked")} {{
+    background: {p.soft}; color: {p.soft_text}; border: 0; font-weight: 800;
+}}
+{_sel((panel,), "QToolButton#styleEmphasis:disabled", "QPushButton#styleApplyOption:disabled")} {{ color: {t.disabled}; }}
+{panel} QFrame#styleSection {{ background: transparent; border: 0; border-radius: 0; padding: 0; margin: 0; }}
+{panel} QToolButton#styleSectionHeader {{ background: transparent; border: 0; padding: 0 2px; min-height: 22px; max-height: 22px; font-size: 14px; font-weight: 800; color: {t.text}; }}
+{panel} QToolButton#styleSectionHeader:hover {{ color: {t.accent_text}; }}
+{panel} QWidget#stylePropertyRowContent {{ background: {p.plate}; border: 0; border-radius: 13px; }}
+{_sel((panel,), *(f'QFrame#styleSection QToolButton#styleColorButton[bar="true"]{state}' for state in ("", ":hover", ":disabled")))} {{
+    background: transparent; border: 0; border-radius: 0; padding: 0; min-height: 48px; max-height: 48px;
+}}
+{panel} QLabel#stylePropertyRowChevron[slot="true"] {{ background: {p.soft}; border: 0; border-radius: 13px; padding: 0; }}
+{panel} QLabel#stylePropertyRowChevron[slot="true"][open="true"] {{ background: {t.accent}; }}
+{_sel((panel,), *(f'QFrame#inkCapsule QAbstractSpinBox{state}' for state in ("", ":hover", ":focus", ":disabled")))} {{
+    background: transparent; border: 0; padding: 0 2px; min-width: 0; font-family: {MONO_FONT_STACK}; font-size: 13px; font-weight: 600;
 }}
 
 /* ---- 剪辑 panel: tabs (B), cards (A), candidate cards (C) ---- */
@@ -465,10 +551,13 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
 }}
 {panel} QLabel#highlightTitle {{ background: transparent; color: {t.text}; font-size: 14px; font-weight: 700; }}
 {panel} QLabel#highlightWhy {{
-    background: {blend_hex(k.card, t.accent, 0.12 if t.is_light else 0.2)}; color: {t.text}; border-radius: 10px;
+    background: {p.soft}; color: {t.text}; border-radius: 10px;
     padding: 7px 10px; font-size: 12px;
 }}
-{panel} QLabel#highlightEvidence {{ background: {k.card_fill}; color: {t.text_secondary}; border-radius: 8px; padding: 6px 8px; font-size: 12px; }}
+{panel} QToolButton#highlightMore {{ background: {p.well}; color: {t.text}; border: 0; border-radius: 9px; padding: 0; }}
+{panel} QToolButton#highlightMore:hover {{ background: {p.well_hover}; }}
+{panel} QToolButton#highlightMore::menu-indicator {{ image: none; width: 0; height: 0; }}
+{panel} QLabel#highlightEvidence {{ background: {p.well}; color: {t.text_secondary}; border-radius: 8px; padding: 6px 8px; font-size: 12px; }}
 {panel} QLabel#highlightDetails {{ background: transparent; color: {t.text_muted}; font-size: 12px; }}
 {panel} QLabel#highlightEmpty {{
     background: {k.fill}; color: {t.text_muted}; border-radius: 12px; padding: 14px; font-size: 12px;
@@ -501,6 +590,10 @@ QFrame#softSegmented[collapsed="true"], {card} QFrame#softSegmented[collapsed="t
 
 /* ---- tool panel tabs: a tinted pill for the open tab (A) ---- */
 QTabWidget#contextDrawer::pane {{ background: {t.panel}; border: 0; }}
+/* 动效 and 剪辑 paint no ground of their own: the window's darker one showed through (2026-12-20). */
+QTabWidget#contextDrawer > QStackedWidget {{ background: {t.panel}; border: 0; }}
+{_sel((panel,), "QWidget#videoInspector", "QWidget#contextContent", "QWidget#contextViewport", "MotionPage QScrollArea",
+      "MotionPage QScrollArea > QWidget", "MotionPage QScrollArea > QWidget > QWidget", "MotionPage QStackedWidget", "MotionPage QStackedWidget > QWidget")} {{ background: {t.panel}; }}
 QTabWidget#contextDrawer QTabBar {{ background: transparent; }}
 QTabWidget#contextDrawer QTabBar::tab {{
     background: transparent; color: {t.text_muted}; border: 0; border-radius: 10px;

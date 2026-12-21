@@ -21,6 +21,7 @@ def failure_hint(category):
                'read_idle_timeout':'文字服务长时间没有返回数据，请稍后重试。',
                'provider_total_timeout':'请求超时；已完成的合并与原文会保留。',
                'total_timeout':'请求超时；已完成的合并与原文会保留。',
+               'request_too_large':'连一句字幕都放不下：请在本地服务里把模型的上下文长度调大（建议 8192 以上）。',
                'cancelled':'请求已停止；已完成的合并与原文会保留。'}.get(str(category), ''))
 
 
@@ -160,18 +161,18 @@ def _retranslate_single_cue(page, cue_id: str, *, provider=None, sync: bool = Fa
     active_provider = provider
     if active_provider is None:
         from ..caption_design.studio_ai import GLOBAL_PROVIDER_REGISTRY
-        from ..providers.ai_providers import provider_for_stage
+        from ..local_models import local_translation
         from ..providers.llm_config import text_ai_key_missing
         try:
             settings = GLOBAL_PROVIDER_REGISTRY.settings()
         except Exception:  # noqa: BLE001 - gentle status hint, no modal crash
             _set_status(page, tr('未配置文字 AI 服务，无法重翻此句；请先在 AI 设置中配置。'))
             return False
-        if text_ai_key_missing(settings, 'polish'):
+        if local_translation.chosen() is None and text_ai_key_missing(settings, 'polish'):
             _set_status(page, failure_hint('auth_config'))
             return False
         try:
-            active_provider = provider_for_stage(settings, 'polish')
+            active_provider = local_translation.translation_provider(settings)
         except Exception as exc:  # noqa: BLE001 - gentle status hint
             _set_status(page, failure_hint(getattr(exc, 'category', '')) or tr('当前文字翻译服务不可用，请检查 AI 设置。'))
             return False
@@ -347,7 +348,7 @@ def open_translation_settings(dialog):
         if not isValid(dialog):
             return
         dialog.show(); dialog.raise_(); dialog.activateWindow()
-        dialog._provider_ready = dialog._describe_service()
+        dialog._show_engine()
         if result != int(QDialog.Accepted):
             dialog.status.setText(tr('已取消设置，字幕与选取保持不变。'))
         elif not intent_current(dialog.page, intent, dialog._target()):

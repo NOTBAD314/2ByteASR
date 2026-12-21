@@ -110,6 +110,7 @@ class ProjectProfile:
     created_at: str = field(default_factory=_utc_now)
     updated_at: str = field(default_factory=_utc_now)
     last_used_at: str = ""
+    note: str = ""              # why these models: the user's own line in the pairing book (2026-12-20)
 
     def normalize(self) -> "ProjectProfile":
         self.id = str(self.id or uuid.uuid4().hex).strip()
@@ -147,6 +148,7 @@ class ProjectProfile:
         self.created_at = str(self.created_at or _utc_now())
         self.updated_at = str(self.updated_at or self.created_at)
         self.last_used_at = str(self.last_used_at or "")
+        self.note = str(self.note or "").strip()
         return self
 
     @classmethod

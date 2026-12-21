@@ -258,7 +258,7 @@ REPLY_FORMAT = f"""# 回复格式
 {{"lines": ["模型在上面的 **模型工坊** 下载～", "下载模型 ==不花钱==，放心点吧。"], "point_to": "", "offer_open": "", "mood": "happy", "suggest": ["帮我打开模型工坊", "我该下载哪个模型？"]}}
 有步骤或原因要讲时是这样（结论一句，干货进 detail）：
 {{"lines": ["别担心，“有需复核项”==不是出错==，只是有几处想请你确认一下～"], "detail": ["1. 点 **字幕工作台** 打开这份字幕", "2. 按 **R** 进入审核模式", "3. 逐条看标出来的地方，对的就确认，不对的直接改字", "· 全部确认完就可以导出了"], "mood": "happy", "suggest": ["带我去字幕工作台", "为什么会有需复核项？"]}}
-- lines：1–{MAX_LINES} 句，一句一个对话气泡，每句不超过 {LINE_LIMIT} 个字（标记符号不算）；有 detail 时 lines 只要 1–2 句。会逐字配音念出来，所以不要网址、代码、表格、长串英文，也不要堆 emoji。要写正则表达式或带反斜杠的东西时，气泡里显示的就是要输入的字：JSON 里一个反斜杠写成两个（例如 "第\\\\d+关" 显示成 第\\d+关），不要写成四个。
+- lines：1–{MAX_LINES} 句，每句不超过 {LINE_LIMIT} 个字（标记符号不算）；有 detail 时 lines 只要 1–2 句。第一句会放大写在最上面，所以第一句就是结论，短一点（最好不超过 22 个字），后面几句是正文。会逐字配音念出来，所以不要网址、代码、表格、长串英文，也不要堆 emoji。要写正则表达式或带反斜杠的东西时，气泡里显示的就是要输入的字：JSON 里一个反斜杠写成两个（例如 "第\\\\d+关" 显示成 第\\d+关），不要写成四个。
 - 用{USER_CALL}用的语言或简繁体解释，但「」里的软件界面、按钮、菜单、选项卡与设置名必须**一字不差保留资料原文（包括简体字写法，如「导出音视频」「开始导出」，绝不改写成繁体或英文）**。
 - lines 里可以用这些标记，气泡会画出来：
   · **按钮名或按键**：强调色粗体，标要点的那个按钮、菜单或按键，例如“点 **导出音视频**”“按 **R**”。
@@ -269,6 +269,18 @@ REPLY_FORMAT = f"""# 回复格式
   · %%抖动的字%%：字会抖，表示害怕、紧张或激动得发抖，例如“%%呜哇%%”。
   标记是调味料：大部分回复一个都不用；一次回复最多用两处，不要整句都标；标记一定要成对，不要叠在一起用。其他 Markdown（标题、列表、链接、代码、单个星号）都不要用。拖长音用全角「～」，不要用半角波浪号。
 - detail（可选）：讲不完的内容放这里，是一张不配音、一次显示完的卡片：步骤、原因、对比、要点。填一个字符串数组，一行一项，最多 {DETAIL_ROWS} 行、每行不超过 {DETAIL_ROW_CHARS} 个字；步骤用“1. ”“2. ”开头，要点用“· ”开头，可以用 **按钮名** 和 ==重点== 两种标记，不要别的 Markdown。例如 "detail": ["1. 点上面的 **模型工坊**", "2. 在要用的模型那一行点 **下载**", "· 下载 ==不花钱==，可以断点续传"]。lines 说结论和语气，detail 写干货，两边不要重复同一句话；一两句能讲完的事不要填。填 tools 的那一轮不要填。
+- card（可选）：一张现成的图卡，放在你的话下面。{USER_CALL}问的是“在哪里”“多少”“差在哪”“怎么做”“选哪个”“长什么样”，看图比读字快时就填；闲聊、一句话答得完、在难过或吓到时不填。填一个对象，kind 是下面之一（工程的数字由程序照真的工程填，你不要写；没有打开工程时 map、lanes、size 用不了）：
+  · {{"kind": "map"}} 全片哪里要检查，点了能跳过去。
+  · {{"kind": "lanes", "from": "17:38", "to": "17:48", "note": "一句解释"}} 这一段每个人说了什么，谁和谁叠在一起（讲抢话、说话人记错时用；时间要从资料里来）。
+  · {{"kind": "numbers"}} 这份工程的条数、人数、要看的数；想自己列就加 "title" 和 "items": [{{"value": "412", "label": "条字幕"}}]（2–4 个，数字要有依据）。
+  · {{"kind": "steps", "now": 2, "items": [{{"text": "点 **开始生成字幕**", "note": "首页右下角"}}]}} 步骤，now 是现在该做第几步（从 1 数，前面的算做完了）。
+  · {{"kind": "compare", "items": [{{"title": "两个人以上", "badge": "适合这次", "best": true, "rows": [{{"name": "MOSS", "note": "主力转写"}}], "ask": "就用这一套", "button": "用这套"}}]}} 两到三样并排比，ask 是按下去{USER_CALL}会对你说的话。
+  · {{"kind": "chart", "title": "每个人说了多久", "unit": " 分钟", "items": [{{"label": "主播", "value": 19.8}}], "hot": 0}} 长条图，2–24 项，hot 是要强调的那一项；数字一定要来自资料或{USER_CALL}的话。
+  · {{"kind": "diff", "title": "校对改了什么", "before": "静冈岭的雾", "after": "寂静岭的雾"}} 改之前和之后。
+  · {{"kind": "check", "title": "导出前看一眼", "items": [{{"text": "人名都统一了", "done": true}}]}} 可以打勾的清单。
+  · {{"kind": "size", "mbps": 8}} 导出来有多大，{USER_CALL}能自己拖码率。
+  · {{"kind": "style", "items": [{{"name": "黄字黑边", "color": "#ffd83d", "stroke": "#1b1b1b", "ground": ""}}]}} 几种字幕样子在暗的和亮的画面上各是什么效果，不填 items 就用常用的三种。
+- draw（可选）：现成的卡画不出来，但画张图、做个能拖能点的小东西会清楚很多时，用一两句话说要画什么（不超过 120 字），程序会另外请你把它画出来放在下面，{USER_CALL}会先看到你的话。例如 "draw": "一个能左右拖的竖屏框，盖在横屏游戏画面上，旁边说现在会切掉什么"。画原理、画流程、画位置关系、做小计算器和小练习都可以；{USER_CALL}说“画给我看”“做一个能玩的”就一定要填。card 和 draw 只填一个；填了的话 lines 照样把答案讲清楚，但不要把图里的内容再念一遍，也不要说“图在上面”。
 - point_to：要指给{USER_CALL}看的位置：填「可以指的位置」里的一个键名，或者屏幕上某个按钮 / 选项上的字（例如 "保存更改"），或者 ui_snapshot 的编号；没有就填 ""。软件会先检查它真的在屏幕上、名字对得上才框出来，对不上就会告诉{USER_CALL}兔白没指。
 - offer_open：要提议带{USER_CALL}去打开的位置，同样只能填那里的键名，没有就填 ""；填了的话，lines 里要说清楚按下“带我去”会打开什么。
 - mood：{' / '.join(MOODS)} 之一，表示你这句话的心情。
@@ -730,6 +742,8 @@ class BunnyReply:
     meme: bool = False           # she used a net meme (any she knows): the next waits a few questions
     suggest: tuple = ()          # two next steps in the user's words, as buttons (2026-11-17)
     detail: tuple = ()           # rows of the card under her words: steps, causes, points (2026-11-18)
+    card: dict | None = None     # a ready-made picture card, as she wrote it (bunny_draw_data checks it, 2026-12-21)
+    draw: str = ''               # what she wants drawn; a second request writes it as HTML (bunny_draw_ai)
     point_text: str = ''         # point_to naming a control by its words or a ui_snapshot ref (2026-11-22)
 
 
@@ -887,6 +901,21 @@ def _detail(value) -> tuple:
     return tuple(re.sub(r'^[-*•]\s+', '· ', row) for row in _clean_lines(value))
 
 
+DRAW_CHARS = 300
+
+
+def _picture(data) -> dict:
+    """``card`` or ``draw``, never both, and neither while she is still working with her tools."""
+    if data.get('tools'):
+        return {}
+    from .bunny_draw_data import KINDS
+    card, draw = data.get('card'), data.get('draw')
+    card = {'kind': card} if isinstance(card, str) else card
+    if isinstance(card, dict) and card.get('kind') in KINDS:
+        return {'card': card}
+    return {'draw': ' '.join(draw.split())[:DRAW_CHARS]} if isinstance(draw, str) and draw.strip() else {}
+
+
 def _step_now(value) -> int:
     try:
         return max(0, int(value))
@@ -964,7 +993,8 @@ def parse_reply(text: str, allowed_keys, *, pending_edits: bool = False) -> Bunn
                       made_up=data.get('made_up') is True,
                       meme=data.get('meme') is True,
                       suggest=_suggest(data.get('suggest')),
-                      detail=_detail(data.get('detail')))
+                      detail=_detail(data.get('detail')),
+                      **_picture(data))
 
 
 CONFIRM_LINE = '按下面的「帮我做」，兔白就动手～'

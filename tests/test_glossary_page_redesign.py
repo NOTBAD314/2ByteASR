@@ -80,21 +80,21 @@ def _new_library(page, name="洛克王国：世界", rows=0):
     return key
 
 
-def test_two_tabs_show_library_and_community_counts(make_page, monkeypatch):
+def test_the_online_libraries_are_one_button_that_says_when_an_update_waits(make_page, monkeypatch):
     catalog = hub.Catalog({"schema": 1, "serial": 1, "libraries": [
         {"id": "a", "game": "原神", "version": 1, "rows": 3}, {"id": "b", "game": "异环", "version": 1, "rows": 2}]},
         "GitCode", 1.0)
     monkeypatch.setattr(hub, "cached_catalog", lambda *_args, **_kwargs: catalog)
     page = make_page()
-    assert page.my_tab_button.isChecked() and page.page_stack.currentWidget() is page.mine_page
-    assert page.my_tab_button.count() == str(page.game_list.count())
-    assert "2" in page.hub_tab_button.count() and page.hub_tab_button.note() == ""
-    page.hub_tab_button.click()
-    assert page.page_stack.currentWidget() is page.hub_page and page.hub_panel is not None
-    page.my_tab_button.click()
-    assert page.page_stack.currentWidget() is page.mine_page
+    assert page.current_page() == "mine" and page.hub_button.text() == "用别人做好的"
+    page.hub_button.click()
+    assert page.current_page() == "hub" and page.hub_panel is not None
+    page._set_hub_counts(2, 1)
+    assert "1 本有更新" in page.hub_button.text()
+    page.hub_back_button.click()
+    assert page.current_page() == "mine"
     page.open_glossary_hub()  # older entry point (start cards, MCP and audits call it)
-    assert page.page_stack.currentWidget() is page.hub_page and page.hub_tab_button.isChecked()
+    assert page.current_page() == "hub"
 
 
 def test_new_library_form_opens_from_the_sidebar_and_closes_after_create(make_page):
@@ -111,48 +111,45 @@ def test_rarely_used_actions_live_in_menus(make_page, monkeypatch):
     page = make_page()
     _new_library(page, rows=1)
     for button in (page.ai_update_button, page.ai_full_button, page.smart_build_button,
-                   page.ai_batch_button, page.ai_history_button, page.ai_service_combo, page.ai_model_combo):
+                   page.ai_service_combo, page.ai_model_combo):
         assert button.window() is page.ai_popup
-    for button in (page.rename_game_button, page.ai_note_button, page.export_terms, page.delete_game_button):
+    for button in (page.rename_game_button, page.ai_note_button, page.export_terms, page.delete_game_button,
+                   page.ai_batch_button, page.ai_history_button, page.name_completion_button, page.old_words_button):
         assert button.window() is page.more_popup
     assert not page.more_popup.isVisible()
     page.more_button.click()
     assert page.more_popup.isVisible()
     page.export_terms.click()  # the save dialog is stubbed: only the popup is under test
     assert not page.more_popup.isVisible()
-    page.ai_menu_button.click()
+    page.word_box.web_button.click()
     assert page.ai_popup.isVisible()
     page.ai_popup.hide()
 
 
-def test_ai_menu_groups_entries_by_goal_and_marks_what_needs_internet(make_page, monkeypatch):
-    """2026-11-13 (user, option A): 找新词 then 加外语名, each entry in plain
-    words with a line on what it does; without a searching AI the entries that
-    need one say so, and the AI line says it cannot go online."""
+def test_ai_menu_says_what_each_entry_does_and_marks_what_needs_internet(make_page, monkeypatch):
+    """2026-11-13 (user, option A): each entry in plain words with a line on what it does; without a
+    searching AI the entries that need one say so, and the AI line says it cannot go online."""
     from twobyteasr.glossary import glossary_skill
     page = make_page()
     _new_library(page, rows=1)
     layout = page.ai_popup._layout
     order = [layout.itemAt(i).widget() for i in range(layout.count()) if layout.itemAt(i).widget() is not None]
     texts = [w.text() for w in order if hasattr(w, "text")]
-    assert texts.index("找新词") < texts.index("补上最近版本的新词") < texts.index("从零整理一整个词库") \
-        < texts.index("从一段文字里挑词") < texts.index("加外语名") < texts.index("查外语官方名…") \
-        < texts.index("确认 AI 找到的译名")
-    assert page.ai_full_button.subtitle() and page.name_completion_button.subtitle()
-    rows = [page.ai_popup._layout.itemAt(i).widget() for i in range(page.ai_popup._layout.count())]
-    assert rows.index(page.ai_bar) > rows.index(page.name_review_button)
+    assert texts.index("补上最近版本的新词") < texts.index("从零整理一整个词库") < texts.index("从一段文字里挑词")
+    assert page.ai_full_button.subtitle() and page.name_completion_button.toolTip()
+    assert order.index(page.ai_bar) > order.index(page.smart_build_button)
     monkeypatch.setattr(glossary_skill, "detect_search_capability",
                         lambda _s: {"provider_search": False, "tool_search": False, "reason": "无"})
     page._refresh_ai_capability_label()
-    assert page.ai_update_button.badge.text() == "🔒 需换 AI" and page.name_completion_button.badge.text()
+    assert page.ai_update_button.badge.text() == "🔒 需换 AI" and page.name_completion_button.badge_text
     assert page.ai_capability_label.text().startswith("○ 不能上网")
     monkeypatch.setattr(glossary_skill, "detect_search_capability",
                         lambda _s: {"provider_search": False, "tool_search": True, "reason": "DeepSeek"})
     page._refresh_ai_capability_label()
     assert "DeepSeek" in page.ai_capability_label.text() and "支持联网" in page.ai_capability_label.text()
     # 2026-11-16: DeepSeek search also feeds 补上最近版本的新词, so it is no longer locked.
-    assert page.name_completion_button.badge.isHidden() and page.ai_update_button.badge.isHidden()
-    page.ai_menu_button.click()
+    assert not page.name_completion_button.badge_text and page.ai_update_button.badge.isHidden()
+    page.word_box.web_button.click()
     APP.processEvents()
     bar = page.ai_bar
     assert bar.height() >= bar.minimumSizeHint().height()
@@ -181,6 +178,9 @@ def test_one_switch_adds_and_removes_the_library_for_this_batch(make_page):
     page = make_page()
     key = _new_library(page, rows=1)
     assert page.use_game is page.batch_toggle and page.use_game.isEnabled()
+    # 2026-12-21: a library that was just made is used by the next recognition (「做好就给下一次识别用」)
+    assert page.use_game.isChecked() and key in page.owner._enabled_glossary_ids()
+    page.use_game.click()
     assert not page.use_game.isChecked()
     page.use_game.click()
     assert key in page.owner._enabled_glossary_ids() and page.use_game.isChecked()
@@ -193,7 +193,7 @@ def test_empty_library_shows_start_cards_and_the_hub_card_opens_the_tab(make_pag
     page = make_page()
     _new_library(page, rows=0)
     assert page.listing_empty.isVisibleTo(page) and page.start_cards.isVisibleTo(page)
-    assert page.listing_empty_build.isVisibleTo(page)
+    assert page.listing_empty_web.isVisibleTo(page)
     page.listing_empty_hub.click()
     assert page.page_stack.currentWidget() is page.hub_page
 
@@ -240,10 +240,8 @@ def test_share_prompt_state_survives_in_the_hub_folder(tmp_path, monkeypatch):
     assert (tmp_path / "glossary-hub" / "prompts.json").is_file()
 
 
-def test_learning_notice_expands_on_request(make_page):
+def test_nothing_waits_nothing_is_shown(make_page):
     page = make_page()
-    assert page.learning_box.isHidden()
-    page._toggle_learning_list()
-    assert not page.learning_box.isHidden() and page.learning_toggle.text() in {"收起", "Collapse"}
-    page._toggle_learning_list()
-    assert page.learning_box.isHidden()
+    assert not page.nod_strip.isVisibleTo(page)
+    page.show_page("ask")
+    assert page.current_page() == "mine"

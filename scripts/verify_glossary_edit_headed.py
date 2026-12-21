@@ -79,7 +79,7 @@ def build_fixture(out: Path):
 
 
 PASTED = '\n'.join((
-    '星海, 星孩, 新海',                 # canonical, aliases
+    '星海（星孩、新海）',               # canonical（aliases）
     '灰烬之王：灰尽之王、灰烬直王',     # canonical：aliases
     '寒霜巨龙（寒双巨龙）',             # canonical（alias）
     '晨光岗=晨光城',                    # conflicts: 晨光岗 already writes 晨光港
@@ -207,23 +207,21 @@ def _run_after(app, legacy, library, proofread, identity, out, shot, check, wait
     library.refresh_current_game()
     wait(600)
     app.clipboard().setText(PASTED)
-    library.term_editor.setFocus()
-    QTest.keySequence(library.term_editor, QKeySequence.StandardKey.Paste)
+    box = library.word_box
+    box.text.setFocus()
+    QTest.keySequence(box.text, QKeySequence.StandardKey.Paste)
     wait(500)
-    sheet = getattr(library, '_import_sheet', None)
-    check('a pasted list opens the import sheet', sheet is not None)
-    summary = library.import_preview.toPlainText().splitlines()[0] if sheet is not None else ''
-    check('preview counts new, conflicts and suspicious rows', '冲突 1' in summary and '可疑 1' in summary, summary=summary)
+    found = {word.target: word for word in box.found.words}
+    check('a pasted list is read in the box', {'星海', '灰烬之王', '寒霜巨龙', '萨尔'} <= set(found), found=sorted(found))
     shot(library, '10-paste-preview')
-    library.import_save_button.click()
+    box.remember_button.click()
     wait(500)
     stored = {(row['from'], row['to']) for row in legacy.learned_mappings_for_game(identity)}
-    check('ready rows were imported, conflict and suspicious ones were not',
+    check('ready rows were remembered, conflict and suspicious ones were not',
           {('星孩', '星海'), ('灰尽之王', '灰烬之王'), ('寒双巨龙', '寒霜巨龙'), ('萨尔', '萨尔')} <= stored
           and ('晨光岗', '晨光城') not in stored and ('一下', '伊娜') not in stored)
-    check('import offers undo', getattr(library, 'term_undo_toast', None) is not None)
-    check('the import sheet closed after saving', getattr(library, '_import_sheet', None) is None)
-    shot(library, '11-import-done-undo')
+    check('remembering offers undo', getattr(library, 'term_undo_toast', None) is not None)
+    shot(library, '11-remembered-undo')
     library.term_undo_button.click()
     wait(500)
     stored = {(row['from'], row['to']) for row in legacy.learned_mappings_for_game(identity)}
@@ -238,29 +236,30 @@ def _run_after(app, legacy, library, proofread, identity, out, shot, check, wait
                        Qt.KeyboardModifier.NoModifier)
     library.dropEvent(event)
     wait(500)
-    check('a dropped file opens the import sheet with it', getattr(library, '_import_sheet', None) is not None
-          and '霜之哀伤' in library.import_editor.toPlainText())
-    shot(library, '12-file-drop-import')
-    library.import_save_button.click()
+    check('a dropped file stands in the box with its words read', '霜之哀伤' in library.word_box.text.toPlainText()
+          and library.word_box.remember_button.isEnabled())
+    shot(library, '12-file-drop-box')
+    library.word_box.remember_button.click()
     wait(500)
     stored = {(row['from'], row['to']) for row in legacy.learned_mappings_for_game(identity)}
     check('the file was imported', {('双之哀伤', '霜之哀伤'), ('阿萨斯', '阿尔萨斯')} <= stored)
 
-    # ---- 可疑词条 on the term library page -------------------------------------------------------
-    library._refresh_suspicious_chip()
+    # ---- odd words are asked about one by one ----------------------------------------------------
+    library._count_odd_words()
     wait(300)
-    check('the 待处理 strip names the suspicious terms', not library.suspicious_chip.isHidden(),
-          text=library.suspicious_chip.label.text())
-    shot(library, '13-library-suspicious-chip')
-    library.show_suspicious_terms()
+    names = {question.word for question in library.waiting_questions() if question.kind == 'odd'}
+    check('the strip counts the odd words', library.nod_strip.isVisibleTo(library) and {'石', '德'} <= names, names=sorted(names))
+    shot(library, '13-library-waiting-strip')
+    library.nod_button.click()
     wait(300)
-    names = [library.suspicious_list.item(i).data(Qt.ItemDataRole.UserRole)[1] for i in range(library.suspicious_list.count())]
-    check('the sheet lists them', {'石', '德'} <= set(names), names=names)
-    shot(library, '14-suspicious-sheet')
-    library.suspicious_delete.click()
+    shot(library, '14-asking')
+    while library.ask_page.question is not None:
+        word = library.ask_page.question.word
+        (library.ask_page.no_button if word in {'石', '德'} else library.ask_page.later_button).click()
+        wait(30)
     wait(500)
     left = {row['to'] for row in legacy.learned_mappings_for_game(identity)}
-    check('deleted from the sheet', not {'石', '德'} & left)
+    check('「不要」 deletes them', not {'石', '德'} & left)
     shot(library, '15-after-suspicious-delete')
     library.term_undo_button.click()
     wait(500)

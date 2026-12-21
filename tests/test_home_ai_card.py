@@ -1,8 +1,8 @@
-"""The home AI card, the frosted 内容与术语 and the one-page AI settings (2026-10-22, design B).
+"""The home AI row (2026-12-20) and the one-page AI settings (2026-10-22, design B).
 
-User (10-22): the AI card stands with the recognition cards; without a
-connected AI it and 内容与术语 are blue-grey, only the way to set it up is
-readable and the content columns sit under frosted glass. The AI settings are
+User (12-20): whether the AI is connected and the way into its settings must be
+obvious: a state pill beside the title, what it does in four ticks, one solid
+button. The AI settings are
 one page with no row that holds a few words across the whole width: one row of
 three steps (service, key, test), the 「让 AI 负责」 tiles, and 高级设置 closed
 to one line that names what is inside.
@@ -71,12 +71,12 @@ def test_the_card_shows_only_the_way_to_set_it_up_until_connected(window, keys):
     w._refresh_home_process_facts()
     _settle()
     assert card.view.state == record.NO_KEY and card.title_label.text() == 'AI 智能断句'
-    assert w.home_process_card.property('aiLock') is True and w.content_profile_card.property('aiLock') is False
-    assert not w.content_frost.isVisible() and w.terms.isEnabled()
+    assert w.home_process_card.property('aiLock') is True and w.terms.isEnabled()
     shown = {name: not getattr(card, name).isHidden()
              for name in ('connect_button', 'test_button', 'settings_button', 'help_button')}
     assert shown == dict(connect_button=True, test_button=False, settings_button=False, help_button=True)
-    assert card.feature_row.isHidden()
+    # Without a service only the local glossary runs.
+    assert [key for key, tick in card.features.items() if tick.on] == ['terms']
     keys['deepseek'] = 'sk-card-test'
     w._refresh_home_process_facts()
     assert card.view.state == record.UNTESTED and not card.test_button.isHidden()
@@ -88,11 +88,10 @@ def test_the_card_shows_only_the_way_to_set_it_up_until_connected(window, keys):
     w._refresh_home_process_facts()
     _settle()
     assert card.view.state == record.READY
-    assert w.home_process_card.property('aiLock') is False and w.content_profile_card.property('aiLock') is False
-    assert not w.content_frost.isVisible()
-    assert 'deepseek-chat' in card.title_label.text() and '测试通过' in card.summary_label.text()
+    assert w.home_process_card.property('aiLock') is False and card.state_chip.text() == '已连接'
+    assert 'deepseek-chat' in card.service_label.text() and '测试通过' in card.summary_label.text()
+    assert all(tick.on for tick in card.features.values())
     assert card.test_button.isHidden() and not card.settings_button.isHidden()
-    assert card.feature_row.isHidden() == (w._home_tier[0] == 0)
     for compact in (False, True):
         card.set_compact(compact)
         assert card.feature_row.isHidden() == compact
@@ -108,7 +107,7 @@ def test_ai_switched_off_offers_to_turn_it_on(window, keys):
     w._refresh_home_process_facts()
     card = w.setting_tiles['ai']
     assert card.view.state == record.OFF and card.connect_button.text() == '打开 AI'
-    assert not w.content_frost.isVisible() and '已配置' in card.state_chip.text()
+    assert '已配置' in card.state_chip.text()
 
 
 def test_the_service_setup_button_remains_available_without_covering_local_fields(window):
@@ -223,16 +222,8 @@ def test_account_services_name_the_login_step(window):
     assert editor.key_step_label.text() == 'API Key'
 
 
-def test_the_blue_grey_palette_follows_each_theme():
-    from twobyteasr.design.home_qss import AI_LOCK_HUE, ai_lock_palette, build_home_qss
+def test_the_row_follows_the_theme():
+    from twobyteasr.design.home_colours import home_colours
     from twobyteasr.design.ui_theme import theme_definition
-    for key in ('grape', 'warm'):
-        theme = theme_definition(key)
-        palette = ai_lock_palette(theme)
-        assert set(palette) >= {'band', 'card', 'edge', 'chip', 'title', 'text', 'frost'}
-        assert AI_LOCK_HUE not in palette.values()             # always mixed into the theme's surface
-        sheet = build_home_qss(theme)
-        assert f'QFrame#homeProcessCard[aiLock="true"] {{ background: {palette["band"]};' in sheet
-        assert 'QFrame#homeAiCard { background: transparent; border: 0;' in sheet   # no frame in the band (10-23)
-        assert 'QFrame#homeContentProfile[aiLock="true"]' in sheet
-    assert ai_lock_palette(theme_definition('grape'))['band'] != ai_lock_palette(theme_definition('warm'))['band']
+    grounds = {key: home_colours(theme_definition(key)).work.ground for key in ('grape', 'warm', 'bunny_night', 'matcha')}
+    assert len(set(grounds.values())) == len(grounds), grounds

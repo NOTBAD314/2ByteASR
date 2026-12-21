@@ -51,11 +51,12 @@ def test_the_launch_screen_is_the_wordmark_over_a_timeline(lp, app, monkeypatch)
     image = QImage(shell.size(), QImage.Format.Format_ARGB32)
     shell.render(image)
     assert image.pixelColor(10, 10).name() == '#19151c'                 # no header bar: the background
+    from twobyteasr.app.launch_screen import CARD_W, CARD_X, CARD_Y
     screen = shell.screen
-    cx, cy, cw, ch = screen.card
-    assert image.pixelColor(int(cx + cw - 30), int(cy + 20)).name() == '#2f2935'   # the timeline card
+    at = screen.at(CARD_X + CARD_W - 10, CARD_Y + 60)
+    assert image.pixelColor(int(at[0]), int(at[1])) == screen.colors['card']       # the timeline card
     left, top, width, height = screen.wordmark_rect
-    row = [image.pixelColor(int(left + i), int(top + height * 0.6)).name() for i in range(0, int(width), 3)]
+    row = [image.pixelColor(*map(int, screen.at(left + i, top + height * 0.6))).name() for i in range(0, int(width), 3)]
     assert any(colour != '#19151c' for colour in row)                   # the wordmark is drawn
     shell.deleteLater()
 
@@ -123,7 +124,7 @@ def test_homes_parts_are_written_for_the_launcher(lp, app):
     window.settings_scroll = QWidget()
     column.addWidget(window.settings_scroll)
     card = QFrame(window.settings_scroll)
-    card.setObjectName('homeSettingsCard')
+    card.setObjectName('homePlanBlock')
     card.setGeometry(10, 10, 400, 300)
     role = QFrame(card)
     role.setObjectName('recognitionRoleCard')

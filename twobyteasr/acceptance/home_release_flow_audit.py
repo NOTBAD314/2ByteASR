@@ -67,7 +67,8 @@ def start(window, out):
             from ..rendering.caption_scene import active_cues
             if label == 'bilingual' and not any(str(key).endswith('#tr') for key in page._caption_scene.trace().get('rendered_cue_ids',[])):
                 return False
-            return (image_colour_observation(controller.surface.frame)['colour_fraction'] > .10
+            return (page.isVisible() and page.video.isVisible() and controller.surface.isVisible()
+                    and image_colour_observation(controller.surface.frame)['colour_fraction'] > .10
                     and image_colour_observation(page.video.grab().toImage())['colour_fraction'] > .10
                     and (not active_cues(page,page._caption_sample_ms()) or visible_caption_pixels(page.video)['passed']))
         deadline = time.monotonic()+3
@@ -195,12 +196,12 @@ def start(window, out):
                 result['events'].append(asdict(event)); save(); original(event)
             window._handle_event = observe
             check('Home Start visible and enabled', window.start_button.isVisible() and window.start_button.isEnabled())
-            QTest.mouseClick(window.start_button, Qt.LeftButton); pump(.1)
+            QTest.mouseClick(window.start_button, Qt.LeftButton, pos=window.start_button.rect().center()); pump(.1)
             if config.get('run_limits_cancel_first'):
                 check('取消 in “开始前请确认” starts nothing', limits['cancelled'] == 1 and window.worker is None)
                 check('取消 is logged', any('已取消' in line for line in getattr(window, '_console_lines', []) or []))
                 wait(lambda: window.start_button.isEnabled(), 10, 'Start can be clicked again after 取消')
-                QTest.mouseClick(window.start_button, Qt.LeftButton); pump(.1)
+                QTest.mouseClick(window.start_button, Qt.LeftButton, pos=window.start_button.rect().center()); pump(.1)
             check('normal Home Start launches actual worker', window.worker is not None)
             if config.get('expect_run_limits') is not None:
                 texts = result.get('run_limits') or []
@@ -305,9 +306,14 @@ def start(window, out):
                 result['saved_project']=str(target)
                 result['passed']=True
                 return
-            page = window.studio_page
             window.open_studio_project(target, mode='edit', source='home_release_validation')
-            wait(lambda: page.project is not None and page.project.project_id == project.project_id and page._readiness.ready, 90, 'recognized result enters Studio')
+            def studio_ready():
+                page = window.built_page('studio')
+                return bool(page is not None and page.project is not None
+                            and page.project.project_id == project.project_id and page._readiness.ready
+                            and page.isVisible() and page.video.isVisible())
+            wait(studio_ready, 90, 'recognized result enters Studio')
+            page = window.built_page('studio')
             result['studio_ready_snapshot'] = studio_snapshot(page); save()
             preview(page, 'ready')
             cue = page.project.cues[0]; page.select_cue(cue.id)
@@ -370,13 +376,12 @@ def start(window, out):
                 page._seek(position);pump(.4)
                 window.grab().save(str(out/f'cut-frame-{offset}.png'))
                 preview(page, 'cut-before' if offset < 0 else 'cut-after')
-            QTest.mouseClick(page.save_button, Qt.LeftButton)
+            QTest.mouseClick(page.save_button, Qt.LeftButton, pos=page.save_button.rect().center())
             wait(lambda: page.undo_stack.isClean(), 30, 'normal Save completes')
             page.show_project_hub(skip_dirty_guard=True)
             window.open_studio_project(target, mode='edit', source='home_release_reopen')
-            wait(lambda: page.project is not None and cue.id in page._cue_lookup and page._readiness.ready, 90, 'normal reopen completes')
-            wait(lambda:page._readiness.loading.state == 'ready'
-                 and not page._readiness.overlay.isVisible(),30,'normal reopen input handoff completes')
+            wait(lambda: page.project is not None and cue.id in page._cue_lookup and page._readiness.ready
+                 and page.isVisible() and page.video.isVisible(), 90, 'normal reopen completes')
             check('Chinese edit survives save and reopen', page._cue_lookup[cue.id].text == expected)
             if config.get('bilingual'):
                 check('manual translation survives save and reopen',
@@ -385,17 +390,21 @@ def start(window, out):
             check('cut captions survive save and reopen', signature()==before and len(sequence_of(page.project).segments)==3)
             window.grab().save(str(out/'02-recognized-edited-reopened.png'))
             preview(page, 'reopened')
-            QTest.mouseClick(page.studio_render_button,Qt.LeftButton)
+            QTest.mouseClick(page.studio_render_button, Qt.LeftButton, pos=page.studio_render_button.rect().center())
             wait(lambda:page.export_workspace is not None and hasattr(page.export_workspace,'subtitle_format_checks'),30,'normal export workspace opens')
             ui=page.export_workspace
             export_root=out/'exports';export_root.mkdir(exist_ok=True)
             ui.subtitle_custom_directory.setText(str(export_root))
             ui.subtitle_destination_modes['custom'].setChecked(True)
-            for control in ui.subtitle_format_checks.values(): control.setChecked(True)
+            # 2026-12-18: the dialog has offered WebVTT, BCC, FCPXML and 剪映草稿 since
+            # 12-09; this check verifies the four text formats it always covered.
+            for name, control in ui.subtitle_format_checks.items(): control.setChecked(name in {'srt','ass','txt','json'})
             if config.get('bilingual'):
                 for control in ui.subtitle_language_checks.values(): control.setChecked(False)
             ui.subtitle_speaker_modes['combined'].setChecked(True)
-            QTest.mouseClick(ui.subtitle_export_button,Qt.LeftButton);pump(.3)
+            QTest.mouseClick(ui.subtitle_export_button, Qt.LeftButton, pos=ui.subtitle_export_button.rect().center())
+            wait(lambda: getattr(ui, '_subtitle_task', None) is None,
+                 60, 'four-format subtitle task completes')
             artifacts=ui._last_subtitle_artifacts
             result['subtitle_artifacts']=[str(a.path) for a in artifacts]
             check('actual GUI subtitle button exports four formats',len(artifacts)==4 and {a.path.suffix.lower() for a in artifacts}=={'.srt','.ass','.txt','.json'} and all(a.path.is_file() for a in artifacts))
@@ -410,7 +419,9 @@ def start(window, out):
             if config.get('bilingual'):
                 for name,control in ui.subtitle_format_checks.items(): control.setChecked(name=='srt')
                 for name,control in ui.subtitle_language_checks.items(): control.setChecked(name=='bilingual')
-                QTest.mouseClick(ui.subtitle_export_button,Qt.LeftButton);pump(.3)
+                QTest.mouseClick(ui.subtitle_export_button, Qt.LeftButton, pos=ui.subtitle_export_button.rect().center())
+                wait(lambda: getattr(ui, '_subtitle_task', None) is None,
+                     60, 'bilingual subtitle task completes')
                 bilingual_artifacts=ui._last_subtitle_artifacts
                 check('bilingual SRT includes both manually edited texts',
                       len(bilingual_artifacts)==1 and translation in bilingual_artifacts[0].path.read_text('utf-8-sig')
@@ -419,7 +430,7 @@ def start(window, out):
             ui.directory.setText(str(export_root));ui.resolution.setCurrentIndex(ui.resolution.findData((640,360)))
             ui.export_range.setCurrentIndex(ui.export_range.findData('full'))
             destination=ui.export_target().full_path
-            QTest.mouseClick(ui.export_button,Qt.LeftButton)
+            QTest.mouseClick(ui.export_button, Qt.LeftButton, pos=ui.export_button.rect().center())
             wait(lambda:not ui._running and (ui.pages.currentWidget() is ui.success_page or ui._last_failure),180,'cut Chinese project video export completes')
             result['video_error']=ui._last_failure
             check('cut Chinese video export succeeds',not ui._last_failure and destination.is_file())
@@ -452,5 +463,57 @@ def start(window, out):
             # the real task is stopped, so subsequent independent checks can run.
             import sys
             if sys.platform == 'darwin':
+                # 2026-12-19: the restart run passed, then stayed open for 10 minutes on the
+                # Mac (Windows exits at once). Record what the close is still waiting for.
+                record_close_state(window, out)
                 QTimer.singleShot(250, QApplication.instance().quit)
     QTimer.singleShot(500, run)
+
+
+def record_close_state(window, out):
+    """Write close-state.json after close() and at later moments while the process lives."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    started = time.monotonic()
+    rows, quitting = [], []
+    app.aboutToQuit.connect(lambda: quitting.append(round(time.monotonic() - started, 3)))
+
+    def tops():
+        rows = []
+        for widget in app.topLevelWidgets():
+            if widget.isVisible():
+                flags = widget.windowFlags()
+                rows.append(dict(cls=type(widget).__name__, title=widget.windowTitle()[:40],
+                                 modal=widget.isModal(), flags=int(getattr(flags, 'value', 0) or 0)))
+        return rows
+
+    def snap(label):
+        try:
+            d = window.__dict__
+            studio = window.built_page('studio')
+            worker = getattr(window, 'worker', None)
+            thread = getattr(studio, '_close_thread', None) if studio is not None else None
+            modal = app.activeModalWidget()
+            rows.append(dict(label=label, t=round(time.monotonic() - started, 3), visible=window.isVisible(),
+                studio=studio is not None, close_pending=bool(d.get('_studio_close_pending')),
+                finalizing=bool(d.get('_studio_close_finalizing')),
+                studio_cleanup_done=bool(d.get('_studio_close_cleanup_done')),
+                worker_cleanup_done=d.get('_worker_close_cleanup_done'),
+                worker_running=bool(worker is not None and worker.isRunning()),
+                building=d.get('_studio_page_building') is not None,
+                entry_discarding=bool(d.get('_studio_entry_discarding')),
+                construction_discarding=bool(d.get('_studio_construction_discarding')),
+                close_complete=bool(getattr(studio, '_close_complete', False)) if studio is not None else None,
+                close_thread_alive=bool(thread is not None and thread.is_alive()),
+                removal_dialog=d.get('_removal_wait_dialog') is not None,
+                repair_pending=bool(d.get('_repair_close_pending')), tray=d.get('_tray_residency') is not None,
+                about_to_quit=list(quitting), closing_down=bool(app.closingDown()),
+                active_modal=type(modal).__name__ if modal is not None else None, tops=tops()))
+        except Exception as error:
+            rows.append(dict(label=label, error=repr(error)))
+        (out / 'close-state.json').write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding='utf8')
+
+    snap('after close()')
+    for delay in (300, 1000, 3000, 6000, 15000, 45000):
+        QTimer.singleShot(delay, lambda delay=delay: snap(f'+{delay} ms'))

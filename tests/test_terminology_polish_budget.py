@@ -42,6 +42,22 @@ def test_spaced_truncation_has_bounded_fanout_and_preserves_every_input(context,
     assert not result.succeeded and len(result.failures)==8
 
 
+def test_a_batch_too_long_for_a_local_server_is_halved_until_it_fits(context,monkeypatch):
+    """2026-12-20: LM Studio / llama.cpp answer HTTP 400 when the loaded context is small."""
+    rows=[cue(i,'今天我们继续看看双方怎么处理') for i in range(1,41)]
+    requests=[]
+    def complete(messages,**kwargs):
+        ids=[r['id'] for r in json.loads(messages[1]['content'])['cues']]
+        requests.append(len(ids))
+        if len(ids)>10:
+            raise AIProviderError('request exceeds the available context size',category='request_too_large')
+        return json.dumps({'checked_ids':ids,'cues':[]})
+    monkeypatch.setattr('twobyteasr.providers.ai_providers.provider_for_stage',lambda *a,**k:SimpleNamespace(complete=complete))
+    result=call(rows)
+    assert len(result.succeeded)==40 and not result.failures
+    assert requests==[40,20,10,10,20,10,10]
+
+
 def singleton_budget(monkeypatch,rows):
     messages=polishing.call_correction_api([rows[0]],[],'只读前文','只读后文','合成夹具','原神',[],[],[],_messages_only=True)
     _,report=prepare_input(messages,max_tokens=4096,operation='polish')

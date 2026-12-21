@@ -87,10 +87,10 @@ def main():
             capture(window,'desktop-brand.png')
             def settings_check():
                 try:
-                    dialog=next(w for w in app.allWidgets() if w.isVisible() and hasattr(w,'theme_combo'))
+                    dialog=next(w for w in app.allWidgets() if w.isVisible() and hasattr(w,'ensure_section'))
                     dialog.navigation.setCurrentRow(2);QTest.qWait(120)
-                    check('real appearance selector defaults to grape',dialog.theme_combo.currentData()=='grape',dialog.theme_combo.currentText())
-                    check('theme name identifies dark purple / berry','深紫 / 莓红' in dialog.theme_combo.currentText())
+                    check('real appearance selector defaults to grape',dialog.theme_now.currentData()=='grape',dialog.theme_now.currentText())
+                    check('theme name identifies dark purple / berry','深紫 / 莓红' in dialog.theme_now.currentText())
                     capture(dialog,'desktop-appearance.png')
                     # Dispose the audit dialog directly: the private desktop can
                     # suspend native opacity animations. Closing motion is not

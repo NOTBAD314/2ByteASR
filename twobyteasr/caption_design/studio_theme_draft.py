@@ -14,6 +14,7 @@ from .theme_draft import ThemeDraft, canonical_theme, validate_draft_frames
 
 from ..i18n import bind_text
 
+from ..design.combo_items import set_choice_enabled
 from ..i18n import tr
 
 
@@ -251,7 +252,7 @@ class StudioThemeDraftController(QObject):
             combo.clear()
             for c in self.design.get('concepts',[]):
                 combo.addItem(c['name']+(' · 技术未通过' if c.get('technical_status')=='failed' else ''),c['id'])
-                if c.get('technical_status')=='failed':combo.model().item(combo.count()-1).setEnabled(False)
+                if c.get('technical_status')=='failed':set_choice_enabled(combo,combo.count()-1,False)
             combo.setCurrentIndex(combo.findData(self.design.get('selected_concept_id')))
             combo.setVisible(combo.count()>0)
         finally:combo.blockSignals(False)

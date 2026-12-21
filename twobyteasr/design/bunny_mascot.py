@@ -116,8 +116,13 @@ def _still_source() -> QPixmap:
     return QPixmap(str(mascot_root() / 'bunny_face.png'))
 
 
+RESIDENT_HEIGHT, RESIDENT_MARGIN = 150, 16       # the big one in Home's corner (= BunnyChat.MASCOT_HEIGHT, MARGIN)
+
+
 class ResidentStill(QWidget):
     """The authored first image while the optional chat card is assembled."""
+
+    standing = False                   # the launch screen brought her here: no entrance of her own
 
     def __init__(self, window, page, height: int, margin: int, requested_at: float):
         super().__init__(page)

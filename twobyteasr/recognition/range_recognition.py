@@ -122,11 +122,11 @@ def cue_signature(project, cue_ids) -> dict:
             for cue in project.cues if cue.id in wanted}
 
 
-def range_problem(project, *, running: bool = False, locked=()) -> str:
+def range_problem(project, *, running: bool = False, locked=(), points=None) -> str:
     """Why the in/out range cannot be recognized now; '' when it can (Chinese source text)."""
     if project is None:
         return "没有打开工程"
-    points = requested_range(project)
+    points = requested_range(project) if points is None else points
     if points is None:
         return "先设好入点和出点"
     start, end = points

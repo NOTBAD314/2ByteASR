@@ -104,6 +104,59 @@ def test_nesting_keeps_the_picture_and_is_one_undo_step(boxes):
     assert nests.nest_id(clips(page)[info['clip_id']][1].effects) == info['sequence_id']
 
 
+@pytest.mark.parametrize('rows, nested, expected', [
+    ([['a'], ['b'], ['c']], 'ab', [('V2', 'N'), ('V4', 'c')]),                          # both emptied, c is above them
+    ([['a'], ['b', 'x'], ['c']], 'ab', [('V2', 'N'), ('V3', 'x'), ('V4', 'c')]),        # the lower one is emptied
+    ([['a', 'x'], ['b'], ['c']], 'ab', [('V2', 'Nx'), ('V4', 'c')]),                    # the upper one is emptied
+    ([['a', 'y'], ['b'], ['c']], 'ab', [('V2', 'y'), ('new', 'N'), ('V4', 'c')]),       # y is in the way below: a new track
+    ([['c'], ['a'], ['b']], 'ab', [('V2', 'c'), ('V3', 'N')]),                          # c is under them
+    ([['m'], ['a'], ['c']], 'a', [('V3', 'N'), ('V4', 'c')]),                           # the matte below goes in with its layer
+], ids=['both', 'lower', 'upper', 'new-track', 'above-another', 'matte'])
+def test_the_nest_keeps_its_layer_when_tracks_are_emptied(rows, nested, expected):
+    """2026-12-21: emptied tracks are taken away since 12-17, and the nest was put down by the old track
+    numbers: an IndexError, or without a word a track further up."""
+    from twobyteasr.projects.studio_project import MediaAsset, StudioMedia, SubtitleProject, VideoClip, VideoTrack
+    from twobyteasr.timeline import clip_matte
+    times = {'a': (0, 1000), 'b': (500, 1500), 'c': (0, 4000), 'm': (0, 1000), 'x': (2000, 3000), 'y': (1200, 3000)}
+    project = SubtitleProject(media=StudioMedia('film.mkv', 'film.mkv', 4000, 'film', width=64, height=36))
+    project.validate()
+    project.media_pool.append(MediaAsset('still', 'still.png', 'still', 'still', 4000,
+                                         {'has_video': True, 'width': 64, 'height': 36, 'fps': 25.}, {'has_audio': False}))
+    for number, row in enumerate(rows, 2):
+        project.video_tracks.append(VideoTrack(f'V{number}', f'V{number}', [
+            VideoClip(name, 'still', 0, times[name][1]-times[name][0], *times[name], audio_enabled=False)
+            for name in row], z_index=number-1))
+    if ['m'] in rows:
+        clip_matte.put(project, 'a', 'm')
+    project.validate()
+    before = project.to_dict()['video_tracks']
+    command, info = nests.nest_command(project, list(nested), playhead_ms=0, render=lambda _project, _record: dict(
+        path='nest.mkv', digest='nest', width=64, height=36, fps=25.))
+    command.redo()
+    film, *above = project.video_tracks
+    known = {track['id'] for track in before}
+    assert film.id == 'V1' and [track.z_index for track in project.video_tracks] == list(range(len(project.video_tracks)))
+    assert [(track.id if track.id in known else 'new', ''.join('N' if nests.nest_id(clip.effects) else clip.id for clip in track.clips))
+            for track in above] == expected
+    assert info['clip_id'] in {clip.id for track in above if track.id == info['track_id'] for clip in track.clips}
+    command.undo()
+    assert project.to_dict()['video_tracks'] == before
+
+
+def test_a_layer_above_two_emptied_tracks_stays_on_top(boxes):
+    page, red, green = boxes
+    project, stack = page.project, page.undo_stack
+    blue = add_matte(page, '#4060e0', position_x=.42, position_y=.45, scale_x=.25, scale_y=.25)      # over both blocks
+    tracks = [track.id for track in project.video_tracks]
+    before, steps = painted(project, 400), stack.count()
+    nest(page, [red, green])
+    assert [track.id for track in project.video_tracks] == [tracks[0], tracks[1], tracks[3]]
+    assert clips(page)[blue][0] == tracks[3] and np.abs(painted(project, 400) - before).mean() < .6
+    assert stack.count() == steps + 1
+    stack.undo()
+    assert [track.id for track in project.video_tracks] == tracks and np.abs(painted(project, 400) - before).mean() < .01
+
+
 def clips_track_of(tracks, clip_id):
     """The track the lowest nested clip came from: the red block's (the first one made)."""
     return tracks[1]

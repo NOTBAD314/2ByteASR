@@ -8,8 +8,8 @@ from __future__ import annotations
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer
-from PySide6.QtWidgets import QPushButton, QWidget
+from PySide6.QtCore import QEvent, QObject, QTimer
+from PySide6.QtWidgets import QWidget
 
 from .ai_term_distiller import CATEGORIES, Harvest, distill
 from .silent_term_harvester import enqueue, settle
@@ -102,6 +102,9 @@ class HarvestService(QObject):
         # Called with each finished write's message (the scheme card shows it too).
         self.written_listeners = []
         self.owner = self.badge = self.panel = self.reading = self.writing = None
+        # 2026-12-20: the page's 「术语」 button and row (studio.term_strip.TermEntry); ``badge`` is its button.
+        self.entry = None
+        self.loaded = False      # this project's names have been read at least once
         self.result, self.catalog, self.cache = Harvest(), {}, {}
         self.epoch, self.allow_ai = 0, False
         self.debounce = QTimer(self, singleShot=True, interval=700)
@@ -117,18 +120,13 @@ class HarvestService(QObject):
 
     def sync(self):
         page = self.page
-        bar = getattr(page, '_studio_command_layout', None)
-        tasks = getattr(page, 'subtitle_tasks_button', None)
-        if self.badge is None and bar is not None and tasks is not None and bar.indexOf(tasks) >= 0:
-            self.badge = QPushButton(page)
-            self.badge.setObjectName('termHarvestBadge')
-            self.badge.setAutoDefault(False)
-            self.badge.setProperty('buttonRole', 'secondary')
-            self.badge.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.badge.setAccessibleName('本片术语收割')
-            self.badge.setToolTip('查看本片学到的专名；不会自动修改词库或字幕。')
-            self.badge.clicked.connect(lambda _checked=False: self.open_panel())
-            bar.insertWidget(bar.indexOf(tasks) + 1, self.badge)
+        # 2026-12-20 (user: 「本片術語也應該在更重要的地方 現在卻很難找到」): the entry was four small
+        # characters in the title bar. It is now the 「术语」 button beside the subtitle list's title and a
+        # row above the list while names are new; the page builds both and this service fills them in.
+        entry = getattr(page, 'term_entry', None)
+        if self.entry is None and entry is not None:
+            self.entry, self.badge = entry, entry.chip
+            entry.open_requested.connect(lambda: self.open_panel())
             self.paint_badge()
         project = getattr(page, 'project', None)
         if self.owner is not project:
@@ -136,15 +134,17 @@ class HarvestService(QObject):
                 self.panel.close(); self.panel.deleteLater(); self.panel = None
             self.owner, self.result, self.catalog, self.cache = project, Harvest(), {}, {}
             self.allow_ai = False
+            self.loaded = False
             self.dirty()
             self.paint_badge()
 
     def paint_badge(self):
         count = len(self.result.cards)
-        if self.badge is not None:
-            self.badge.setText(f'✨ 新学到 {count} 个专名' if count else '本片术语')
-            self.badge.setFixedWidth(self.badge.fontMetrics().horizontalAdvance(self.badge.text()) + 32)
-            self.badge.setVisible(self.owner is not None)
+        entry = getattr(self, 'entry', None)
+        if entry is not None:
+            owner = self.owner
+            entry.show_count(count, None if owner is None else str(getattr(owner, 'project_id', '') or ''),
+                             settled=self.loaded)
         # 「专名与方案」 shows the same count (2026-12-09) and, since 12-10, the cards themselves.
         panel = getattr(self.page, 'finish_checklist_panel', None)
         follow = getattr(panel, 'update_harvest', None)
@@ -194,6 +194,7 @@ class HarvestService(QObject):
             else:
                 try:
                     self.result, self.catalog = future.result()
+                    self.loaded = True
                     self.paint_badge()
                     if self.panel is not None:
                         self.panel.render(self.result, self.catalog)

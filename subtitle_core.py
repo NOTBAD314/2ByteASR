@@ -873,35 +873,9 @@ def load_active_game_lexicon_names(include_hidden: bool = False):
     用户明确隐藏的参考词默认不返回（弱候选/统计都不再包含），
     术语库管理界面用 include_hidden=True 列出"已隐藏"行以便恢复。
     """
-    expected_identity = runtime_game_identity(RUNTIME_GAME_NAME)
+    from twobyteasr.glossary.catalog_metadata import lexicon_names
     hidden = set() if include_hidden else hidden_reference_terms_for_game(RUNTIME_GAME_NAME)
-    names = []
-    loaded = []
-    for path in active_profile_lexicon_paths():
-        try:
-            with open(path, "r", encoding="utf-8-sig") as file:
-                payload = json.load(file)
-            if runtime_game_identity(payload.get("game", "")) != expected_identity:
-                continue
-            entries = payload.get("entries", [])
-            # Clean each name once (it was cleaned three times; 2026-11-18).
-            cleaned = (
-                clean_subtitle_text(item.get("name", ""))
-                for item in entries
-                if isinstance(item, dict)
-            )
-            current = [name for name in cleaned if name and name not in hidden]
-            names.extend(current)
-            loaded.append(
-                (
-                    payload.get("category", os.path.basename(path)),
-                    len(entries),
-                    len(set(current)),
-                )
-            )
-        except (OSError, ValueError, TypeError):
-            continue
-    return list(dict.fromkeys(names)), loaded
+    return lexicon_names(active_profile_lexicon_paths(), RUNTIME_GAME_NAME, hidden)
 
 
 def active_game_lexicon_signature():
@@ -973,17 +947,8 @@ def _learned_term_payload_view():
 
 
 def _glossary_entry_key(value, games):
-    """Resolve immutable storage IDs first; ambiguous display names are unsafe."""
-    value = str(value or "").strip()
-    if value in games:
-        return value
-    matches = [str(key) for key, entry in games.items() if isinstance(entry, dict)
-               and str(entry.get("library_id", key)) == value]
-    if len(matches) == 1:
-        return matches[0]
-    display_matches = [str(key) for key, entry in games.items() if isinstance(entry, dict)
-                       and runtime_game_identity(entry.get("game", "")) == runtime_game_identity(value)]
-    return display_matches[0] if len(display_matches) == 1 else ""
+    from twobyteasr.glossary.catalog_metadata import entry_key
+    return entry_key(value, games)
 
 
 def _glossary_write_key(value, games):
@@ -1115,24 +1080,8 @@ _TERM_PROVENANCES = {
 
 
 def learned_mapping_provenance(mapping):
-    from twobyteasr.glossary.learning_review import requires_review
-    if requires_review(mapping):
-        return TERM_PROVENANCE_CANDIDATE
-    explicit = str(mapping.get("provenance") or "").strip().lower()
-    if explicit in _TERM_PROVENANCES:
-        return explicit
-    verification = str(mapping.get("verification") or "").strip().lower()
-    sources = {str(item).strip().lower() for item in mapping.get("sources", [])}
-    origin = str(mapping.get("origin") or "").strip().lower()
-    if (
-        verification == "user_manual"
-        or "user_manual" in sources
-        or origin in {"手动", "批量导入", "用户确认", "ai 学习"}
-    ):
-        return TERM_PROVENANCE_USER_CONFIRMED
-    if bool(mapping.get("confirmed")) and verification.startswith("user_"):
-        return TERM_PROVENANCE_USER_CONFIRMED
-    return TERM_PROVENANCE_LEARNED if bool(mapping.get("confirmed")) else TERM_PROVENANCE_CANDIDATE
+    from twobyteasr.glossary.catalog_metadata import mapping_provenance
+    return mapping_provenance(mapping)
 
 
 def _normalized_learned_mapping(mapping):
@@ -1144,26 +1093,10 @@ def _normalized_learned_mapping(mapping):
     return result
 
 
-def _profile_term_is_user_confirmed(item):
-    source = str(item.get("source") or "").strip().lower()
-    return "user_verified" in source or "user_manual" in source or "manual_srt" in source
-
-
 def builtin_reference_terms_for_game(game_name, include_hidden: bool = False):
-    identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
+    from twobyteasr.glossary.catalog_metadata import profile_of, profile_reference_names
     hidden = set() if include_hidden else hidden_reference_terms_for_game(game_name)
-    result = []
-    for name, profile in load_game_profiles().items():
-        if runtime_game_identity(str(profile.get("identity", name))) != identity:
-            continue
-        for item in profile.get("terms", []):
-            if not isinstance(item, dict) or _profile_term_is_user_confirmed(item):
-                continue
-            canonical = clean_subtitle_text(item.get("canonical", ""))
-            if canonical and canonical not in hidden:
-                result.append(canonical)
-        break
-    return list(dict.fromkeys(result))
+    return profile_reference_names(profile_of(load_game_profiles(), game_name), hidden)
 
 
 def _learned_payload_save(payload):
@@ -1183,14 +1116,8 @@ def hidden_reference_terms_for_game(game_name):
     identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
     if not identity:
         return set()
-    entry = _learned_term_payload_view().get("games", {}).get(identity, {})
-    if not isinstance(entry, dict):
-        return set()
-    return {
-        clean_subtitle_text(item)
-        for item in entry.get("hidden_reference_terms", [])
-        if clean_subtitle_text(item)
-    }
+    from twobyteasr.glossary.catalog_metadata import hidden_references
+    return hidden_references(_learned_term_payload_view().get("games", {}).get(identity))
 
 
 @_glossary_write_locked
@@ -1280,6 +1207,7 @@ def hide_runtime_game_profile(game_name):
 @_glossary_write_locked
 def migrate_user_verified_profile_terms():
     """Migrate only profile rows whose source explicitly proves user ownership."""
+    from twobyteasr.glossary.catalog_metadata import unmoved_user_rows, user_confirmed_term
     payload = load_learned_term_payload()
     payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
     games = payload.setdefault("games", {})
@@ -1287,43 +1215,15 @@ def migrate_user_verified_profile_terms():
     changed = False
     for game_name, profile in load_game_profiles().items():
         identity = runtime_game_identity(str(profile.get("identity", game_name)))
-        user_terms = [
-            item for item in profile.get("terms", [])
-            if isinstance(item, dict) and _profile_term_is_user_confirmed(item)
-        ]
-        if not identity or not user_terms:
+        if not identity or not any(map(user_confirmed_term, profile.get("terms", []))):
             continue
         entry = games.setdefault(identity, {"game": game_name, "mappings": []})
         entry.setdefault("game", game_name)
-        existing = {
-            (content_only(item.get("from", "")), content_only(item.get("to", "")))
-            for item in entry.get("mappings", []) if isinstance(item, dict)
-        }
-        for term in user_terms:
-            target = content_only(term.get("canonical", ""))
-            if not target:
-                continue
-            source_label = clean_subtitle_text(term.get("source", "user_verified"))
-            for source in (target, *term.get("aliases", [])):
-                source = content_only(source)
-                key = (source, target)
-                if not source or key in existing:
-                    continue
-                entry.setdefault("mappings", []).append({
-                    "from": source,
-                    "to": target,
-                    "reason": "从旧版用户核验 profile 迁移",
-                    "sources": [source_label],
-                    "verification": "user_profile_migration",
-                    "confirmed": True,
-                    "provenance": TERM_PROVENANCE_USER_CONFIRMED,
-                    "category": clean_subtitle_text(term.get("category", "其他")) or "其他",
-                    "origin": "用户整理",
-                    "updated": time.strftime("%Y-%m-%d"),
-                })
-                existing.add(key)
-                added += 1
-                changed = True
+        rows = unmoved_user_rows(profile, entry.get("mappings", ()))
+        if rows:
+            entry.setdefault("mappings", []).extend(rows)
+            added += len(rows)
+            changed = True
     if changed:
         for entry in games.values():
             if isinstance(entry, dict):

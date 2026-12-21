@@ -52,12 +52,22 @@ def paste_captions(page):
     return True
 
 
+def ripple_binding(page, event):
+    # Windows also maps Shift+Delete to StandardKey.Cut. Both native MSG
+    # and Qt dispatch consult the clipboard before Studio's command table.
+    from .shortcut_registry import normalize
+    key = normalize(QKeySequence(event.keyCombination()).toString(QKeySequence.PortableText))
+    return getattr(page, '_shortcut_lookup', {}).get(key) == 'ripple_delete'
+
+
 def handle_key(page, event):
     if event.matches(QKeySequence.StandardKey.Cut) or event.matches(QKeySequence.StandardKey.Copy):
         if page._editing_has_focus() or getattr(page, '_studio_ime_composing', False):
             return False
         from .media_clipboard import copy_media
         cut = event.matches(QKeySequence.StandardKey.Cut)
+        if ripple_binding(page, event):
+            return False
         if copy_media(page, cut=cut):
             return True
         if cut:

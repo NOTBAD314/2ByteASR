@@ -1,10 +1,10 @@
 """Opt-in theme picker and palette check in the real window (2026-10-14).
 
 Also embedded in the frozen EXE (scenario ``theme-gallery``): opens 应用设置 →
-外观, previews themes from the cards, cancels (the opening theme must come
-back), saves one (it must persist and the dialog must be released), reopens
-(the chosen card must be scrolled into view), then shows every theme on the
-home page and in Studio. Pixels are grabs of the visible native window.
+外观 → 换主题, clicks cards (each changes the app at once and stays after
+closing), opens it again (the chosen card must be scrolled into view), tries
+the user's own picture (``TWOBYTEASR_THEME_PICTURE``), then shows every theme on
+the home page and in Studio. Pixels are grabs of the visible native window.
 """
 import json
 import os
@@ -17,10 +17,10 @@ def start(window, output):
     from PySide6.QtCore import QObject, QTimer, Qt
     from PySide6.QtGui import QPalette
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox
+    from PySide6.QtWidgets import QApplication, QDialog
     from ..diagnostics.build_identity import load_build_identity
     from ..design.theme_manager import apply_theme, theme_key
-    from ..design.ui_theme import DEFAULT_THEME_KEY, THEME_ORDER, THEMES, theme_display_label
+    from ..design.ui_theme import DEFAULT_THEME_KEY, THEME_ORDER, THEMES
 
     app = QApplication.instance()
 
@@ -28,7 +28,7 @@ def start(window, output):
         def __init__(self):
             super().__init__(window)
             self.result = {'passed': False, 'identity': load_build_identity().to_dict(), 'checks': [],
-                           'pid': os.getpid(), 'executable': sys.executable, 'apply_ms': {}}
+                           'pid': os.getpid(), 'executable': sys.executable, 'apply_ms': {}, 'click_ms': {}}
             self.steps = self.run()
             self.wait_until = 0
             self.timer = QTimer(self)
@@ -54,28 +54,44 @@ def start(window, output):
         def window_color(self):
             return app.palette().color(QPalette.ColorRole.Window).name()
 
-        def settings(self, drive):
-            """Open the real settings dialog and run ``drive(dialog)`` inside its loop."""
+        def picker(self, drive):
+            """设置 → 外观 → 换主题, for real, and run ``drive(picker, state)`` inside the two modal loops."""
             state = {}
+
+            def visible(name):
+                return next(w for w in app.topLevelWidgets() if w.objectName() == name and w.isVisible())
+
+            def inside():
+                try:
+                    for _ in range(6):
+                        app.processEvents()
+                    drive(visible('themePicker'), state)
+                except Exception:
+                    state['error'] = traceback.format_exc()
+                finally:
+                    for name in ('themePicker', 'applicationSettings'):
+                        for item in app.topLevelWidgets():
+                            if item.objectName() == name and item.isVisible():
+                                item.done(0)
 
             def go():
                 try:
-                    dialog = next(w for w in app.topLevelWidgets()
-                                  if type(w).__name__ == 'ApplicationSettingsDialog' and w.isVisible())
-                    # The page that holds the gallery, not its (translated) label.
-                    page = next(i for i in range(dialog.pages.count())
-                                if dialog.pages.widget(i).isAncestorOf(dialog.theme_gallery))
+                    dialog = visible('applicationSettings')
+                    dialog.ensure_section('外观')
+                    page = next(i for i in range(dialog.pages.count()) if dialog.pages.widget(i).isAncestorOf(dialog.theme_now))
                     dialog.navigation.setCurrentRow(page)
                     for _ in range(5):
                         app.processEvents()
-                    drive(dialog, state)
+                    dialog.grab().save(str(output / 'settings-appearance.png'))
+                    QTimer.singleShot(700, inside)
+                    QTest.mouseClick(dialog.theme_now.button, Qt.MouseButton.LeftButton)
                 except Exception:
                     state['error'] = traceback.format_exc()
                     for item in app.topLevelWidgets():
                         if isinstance(item, QDialog) and item.isVisible():
                             item.done(0)
 
-            # The modal dialog runs a nested loop; pause the step timer meanwhile.
+            # The modal dialogs run nested loops; pause the step timer meanwhile.
             self.timer.stop()
             QTimer.singleShot(900, go)
             try:
@@ -86,69 +102,68 @@ def start(window, output):
                 raise AssertionError(state['error'])
             return state
 
+        def settle(self, seconds=0.5):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                app.processEvents()
+
         def run(self):
             yield 1.5
             self.check('fresh profile starts on the default theme', theme_key() == DEFAULT_THEME_KEY, theme_key())
 
-            def preview_and_cancel(dialog, state):
-                gallery = dialog.theme_gallery
+            def click_cards(picker, state):
+                gallery = picker.gallery
                 state['count'] = gallery.count()
                 state['start'] = gallery.currentData()
-                state['previews'] = []
-                for key in ('frost', 'obsidian', 'paper'):
+                state['clicks'] = []
+                for key in ('bunny_night', 'matcha', 'obsidian'):
+                    begin = time.monotonic()
                     QTest.mouseClick(gallery.card(key), Qt.MouseButton.LeftButton)
-                    for _ in range(3):
+                    while theme_key() != key and time.monotonic() - begin < 4:
                         app.processEvents()
-                    state['previews'].append(dict(key=key, applied=theme_key(), window=self.window_color()))
-                    dialog.grab().save(str(output / f'settings-preview-{key}.png'))
-                state['hint'] = dialog.theme_preview_hint.text()
-                dialog.done(0)  # Cancel / Esc / × all end here
+                    took = self.result['click_ms'][key] = round((time.monotonic() - begin) * 1000)
+                    self.settle()
+                    state['clicks'].append(dict(key=key, applied=theme_key(), window=self.window_color(), ms=took))
+                    picker.grab().save(str(output / f'picker-{key}.png'))
 
-            state = self.settings(preview_and_cancel)
+            state = self.picker(click_cards)
             yield 0.8
-            self.check('gallery lists every theme', state['count'] == len(THEMES), state['count'])
-            self.check('gallery starts on the active theme', state['start'] == DEFAULT_THEME_KEY, state['start'])
-            for item in state['previews']:
-                self.check(f"card click previews {item['key']} at once",
+            self.check('the window lists every theme', state['count'] == len(THEMES), state['count'])
+            self.check('it starts on the theme in use', state['start'] == DEFAULT_THEME_KEY, state['start'])
+            for item in state['clicks']:
+                self.check(f"a click changes to {item['key']} at once",
                            item['applied'] == item['key'] and item['window'] == THEMES[item['key']].app_background, item)
-            self.check('preview hint names the preview and the way back',
-                       theme_display_label(THEMES['paper']) in state['hint']
-                       and theme_display_label(THEMES[DEFAULT_THEME_KEY]) in state['hint'], state['hint'])
-            self.check('cancel restores the opening theme',
-                       theme_key() == DEFAULT_THEME_KEY and self.window_color() == THEMES[DEFAULT_THEME_KEY].app_background,
-                       (theme_key(), self.window_color()))
-            self.check('cancelled dialog is released',
-                       not any(type(w).__name__ == 'ApplicationSettingsDialog' for w in app.allWidgets()))
-
-            def save_obsidian(dialog, state):
-                QTest.mouseClick(dialog.theme_gallery.card('obsidian'), Qt.MouseButton.LeftButton)
-                for _ in range(3):
-                    app.processEvents()
-                dialog.buttons.button(QDialogButtonBox.StandardButton.Save).click()
-
-            self.settings(save_obsidian)
-            yield 0.8
             from PySide6.QtCore import QSettings
             stored = QSettings('2ByteASR', '2ByteASR').value('appearance/theme')
-            self.check('save keeps the chosen theme', theme_key() == 'obsidian' and stored == 'obsidian', stored)
-            self.check('saved dialog is released',
-                       not any(type(w).__name__ == 'ApplicationSettingsDialog' for w in app.allWidgets()))
-            window.grab().save(str(output / 'home-after-save-obsidian.png'))
+            self.check('closing keeps the chosen theme', theme_key() == 'obsidian' and stored == 'obsidian', stored)
+            left = [(type(w).__name__, w.objectName(), w.isVisible()) for w in app.topLevelWidgets()
+                    if w.objectName() in ('applicationSettings', 'themePicker')]
+            # The settings window is kept for the next opening; the picker is not.
+            self.check('the picker is released, the settings window waits',
+                       left in ([], [('ApplicationSettingsDialog', 'applicationSettings', False)]), left)
 
-            def reopen(dialog, state):
-                gallery = dialog.theme_gallery
-                for _ in range(6):
-                    app.processEvents()
-                card = gallery.card(gallery.currentData())
-                state['current'] = gallery.currentData()
+            def reopen(picker, state):
+                card = picker.gallery.card(picker.gallery.currentData())
+                state['current'] = picker.gallery.currentData()
                 state['visible'] = not card.visibleRegion().isEmpty()
-                dialog.grab().save(str(output / 'settings-reopen-obsidian.png'))
-                dialog.done(0)
 
-            state = self.settings(reopen)
+            state = self.picker(reopen)
             yield 0.6
-            self.check('reopened picker shows the saved theme', state['current'] == 'obsidian', state['current'])
+            self.check('opened again it shows the theme in use', state['current'] == 'obsidian', state['current'])
             self.check('chosen card is scrolled into view', state['visible'])
+
+            picture = os.environ.get('TWOBYTEASR_THEME_PICTURE', '')
+            if picture:
+                def own_picture(picker, state):
+                    picker.panel.take(picture)
+                    self.settle(1.2)
+                    state['key'] = theme_key()
+                    picker.grab().save(str(output / 'picker-picture.png'))
+
+                state = self.picker(own_picture)
+                yield 1.0
+                self.check('the own picture is a theme', state['key'].startswith('photo-') and theme_key() == state['key'], state)
+                window.grab().save(str(output / 'home-picture.png'))
 
             project = os.environ.get('TWOBYTEASR_STARTUP_PROJECT', '')
             studio_ready = {'done': False}

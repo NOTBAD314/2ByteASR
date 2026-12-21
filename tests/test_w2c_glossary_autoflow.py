@@ -311,11 +311,16 @@ def test_real_studio_edits_badge_and_one_click_receipt(studio, store, formal):
         page.cue_text.setPlainText(text)
     page.select_cue('b')
     assert replace_all(page, needle='福宁娜', replacement='芙宁娜', scope='all')[0] == 1
-    wait_until(lambda: flow.badge is not None and '2 个专名' in flow.badge.text())
+    # 2026-12-20: the entry left the title bar for the subtitle list: a row above the list and a small
+    # button beside the list's title (studio/term_strip.py).
+    wait_until(lambda: flow.badge is not None and flow.badge.count == 2 and '2' in flow.badge.text())
+    strip = page.term_entry.strip
+    assert flow.badge is page.term_entry.chip and page._studio_command_layout.indexOf(flow.badge) < 0
+    assert strip.isVisible() and '2' in strip.pill.text()
     assert flow.badge.isVisible() and flow.panel is None and QApplication.activeModalWidget() is None
     assert flow.badge.width() >= flow.badge.fontMetrics().horizontalAdvance(flow.badge.text()) + 16
     assert path.read_bytes() == before
-    screenshot(page.studio_toolbar, 'studio-badge')
+    screenshot(page.cue_list_panel, 'studio-badge')
     QTest.mouseClick(flow.badge, Qt.MouseButton.LeftButton)
     panel = flow.panel
     # 2026-12-10: the product's own rounded window (studio/term_harvest_window.py), list left, detail right.
@@ -404,11 +409,11 @@ def test_real_home_drop_multi_domain_and_manual_empty(formal, tmp_path, monkeypa
         assert not saved_ids(legacy) and window._task_glossary_selection() == ((), False)
         window.terms.setChecked(True)
         assert set(window._task_glossary_selection()[0]) == {game, other}
-        screenshot(window.glossary_chips_layout.parentWidget(), 'home-matched-libraries')
-        for _ in range(2):
-            chip = window.glossary_chips_layout.itemAt(0).widget()
-            assert chip.objectName() == 'glossaryChip'
-            QTest.mouseClick(chip, Qt.MouseButton.LeftButton)
+        screenshot(window.content_profile_card, 'home-matched-libraries')
+        for identity in (game, other):
+            tile = next(tile for tile in window.home_content.tiles.tiles if tile.entry and tile.entry.identity == identity)
+            assert tile.chosen
+            QTest.mouseClick(tile, Qt.MouseButton.LeftButton)
         assert window._domain_matcher.manual and window._enabled_glossary_ids() == [] and not saved_ids(legacy)
         window._refresh_media_summary()
         assert not window._task_glossary_selection()[0]

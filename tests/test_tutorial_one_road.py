@@ -111,9 +111,9 @@ def test_every_new_tutorial_string_has_a_translation():
     texts |= {  # callables' answers, both ways
         '马上会弹出比较：云端不挑电脑，本机免费不上传', '现在用的是「{value0}」；马上会弹出两种方案的比较',
         '模型会在教学结束后开始下载', '点这张卡可以换模型', '这一套服务同时做 AI 断句、翻译和校对',
-        '上面管校对和翻译，「更多选项」里管 AI 断句；两边都要填', '右边的「联网补充核验」会再上网查一遍（可选）',
+        '上面管校对和翻译，「更多选项」里管 AI 断句；两边都要填', '右边的「上网再查一遍」可以多查一次（可选）',
         '要先连接 AI（填 API Key 并测试连接）才能用，现在是灰的', '翻译也是 AI 做的，会用上面的 API Key',
-        '没连接 AI 时只能选“只显示原文”，翻译是灰的',
+        '没连接 AI 时只能选「原文」，翻译是灰的',
         # the plan window in compare mode, the home page lock
         '识别方案：用云端还是本机？', '两种都能做字幕。看看好处和要注意的，选一个；以后在模型工坊随时能换',
         '先不换', '用这个方案', '需要先填 API Key 并测试连接才能用', '需要先测试 AI 连接才能用',
@@ -336,10 +336,10 @@ def test_the_plan_follows_the_language_the_videos_speak():
     assert plan_backends('local', 'zh', '') == ('moss', 'local', 'local')
     assert plan_backends('local', 'en', '') == ('moss', 'qwen_aligner', 'local')
     assert plan_backends('apple', 'ja', '') == ('mlx_qwen3_asr', 'mlx_qwen_aligner', 'off')
-    # The same models the home page's plan menu calls 本地识别 / 日语 / 外语 / API 转写.
+    # The same models the home page's pairings name.
     assert matching_plan(*plan_backends('local', 'zh'), 'zh') == 'quality'
     assert matching_plan(*plan_backends('local', 'ja'), 'ja') == 'japanese'
-    assert matching_plan(*plan_backends('local', 'ko'), 'ko') == 'english'
+    assert matching_plan(*plan_backends('local', 'ko'), 'ko') == 'foreign_local'
     assert matching_plan(*plan_backends('cloud', 'ja', 'local'), 'ja', provider='mosi_moss_pro') == 'moss_pro_qwen'
     assert plan_models('cloud', 'local') == ('MOSS Pro', 'FireRedASR2')
     assert plan_models('cloud', 'qwen_aligner') == ('MOSS Pro', 'Qwen3 对齐')
@@ -351,8 +351,14 @@ def test_the_plan_follows_the_language_the_videos_speak():
 
 def test_the_plan_window_shows_and_returns_the_models_for_the_language(app, monkeypatch):
     from types import SimpleNamespace
-    from twobyteasr.system import hardware
+    from twobyteasr.system import hardware, vram_check
+    from twobyteasr.app import quick_setup
     from twobyteasr.app.quick_setup import QuickSetupDialog
+    # This case exercises the NVIDIA/FireRed Windows comparison. Apple policy
+    # has its own case below; keep the platform override local to this module.
+    monkeypatch.setattr(quick_setup, 'sys', SimpleNamespace(platform='win32'))
+    monkeypatch.setattr(vram_check, 'inventory_from_cuda_status',
+                        lambda _status: vram_check.GpuInventory('unknown', name='NVIDIA RTX'))
     monkeypatch.setattr(hardware, 'detect_cuda_runtime',
                         lambda: SimpleNamespace(ready=True, code='ok', gpu_name='NVIDIA RTX'))
     sizes = {('api', 'local', 'off'): 4.4, ('api', 'qwen_aligner', 'off'): 1.8,
@@ -388,7 +394,30 @@ def test_the_first_step_waits_when_the_plan_was_just_chosen():
     assert not hasattr(window, '_tutorial_plan_chosen')          # once
 
 
+def test_the_apple_cloud_plan_shows_its_mlx_download_without_cuda(app, monkeypatch):
+    from types import SimpleNamespace
+    from twobyteasr.app import quick_setup
+    from twobyteasr.recognition import mlx_backend
+    monkeypatch.setattr(quick_setup, 'sys', SimpleNamespace(platform='darwin'))
+    monkeypatch.setattr(mlx_backend, 'platform_supported', lambda: True)
+    seen = []
+    def size_of(backends):
+        seen.append(tuple(backends))
+        return 1.8 if tuple(backends) == ('api', 'mlx_qwen_aligner', 'off') else 0.0
+    dialog = quick_setup.QuickSetupDialog(compare=True, plan_keys=['cloud'], spoken='ja', size_of=size_of)
+    assert dialog._cuda is None and dialog.cloud_backends() == ('api', 'mlx_qwen_aligner', 'off')
+    assert '1.8 GB' in dialog.cards['cloud'].status.text()
+    dialog.set_spoken('zh')
+    assert dialog.cloud_backends() == ('api', 'mlx_qwen_aligner', 'off')
+    assert dialog.cards['cloud'].models.text() == 'MOSS Pro · Qwen3 对齐'
+    assert seen and seen[-1] == ('api', 'mlx_qwen_aligner', 'off')
+    dialog._go()
+    assert dialog.backends == ('api', 'mlx_qwen_aligner', 'off')
+    dialog.close()
+
+
 def test_the_workbench_teaches_cut_merge_ripple_and_a_new_line(monkeypatch):
+    from PySide6.QtGui import QKeySequence
     from twobyteasr.app import tour_motion
     from twobyteasr.app.home_tour import tutorial_steps
     from twobyteasr.studio import shortcut_registry
@@ -404,7 +433,8 @@ def test_the_workbench_teaches_cut_merge_ripple_and_a_new_line(monkeypatch):
                for name in ('razor', 'merge_tool', 'ripple', 'add_cue'))
     assert '**X**' in str(by['razor'].text()) and '点两下' in str(by['razor'].text())     # keys as set
     assert '**B**' in str(by['merge_tool'].text())
-    assert '**Alt+Q**' in str(by['ripple'].text()) and '**Shift+W**' in str(by['ripple'].text())
+    native = lambda text: QKeySequence(text).toString(QKeySequence.SequenceFormat.NativeText)
+    assert f'**{native("Alt+Q")}**' in str(by['ripple'].text()) and f'**{native("Shift+W")}**' in str(by['ripple'].text())
     assert '**T**' in str(by['add_cue'].text())
     assert by['merge_tool'].optional and by['ripple'].optional        # nothing left to merge: skipped
     tour_motion.refresh_keys()

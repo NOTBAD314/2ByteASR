@@ -19,7 +19,7 @@ LANGUAGES = {'auto': '自动识别语言', 'zh': '简体中文', 'zh-Hant': '繁
              'es': '西班牙语', 'de': '德语', 'fr': '法语', 'pt': '葡萄牙语', 'it': '意大利语', 'ru': '俄语'}
 OUTPUTS = {'original': '只显示原文', 'bilingual': '原文 + 翻译（双语）', 'translation': '只显示翻译'}
 PAGES = {'home': '首页', 'workshop': '模型工坊', 'terms': '术语库', 'history': '识别记录',
-         'studio': '字幕工作台', 'progress': '识别进度'}
+         'teaching': '新手教学', 'studio': '字幕工作台', 'progress': '识别进度'}
 
 
 def recognition_intent(text):
@@ -87,7 +87,7 @@ def _open_page(window, value: str) -> str:
     if value == 'progress':
         return open_recognition(window)
     methods = {'home': '_return_to_settings', 'workshop': '_open_model_workshop', 'terms': '_manage_terms',
-               'history': '_open_recognition_history', 'studio': '_open_subtitle_studio'}
+               'history': '_open_recognition_history', 'teaching': '_open_tutorial_menu', 'studio': '_open_subtitle_studio'}
     method = getattr(window, methods[value], None)
     if not callable(method):
         raise RuntimeError('这个页面现在打不开')

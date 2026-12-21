@@ -58,10 +58,19 @@ def test_mai_card_title_is_the_model_and_the_service_goes_under_it(window, monke
     assert card.model_sub_label.text() == service
 
 
-def test_other_cloud_services_keep_their_card(window, monkeypatch):
+def test_moss_pro_is_named_like_the_pairings_name_it(window, monkeypatch):
     models = dict(window.legacy.RUNTIME_SETTINGS.get("models", {}) or {})
     models.update(qwen_asr_api_provider="mosi_moss_pro", qwen_asr_api_model="moss-transcribe-diarize-pro")
     monkeypatch.setitem(window.legacy.RUNTIME_SETTINGS, "models", models)
     primary = window.recognition_role_state(backends=dict(primary="api", timeline="off", review="off"))["roles"]["primary"]
-    assert primary["name"].startswith("MOSS Pro 云端 · moss-transcribe")   # unchanged: service · model
-    assert primary["short"] == "MOSS Pro 云端"
+    assert primary["name"] == "MOSS Pro · 云端"
+    assert primary["short"] == "MOSS Pro"
+
+
+def test_a_cloud_service_without_a_known_model_keeps_service_and_model(window, monkeypatch):
+    models = dict(window.legacy.RUNTIME_SETTINGS.get("models", {}) or {})
+    models.update(qwen_asr_api_provider="groq", qwen_asr_api_model="whisper-large-v3-turbo")
+    monkeypatch.setitem(window.legacy.RUNTIME_SETTINGS, "models", models)
+    primary = window.recognition_role_state(backends=dict(primary="api", timeline="off", review="off"))["roles"]["primary"]
+    assert primary["name"] == "Groq · whisper-large-v3-turbo"
+    assert primary["short"] == "Groq"

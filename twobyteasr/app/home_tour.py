@@ -383,8 +383,12 @@ class GuidedTour(QWidget):
     FOLLOW_MS = 60
     JUMP = 48                                            # a shown target that moves less than this is followed at once
 
+    @classmethod
+    def uses_floating_overlay(cls) -> bool:
+        return (sys.platform == 'win32') if cls.FLOATING is None else bool(cls.FLOATING)
+
     def __init__(self, window, steps: list[TourStep], avoid: Callable[[], list] | None = None):
-        floating = (sys.platform == 'win32') if self.FLOATING is None else bool(self.FLOATING)
+        floating = self.uses_floating_overlay()
         flags = (Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint
                  | Qt.WindowType.WindowDoesNotAcceptFocus) if floating else Qt.WindowType.Widget
         super().__init__(window, flags)
@@ -2834,7 +2838,7 @@ def tutorial_steps(window, part: str = 'all') -> list[TourStep]:
     home_steps = [
         # User 10-24: the plan - cloud or local - is the very first step, with the language the
         # videos mainly speak (it decides the subtitle-time model); the welcome card is gone.
-        TourStep('① 先选==识别方案==和视频的==主要语言==', get('recognition_plan'), [choose], note=plan_note,
+        TourStep('① 先选==推荐搭配==和视频的==主要语言==', get('recognition_plan'), [choose], note=plan_note,
                  anim='plan_compare', page=home, auto=None if just_chosen else choose,
                  enter=w._tutorial_prepare_demo),
         TourStep('② 把视频==拖进这个框==；现在**点一下**放入演示视频', get('media_frame'),
@@ -2888,15 +2892,15 @@ def tutorial_steps(window, part: str = 'all') -> list[TourStep]:
         TourStep('⑥ 填==游戏名==，人名和术语会写对（可以不填）', get('content_choice_panel'), anim='glossary', page=home,
                  name='after_ai'),
         TourStep('⑦ **术语库校对**：照词库==改对专名和错词==', get('batch_glossary_card'),
-                 note=lambda: ('右边的「联网补充核验」会再上网查一遍（可选）' if ai_ready()
+                 note=lambda: ('右边的「上网再查一遍」可以多查一次（可选）' if ai_ready()
                                else '要先连接 AI（填 API Key 并测试连接）才能用，现在是灰的'),
                  anim='glossary', page=home),
         # 2026-10-24: chosen with the plan in ①; here it is shown where to change it per video.
         TourStep('⑧ 视频里==说的是什么话==，就选什么', field('spoken_language_field', 'recognition_language'),
                  note=spoken_note, anim='spoken', page=home),
-        TourStep('⑨ 要翻译就在「字幕显示」选==“原文 + 翻译”==', field('subtitle_output_fields', 'subtitle_output'),
+        TourStep('⑨ 要翻译就在这里选==双语==', field('subtitle_output_fields', 'subtitle_output'),
                  note=lambda: ('翻译也是 AI 做的，会用上面的 API Key' if ai_ready()
-                               else '没连接 AI 时只能选“只显示原文”，翻译是灰的'),
+                               else '没连接 AI 时只能选「原文」，翻译是灰的'),
                  anim='subtitle_lang', page=home),
         TourStep('⑩ 点这里开始；现在**点一下**看==演示结果==', get('start_button'),
                  [TourAction('看演示结果', w._tutorial_demo_completion, advance=True)], show_next=False, anim='start',
