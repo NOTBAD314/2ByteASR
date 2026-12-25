@@ -13,7 +13,7 @@ const HELP: &str = "\
 timeline-lab: property, state machine and differential tests for a timeline core
 
   run      --out DIR [--core CORE] [--changes N] [--batches N] [--minutes M] [--seed S]
-           [--scales tiny,small,medium,large,huge] [--scenarios mixed,ripple,...]
+           [--scales tiny,small,dense,medium,large,huge] [--scenarios mixed,ripple,...]
            [--length N] [--per-batch N] [--workers N] [--shrink-seconds N]
            Runs until one limit is reached. The same command continues a stopped run.
   replay   FILE... [--core CORE]     repeat saved cases; fails when one still fails
@@ -115,7 +115,7 @@ fn act() -> Result<bool, String> {
             let plan = Plan {
                 core: core.clone(),
                 seed: a.number("seed", 1)?,
-                scales: list(&a, "scales", &[Scale::Tiny, Scale::Small, Scale::Medium], Scale::parse)?,
+                scales: list(&a, "scales", &[Scale::Tiny, Scale::Small, Scale::Dense, Scale::Medium], Scale::parse)?,
                 scenarios: list(&a, "scenarios", &Scenario::ALL, Scenario::parse)?,
                 length: a.number("length", 0)?,
                 sequences_per_batch: a.number("per-batch", 10)?,

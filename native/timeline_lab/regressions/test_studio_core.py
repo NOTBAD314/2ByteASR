@@ -408,6 +408,20 @@ def test_a_fast_clip_pulled_past_its_own_end_takes_the_times_asked_for(tmp_path,
     assert (clip.timeline_in_ms, clip.timeline_out_ms) == (start, end)
 
 
+@pytest.mark.parametrize('rate, span, start, end', [(0.9, 400, 15, -17), (0.9, 456, 20, 3), (0.75, 428, 15, 7)])
+def test_pulling_both_edges_at_once_takes_the_times_asked_for(tmp_path, rate, span, start, end):
+    """``start`` earlier and ``end`` later than the clip, which lasts span / rate."""
+    p = project(clips=((1000, 1000 + round(span / rate)),))
+    for clip in (p.video_tracks[0].clips[0], p.audio_tracks[0].clips[0]):
+        clip.source_in_ms, clip.source_out_ms, clip.playback_rate = 5000, 5000 + span, rate
+    page = opened(p, tmp_path)
+    clip = page.project.video_tracks[0].clips[0]
+    asked = clip.timeline_in_ms - start, clip.timeline_out_ms + end
+    page.undo_stack.push(edit.clip_edit_command(page.project, 'V1', 'trim', clip_id='v0', start=asked[0], end=asked[1]))
+    clip = page.project.video_tracks[0].clips[0]
+    assert (clip.timeline_in_ms, clip.timeline_out_ms) == asked
+
+
 def test_volume_keys_outlive_the_last_sound_of_their_lane(tmp_path):
     page = opened(project(clips=((0, 4000),)), tmp_path)
     page.undo_stack.push(edit_keyframe_command(page.project, 'A1', point=Keyframe(1000, -6.0, 'linear')))
@@ -416,6 +430,19 @@ def test_volume_keys_outlive_the_last_sound_of_their_lane(tmp_path):
     assert page.project.video_tracks[0].clips[0].id == clip.id
     kept = capture_manual_save(page, page.project, 0).to_payload()['studio_state'].get(GAIN_KEY) or {}
     assert 'A1' in [t.id for t in page.project.audio_tracks] and kept.get('A1')
+
+
+def test_removing_the_last_volume_key_of_an_empty_lane_can_be_undone(tmp_path):
+    page = opened(project(clips=((0, 4000),)), tmp_path)
+    page.undo_stack.push(edit_keyframe_command(page.project, 'A1', point=Keyframe(1000, -6.0, 'linear')))
+    page.undo_stack.push(delete_selection_command(page.project, ClipSelection(audio_ids={page.project.audio_tracks[0].clips[0].id}, alone=True)))
+    before = page.saved()
+    page.undo_stack.push(edit_keyframe_command(page.project, 'A1', previous_ms=1000))
+    page.undo_stack.undo()
+    after = page.saved()
+    assert [t['id'] for t in before['audio_tracks']] == ['A1']
+    assert {k: after[k] for k in ('audio_tracks', 'av_track_groups')} == {k: before[k] for k in ('audio_tracks', 'av_track_groups')}
+    assert after['studio_state'][GAIN_KEY] == before['studio_state'][GAIN_KEY]
 
 
 def test_a_jump_in_the_history_keeps_an_empty_lane_with_volume_keys_in_its_place(tmp_path):
@@ -567,6 +594,30 @@ def test_a_ripple_cut_never_gives_a_caption_the_translation_of_another(tmp_path)
     saved = page.saved()
     assert [c['text'] for c in saved['cues']] == ['庚', '壬癸']
     assert not any((saved['generation_metadata'].get('translations') or {}).get(c['id']) for c in saved['cues'])
+
+
+@pytest.mark.parametrize('ranges', [[(0, 1600), (4100, 4200)], [(0, 3600), (4100, 4200)]])
+def test_a_ripple_cut_never_gives_a_caption_the_translation_of_another_in_a_longer_project(tmp_path, ranges):
+    """From 64 captions on, an edit takes another way through the application."""
+    page = opened(timed(project(['甲乙丙', '丁戊己', '庚辛壬癸'] + [f'第{k}句原文' for k in range(80)], clips=[(0, 200_000)])), tmp_path)
+    assert set_manual_translation(page, 'c0', 'only for the first')
+    page.undo_stack.push(edit.ripple_ranges_command(page.project, ranges, locked_speakers=set()))
+    saved = page.saved()
+    assert [c['text'] for c in saved['cues']][-82:-80] == ['庚', '壬癸'] and 'c0' not in [c['id'] for c in saved['cues']]
+    assert not any((saved['generation_metadata'].get('translations') or {}).get(c['id']) for c in saved['cues'])
+
+
+def test_joining_two_of_three_pieces_repeats_no_translation(tmp_path):
+    page = opened(project(['甲乙丙丁。']), tmp_path)
+    translate(page, 'c0', 'one two. three')
+    page.undo_stack.push(commands.split_cue_command(page.project, 'c0', 1200, '甲乙丙丁', '。'))
+    page.undo_stack.push(commands.split_cue_command(page.project, 'c0', 600, '甲乙', '丙丁'))
+    texts = page.saved()['generation_metadata']['translations']
+    pieces = [texts.get(c.id) or '' for c in page.project.cues]
+    page.undo_stack.push(commands.merge_cues_command(page.project, [c.id for c in page.project.cues[:2]]))
+    texts = page.saved()['generation_metadata']['translations']
+    letters = lambda parts: ''.join(''.join(parts).split())
+    assert pieces[2] and letters(texts.get(c.id) or '' for c in page.project.cues) == letters(pieces)
 
 
 # ---- word times ----

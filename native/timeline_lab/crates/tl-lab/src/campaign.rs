@@ -127,6 +127,7 @@ pub fn default_length(scale: Scale) -> u64 {
     match scale {
         Scale::Tiny => 60,
         Scale::Small => 150,
+        Scale::Dense => 120,
         Scale::Medium => 80,
         Scale::Large => 25,
         Scale::Huge => 10,

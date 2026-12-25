@@ -1,0 +1,52 @@
+Subject: [PATCH 10/17] Leave locked captions alone when results arrive
+
+Translations and corrections that arrived late were written into captions whose
+speaker had been locked in the meantime.
+
+This is a decision about the product as much as a repair: leave the patch out if
+a lock is meant to stop editing by hand only.
+
+Defect 8 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/studio/text_edit_submission.py         | 5 +++++
+ twobyteasr/subtitle_rules/subtitle_translation.py | 2 ++
+ 2 files changed, 7 insertions(+)
+
+diff --git a/twobyteasr/studio/text_edit_submission.py b/twobyteasr/studio/text_edit_submission.py
+index 0b177c8..16ceb0a 100644
+--- a/twobyteasr/studio/text_edit_submission.py
++++ b/twobyteasr/studio/text_edit_submission.py
+@@ -30,10 +30,15 @@ def submit_text_changes(page, values, expected, *, label, operation='replace', o
+     # 添加标点: captions whose automatic final mark this edit turns off or back on.
+     end_marks = dict(command_options.pop('end_marks', None) or {})
+     accepted = {}
++    from ..projects.document_read import read_cues, read_fields
++    speakers = set(read_fields(project, 'studio_state').get('locked_speakers') or ())
++    locked = {cue.id for cue in read_cues(project) if cue.speaker_id in speakers} if speakers else ()
+     for key, value in values.items():
+         before, now = expected.get(key), live.get(key)
+         if before is None or now is None or before.target != now.target:
+             result.states[key] = 'missing'
++        elif now.target.cue_id in locked:
++            result.states[key] = 'locked'
+         elif now.text == value and not (now.target.storage == 'cue' and now.target.cue_id in end_marks):
+             result.states[key] = 'already_target'
+         elif now != before:
+diff --git a/twobyteasr/subtitle_rules/subtitle_translation.py b/twobyteasr/subtitle_rules/subtitle_translation.py
+index b7d1740..af83f15 100644
+--- a/twobyteasr/subtitle_rules/subtitle_translation.py
++++ b/twobyteasr/subtitle_rules/subtitle_translation.py
+@@ -2642,11 +2642,13 @@ def _discard_stale(project, result, *, current_source=None):
+     wrong_language = (result.source_language_at_start is not None
+                       and result.source_language_at_start != _translation_language(project))
+     current_source=(current_source or translation_source(project)) if result.context_identities else None
++    locked = set((getattr(project, 'studio_state', None) or {}).get('locked_speakers') or ())
+     for cue_id in set(result.translations) | set(result.suggestions) | set(result.failed):
+         item = result.translations.get(cue_id) or result.suggestions.get(cue_id)
+         source = item.source_text if item is not None else result.sources.get(cue_id, '')
+         cue = cues.get(cue_id)
+         reason = ('project_changed' if wrong_project else 'source_language_changed' if wrong_language else 'cue_removed' if cue is None else
++                  'locked' if cue.speaker_id in locked else
+                   'source_changed' if source_sha(cue.text) != source_sha(source) else
+                   'revision_changed' if result.project_instance and
+                   revisions.get(cue_id, 0) != result.content_revisions.get(cue_id, 0) else

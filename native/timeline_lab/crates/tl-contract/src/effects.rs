@@ -57,6 +57,10 @@ pub fn check_effect(before: &Project, after: &Project, command: &Command, job: O
             for t in want.audio_tracks.iter_mut().filter(|t| t.id == *track) {
                 t.gain_keys = after.audio_tracks.iter().find(|x| x.id == t.id).map(|x| x.gain_keys.clone()).unwrap_or_default();
             }
+            // An empty lane that only its last key kept may go with it.
+            if matches!(command, DeleteGainKey { .. }) && !after.audio_tracks.iter().any(|t| t.id == *track) {
+                want.audio_tracks.retain(|t| t.id != *track || t.locked || !t.clips.is_empty() || before.audio_tracks.iter().any(|b| b.id == t.id && b.gain_keys.len() > 1));
+            }
             whole(&mut out, "volume_key_changes_only_its_lane", &want, after);
         }
         SetVideoKey { clip, .. } | DeleteVideoKey { clip, .. } => {

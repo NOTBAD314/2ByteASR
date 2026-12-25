@@ -1,0 +1,44 @@
+Subject: [PATCH 02/17] Make an adopted correction a step of the history
+
+A correction adopted from the proofreading window could be undone but had no
+node in the history, so a later jump silently left it out.
+
+Defect 1 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/studio/history_drawer_ui.py    | 6 ++++--
+ twobyteasr/studio/text_edit_submission.py | 5 +++++
+ 2 files changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/twobyteasr/studio/history_drawer_ui.py b/twobyteasr/studio/history_drawer_ui.py
+index 1dc5f93..cb6137f 100644
+--- a/twobyteasr/studio/history_drawer_ui.py
++++ b/twobyteasr/studio/history_drawer_ui.py
+@@ -358,8 +358,10 @@ class HistoryStack(QUndoStack):
+         # two deep copies of every caption: 30 ms on 250 captions, more on a long project.
+         describe = getattr(command, 'journal_delta', None)
+         index, front, label = self.index(), self._front_at_limit(), command.text()
+-        spec = local.scope(command) if describe is None else None
+-        before = None if describe is not None else local.capture(project,spec) if spec else _capture(project)
++        early = vars(command).pop('_journal_before', None)
++        spec = early[0] if early else local.scope(command) if describe is None else None
++        before = (early[1] if early else None if describe is not None else
++                  local.capture(project,spec) if spec else _capture(project))
+         prepare = getattr(command, 'journal_before', None)
+         if prepare is not None:
+             command._journal_inputs = prepare(project)
+diff --git a/twobyteasr/studio/text_edit_submission.py b/twobyteasr/studio/text_edit_submission.py
+index 9cc2f7c..0b177c8 100644
+--- a/twobyteasr/studio/text_edit_submission.py
++++ b/twobyteasr/studio/text_edit_submission.py
+@@ -64,6 +64,11 @@ def submit_text_changes(page, values, expected, *, label, operation='replace', o
+             # can reach sys.excepthook while push() still returns normally.
+             # Validate/commit in Python first; push then registers that exact
+             # completed transaction without executing it a second time.
++            # The history compares before and after the push, so it has to be
++            # given what was there before this early commit.
++            from .edit_journal_capture import capture, scope
++            spec = scope(command)
++            command._journal_before = (spec, capture(project, spec))
+             command._apply(command.after)
+             actual = entry_lookup(project, targets=[live[key].target for key in accepted])
+             for key, value in accepted.items():

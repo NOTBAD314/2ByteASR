@@ -1,0 +1,28 @@
+Subject: [PATCH 16/17] Give back a whole translation with the last piece only
+
+Joining two of three pieces brought the whole translation back when the third
+piece held nothing but punctuation, so its end was shown twice.
+
+Defect 24 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/subtitle_rules/subtitle_translation.py | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/twobyteasr/subtitle_rules/subtitle_translation.py b/twobyteasr/subtitle_rules/subtitle_translation.py
+index af83f15..2927575 100644
+--- a/twobyteasr/subtitle_rules/subtitle_translation.py
++++ b/twobyteasr/subtitle_rules/subtitle_translation.py
+@@ -756,6 +756,13 @@ def _rejoined_split(records: Mapping, sources: Sequence, merged, target: str) ->
+     if any((root.get('cue_id'), root.get('translation')) != (first.get('cue_id'), first.get('translation'))
+            for root in roots[1:]):
+         return None
++    # A piece of punctuation alone does not show in the comparison of the texts below.
++    joined = {cue.id for cue in sources}
++    if any(key not in joined and isinstance(record, Mapping) and str(record.get('text') or '').strip()
++           and isinstance(record.get('split_from'), Mapping)
++           and (record['split_from'].get('cue_id'), record['split_from'].get('translation')) == (first.get('cue_id'), first.get('translation'))
++           for key, record in records.items()):
++        return None
+     if not str(first.get('translation') or '').strip() or _content(merged.text) != _content(first.get('source_text')):
+         return None
+     origin = ORIGIN_MANUAL if first.get('origin') == ORIGIN_MANUAL else str(first.get('origin') or ORIGIN_AI)

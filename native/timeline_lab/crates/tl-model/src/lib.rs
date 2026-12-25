@@ -394,7 +394,12 @@ impl Model {
             SetVideoKey { track, clip, source_ms, permille } => { media::set_key(s, track, clip, *source_ms, Some(*permille))?; false }
             DeleteVideoKey { track, clip, source_ms } => { media::set_key(s, track, clip, *source_ms, None)?; false }
             SetGainKey { track, time_ms, centi_db } => { media::set_gain(s, track, *time_ms, Some(*centi_db))?; false }
-            DeleteGainKey { track, time_ms } => { media::set_gain(s, track, *time_ms, None)?; false }
+            DeleteGainKey { track, time_ms } => {
+                media::set_gain(s, track, *time_ms, None)?;
+                // Without its last key, an empty lane of silent pictures is a spare one again.
+                media::settle(s, ids);
+                false
+            }
             SetTrackLock { lane: LaneKind::Video, track, locked } => {
                 let Some(t) = s.picture_mut(track) else { return no(NotFound, "no such picture lane") };
                 t.locked = *locked;

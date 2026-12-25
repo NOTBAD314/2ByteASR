@@ -1,0 +1,35 @@
+Subject: [PATCH 07/17] Refuse a file whose length would change a locked lane
+
+Replacing a file trimmed or extended clips on locked lanes. It is refused when,
+and only when, a clip on a locked lane would change.
+
+Defect 7 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/timeline/studio_media_pool.py | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/twobyteasr/timeline/studio_media_pool.py b/twobyteasr/timeline/studio_media_pool.py
+index 60359dd..a0907dc 100644
+--- a/twobyteasr/timeline/studio_media_pool.py
++++ b/twobyteasr/timeline/studio_media_pool.py
+@@ -993,6 +993,20 @@ def relink_media_asset(
+     asset = asset_by_id(project, asset_id)
+     from ..projects.studio_project import _normalized_media_source, _set_asset_probe_metadata, media_time_mapping
+     old_duration = asset.duration_ms
++    new_duration = max(0, int(identity.get("duration_ms") or 0)) if identity is not None else 0
++    if new_duration and new_duration != old_duration:
++        # Another length trims or extends the clips below; not on a locked lane.
++        def refitted(track):
++            end = max((c.timeline_out_ms for c in track.clips), default=0)
++            return {c.id for c in track.clips if c.asset_id == asset_id and (c.source_out_ms > new_duration
++                    or (new_duration > old_duration and c.source_out_ms == old_duration and c.timeline_out_ms == end))}
++        pictures = {key for track in project.video_tracks for key in refitted(track)}
++        for track in (*project.video_tracks, *project.audio_tracks):
++            changed = refitted(track) if track.locked else ()
++            # Linked sound goes with its picture, wherever that ends.
++            if track.locked and any(c.linked_video_clip_id in pictures if getattr(c, "linked_video_clip_id", "")
++                                    else c.id in changed for c in track.clips):
++                raise ValueError("新素材会改动已锁定轨道上的片段，请先解锁")
+     primary = _normalized_media_source(asset.canonical_source) == _normalized_media_source(project.media.path)
+     asset.canonical_source = str(Path(source).absolute())
+     if fingerprint or identity is not None:

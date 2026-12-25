@@ -14,18 +14,22 @@ pub static CHARS: LazyLock<Vec<char>> = LazyLock::new(|| include_str!("../data/c
 pub enum Scale {
     Tiny,
     Small,
+    /// Few clips, captions around and above 64: from there on the shipping core
+    /// keeps them in a tree and takes other ways through many edits.
+    Dense,
     Medium,
     Large,
     Huge,
 }
 
 impl Scale {
-    pub const ALL: [Scale; 5] = [Scale::Tiny, Scale::Small, Scale::Medium, Scale::Large, Scale::Huge];
+    pub const ALL: [Scale; 6] = [Scale::Tiny, Scale::Small, Scale::Dense, Scale::Medium, Scale::Large, Scale::Huge];
 
     pub fn name(self) -> &'static str {
         match self {
             Scale::Tiny => "tiny",
             Scale::Small => "small",
+            Scale::Dense => "dense",
             Scale::Medium => "medium",
             Scale::Large => "large",
             Scale::Huge => "huge",
@@ -42,6 +46,7 @@ impl Scale {
         match self {
             Scale::Tiny => (n(1, 2), n(1, 3), n(0, 1), n(1, 2), n(0, 4), n(1, 2)),
             Scale::Small => (n(1, 3), n(3, 8), n(0, 2), n(1, 4), n(5, 24), n(1, 3)),
+            Scale::Dense => (n(1, 3), n(2, 8), n(0, 2), n(1, 4), n(60, 110), n(1, 4)),
             Scale::Medium => (n(2, 4), n(15, 40), n(1, 2), n(5, 20), n(80, 240), n(2, 4)),
             Scale::Large => (n(3, 5), n(80, 160), n(1, 3), n(30, 80), n(1200, 2400), n(3, 6)),
             Scale::Huge => (n(4, 6), n(250, 400), n(2, 4), n(100, 200), n(8000, 12000), n(4, 8)),
@@ -251,7 +256,7 @@ pub fn project(r: &mut Rng, scale: Scale, scenario: Scenario, long_main: bool) -
 }
 
 fn source_range(r: &mut Rng, duration: Ms, scale: Scale) -> (Ms, Ms) {
-    let longest = match scale { Scale::Tiny | Scale::Small => 20_000, _ => 8_000 };
+    let longest = match scale { Scale::Tiny | Scale::Small | Scale::Dense => 20_000, _ => 8_000 };
     let whole = r.chance(10) && duration <= longest * 3;
     if whole {
         return (0, duration);

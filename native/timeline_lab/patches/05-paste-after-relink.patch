@@ -1,0 +1,25 @@
+Subject: [PATCH 05/17] Paste nothing past the end of a shorter file
+
+Clips copied before a file was replaced by a shorter one were pasted with their
+old source range.
+
+Defect 5 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/timeline/media_clipboard.py | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/twobyteasr/timeline/media_clipboard.py b/twobyteasr/timeline/media_clipboard.py
+index b4efafd..929f579 100644
+--- a/twobyteasr/timeline/media_clipboard.py
++++ b/twobyteasr/timeline/media_clipboard.py
+@@ -94,6 +94,10 @@ def paste_command(project, data, at, *, target=None, page=None, locked=()):
+     pool = {asset.asset_id for asset in project.media_pool}
+     if any(c.asset_id not in pool for _, lane in data.videos + data.audios for c in lane.clips):
+         raise ValueError('源素材已从媒体池移除')
++    from .studio_clip_edit import media_edit_limit
++    limits = {asset.asset_id: media_edit_limit(asset) for asset in project.media_pool if asset.duration_ms}
++    if any(c.source_out_ms > limits.get(c.asset_id, c.source_out_ms) for _, lane in data.videos + data.audios for c in lane.clips):
++        raise ValueError('源素材已换成更短的文件，请重新复制')
+     draft = _working_copy(project)
+     video, audio = draft.video_tracks, draft.audio_tracks
+     _restore(video, data.videos)
