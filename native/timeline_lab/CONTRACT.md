@@ -44,7 +44,7 @@
 | Q／W 的參與者 | 未鎖定的畫面軌；其後仍有片段的聯動聲音被鎖定時，該畫面軌不動。獨立聲音不動。字幕依說話人的「跟隨」與鎖定決定 | 同上 |
 | 普通切割 | 切穿所有未鎖定畫面軌與其聯動聲音，兩半的來源在切點相接 | `timeline/studio_clip_edit.py:217`、`timeline/razor_splice.py` |
 | 切割獨立聲音 | 只切這一段 | `timeline/studio_clip_edit.py:615` |
-| 普通刪除 | 留下空隙；被清空的軌道與其空配對一起消失，但第一條軌、鎖定軌、有音量關鍵幀的軌留下 | `timeline/studio_selection.py:138`、`timeline/studio_media_pool.py:545` |
+| 普通刪除 | 留下空隙；被清空的軌道與其空配對一起消失，但第一條軌、鎖定軌、有音量關鍵幀的軌留下；空軌的最後一個音量關鍵幀被刪除時，該軌隨之消失，復原後回來 | `timeline/studio_selection.py:138`、`timeline/studio_media_pool.py:545` |
 | 波紋／區域刪除 | 多段一起移除並合攏，從後往前 | `timeline/studio_clip_edit.py:328` |
 | 裁剪 | 新邊界的來源時間由片段的精確直線算出；不得碰到鄰居或超出來源 | `timeline/studio_clip_edit.py:543` |
 | 移動、複製 | 選取的片段、聲音與字幕位移相同；整組不得越過 0；同軌畫面不得重疊 | `timeline/studio_selection.py:73`、`:185` |

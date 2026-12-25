@@ -1,4 +1,4 @@
-Subject: [PATCH 13/17] Copy beside a locked lane with sounds starting together
+Subject: [PATCH 13/18] Copy beside a locked lane with sounds starting together
 
 Two sounds starting together on a locked lane were sorted anew, which counted as
 a change of the locked lane, so every copy was refused.

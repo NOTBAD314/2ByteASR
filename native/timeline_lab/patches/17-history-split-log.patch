@@ -1,0 +1,24 @@
+Subject: [PATCH 17/18] Note the whole of a split in the history of a longer project
+
+From 64 captions on, dividing a translated caption left its line in the log of
+the translations out of the history step. Later steps that write to that log no
+longer fitted and could not be reached.
+
+Defect 26 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/studio/edit_journal_capture.py | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/twobyteasr/studio/edit_journal_capture.py b/twobyteasr/studio/edit_journal_capture.py
+index bb63e44..983acaa 100644
+--- a/twobyteasr/studio/edit_journal_capture.py
++++ b/twobyteasr/studio/edit_journal_capture.py
+@@ -62,6 +62,8 @@ def scope(command):
+         # command; only the first records of an old text-only project touch the rest.
+         if translated and not (cls is CaptionSplitCommand and not command.caption_roots[1].metadata_patch.creates_records):
+             paths.update([(meta,'translations'),(meta,'translation_records')])
++        elif translated:
++            paths.add((meta,'translation_records','history'))      # the split is noted there too
+         if cls is PasteCaptionsCommand:
+             for key in command.recipes: paths.add(('style_recipes',key))
+             for key in ('styles','speakers'):

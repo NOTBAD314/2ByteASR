@@ -270,6 +270,20 @@ def test_history_opens_at_an_undone_translation_of_joined_captions(tmp_path):
     assert page.saved()['generation_metadata']['translations']['c0'] == 'both'
 
 
+def test_history_opens_past_a_divided_translated_caption_in_a_longer_project(tmp_path):
+    """From 64 captions on, dividing one is written down another way."""
+    page = opened(project([f'第{k}句原文' for k in range(80)]), tmp_path)
+    assert set_manual_translation(page, 'c0', 'first')
+    page = reopened(page.path, page)
+    page.undo_stack.push(commands.split_cue_command(page.project, 'c0', 700, '第0句', '原文'))
+    assert set_manual_translation(page, 'c5', 'sixth')
+    typed = page.head
+    page.undo_stack.undo()
+    page.undo_stack.undo()
+    assert page.undo_stack.checkout(typed)
+    assert page.saved()['generation_metadata']['translations']['c5'] == 'sixth'
+
+
 def test_history_opens_at_a_translation_of_a_piece_whose_translation_was_empty(tmp_path):
     """Copying a divided caption writes an empty text for the half without translation; undoing a typed one leaves none at all."""
     page = opened(project(['第一句原文']), tmp_path)
@@ -637,6 +651,22 @@ def test_joining_two_of_three_pieces_repeats_no_translation(tmp_path):
     assert pieces[2] and letters(texts.get(c.id) or '' for c in page.project.cues) == letters(pieces)
 
 
+def test_joining_pieces_leaves_out_what_another_caption_has_taken(tmp_path):
+    """The piece of punctuation went into the caption after it, with its part of the translation."""
+    page = opened(project(['甲乙！', '丙丁']), tmp_path)
+    translate(page, 'c0', 'one two, three')
+    page.undo_stack.push(commands.split_cue_command(page.project, 'c0', 1200, '甲乙', '！'))
+    mark = page.project.cues[1].id
+    translations = lambda: page.saved()['generation_metadata']['translations']
+    assert translations()[mark]
+    page.undo_stack.push(commands.merge_cues_command(page.project, [mark, 'c1']))
+    page.undo_stack.push(commands.split_cue_command(page.project, 'c0', 600, '甲', '乙'))
+    letters = lambda: ''.join(''.join(translations().get(c.id) or '' for c in page.project.cues).split())
+    before = letters()
+    page.undo_stack.push(commands.merge_cues_command(page.project, ['c0', page.project.cues[1].id]))
+    assert letters() == before
+
+
 # ---- word times ----
 
 def test_joining_captions_that_changed_places_keeps_their_word_times(tmp_path):
@@ -648,6 +678,15 @@ def test_joining_captions_that_changed_places_keeps_their_word_times(tmp_path):
     assert joined.text == '丁戊己甲乙丙'
     assert [(w.text, w.start_ms) for w in cue_words(page.project, joined)[0]] == [
         ('丁', 2000), ('戊', 2100), ('己', 2200), ('甲', 4000), ('乙', 4100), ('丙', 4200)]
+
+
+def test_neighbouring_words_changed_one_after_the_other_keep_a_time_each(tmp_path):
+    """Not repaired: the text is compared anew after every change, and two changed words side by side become one."""
+    page = opened(timed(project(['甲乙丙丁戊'])), tmp_path)
+    for text in ('甲子丙丁戊', '甲子丑丁戊'):
+        page.undo_stack.push(commands.SetCueFieldsCommand(page.project, 'c0', {'text': text}, '修改字幕文字'))
+    cue, = page.project.cues
+    assert [(w.text, w.start_ms) for w in cue_words(page.project, cue)[0]] == [('甲', 0), ('子', 100), ('丑', 200), ('丁', 300), ('戊', 400)]
 
 
 # ---- text a person wrote ----

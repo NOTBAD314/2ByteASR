@@ -1,4 +1,4 @@
-Subject: [PATCH 03/17] Compare the history with what a person changed only
+Subject: [PATCH 03/18] Compare the history with what a person changed only
 
 Undo and opening leave marks of their own: a counter that only goes up, the
 first observed context of a translation, a noted interval, empty containers,

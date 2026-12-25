@@ -50,6 +50,16 @@ export QT_QPA_PLATFORM=offscreen TIMELINE_LAB_PYTHON=python3
 export TIMELINE_LAB_KNOWN=adjacent_replaced_words,manual_mark_lost_when_captions_divide_or_join
 ```
 
+## 工程規模
+
+| 名稱 | 片段與字幕 |
+|---|---|
+| `tiny`、`small` | 最多 24 句字幕，適合大量短序列 |
+| `dense` | 少量片段、60～110 句字幕。正式核心從 64 句起改走另一條程式路徑，所以單獨列出 |
+| `medium` | 約 80～240 句 |
+| `large` | 約 1,200～2,400 句 |
+| `huge` | 約 8,000～12,000 句 |
+
 ## 執行
 
 第一層，每個命令的邊界（約 80 秒）：

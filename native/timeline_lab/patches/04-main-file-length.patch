@@ -1,4 +1,4 @@
-Subject: [PATCH 04/17] Keep the measured length of the main file
+Subject: [PATCH 04/18] Keep the measured length of the main file
 
 The length of the main file was stretched to the end of the timeline, so clips
 could be pulled past the end of the file.
