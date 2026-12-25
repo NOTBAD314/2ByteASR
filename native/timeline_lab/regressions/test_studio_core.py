@@ -490,6 +490,20 @@ def test_a_jump_in_the_history_keeps_an_empty_lane_with_volume_keys_in_its_place
     assert page.undo_stack.checkout(start) and page.saved()['audio_tracks'] == before
 
 
+def test_history_opens_after_sound_was_released_beside_other_sound(tmp_path):
+    """The released sound gets a new name, and with it another place among sounds that start together."""
+    p = project(clips=[(0, 4000)])
+    p.audio_tracks[0].clips.append(sp.AudioClip('audio-g', 'm', 0, 4000, 0, 4000))
+    page = opened(p, tmp_path)
+    start = page.head
+    names = [c.id for c in page.project.audio_tracks[0].clips]
+    page.undo_stack.push(media_graph_command(page.project, '分离音频', lambda w: pool.detach_clip_audio(w, 'V1', 'v0')))
+    assert names == ['audio-g', 'audio-v0'] and [c.id for c in page.project.audio_tracks[0].clips][1] == 'audio-g'
+    page.undo_stack.push(edit_keyframe_command(page.project, 'A1', point=Keyframe(1000, -6.0, 'linear')))
+    assert page.undo_stack.checkout(start)
+    assert [c.id for c in page.project.audio_tracks[0].clips] == names
+
+
 def test_the_history_stays_walkable_after_a_middle_lane_went(tmp_path):
     p = project(clips=((0, 4000),))
     p.video_tracks += [sp.VideoTrack('V2', 'V2', [sp.VideoClip('middle', 'm', 0, 1000, 1000, 2000)], z_index=1),

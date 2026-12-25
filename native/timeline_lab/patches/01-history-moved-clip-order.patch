@@ -7,8 +7,9 @@ state behind it was out of reach.
 
 Defect 3, 23 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
 ---
- twobyteasr/timeline/studio_clip_edit.py | 8 +++++---
- 1 file changed, 5 insertions(+), 3 deletions(-)
+ twobyteasr/timeline/studio_clip_edit.py      | 8 +++++---
+ twobyteasr/timeline/studio_media_commands.py | 3 +++
+ 2 files changed, 8 insertions(+), 3 deletions(-)
 
 diff --git a/twobyteasr/timeline/studio_clip_edit.py b/twobyteasr/timeline/studio_clip_edit.py
 index e603b42..7c79607 100644
@@ -29,3 +30,17 @@ index e603b42..7c79607 100644
          track.clips.sort(key=lambda c: (c.timeline_in_ms, c.timeline_out_ms, c.id))
      from .studio_edit_sequence import timeline_duration_ms
      duration = timeline_duration_ms(working)
+diff --git a/twobyteasr/timeline/studio_media_commands.py b/twobyteasr/timeline/studio_media_commands.py
+index dd7dadd..7e88c0d 100644
+--- a/twobyteasr/timeline/studio_media_commands.py
++++ b/twobyteasr/timeline/studio_media_commands.py
+@@ -387,6 +387,9 @@ def media_graph_command(
+     working.av_track_groups = copy.deepcopy(project.av_track_groups)
+     working.studio_state = copy.deepcopy(project.studio_state)
+     mutate(working)
++    # In time order, as the commit's validation leaves them: the history step records this list.
++    for track in (*working.video_tracks, *working.audio_tracks):
++        track.clips.sort(key=lambda c: (c.timeline_in_ms, c.timeline_out_ms, c.id))
+     return MediaGraphCommand(
+         project,
+         working.media_pool,

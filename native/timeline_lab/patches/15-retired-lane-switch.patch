@@ -9,7 +9,7 @@ Defect 20 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
  1 file changed, 12 insertions(+), 1 deletion(-)
 
 diff --git a/twobyteasr/timeline/studio_media_commands.py b/twobyteasr/timeline/studio_media_commands.py
-index dd7dadd..64eec3c 100644
+index 7e88c0d..9031b31 100644
 --- a/twobyteasr/timeline/studio_media_commands.py
 +++ b/twobyteasr/timeline/studio_media_commands.py
 @@ -344,8 +344,11 @@ class TrackStateCommand(QUndoCommand):
