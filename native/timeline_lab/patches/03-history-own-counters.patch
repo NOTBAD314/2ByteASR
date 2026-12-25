@@ -7,16 +7,52 @@ of it and refused to go back or forth.
 
 Defect 2, 14, 15 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
 ---
- twobyteasr/studio/history_drawer_ui.py | 69 ++++++++++++++++++++++++++++++----
- 1 file changed, 62 insertions(+), 7 deletions(-)
+ twobyteasr/projects/edit_journal.py    |  9 +++++
+ twobyteasr/studio/history_drawer_ui.py | 69 +++++++++++++++++++++++++++++-----
+ 2 files changed, 69 insertions(+), 9 deletions(-)
 
+diff --git a/twobyteasr/projects/edit_journal.py b/twobyteasr/projects/edit_journal.py
+index e545bf6..27a2890 100644
+--- a/twobyteasr/projects/edit_journal.py
++++ b/twobyteasr/projects/edit_journal.py
+@@ -49,16 +49,25 @@ def history_value(value):
+     return value.unpack() if isinstance(value, HistoryJSON) else value
+ 
+ 
++CONTEXT_FIELDS = ('source_context_identity', 'source_context_cues', 'source_context_basis')
++FIRST_OBSERVED = 'first_observed_project_revision'
++
++
+ def changes(old, new, path, out):
+     """Append the records that turn ``old`` into ``new``."""
+     if old == new:
+         return
+     old, new = history_value(old), history_value(new)
+     if isinstance(old, dict) and isinstance(new, dict):
++        # Opening a project notes a context without a step. Once an edit makes it its own, the
++        # step holds all of it: another branch may never have had the note.
++        owned = old.get('source_context_basis') == FIRST_OBSERVED != new.get('source_context_basis')
+         for key in sorted(old.keys() | new.keys()):
+             if key not in old or key not in new:
+                 out.append([path + [key], [history_value(old[key])] if key in old else [],
+                             [history_value(new[key])] if key in new else []])
++            elif owned and key in CONTEXT_FIELDS and old[key] == new[key]:
++                out.append([path + [key], [old[key]], [new[key]]])
+             else:
+                 changes(old[key], new[key], path + [key], out)
+     elif isinstance(old, list) and isinstance(new, list):
 diff --git a/twobyteasr/studio/history_drawer_ui.py b/twobyteasr/studio/history_drawer_ui.py
-index cb6137f..ce51b03 100644
+index cb6137f..90194da 100644
 --- a/twobyteasr/studio/history_drawer_ui.py
 +++ b/twobyteasr/studio/history_drawer_ui.py
-@@ -14,9 +14,10 @@ from ..projects.document_read import FieldDirectory, read_cues, read_fields, rea
- from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
-                                      joined, plain_graph, same_graph)
+@@ -11,12 +11,13 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidg
+ 
+ from ..design.studio_theme import apply_secondary_surface_theme
+ from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_value
+-from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
+-                                     joined, plain_graph, same_graph)
++from ..projects.edit_journal import (CONTEXT_FIELDS, FIRST_OBSERVED, HistoryJSON as _HistoryJSON, JournalRecords,
++                                     changes as _changes, compact_node, joined, plain_graph, same_graph)
  from ..projects.save_ownership import access
 -from ..projects.studio_project import SubtitleProject, borrowed_record
 +from ..projects.studio_project import SPEAKER_NAME_STYLE_FIELDS, SubtitleProject, borrowed_record
@@ -26,14 +62,10 @@ index cb6137f..ce51b03 100644
  from ..timeline.studio_edit_sequence import EditSequence, replace_runtime_sequence, sequence_of
  
  KEY = EDIT_JOURNAL_KEY
-@@ -119,6 +120,42 @@ def _ancestors(graph, node):
+@@ -119,6 +120,38 @@ def _ancestors(graph, node):
      yield ROOT
  
  
-+CONTEXT_FIELDS = ('source_context_identity', 'source_context_cues', 'source_context_basis')
-+FIRST_OBSERVED = 'first_observed_project_revision'
-+
-+
 +def _told(key, held):
 +    """``held`` ([] or [value]) as far as it says something of its own.
 +
@@ -69,7 +101,7 @@ index cb6137f..ce51b03 100644
  def _replay(data, record, reverse):
      path, old, new, *splice = record
      if reverse:
-@@ -127,7 +164,15 @@ def _replay(data, record, reverse):
+@@ -127,7 +160,15 @@ def _replay(data, record, reverse):
          raise ValueError('无效的历史字段')
      parent = data
      for part in path[:-1]:
@@ -85,7 +117,7 @@ index cb6137f..ce51b03 100644
      key = path[-1]
      if splice==['speaker_fields_v1'] and path==['cues']:
          if len(old)!=len(new):raise ValueError('无效的说话人历史')
-@@ -147,18 +192,24 @@ def _replay(data, record, reverse):
+@@ -147,18 +188,24 @@ def _replay(data, record, reverse):
          return
      if splice:
          start = splice[0]
@@ -115,7 +147,7 @@ index cb6137f..ce51b03 100644
  
  
  def _prepare(project, graph, source, target):
-@@ -170,7 +221,11 @@ def _prepare(project, graph, source, target):
+@@ -170,7 +217,11 @@ def _prepare(project, graph, source, target):
      data = {}
      for node, reverse in route:
          changes = list(graph['nodes'][node]['delta'])

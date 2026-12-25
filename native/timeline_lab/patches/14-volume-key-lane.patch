@@ -25,10 +25,10 @@ index 38fd79d..65882e2 100644
                      and not (audio_track.muted or audio_track.locked or audio_track.soloed)
                      and sum(g.audio_track_id == audio_track.id for g in project.av_track_groups) == 1):
 diff --git a/twobyteasr/studio/history_drawer_ui.py b/twobyteasr/studio/history_drawer_ui.py
-index ce51b03..c5d58d0 100644
+index 90194da..c7fcf17 100644
 --- a/twobyteasr/studio/history_drawer_ui.py
 +++ b/twobyteasr/studio/history_drawer_ui.py
-@@ -239,6 +239,11 @@ def _prepare(project, graph, source, target):
+@@ -235,6 +235,11 @@ def _prepare(project, graph, source, target):
          if name not in payload and (('cues' in data and name in ('styles', 'speakers')) or
                  set(data).intersection({'media_pool','video_tracks','audio_tracks','av_track_groups'})):
              payload[name] = _plain(project, name)

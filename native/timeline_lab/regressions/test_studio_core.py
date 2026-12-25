@@ -256,6 +256,24 @@ def translate(page, cue, text):
     assert page.saved()['generation_metadata']['translations'][cue] == text
 
 
+def test_history_keeps_the_context_of_a_translation_made_after_opening(tmp_path):
+    """Opening noted the context, the service then gave the same one: the step held only the part that differed."""
+    page = opened(project(['第一句原文', '第二句原文', '第三句原文']), tmp_path)
+    start = page.head
+    translate(page, 'c1', 'second')
+    page.undo_stack.push(commands.merge_cues_command(page.project, ['c0', 'c1']))
+    page = reopened(page.path, page)
+    translate(page, 'c0', 'both')
+    translated, record = page.head, dict(st.records_of(page.project)['c0'])
+    page.undo_stack.push(commands.split_cue_command(page.project, 'c0', 1000, '第一句', '原文第二句原文'))
+    divided = page.head
+    assert page.undo_stack.checkout(start)
+    assert page.undo_stack.checkout(translated)
+    assert dict(st.records_of(page.project)['c0']) == record
+    assert page.undo_stack.checkout(start)
+    assert page.undo_stack.checkout(divided)
+
+
 def test_history_opens_at_an_undone_translation_of_joined_captions(tmp_path):
     """Undone, then opened again: the joined translation got a first observed context meanwhile."""
     page = opened(project(['第一句原文', '第二句原文', '第三句原文']), tmp_path)
