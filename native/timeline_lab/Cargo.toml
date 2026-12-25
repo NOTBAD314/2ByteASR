@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+unicode-segmentation = "1"
+unicode-general-category = "1"
+tl-contract = { path = "crates/tl-contract" }
+tl-model = { path = "crates/tl-model" }
+tl-standin = { path = "crates/tl-standin" }
+tl-store = { path = "crates/tl-store" }
+
+[profile.dev]
+opt-level = 2
+debug-assertions = true
+overflow-checks = true
+
+[profile.release]
+debug = 1
+overflow-checks = true
+debug-assertions = true
