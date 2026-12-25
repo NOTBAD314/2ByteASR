@@ -293,7 +293,7 @@ enum Taken {
 }
 
 fn merged(ranges: &[(Ms, Ms)]) -> Vec<(Ms, Ms)> {
-    let mut r: Vec<(Ms, Ms)> = ranges.iter().copied().filter(|(a, b)| a < b).collect();
+    let mut r: Vec<(Ms, Ms)> = ranges.iter().map(|&(a, b)| (a.max(0), b)).filter(|(a, b)| a < b).collect();
     r.sort();
     let mut out: Vec<(Ms, Ms)> = Vec::new();
     for (a, b) in r {

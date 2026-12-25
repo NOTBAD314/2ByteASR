@@ -65,7 +65,7 @@ pub fn find_cut(s: &State, at: Ms, start_side: bool, prefer: Option<&Id>, quiet:
         let rank = *rank;
         // Two clips of one lane that overlap under the playhead: the shipping
         // core picks by random identity, so there is no right answer to state.
-        if under.get(1).is_some_and(|(r, c, edge)| *r == rank && (c.from, c.to, c.own_sound, *edge) != (under[0].1.from, under[0].1.to, under[0].1.own_sound, under[0].2)) {
+        if under[1..].iter().any(|(r, c, edge)| *r == rank && (c.from, c.to, c.own_sound, *edge) != (under[0].1.from, under[0].1.to, under[0].1.own_sound, under[0].2)) {
             return unpredicted("two overlapping clips on one lane under the playhead");
         }
         let (_, cut, on_edge) = under.swap_remove(0);
@@ -119,6 +119,9 @@ pub fn remove_time(s: &mut State, cut: &Cut, quiet: &BTreeSet<Id>, ids: &mut Ids
             let rest = c.piece.without(a, b);
             // A cut inside a clip must leave whole source on both sides of
             // each edge, even when one of the two sides is then removed.
+            if c.piece.middle_is_uncertain(a, b) {
+                return unpredicted("less than a few source milliseconds are cut out");
+            }
             for edge in [a, b] {
                 if c.piece.holds(edge) && c.piece.edge_is_uncertain(edge) {
                     return unpredicted("a cut within rounding distance of an edge");
@@ -146,7 +149,7 @@ pub fn remove_time(s: &mut State, cut: &Cut, quiet: &BTreeSet<Id>, ids: &mut Ids
         if cut.own_sound {
             let mut kept = Vec::new();
             for c in &t.sounds {
-                if [a, b].iter().any(|e| c.piece.holds(*e) && c.piece.edge_is_uncertain(*e)) {
+                if c.piece.middle_is_uncertain(a, b) || [a, b].iter().any(|e| c.piece.holds(*e) && c.piece.edge_is_uncertain(*e)) {
                     return unpredicted("a cut within rounding distance of an edge");
                 }
                 let rest = c.piece.without(a, b);
@@ -261,23 +264,21 @@ pub fn split(s: &mut State, only: Option<(&Id, &Id)>, at: Ms, ids: &mut Ids) -> 
 
 pub fn named_clip(s: &State, lane: &Id, clip: &Id) -> Res<Arc<Clip>> {
     let Some(t) = s.picture(lane) else { return no(NotFound, "no such picture lane") };
-    if t.locked {
-        return no(Locked, "the picture lane is locked");
-    }
     match t.clips.iter().find(|c| c.id == *clip) {
-        Some(c) => Ok(c.clone()),
         None => no(NotFound, "no such clip on this lane"),
+        Some(_) if t.locked => no(Locked, "the picture lane is locked"),
+        Some(c) => Ok(c.clone()),
     }
 }
 
 pub fn split_sound(s: &mut State, lane: &Id, clip: &Id, at: Ms, ids: &mut Ids) -> Res<()> {
     let Some(t) = s.hearing(lane) else { return no(NotFound, "no such sound lane") };
-    if t.locked {
-        return no(Locked, "the sound lane is locked");
-    }
     let Some(k) = t.sounds.iter().position(|c| c.id == *clip) else {
         return no(NotFound, "not independent sound of this lane");
     };
+    if t.locked {
+        return no(Locked, "the sound lane is locked");
+    }
     let c = t.sounds[k].clone();
     if !c.piece.holds(at) {
         return no(Boundary, "the cut must be inside the clip");
@@ -392,6 +393,11 @@ pub fn choose(s: &State, sel: &Selection) -> Chosen {
 /// every caption named is locked and no clip is chosen.
 pub fn move_chosen(s: &mut State, sel: &Selection, by: Ms, locked: &BTreeSet<Id>) -> Res<()> {
     let chosen = choose(s, sel);
+    // Linked sound lies where its picture lies. Whether asking for less is
+    // refused or taken without effect is left to the core.
+    if s.pictures.iter().flat_map(|t| &t.clips).any(|c| c.sound.as_ref().is_some_and(|x| chosen.audio.contains(x)) && !chosen.video.contains(&c.id)) {
+        return unpredicted("linked sound does not move without its picture");
+    }
     let cues: Vec<Id> = s.captions.iter().filter(|c| chosen.cues.contains(&c.cue.id) && !locked.contains(&c.cue.speaker_id))
         .map(|c| c.cue.id.clone()).collect();
     let first = s.pictures.iter().flat_map(|t| &t.clips).filter(|c| chosen.video.contains(&c.id)).map(|c| c.piece.start)
@@ -587,6 +593,10 @@ pub fn paste(s: &mut State, board: &Clipboard, at: Ms, quiet_locks: &BTreeSet<Id
     for (k, t) in &board.hearings {
         if s.hearing(&t.id).is_none() {
             let mut t = t.clone();
+            // Sound copied by itself brings back a lane by itself.
+            if !board.pictures.iter().any(|(_, v)| Some(&v.id) == t.pair.as_ref()) {
+                t.pair = None;
+            }
             // A lane may already have another partner by now.
             if t.pair.as_ref().is_some_and(|v| s.pair_of(v).is_some()) {
                 return unpredicted("the picture lane found another sound lane since the copy");

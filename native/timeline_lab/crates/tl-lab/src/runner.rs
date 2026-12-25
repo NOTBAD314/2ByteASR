@@ -1,6 +1,7 @@
 //! One sequence: every step goes to the model and to the core, and the two
 //! projects are compared before the next step.
 
+use crate::boundaries::NOBODY;
 use crate::case::*;
 use crate::command_gen::{JOINED_WORDS, MANUAL_LOST, REPLACED_WORDS};
 use crate::compare::{compare, untouched, Diff, IdMap};
@@ -261,7 +262,8 @@ impl<'a> Session<'a> {
     }
 
     fn for_core(&self, command: &Command) -> Option<Command> {
-        command.map_ids(&mut |kind, id| self.ids.core(kind, id).cloned())
+        // Some names are meant to be unknown to the core as well.
+        command.map_ids(&mut |kind, id| self.ids.core(kind, id).cloned().or_else(|| (id == NOBODY).then(|| id.to_string())))
     }
 
     fn exchange(&mut self, n: u64, op: &str, envelope: &Envelope) -> Result<(Outcome, Project), Box<Failure>> {
@@ -335,7 +337,7 @@ impl<'a> Session<'a> {
         }
         let before = std::mem::replace(&mut self.last, after);
         self.agree(n, op, Some(Change { before: &before, ours: command, theirs: &theirs }))?;
-        Ok(Progress::Changed)
+        Ok(if before == self.last { Progress::Unchanged } else { Progress::Changed })
     }
 }
 

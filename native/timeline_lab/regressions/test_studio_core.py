@@ -243,6 +243,33 @@ def test_going_back_past_a_join_can_be_undone(tmp_path):
     assert page.saved()['cues'] == before
 
 
+def translate(page, cue, text):
+    """A translation arrives from the service."""
+    source, original = st.translation_source(page.project), page.text(cue)
+    result = st.TranslationResult(source.target_at_start, 'lab', 'lab', project_instance=source.project_instance,
+                                  project_id=source.project_id, content_revisions=dict(source.content_revisions),
+                                  revisions=dict(source.revisions), baseline_records=dict(source.records),
+                                  target_at_start=source.target_at_start, requested=(cue,), sources={cue: original})
+    result.translations[cue] = st.TranslatedItem(cue, text, original, st.source_sha(original), '')
+    before, after = st.apply_translation_result(page.project, result, commit=False)
+    page.undo_stack.push(ApplyTranslationSnapshotCommand(page.project, before, after, [cue], label='AI 翻译字幕'))
+    assert page.saved()['generation_metadata']['translations'][cue] == text
+
+
+def test_history_opens_at_an_undone_translation_of_joined_captions(tmp_path):
+    """Undone, then opened again: the joined translation got a first observed context meanwhile."""
+    page = opened(project(['第一句原文', '第二句原文', '第三句原文']), tmp_path)
+    translate(page, 'c1', 'second')
+    page.undo_stack.push(commands.merge_cues_command(page.project, ['c0', 'c1']))
+    translate(page, 'c0', 'both')
+    translated = page.head
+    page.undo_stack.undo()
+    page = reopened(page.path, page)
+    page = reopened(page.path, page)
+    assert page.undo_stack.checkout(translated)
+    assert page.saved()['generation_metadata']['translations']['c0'] == 'both'
+
+
 def test_copying_beside_a_locked_lane_with_two_sounds_starting_together(tmp_path):
     p = project(clips=[(0, 4000)])
     p.audio_tracks.append(sp.AudioTrack('A8', 'A8', [sp.AudioClip('z', 'm', 0, 1000, 500, 1500), sp.AudioClip('a', 'm', 0, 2000, 500, 2500)]))
@@ -370,6 +397,17 @@ def test_trimming_a_clip_at_another_speed_moves_only_the_edge_that_is_pulled(tmp
         assert (k, clip.timeline_in_ms, clip.timeline_out_ms) == (k, 3 * k, 10_000)
 
 
+@pytest.mark.parametrize('start, end', [(700, 720), (930, 950)])
+def test_a_fast_clip_pulled_past_its_own_end_takes_the_times_asked_for(tmp_path, start, end):
+    p = project(clips=((888, 894),))
+    for clip in (p.video_tracks[0].clips[0], p.audio_tracks[0].clips[0]):
+        clip.source_in_ms, clip.source_out_ms, clip.playback_rate = 3053, 3103, 8.0
+    page = opened(p, tmp_path)
+    page.undo_stack.push(edit.clip_edit_command(page.project, 'V1', 'trim', clip_id='v0', start=start, end=end))
+    clip = page.project.video_tracks[0].clips[0]
+    assert (clip.timeline_in_ms, clip.timeline_out_ms) == (start, end)
+
+
 def test_volume_keys_outlive_the_last_sound_of_their_lane(tmp_path):
     page = opened(project(clips=((0, 4000),)), tmp_path)
     page.undo_stack.push(edit_keyframe_command(page.project, 'A1', point=Keyframe(1000, -6.0, 'linear')))
@@ -378,6 +416,34 @@ def test_volume_keys_outlive_the_last_sound_of_their_lane(tmp_path):
     assert page.project.video_tracks[0].clips[0].id == clip.id
     kept = capture_manual_save(page, page.project, 0).to_payload()['studio_state'].get(GAIN_KEY) or {}
     assert 'A1' in [t.id for t in page.project.audio_tracks] and kept.get('A1')
+
+
+def test_a_jump_in_the_history_keeps_an_empty_lane_with_volume_keys_in_its_place(tmp_path):
+    p = project(clips=((0, 4000),))
+    p.video_tracks.append(sp.VideoTrack('V2', 'V2', [sp.VideoClip('upper', 'm', 0, 1000, 0, 1000)], z_index=1))
+    p.validate()
+    page = opened(p, tmp_path)
+    page.undo_stack.push(edit_keyframe_command(page.project, 'A1', point=Keyframe(1000, -6.0, 'linear')))
+    page.undo_stack.push(delete_selection_command(page.project, ClipSelection(audio_ids={page.project.audio_tracks[0].clips[0].id}, alone=True)))
+    before, start = page.saved()['audio_tracks'], page.head
+    assert [t['id'] for t in before] == ['A1', 'A2']
+    page.undo_stack.push(move_selection_command(page.project, ClipSelection(video_ids={'upper'}), 500))
+    page = reopened(page.path, page)
+    assert page.undo_stack.checkout(start) and page.saved()['audio_tracks'] == before
+
+
+def test_the_history_stays_walkable_after_a_middle_lane_went(tmp_path):
+    p = project(clips=((0, 4000),))
+    p.video_tracks += [sp.VideoTrack('V2', 'V2', [sp.VideoClip('middle', 'm', 0, 1000, 1000, 2000)], z_index=1),
+                       sp.VideoTrack('V3', 'V3', [sp.VideoClip('top', 'm', 0, 2500, 500, 3000)], z_index=2)]
+    p.validate()
+    page = opened(p, tmp_path)
+    before, start = page.saved()['video_tracks'], page.head
+    page.undo_stack.push(edit.playhead_edit_command(page.project, 'ripple_start', 2500, target_track_id='V3'))
+    assert [t.id for t in page.project.video_tracks] == ['V1', 'V3']
+    top = page.project.video_tracks[1].clips[0].id
+    page.undo_stack.push(move_selection_command(page.project, ClipSelection(video_ids={top}), 500))
+    assert page.undo_stack.checkout(start) and page.saved()['video_tracks'] == before
 
 
 def test_volume_keys_on_a_lane_without_sound_outlive_its_last_picture(tmp_path):
@@ -450,6 +516,21 @@ def test_replacing_a_file_leaves_a_locked_lane_alone(tmp_path):
     except ValueError:
         pass
     assert page.saved()['video_tracks'] == before
+
+
+def test_a_longer_file_is_accepted_when_it_leaves_the_locked_lane_as_it_is(tmp_path):
+    """The clip that used the whole file is not the last of its lane, so nothing grows; nor does its sound."""
+    p = project(clips=[(0, 3000), (3000, 4000)], length=3000)
+    p.video_tracks[0].clips[1].audio_enabled = False
+    page = opened(p, tmp_path)
+    page.undo_stack.push(media_graph_command(page.project, '锁定', lambda w: setattr(w.audio_tracks[0], 'locked', True)))
+    before = page.saved()['audio_tracks'], page.saved()['video_tracks']
+    assert before[0][0]['locked'] and before[0][0]['clips']
+    page.undo_stack.push(media_graph_command(page.project, '重新链接素材', lambda w: pool.relink_media_asset(
+        w, 'm', '/lab/longer.mp4', identity={'duration_ms': 4000, 'width': 100, 'height': 100, 'has_video': True,
+                                            'audio_streams': [{'index': 0, 'codec_type': 'audio'}]})))
+    assert (page.saved()['audio_tracks'], page.saved()['video_tracks']) == before
+    assert page.saved()['media_pool'][0]['duration_ms'] == 4000
 
 
 def test_an_arriving_translation_leaves_locked_captions_alone(tmp_path):

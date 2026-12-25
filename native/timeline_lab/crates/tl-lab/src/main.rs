@@ -21,6 +21,8 @@ timeline-lab: property, state machine and differential tests for a timeline core
   rebuild  --seed S --scale X --scenario Y --length N [--core CORE] [--to FILE]
            make the starting project and all steps of a recorded sequence again
   report   DIR...                    totals of one or more runs as Markdown
+  boundaries [--core CORE] [--only COMMAND] [--out DIR]
+           every command by itself, on and beside every edge of a small project
   mutants  [--seed S] [--changes N]  put known defects into an echo of the model
            and count how long each stays unnoticed; fails when one is never found
   faults   [--seed S] [--histories N] [--defects yes]
@@ -152,6 +154,23 @@ fn act() -> Result<bool, String> {
             let to = a.get("to").map(String::from).unwrap_or(from.replace(".json", ".min.json"));
             write_file(Path::new(&to), &serde_json::to_vec_pretty(&small).unwrap()).map_err(|e| e.to_string())?;
             println!("{} steps, {} objects -> {to}", small.steps.len(), small.project.object_count());
+            Ok(true)
+        }
+        Some("boundaries") => {
+            let f = tl_lab::boundaries::examine(&mut *make_core(&core)?, a.get("only"));
+            print!("{}", tl_lab::boundaries::table(&f));
+            for c in &f.cases {
+                let x = c.failure.as_ref().unwrap();
+                println!("\n{}\n  field    {}\n  expected {}\n  actual   {}\n  steps    {}", x.signature, x.field, x.expected, x.actual, serde_json::to_string(&c.steps).unwrap().chars().take(600).collect::<String>());
+                if let Some(out) = a.get("out") {
+                    std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
+                    write_file(&Path::new(out).join(format!("{}.json", file_name(&x.signature))), &serde_json::to_vec_pretty(c).unwrap()).map_err(|e| e.to_string())?;
+                }
+            }
+            Ok(f.cases.is_empty())
+        }
+        Some("report") => {
+            print!("{}", tl_lab::report::report(&a.words[1..])?);
             Ok(true)
         }
         Some("mutants") => {

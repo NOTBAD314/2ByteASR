@@ -9,13 +9,22 @@ pub const NEAR: Ms = 4;
 /// `source(t) = (base + (t - t0) * num) / den`, exactly. Rounding happens only
 /// when a whole millisecond is asked for, so cutting a clip a hundred times
 /// can not move its frames.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Line {
     pub t0: Ms,
     pub base: i128,
     pub num: i128,
     pub den: i128,
 }
+
+/// The same line may be written from another point or with another denominator.
+impl PartialEq for Line {
+    fn eq(&self, o: &Line) -> bool {
+        self.num * o.den == o.num * self.den && (self.base + (o.t0 - self.t0) as i128 * self.num) * o.den == o.base * self.den
+    }
+}
+
+impl Eq for Line {}
 
 /// Nearest integer to n/d; a tie goes to the even neighbour.
 pub fn round_div(n: i128, d: i128) -> i128 {
@@ -93,6 +102,13 @@ impl Piece {
         self.rate_milli != 1000 && (at - self.src_in).min(self.src_out - at) <= NEAR
     }
 
+    /// Is what `[a, b)` takes out of the source so short that rounding decides
+    /// whether anything is left between the two cuts?
+    pub fn middle_is_uncertain(&self, a: Ms, b: Ms) -> bool {
+        let (a, b) = (a.max(self.start), b.min(self.end));
+        self.rate_milli != 1000 && a < b && self.source_at(b) - self.source_at(a) <= NEAR
+    }
+
     pub fn holds(&self, t: Ms) -> bool {
         self.start < t && t < self.end
     }
@@ -123,6 +139,9 @@ impl Piece {
     /// Inside the old edges the picture keeps its place; outside them the
     /// clip plays on at its own speed.
     pub fn trimmed(&self, start: Ms, end: Ms, limit: Ms) -> Option<Piece> {
+        if (start, end) == (self.start, self.end) {
+            return Some(self.clone());
+        }
         let r = self.rate_milli as i128;
         let room_before = (self.src_in as i128 * 1000 / r) as Ms;
         let room_after = ((limit - self.src_out).max(0) as i128 * 1000 / r) as Ms;
@@ -183,6 +202,14 @@ mod tests {
         assert_eq!(r, [-2, -2, 0, 0, 2, 2]);
         assert_eq!(round_div(7, 3), 2);
         assert_eq!(round_div(-7, 3), -2);
+    }
+
+    #[test]
+    fn a_line_is_the_same_from_any_point_and_with_any_denominator() {
+        let line = Line { t0: 10, base: 300, num: 3, den: 2 };
+        assert_eq!(line, Line { t0: 14, base: 624, num: 6, den: 4 });
+        assert_ne!(line, Line { t0: 14, base: 625, num: 6, den: 4 });
+        assert_ne!(line, Line { t0: 10, base: 300, num: 4, den: 2 });
     }
 
     #[test]

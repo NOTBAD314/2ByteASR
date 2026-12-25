@@ -121,13 +121,15 @@ pub struct Batch {
     pub stats: Stats,
 }
 
+/// Shorter where every change costs more: a core that carries its history in
+/// the project slows down with each step.
 pub fn default_length(scale: Scale) -> u64 {
     match scale {
         Scale::Tiny => 60,
         Scale::Small => 150,
-        Scale::Medium => 300,
-        Scale::Large => 200,
-        Scale::Huge => 60,
+        Scale::Medium => 80,
+        Scale::Large => 25,
+        Scale::Huge => 10,
     }
 }
 

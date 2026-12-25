@@ -233,7 +233,7 @@ impl Model {
         match command {
             Undo => if self.at == 0 { no(Nothing, "") } else { Ok(()) },
             Redo => if self.can_redo() { Ok(()) } else { no(Nothing, "") },
-            Checkout { node } if !self.nodes.contains_key(node) => no(NotFound, "no such state"),
+            Checkout { node } if !self.nodes.contains_key(node) => unpredicted("not the name of a state"),
             Checkout { node } => if *node == self.head() { no(Nothing, "") } else { Ok(()) },
             ClipboardCopy { selection } => media::capture(&self.state, selection, &self.locked_speakers).map(|_| ()),
             StartJob { .. } => Ok(()),
@@ -294,7 +294,7 @@ impl Model {
             Undo => self.at -= 1,
             Redo if self.at + 1 == self.stack.len() => return no(Nothing, "nothing to redo"),
             Redo => self.at += 1,
-            Checkout { node } if !self.nodes.contains_key(node) => return no(NotFound, "no such state"),
+            Checkout { node } if !self.nodes.contains_key(node) => return unpredicted("not the name of a state"),
             Checkout { node } if *node == self.head() => return no(Nothing, "already there"),
             Checkout { node } => self.push(*node),
             ClipboardCopy { selection } => {

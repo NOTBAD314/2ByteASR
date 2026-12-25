@@ -34,6 +34,7 @@ for name in ('HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'XDG_DATA_HOME', 
 WIRE = os.fdopen(os.dup(1), 'w', encoding='utf-8', buffering=1 << 20)
 os.dup2(2, 1)       # anything the application prints goes to stderr
 
+from PySide6.QtCore import QEvent                                                    # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget                                  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
@@ -259,11 +260,18 @@ class Core:
             if envelope['base_revision'] != self.revision:
                 raise Refused('stale', f'based on {envelope["base_revision"]}, now {self.revision}')
             sent = json.loads(json.dumps(command))
+            head = history.journal(self.page.project)['head']
             silent = self.perform(command.pop('op'), command)
+            if not silent and head == history.journal(self.page.project)['head'] and self.view() == self.last:
+                raise Refused('nothing', 'the application did not take it for an edit')
         except Refused as error:
             return self.shown(answer=dict(outcome='rejected', reject=dict(code=error.code, message=str(error))))
         except ValueError as error:       # how the application refuses an edit; anything else is a crash
             return self.shown(answer=dict(outcome='rejected', reject=dict(code='invalid', message=f'{type(error).__name__}: {error}'[:300])))
+        except KeyError as error:         # track_by_id and its like name what they did not find
+            if error.args[0] not in sent.values():
+                raise
+            return self.shown(answer=dict(outcome='rejected', reject=dict(code='not_found', message=f'no {error.args[0]}')))
         if not silent:
             self.revision += 1
             self.done[envelope['request_id']] = sent
@@ -298,14 +306,19 @@ class Core:
         if self.page is not None:
             self.page.undo_stack.clear()
             self.page.deleteLater()
+            # Without a running event loop nothing else would delete it.
+            APP.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.page = Page(project)
         self.done, self.jobs, self.clipboard = {}, {}, None
         self.sync_locks()
 
+    def view(self):
+        return contract_view(capture_manual_save(self.page, self.page.project, 0))
+
     def shown(self, **more):
         APP.processEvents()
-        saved = capture_manual_save(self.page, self.page.project, 0)
-        return dict(revision=self.revision, project=contract_view(saved), **more)
+        self.last = self.view()
+        return dict(revision=self.revision, project=self.last, **more)
 
     # ---- commands ----
 
@@ -363,6 +376,9 @@ class Core:
         elif op == 'split_clip':
             push(edit.clip_edit_command(project, a['track'], 'split', clip_id=a['clip'], time_ms=a['at'], **locks))
         elif op == 'split_audio':
+            # Production looks the clip up without a word for one that is gone (StopIteration).
+            if not any(c.id == a['clip'] for t in project.audio_tracks if t.id == a['track'] for c in t.clips):
+                raise Refused('not_found', 'no such sound on this lane')
             push(edit.split_audio_command(project, a['track'], a['clip'], a['at']))
         elif op == 'trim_clip':
             push(edit.clip_edit_command(project, a['track'], 'trim', clip_id=a['clip'], start=a['start'], end=a['end'], **locks))
@@ -389,8 +405,10 @@ class Core:
             self.set_rate(a['track'], a['clip'], a['rate_milli'])
         elif op == 'relink_asset':
             old = next((m for m in project.media_pool if m.asset_id == a['asset']), None)
-            if old is None or a['duration_ms'] <= 0:
-                raise Refused('not_found', 'no such asset, or a file without length')
+            if old is None:
+                raise Refused('not_found', 'no such asset')
+            if a['duration_ms'] <= 0:
+                raise Refused('range', 'a file without length')
             streams = [dict(index=0, codec_type='audio')] if old.audio_metadata.get('has_audio') else []
             identity = dict(duration_ms=a['duration_ms'], has_audio=bool(streams), audio_streams=streams, has_video=True, width=1920, height=1080)
             push(media_graph_command(project, '重新链接素材', lambda w: pool.relink_media_asset(

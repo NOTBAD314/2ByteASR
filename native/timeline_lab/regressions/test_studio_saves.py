@@ -364,11 +364,12 @@ def test_the_second_of_two_programs_is_told_and_loses_nothing(work):
 
 def overtaken(work, tmp_path):
     """Lets another program finish its save before each step of this one.
-    Returns the number of steps and those after which its save was nowhere."""
+    Returns the number of steps, those at which this program was not told, and
+    those after which the other save was nowhere."""
     second = core.Page(sp.load_project(work.path))
     second.type_text('c0', 'of the other program')
     other = sp.save_project_revision(capture_manual_save(second, second.project, 0), tmp_path / 'other.2byteproj')[0]
-    lost = []
+    untold, lost = [], []
     for step in range(1, 60):
         work.back()
         staged = work.folder.with_name('incoming')
@@ -382,19 +383,23 @@ def overtaken(work, tmp_path):
                 os._exit(3)
         code = in_child(run)
         if staged.exists():
-            return step - 1, lost
+            return step - 1, untold, lost
         assert code in (0, 3)
+        if code == 3:       # told that somebody else saved: then that save still is the project
+            assert text(work.path) == 'of the other program', f'step {step}'
+        else:
+            untold.append(step)
         if 'of the other program' not in (text(work.path), text(sp.project_backup_path(work.path))):
             lost.append(step)
 
 
 def test_another_program_that_saves_meanwhile_is_noticed_up_to_the_last_step(work, tmp_path):
-    steps, lost = overtaken(work, tmp_path)
-    assert steps >= 5 and len(lost) <= 1
+    steps, untold, _lost = overtaken(work, tmp_path)
+    assert steps >= 5 and len(untold) <= 1
 
 
 def test_another_program_that_saves_meanwhile_is_never_lost(work, tmp_path):
-    assert overtaken(work, tmp_path)[1] == []
+    assert overtaken(work, tmp_path)[2] == []
 
 
 def test_a_project_of_a_newer_version_is_refused_and_not_written_over(work):

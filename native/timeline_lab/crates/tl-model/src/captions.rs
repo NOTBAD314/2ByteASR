@@ -247,7 +247,8 @@ pub fn merge(s: &mut State, names: &[Id], locked: &BTreeSet<Id>) -> Res<()> {
     let decided = parts.iter().any(|c| c.cue.manual_translation || c.cleared);
     m.cue.manual_translation = decided && !m.cue.translation.is_empty();
     m.cleared = decided && m.cue.translation.is_empty();
-    m.estimated = parts.iter().any(|c| c.estimated.is_some() || !c.cue.translation.is_empty()).then(|| Estimated {
+    // Joined from nothing it is still a record: taking it away again may count as an edit.
+    m.estimated = Some(Estimated {
         from: parts.iter().map(|c| c.estimated.as_ref().map_or_else(|| bare(&c.cue.translation), |e| e.from.clone())).collect(),
         manual: decided || parts.iter().any(|c| c.estimated.as_ref().is_some_and(|e| e.manual)),
     });
