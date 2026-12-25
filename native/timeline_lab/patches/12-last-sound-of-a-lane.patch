@@ -1,4 +1,4 @@
-Subject: [PATCH 12/18] Drop an emptied default sound lane in the same step
+Subject: [PATCH 12/19] Drop an emptied default sound lane in the same step
 
 Removing the last clip with sound on a lane raised an IndexError after the edit
 had been applied.

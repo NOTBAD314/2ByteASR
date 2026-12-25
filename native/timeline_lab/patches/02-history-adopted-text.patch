@@ -1,4 +1,4 @@
-Subject: [PATCH 02/18] Make an adopted correction a step of the history
+Subject: [PATCH 02/19] Make an adopted correction a step of the history
 
 A correction adopted from the proofreading window could be undone but had no
 node in the history, so a later jump silently left it out.

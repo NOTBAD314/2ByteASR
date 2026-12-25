@@ -1,4 +1,4 @@
-Subject: [PATCH 10/18] Leave locked captions alone when results arrive
+Subject: [PATCH 10/19] Leave locked captions alone when results arrive
 
 Translations and corrections that arrived late were written into captions whose
 speaker had been locked in the meantime.

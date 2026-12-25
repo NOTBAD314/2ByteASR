@@ -1,4 +1,4 @@
-Subject: [PATCH 07/18] Refuse a file whose length would change a locked lane
+Subject: [PATCH 07/19] Refuse a file whose length would change a locked lane
 
 Replacing a file trimmed or extended clips on locked lanes. It is refused when,
 and only when, a clip on a locked lane would change.

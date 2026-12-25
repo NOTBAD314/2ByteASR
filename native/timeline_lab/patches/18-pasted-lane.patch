@@ -1,0 +1,25 @@
+Subject: [PATCH 18/19] Give a pasted sound lane no picture lane that has gone
+
+A sound lane that came back with a paste still named its former picture lane.
+When that lane had gone, the sound lane stayed behind after it was emptied.
+
+Defect 27 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/timeline/media_clipboard.py | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/twobyteasr/timeline/media_clipboard.py b/twobyteasr/timeline/media_clipboard.py
+index 929f579..2d6715f 100644
+--- a/twobyteasr/timeline/media_clipboard.py
++++ b/twobyteasr/timeline/media_clipboard.py
+@@ -102,6 +102,10 @@ def paste_command(project, data, at, *, target=None, page=None, locked=()):
+     video, audio = draft.video_tracks, draft.audio_tracks
+     _restore(video, data.videos)
+     _restore(audio, data.audios)
++    pictures, present = {t.id for t in video}, {t.id for t in project.audio_tracks}
++    for lane in audio:
++        if lane.id not in present and lane.linked_video_track_id not in pictures:
++            lane.linked_video_track_id = ''     # its picture lane has gone; the sound stands alone
+     for group in data.groups:
+         if (not any(g.video_track_id == group.video_track_id or g.audio_track_id == group.audio_track_id
+                     for g in draft.av_track_groups)

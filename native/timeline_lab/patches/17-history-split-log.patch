@@ -1,4 +1,4 @@
-Subject: [PATCH 17/18] Note the whole of a split in the history of a longer project
+Subject: [PATCH 17/19] Note the whole of a split in the history of a longer project
 
 From 64 captions on, dividing a translated caption left its line in the log of
 the translations out of the history step. Later steps that write to that log no

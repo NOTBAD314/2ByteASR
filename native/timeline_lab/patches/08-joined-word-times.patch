@@ -1,4 +1,4 @@
-Subject: [PATCH 08/18] Join word times in the order of the joined text
+Subject: [PATCH 08/19] Join word times in the order of the joined text
 
 Captions that had changed places were joined by time but their words by
 position; all word times were lost.

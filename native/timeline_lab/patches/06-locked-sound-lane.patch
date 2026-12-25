@@ -1,4 +1,4 @@
-Subject: [PATCH 06/18] Do not release sound on a locked sound lane
+Subject: [PATCH 06/19] Do not release sound on a locked sound lane
 
 Releasing the sound of a clip changed a locked sound lane.
 

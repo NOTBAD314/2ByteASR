@@ -1,4 +1,4 @@
-Subject: [PATCH 05/18] Paste nothing past the end of a shorter file
+Subject: [PATCH 05/19] Paste nothing past the end of a shorter file
 
 Clips copied before a file was replaced by a shorter one were pasted with their
 old source range.

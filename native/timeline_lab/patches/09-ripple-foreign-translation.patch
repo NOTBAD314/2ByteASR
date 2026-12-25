@@ -1,4 +1,4 @@
-Subject: [PATCH 09/18] Give nobody the translation of a removed caption
+Subject: [PATCH 09/19] Give nobody the translation of a removed caption
 
 A caption cut in two by a ripple edit could get the translation of a caption the
 same edit had removed.

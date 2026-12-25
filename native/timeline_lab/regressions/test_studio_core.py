@@ -562,6 +562,23 @@ def test_paste_does_not_go_past_the_end_of_a_replaced_file(tmp_path):
     assert max(c['source_out_ms'] for t in page.saved()['video_tracks'] for c in t['clips'] if c['asset_id'] == 'n') <= 500
 
 
+def test_a_sound_lane_that_came_back_with_a_paste_goes_when_it_is_emptied_again(tmp_path):
+    """The lane still named a picture lane that had gone meanwhile."""
+    p = project(clips=[(0, 4000)])
+    p.video_tracks.append(sp.VideoTrack('V2', 'V2', [sp.VideoClip('upper', 'm', 0, 1000, 0, 1000)], z_index=1))
+    p.validate()
+    page = opened(p, tmp_path)
+    page.undo_stack.push(media_graph_command(page.project, '分离音频', lambda w: pool.detach_clip_audio(w, 'V2', 'upper')))
+    sound, = page.project.audio_tracks[1].clips
+    board = media_clipboard.capture(page.project, ClipSelection(audio_ids={sound.id}), set())
+    page.undo_stack.push(delete_selection_command(page.project, ClipSelection({'upper'}, audio_ids={sound.id})))
+    assert [t.id for t in page.project.audio_tracks] == ['A1']
+    page.undo_stack.push(media_clipboard.paste_command(page.project, board, 5000, locked=set()))
+    lane = page.project.audio_tracks[1]
+    page.undo_stack.push(delete_selection_command(page.project, ClipSelection(audio_ids={lane.clips[0].id})))
+    assert [t.id for t in page.project.audio_tracks] == ['A1']
+
+
 # ---- locks ----
 
 def test_detaching_sound_leaves_a_locked_sound_lane_alone(tmp_path):

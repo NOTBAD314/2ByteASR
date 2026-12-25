@@ -1,4 +1,4 @@
-Subject: [PATCH 18/18] Measure cuts and trims at another speed from the unrounded line
+Subject: [PATCH 19/19] Measure cuts and trims at another speed from the unrounded line
 
 Every cut and every pull of an edge at another speed than 1x started from the
 last rounded source time, so the picture moved by 1-3 ms after a few edits. A
