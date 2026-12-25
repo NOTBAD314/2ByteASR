@@ -1,4 +1,4 @@
-Subject: [PATCH 01/19] Record the picture lanes as the commit leaves them
+Subject: [PATCH 01/20] Record the picture lanes as the commit leaves them
 
 The history step was written before the commit sorted the clips of a lane and
 numbered the lanes again. After a clip had been moved past another one, or a

@@ -1,4 +1,4 @@
-Subject: [PATCH 15/19] Unlock an empty sound lane of silent pictures
+Subject: [PATCH 15/20] Unlock an empty sound lane of silent pictures
 
 Unlocking the lane raised StopIteration, because the lane was taken away before
 the step was written.

@@ -1,4 +1,4 @@
-Subject: [PATCH 14/19] Keep a sound lane that has volume keys
+Subject: [PATCH 14/20] Keep a sound lane that has volume keys
 
 A lane with volume keys went away with its last sound or picture, keys and all,
 or lost its place after a jump in the history.

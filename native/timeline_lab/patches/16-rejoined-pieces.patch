@@ -1,4 +1,4 @@
-Subject: [PATCH 16/19] Give back a whole translation with the last piece only
+Subject: [PATCH 16/20] Give back a whole translation with the last piece only
 
 Joining two of three pieces brought the whole translation back when the third
 piece held nothing but punctuation, so its end was shown twice. The joined text

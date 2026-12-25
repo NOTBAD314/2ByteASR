@@ -57,7 +57,7 @@
 | 合併字幕 | 依時間順序接合；以空格分詞的語言之間補一個空格 | `timeline/studio_commands.py:968`、`:1701` |
 | 改字幕時間 | 至少 50 毫秒 | `timeline/studio_commands.py:2231` |
 | 字幕遇到波紋 | 只有完全在移除區間外的字留下；一個字都不剩時文字保留一次、不帶逐字時間 | `timeline/studio_caption_timeline.py:463` |
-| 手動譯文 | 每行去頭尾空白、去空行；空字串＝清除 | `subtitle_rules/subtitle_translation.py:949` |
+| 手動譯文 | 每行去頭尾空白、去空行；空字串＝清除。清除是人的決定：拆分、合併、波紋切斷後都保留，機器譯文不再填入（1.3.3 在拆分時漏掉，見缺陷 28） | `subtitle_rules/subtitle_translation.py:949` |
 | 背景結果 | 只寫入當初要求、內容未變、未鎖定、沒有人手動改過的字幕；翻譯連前後各三句都要未變；AI 剪輯提案要求整個工程未變 | `subtitle_rules/subtitle_translation.py:2709`、`studio/text_edit_submission.py:23` |
 | 復原 | 最多 500 步；重開後復原堆疊清空，歷史分支保留 | `studio/studio_ui.py:828` |
 | 跳到歷史節點 | 任何分支上的任何節點都能到達，本身是可復原的一步 | `studio/history_drawer_ui.py:407` |

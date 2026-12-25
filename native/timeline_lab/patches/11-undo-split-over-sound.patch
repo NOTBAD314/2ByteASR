@@ -1,4 +1,4 @@
-Subject: [PATCH 11/19] Split overlapping sound the general way
+Subject: [PATCH 11/20] Split overlapping sound the general way
 
 The fast razor put the halves back by position. With other sound starting or
 overlapping at the cut, undo failed and left the cut in the project.

@@ -669,6 +669,27 @@ def test_a_ripple_cut_never_gives_a_caption_the_translation_of_another_in_a_long
     assert not any((saved['generation_metadata'].get('translations') or {}).get(c['id']) for c in saved['cues'])
 
 
+@pytest.mark.parametrize('others', [0, 80])
+def test_a_translation_a_person_took_away_stays_away_in_both_halves(tmp_path, others):
+    """A cut through the caption and a join keep that decision; dividing it lost it for the second half."""
+    page = opened(project(['甲乙丙丁'] + ['戊己'] * others, clips=[(0, 200000)]), tmp_path)
+    assert set_manual_translation(page, 'c0', 'first')
+    assert set_manual_translation(page, 'c0', '')
+    page.undo_stack.push(commands.split_cue_command(page.project, 'c0', 600, '甲乙', '丙丁'))
+    halves = [c.id for c in page.project.cues][:2]
+    texts = dict(zip(halves, ('甲乙', '丙丁')))
+    source = st.translation_source(page.project)
+    result = st.TranslationResult(source.target_at_start, 'lab', 'lab', project_instance=source.project_instance,
+                                  project_id=source.project_id, content_revisions=dict(source.content_revisions),
+                                  revisions=dict(source.revisions), baseline_records=dict(source.records),
+                                  target_at_start=source.target_at_start, requested=tuple(halves), sources=texts)
+    for key, text in texts.items():
+        result.translations[key] = st.TranslatedItem(key, 'machine', text, st.source_sha(text), '')
+    st.apply_translation_result(page.project, result)
+    view = page.saved()['generation_metadata'].get('translations') or {}
+    assert [view.get(key) or '' for key in halves] == ['', '']
+
+
 def test_joining_two_of_three_pieces_repeats_no_translation(tmp_path):
     page = opened(project(['甲乙丙丁。']), tmp_path)
     translate(page, 'c0', 'one two. three')

@@ -1,4 +1,4 @@
-Subject: [PATCH 18/19] Give a pasted sound lane no picture lane that has gone
+Subject: [PATCH 18/20] Give a pasted sound lane no picture lane that has gone
 
 A sound lane that came back with a paste still named its former picture lane.
 When that lane had gone, the sound lane stayed behind after it was emptied.
