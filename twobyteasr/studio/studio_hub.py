@@ -75,7 +75,7 @@ from ..i18n import bind_text
 # Decoded library covers are cached by bytes, not count: a card view and a
 # list view of ~120 projects need two sizes each, which thrashed a 128-entry
 # cache on every view switch (2026-10-12).
-from ..projects.project_paths import _INTERNAL_PROJECT_DIRS, _internal_project_snapshot
+from ..projects.project_paths import FilePresence, _INTERNAL_PROJECT_DIRS, _internal_project_snapshot
 
 _COVER_CACHE_BYTES = 64 * 1024 * 1024
 _COVER_CACHE_ENTRIES = 600
@@ -264,6 +264,7 @@ class StudioHubMixin:
     def _check_library_presence(records) -> dict[str, tuple[bool, bool | None]]:
         """(project file present, source media present or None) per record path."""
         presence: dict[str, tuple[bool, bool | None]] = {}
+        present = FilePresence()
         if not isinstance(records, list):
             return presence
         for record in records:
@@ -274,11 +275,11 @@ class StudioHubMixin:
                 continue
             media = str(record.get("source_media") or "").strip()
             try:
-                project_present = Path(path).is_file()
+                project_present = present(Path(path))
             except OSError:
                 project_present = False
             try:
-                media_present = Path(media).is_file() if media else None
+                media_present = present(Path(media)) if media else None
             except OSError:
                 media_present = False
             presence[path] = (project_present, media_present)
@@ -992,7 +993,8 @@ class StudioHubMixin:
 
     def _show_recent_project_details(self, target: str) -> None:
         path = Path(str(target)).expanduser()
-        records = [item for item in self._project_library_records() if str(item.get("path", "")) == str(path)]
+        scanned = getattr(self, "_hub_library_records", None)       # no file is read on the GUI thread
+        records = [item for item in (scanned or self._project_library_records()) if str(item.get("path", "")) == str(path)]
         record = records[0] if records else {"name": path.stem, "path": str(path)}
         count = int(record.get("cue_count", 0) or 0)
         duration = max(0, int(record.get("duration_ms", 0) or 0))
@@ -1101,13 +1103,16 @@ class StudioHubMixin:
         for recent_index, item in enumerate(recent):
             path = str(item.get("path", ""))
             project_path = Path(path).expanduser() if path else None
-            if project_path is not None and internal_snapshot(project_path):
+            # recent_project_records() found it gone: its drive is not asked again and again.
+            gone = item.get("status") == "工程文件已移动"
+            if project_path is not None and (_internal_project_snapshot(project_path, library_root) if gone
+                                             else internal_snapshot(project_path)):
                 continue
-            resolved = str(project_path.resolve()) if project_path and project_path.exists() else path
+            resolved = str(project_path.resolve()) if project_path and not gone and project_path.exists() else path
             if path and resolved not in seen:
                 record = dict(item)
                 record["path"] = resolved
-                if project_path.is_file():
+                if not gone and project_path.is_file():
                     try:
                         enrich(record, project_path)
                     except (OSError, ValueError, TypeError):
@@ -1410,6 +1415,10 @@ class StudioHubMixin:
             payload["recent_projects_cleared"] = True
 
         update_settings(path, mutate)
+        from ..projects.studio_project import forget_outside_index_entries
+        # A scan that began before this must not write the old entries back.
+        self._hub_scan_generation = int(getattr(self, "_hub_scan_generation", 0)) + 1
+        forget_outside_index_entries()
         self._refresh_studio_empty_state()
 
     def _set_library_manage_mode(self, enabled: bool) -> None:
@@ -1529,16 +1538,16 @@ class StudioHubMixin:
                 for key in stale:
                     index.pop(key, None)
                 save_library_index(index)
-        # 同步重算（索引命中时 <100ms），立即得到删除后的正确列表。
-        try:
-            self._hub_library_records = self._project_library_records()
-        except (OSError, ValueError, TypeError):
-            records = getattr(self, "_hub_library_records", None)
-            if records:
-                self._hub_library_records = [
-                    record for record in records
-                    if _normalized(str(record.get("path", ""))) not in wanted
-                ]
+        # 立即从内存列表拿掉；不在界面线程重扫（清单里可能有很多离线路径），
+        # 之后的后台扫描再核对。仍在工程库文件夹里的工程照旧列出。
+        library = _normalized(project_library_root()).rstrip("\\/") + os.sep
+        records = getattr(self, "_hub_library_records", None)
+        if records:
+            self._hub_library_records = [
+                record for record in records
+                if (key := _normalized(str(record.get("path", "")))) not in wanted
+                or (key.startswith(library) and os.path.isfile(str(record.get("path", ""))))
+            ]
 
     def _delete_selected_library_projects(self) -> None:
         selected = set(getattr(self, "_library_selected_paths", None) or ())

@@ -33,15 +33,37 @@ _INTERNAL_PROJECT_DIRS = {
 
 
 def _internal_project_snapshot(path: Path, library_root: Path) -> bool:
-    """Autosave/backup/recovery copies inside the library are not projects."""
-    try:
-        parts = path.relative_to(library_root).parts if path.is_relative_to(library_root) else path.parts
-    except ValueError:
-        parts = path.parts
+    """Autosave/backup/recovery copies inside the library are not projects.
+
+    Folder names count only below the library root: a project the user keeps in
+    ``D:\\Backup`` is a project. Copies the app writes next to an outside project
+    are known by their file names.
+    """
+    parts = path.relative_to(library_root).parts if path.is_relative_to(library_root) else ()
     lowered_parts = {part.lower() for part in parts}
     name = path.name.lower()
     return bool(
         lowered_parts & _INTERNAL_PROJECT_DIRS
         or any(marker in name for marker in (".previous", ".autosave", ".backup", ".recovery", ".checkpoint", ".tmp"))
-        or re.fullmatch(r"[0-9a-f]{24,64}\.2byteproj", name)
+        or re.fullmatch(r"[0-9a-f]{24,64}(\.[0-9a-z]+)?\.2byteproj", name)
     )
+
+
+class FilePresence:
+    """``is_file()`` for a list of paths; an offline drive or share is asked once, not once per file."""
+
+    def __init__(self):
+        self._offline = {}
+
+    def __call__(self, path) -> bool:
+        anchor = path.anchor
+        if self._offline.get(anchor):
+            return False
+        if path.is_file():
+            return True
+        if anchor and anchor not in self._offline:
+            try:
+                self._offline[anchor] = not type(path)(anchor).is_dir()
+            except OSError:
+                self._offline[anchor] = False      # it answered: no right to read the root
+        return False

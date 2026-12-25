@@ -1716,6 +1716,49 @@ def canonical_project_path(media_path: str | os.PathLike[str]) -> Path:
     return internal_project_path(project_library_root(), os.path.normcase(str(media.resolve())), kind='media')
 
 
+def trim_recent_projects(records: list, limit: int) -> list:
+    """The recent list with at most ``limit`` ordinary entries, in the same order.
+
+    The library folder is scanned, so its projects may leave this list. Nothing
+    else remembers a project kept outside it: those stay until the user removes
+    them, and so do pinned ones. Neither uses up the limit. No project path is
+    looked up on disk (it may be on an offline drive).
+    """
+    if len(records) <= limit:
+        return list(records)
+    def key(path):
+        return os.path.normcase(str(path)).rstrip("\\/") + os.sep
+    try:
+        root = project_library_root()
+        roots = (key(os.path.abspath(root)), key(os.path.realpath(root)))
+    except OSError:
+        return list(records)       # where the library is cannot be told now: drop nothing
+    kept, ordinary = [], 0
+    for item in records:
+        pinned = isinstance(item, dict) and bool(item.get("pinned"))
+        path = str(item.get("path", "") if isinstance(item, dict) else item)
+        if not pinned and (not path or os.path.normcase(os.path.abspath(path)).startswith(roots)):
+            ordinary += 1
+            if ordinary > limit:
+                continue
+        kept.append(item)
+    return kept
+
+
+def forget_outside_index_entries() -> None:
+    """After the user cleared the recent list: the index must not bring outside projects back.
+
+    A damaged index reads as empty here and is left as it is.
+    """
+    with _LIBRARY_INDEX_LOCK:
+        index = load_library_index()
+        outside = trim_recent_projects(list(index), 0)
+        if outside:
+            for path in outside:
+                index.pop(path, None)
+            save_library_index(index)
+
+
 def register_recent_project(
     path: str | os.PathLike[str],
     *,
@@ -1731,6 +1774,8 @@ def register_recent_project(
 
     def mutate(payload):
         records = payload.get("recent_projects", []) if isinstance(payload, dict) else []
+        pinned = any(isinstance(item, dict) and item.get("pinned") and str(item.get("path", "")) == str(target)
+                     for item in records)
         records = [item for item in records if isinstance(item, dict) and str(item.get("path", "")) != str(target)]
         record = {
             "path": str(target),
@@ -1740,13 +1785,15 @@ def register_recent_project(
         }
         if name_origin:
             record["name_origin"] = dict(name_origin)
+        if pinned:
+            record["pinned"] = True
         # 2026-12-08: the cover written with the project is in the index from the
         # start, so the library and Home show it without a later backfill.
         cover = target.parent / "preview" / "project-cover.jpg"
         if cover.is_file():
             record["cover_path"] = str(cover)
         records.insert(0, record)
-        payload["recent_projects"] = records[:18]
+        payload["recent_projects"] = trim_recent_projects(records, 18)
 
     update_settings(settings, mutate, required=False)
 
@@ -1776,7 +1823,7 @@ def adopt_recent_project_result(original: str | os.PathLike[str], result: str | 
         if cover.is_file():
             kept["cover_path"] = str(cover)
         others = [item for item in records if item is not kept and item is not dropped]
-        payload["recent_projects"] = [kept, *others][:18]
+        payload["recent_projects"] = trim_recent_projects([kept, *others], 18)
 
     update_settings(settings, mutate, required=False)
 

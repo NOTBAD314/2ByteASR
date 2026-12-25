@@ -37,6 +37,7 @@ def library_recents(limit=12):
     from ..projects.studio_project import load_library_index, project_library_root
 
     root = project_library_root()
+    resolved_root = root.resolve()          # index paths are resolved, the setting may not be
     candidates = {Path(key) for key in load_library_index() if Path(key).is_absolute()}
     for folder, dirs, names in os.walk(root):
         dirs[:] = [d for d in dirs if d.casefold() not in _INTERNAL_PROJECT_DIRS]
@@ -44,7 +45,7 @@ def library_recents(limit=12):
     stamps = []
     for path in candidates:
         if path.suffix.lower() != ".2byteproj" or _internal_project_snapshot(
-                path, root if path.is_relative_to(root) else path.parent.parent):
+                path, root if path.is_relative_to(root) else resolved_root):
             continue
         try:
             if path.is_file():

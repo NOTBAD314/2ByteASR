@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 import traceback
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox, QToolTip
 
 from ..i18n import current_language, translate, tr, user_text
 from .project_display_name import display_project_name
+from .project_paths import FilePresence
 from ..caption_style.studio_fonts import missing_project_fonts
 from ..system.processes import run_hidden_subprocess
 from ..studio.studio_helpers import media_relink_warning, probe_media_identity
@@ -230,6 +232,11 @@ class StudioProjectController:
             recent = payload.get("recent_projects", []) if isinstance(payload, dict) else []
         except (OSError, ValueError, TypeError):
             recent = []
+        # The GUI thread (command palette) uses what the last library check found: the list
+        # holds every project outside the library, and an offline drive answers slowly.
+        on_gui = threading.current_thread() is threading.main_thread()
+        known = getattr(self.page, "_library_presence", None) or {}
+        present = FilePresence()
         records: list[dict[str, object]] = []
         for item in recent:
             record = dict(item) if isinstance(item, dict) else {"path": str(item)}
@@ -239,7 +246,7 @@ class StudioProjectController:
             record.setdefault("modified", "")
             record.setdefault("cue_count", 0)
             record.setdefault("cover_path", "")
-            if not path.is_file():
+            if not (known.get(str(path), (True,))[0] if on_gui else present(path)):
                 record["status"] = "工程文件已移动"
             else:
                 record.setdefault("status", "可打开")
@@ -300,7 +307,8 @@ class StudioProjectController:
                 if str(item_path) != resolved:
                     retained.append(item)
             retained.sort(key=lambda item: not bool(item.get("pinned", False)) if isinstance(item, dict) else True)
-            payload["recent_projects"] = [current] + retained[:9]
+            from .studio_project import trim_recent_projects
+            payload["recent_projects"] = trim_recent_projects([current] + retained, 10)
             return current
 
         current = update_settings(settings_path, mutate, required=False)

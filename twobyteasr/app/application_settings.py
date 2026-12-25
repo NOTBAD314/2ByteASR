@@ -164,6 +164,8 @@ def clear_recent_project_metadata() -> None:
         payload["recent_projects_cleared"] = True
 
     _write_settings_json(mutate)
+    from ..projects.studio_project import forget_outside_index_entries
+    forget_outside_index_entries()
 
 
 def save_hub_preferences(
