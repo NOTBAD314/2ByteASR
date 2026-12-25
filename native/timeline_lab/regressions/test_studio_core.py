@@ -270,6 +270,23 @@ def test_history_opens_at_an_undone_translation_of_joined_captions(tmp_path):
     assert page.saved()['generation_metadata']['translations']['c0'] == 'both'
 
 
+def test_history_opens_at_a_translation_of_a_piece_whose_translation_was_empty(tmp_path):
+    """Copying a divided caption writes an empty text for the half without translation; undoing a typed one leaves none at all."""
+    page = opened(project(['第一句原文']), tmp_path)
+    assert set_manual_translation(page, 'c0', 'first')
+    page.undo_stack.push(commands.split_cue_command(page.project, 'c0', 700, '第一句', '原文'))
+    page.undo_stack.push(copy_selection_command(page.project, ClipSelection(cue_ids={c.id for c in page.project.cues}), 8000))
+    right = page.project.cues[-1].id
+    assert page.saved()['generation_metadata']['translations'][right] == ''
+    assert set_manual_translation(page, right, 'second')
+    typed = page.head
+    page.undo_stack.push(copy_selection_command(page.project, ClipSelection({'v0'}), 20000))
+    page.undo_stack.undo()
+    page.undo_stack.undo()
+    assert page.undo_stack.checkout(typed)
+    assert page.saved()['generation_metadata']['translations'][right] == 'second'
+
+
 def test_copying_beside_a_locked_lane_with_two_sounds_starting_together(tmp_path):
     p = project(clips=[(0, 4000)])
     p.audio_tracks.append(sp.AudioTrack('A8', 'A8', [sp.AudioClip('z', 'm', 0, 1000, 500, 1500), sp.AudioClip('a', 'm', 0, 2000, 500, 2500)]))

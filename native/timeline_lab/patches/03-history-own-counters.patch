@@ -7,14 +7,14 @@ of it and refused to go back or forth.
 
 Defect 2, 14, 15 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
 ---
- twobyteasr/studio/history_drawer_ui.py | 65 ++++++++++++++++++++++++++++++----
- 1 file changed, 58 insertions(+), 7 deletions(-)
+ twobyteasr/studio/history_drawer_ui.py | 69 ++++++++++++++++++++++++++++++----
+ 1 file changed, 62 insertions(+), 7 deletions(-)
 
 diff --git a/twobyteasr/studio/history_drawer_ui.py b/twobyteasr/studio/history_drawer_ui.py
-index cb6137f..7ac7947 100644
+index cb6137f..ce51b03 100644
 --- a/twobyteasr/studio/history_drawer_ui.py
 +++ b/twobyteasr/studio/history_drawer_ui.py
-@@ -14,7 +14,7 @@ from ..projects.document_read import FieldDirectory, read_cues, read_fields, rea
+@@ -14,9 +14,10 @@ from ..projects.document_read import FieldDirectory, read_cues, read_fields, rea
  from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
                                       joined, plain_graph, same_graph)
  from ..projects.save_ownership import access
@@ -22,8 +22,11 @@ index cb6137f..7ac7947 100644
 +from ..projects.studio_project import SPEAKER_NAME_STYLE_FIELDS, SubtitleProject, borrowed_record
  from ..projects.studio_revisions import EDIT_JOURNAL_KEY
  from ..projects.studio_runtime_state import CUE_DOMAINS, MEDIA_DOMAINS, SEQUENCE_DOMAINS, DirtyDomain, state_for
++from ..subtitle_rules.subtitle_translation import RENDER_KEY
  from ..timeline.studio_edit_sequence import EditSequence, replace_runtime_sequence, sequence_of
-@@ -119,6 +119,40 @@ def _ancestors(graph, node):
+ 
+ KEY = EDIT_JOURNAL_KEY
+@@ -119,6 +120,42 @@ def _ancestors(graph, node):
      yield ROOT
  
  
@@ -48,6 +51,8 @@ index cb6137f..7ac7947 100644
 +    ``appearance_generation`` only ever counts up, undo included; opening a
 +    project notes the first observed context of a translation that has none."""
 +    if isinstance(value, dict):
++        if isinstance(value.get(RENDER_KEY), dict):     # no text and no entry show the same
++            value = {**value, RENDER_KEY: {key: text for key, text in value[RENDER_KEY].items() if text != ''}}
 +        skipped = {'appearance_generation'} | {key for key, part in value.items() if not _told(key, [part])}
 +        if value.get('source_context_basis') == FIRST_OBSERVED:
 +            skipped.update(CONTEXT_FIELDS)
@@ -64,7 +69,7 @@ index cb6137f..7ac7947 100644
  def _replay(data, record, reverse):
      path, old, new, *splice = record
      if reverse:
-@@ -127,7 +161,15 @@ def _replay(data, record, reverse):
+@@ -127,7 +164,15 @@ def _replay(data, record, reverse):
          raise ValueError('无效的历史字段')
      parent = data
      for part in path[:-1]:
@@ -80,7 +85,7 @@ index cb6137f..7ac7947 100644
      key = path[-1]
      if splice==['speaker_fields_v1'] and path==['cues']:
          if len(old)!=len(new):raise ValueError('无效的说话人历史')
-@@ -147,18 +189,23 @@ def _replay(data, record, reverse):
+@@ -147,18 +192,24 @@ def _replay(data, record, reverse):
          return
      if splice:
          start = splice[0]
@@ -99,6 +104,7 @@ index cb6137f..7ac7947 100644
 +        now = [parent[key]] if not isinstance(parent, dict) or key in parent else []
 +        # No context at all is what the project held before it was first observed.
 +        own = key in CONTEXT_FIELDS and parent.get('source_context_basis', FIRST_OBSERVED) == FIRST_OBSERVED
++        own = own or path[:-1] == ['generation_metadata', RENDER_KEY] and (now or ['']) == (old or [''])
 +        if not own and not noted and not _same(_told(key, now), _told(key, old)):
              raise ValueError('字段已在历史之外改变，未覆盖当前内容')
          if new:
@@ -109,7 +115,7 @@ index cb6137f..7ac7947 100644
  
  
  def _prepare(project, graph, source, target):
-@@ -170,7 +217,11 @@ def _prepare(project, graph, source, target):
+@@ -170,7 +221,11 @@ def _prepare(project, graph, source, target):
      data = {}
      for node, reverse in route:
          changes = list(graph['nodes'][node]['delta'])
