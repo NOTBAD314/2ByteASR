@@ -150,7 +150,17 @@ fn act() -> Result<bool, String> {
         Some("shorten") => {
             let from = a.words.get(1).ok_or("which file?")?;
             let name = Path::new(from).file_name().unwrap().to_string_lossy().into_owned();
-            let small = shorten(&mut *make_core(&core)?, &load(from)?, &name, Duration::from_secs(a.number("seconds", 300)?));
+            let (mut core, mut case) = (make_core(&core)?, load(from)?);
+            // What fails first may have changed since the case was saved, with the core.
+            let Some(now) = replay(&mut *core, &case.project, &case.steps).failure else {
+                println!("holds    {from}: nothing to shorten");
+                return Ok(true);
+            };
+            if case.failure.as_ref().is_none_or(|f| f.signature != now.signature) {
+                println!("fails with {} now", now.signature);
+                case.failure = Some(now);
+            }
+            let small = shorten(&mut *core, &case, &name, Duration::from_secs(a.number("seconds", 300)?));
             let to = a.get("to").map(String::from).unwrap_or(from.replace(".json", ".min.json"));
             write_file(Path::new(&to), &serde_json::to_vec_pretty(&small).unwrap()).map_err(|e| e.to_string())?;
             println!("{} steps, {} objects -> {to}", small.steps.len(), small.project.object_count());
