@@ -323,6 +323,29 @@ def test_what_the_rules_cannot_read_is_said_and_not_called_fine(panel):
     assert '看不太懂' in read(page).note.text()
 
 
+def test_a_reminder_does_not_hide_that_the_rest_was_not_understood(panel):
+    page = panel('b-shooter')                       # the rules read few of its lines, and still find a joke
+    page.mark('哈哈哈哈哈哈', page.project.cues[0].text)       # the second one is still to be cut after 「保留」
+    box = read(page)
+    assert box.rows and '看不太懂' in box.note.text() and '可能是错的' in box.note.text()
+    assert box.note.y() < box.row_widgets[0].mapTo(box, box.row_widgets[0].rect().topLeft()).y(), '先说看不懂，再列提醒'
+    box.row_widgets[0].keep.click()
+    assert not box.rows and '看不太懂' in box.note.text()
+
+
+def test_reminders_in_a_mostly_foreign_film_say_what_was_checked(panel):
+    source = stream('demo-evening').source
+    after = source.duration_ms
+    foreign = [StudioCue(f'f{at}', after + at * 2000, after + at * 2000 + 1500, 'もう一回やってみましょう') for at in range(len(source.cues) + 20)]
+    project = SubtitleProject(media=StudioMedia(path='v.mp4', duration_ms=after + 2000 * len(foreign)),
+                              cues=[*(StudioCue(cue.id, cue.start_ms, cue.end_ms, cue.text, 'S01') for cue in source.cues), *foreign])
+    project.validate()
+    page = panel(project=project)
+    page.mark(DARE)
+    box = read(page)
+    assert [row.kind for row in box.rows] == ['goal'] and '不是中文' in box.note.text() and '只看了中文' in box.note.text()
+
+
 def test_nobody_looking_means_no_reading_and_opening_the_panel_reads(panel, monkeypatch):
     calls = []
     real = guard.read

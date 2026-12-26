@@ -93,6 +93,10 @@ class CutReminders(QWidget):
         self.keep_all.clicked.connect(lambda: self.keep_requested.emit([cue_id for row in self.rows for cue_id in row.cue_ids]))
         head.addWidget(self.keep_all)
         column.addWidget(self.head)
+        self.note = QLabel()                 # before the rows: how far they can be trusted
+        self.note.setObjectName('roughCutSeamText')
+        self.note.setWordWrap(True)
+        column.addWidget(self.note)
         self.list = QVBoxLayout()
         self.list.setSpacing(4)
         column.addLayout(self.list)
@@ -101,10 +105,6 @@ class CutReminders(QWidget):
         self.more.setCursor(Qt.CursorShape.PointingHandCursor)
         self.more.clicked.connect(self._show_all)
         column.addWidget(self.more, 0, Qt.AlignmentFlag.AlignLeft)
-        self.note = QLabel()
-        self.note.setObjectName('roughCutSeamText')
-        self.note.setWordWrap(True)
-        column.addWidget(self.note)
         self.hide()
 
     # ------------------------------------------------------------------ when to look
@@ -154,12 +154,14 @@ class CutReminders(QWidget):
     # ------------------------------------------------------------------ what is shown
     def _look(self, captions):
         rows = guard.reminders(self._result, captions.marked(self._project))
-        if rows:
-            note = tr('按规则看出来的，可能漏掉或看错。只提醒，不会自动改。')
-        elif not guard.readable(self._result):
-            note = tr('字幕多数不是中文，没有检查有没有剪断目标和笑点。')
+        if not guard.readable(self._result):
+            note = (tr('字幕多数不是中文，只看了中文的部分。剪之前请自己看一遍。') if rows
+                    else tr('字幕多数不是中文，没有检查有没有剪断目标和笑点。'))
         elif guard.poorly_read(self._result):
-            note = tr('规则看不太懂这些字幕，没法提醒，剪之前请自己看一遍。')
+            note = (tr('规则看不太懂这些字幕：下面的可能是错的，也会漏掉很多。剪之前请自己看一遍。') if rows
+                    else tr('规则看不太懂这些字幕，没法提醒，剪之前请自己看一遍。'))
+        elif rows:
+            note = tr('按规则看出来的，可能漏掉或看错。只提醒，不会自动改。')
         else:
             note = tr('没有发现剪断的目标或笑点。只按规则看，可能漏掉。')
         self._fill(rows, note)

@@ -16183,5 +16183,7 @@
   "和 {time} 是同一个笑点，拆开就不好笑了": "Part of the same joke as {time}; split up, it is not funny",
   "{time} 又提到这个梗，这里是它的出处": "{time} refers back to this joke; this is where it comes from",
   "{time} 的回答会留下，问题却剪掉了": "The answer at {time} stays, but this question is cut",
-  "{time} 的问题会留下，回答却剪掉了": "The question at {time} stays, but this answer is cut"
+  "{time} 的问题会留下，回答却剪掉了": "The question at {time} stays, but this answer is cut",
+  "字幕多数不是中文，只看了中文的部分。剪之前请自己看一遍。": "Most captions are not Chinese; only the Chinese ones were checked. Look through the cuts yourself first.",
+  "规则看不太懂这些字幕：下面的可能是错的，也会漏掉很多。剪之前请自己看一遍。": "The rules do not understand most of these captions: what is listed here may be wrong, and much is missed. Look through the cuts yourself first."
 }
