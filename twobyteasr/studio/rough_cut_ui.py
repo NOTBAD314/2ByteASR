@@ -681,7 +681,7 @@ class RoughCutControlBar(QWidget):
 
     def _check_marks(self, cutting: bool) -> None:
         """Look for marks that should be reconsidered, while there is something to cut and somebody to see it."""
-        self.reminders.setEnabled(not self._busy)
+        self.reminders.rest(self._busy)
         self.reminders.refresh(self._project if cutting and self.isVisible() else None)
 
     def _reminders_changed(self, count: int) -> None:
