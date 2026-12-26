@@ -68,4 +68,4 @@ cd research/media_timing_lab && python -m pytest -q tests
 python -m mtlab product --python 產品的Python --only aligned
 ```
 
-第一個指令只會加入這個資料夾。測試預期 68 個全部通過；第三個指令在修好之前預期不通過。
+第一個指令只會加入這個資料夾。測試預期 88 個全部通過；第三個指令在修好之前預期不通過。
