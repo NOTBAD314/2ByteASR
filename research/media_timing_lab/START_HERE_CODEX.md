@@ -2,7 +2,7 @@
 
 | 項目 | 內容 |
 |---|---|
-| 分支 | `claude/media-timing-laboratory`（@@PR@@，未合併） |
+| 分支 | `claude/media-timing-laboratory`（草稿 PR [NOTBAD314/2ByteASR#37](https://github.com/NOTBAD314/2ByteASR/pull/37)，未合併） |
 | 基準提交 | `0abb160`（main，1.3.3） |
 | 範圍 | 只新增 `research/media_timing_lab/`。沒有改動任何正式程式碼 |
 | 驗收結果 | 平台本身 0 錯誤。產品 CPU 匯出 58 個場景：9 通過、30 需要判斷、19 不通過 |
