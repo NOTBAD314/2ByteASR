@@ -9941,5 +9941,10 @@
   "字幕已锁定，请先解锁": "Il sottotitolo è bloccato. Sbloccalo prima.",
   "译文轨已锁定，合并会改到译文，请先解锁": "La traccia delle traduzioni è bloccata e l’unione cambierebbe le traduzioni. Sbloccala prima.",
   "；跳过锁定的字幕 {count} 条": "; {count} sottotitoli bloccati lasciati invariati",
-  "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Nei sottotitoli bloccati restano {count} «{word}»; non sono stati modificati."
+  "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Nei sottotitoli bloccati restano {count} «{word}»; non sono stati modificati.",
+  "；锁定的 {count} 条文本没有改": "; testi bloccati non modificati: {count}",
+  "这条字幕或它的轨道已锁定，请先解锁": "Questo sottotitolo o la sua traccia è bloccato: sbloccalo prima.",
+  " · 锁定的字幕里 {count} 处不改": " · {count} nei sottotitoli bloccati restano invariate",
+  "这些字幕都已锁定，没有修改；请先解锁": "Tutti questi sottotitoli sono bloccati; non è stato modificato nulla. Sbloccali prima.",
+  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Righe uniformate: {count}; bloccate non modificate: {kept}. Annullabile in un solo passaggio."
 }

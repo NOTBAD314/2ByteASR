@@ -661,8 +661,8 @@ class CaptionReviewList(QWidget):
         # 2026-12-10: library names worth a second look (name -> reasons); their proposals carry 可疑词条.
         self.suspicious_terms = {}
         # Search: needle, replacement preview (None = not replacing) and
-        # excluded hits {(cue_id, start)}.
-        self.find = dict(needle="", replace=None, excluded=frozenset())
+        # excluded hits {(cue_id, start)}, rows whose text is locked {cue_id}.
+        self.find = dict(needle="", replace=None, excluded=frozenset(), locked=frozenset())
         self.expanded = set()  # (cue_id, first proposal index) of opened 详情
         self.remember_targets = {}
         self.current = ""
@@ -953,7 +953,7 @@ class CaptionReviewList(QWidget):
         replace = self.find.get("replace")
         excluded = self.find.get("excluded") or ()
         for start, end in self._hits(row):
-            out = (row["cue_id"], start) in excluded
+            out = (row["cue_id"], start) in excluded or row["cue_id"] in (self.find.get("locked") or ())
             style = ("find_excluded" if out else "find_replace") if replace is not None else "find"
             below = (tr("不替换") if out else (replace if replace else tr("删去"))) if replace is not None else ""
             marks.append(dict(start=start, end=end, below=below, style=style, ref=start))
@@ -1012,6 +1012,7 @@ class CaptionReviewList(QWidget):
                 bool(row.get("review_retained") and not row.get("review_dismissed")),
                 self.terms.version, needle if has_hit else None, self.find.get("replace") if has_hit else None,
                 tuple(sorted(start for cue, start in self.find.get("excluded") or () if cue == row["cue_id"])) if has_hit else (),
+                bool(has_hit and row["cue_id"] in (self.find.get("locked") or ())),
                 tuple(sorted(str(index) for cue, index in self.expanded if cue == row["cue_id"])),
                 row.get('group_first', True), row.get('group_last', True), row.get('translation_missing', False),
                 self.paired, row["cue_id"] in getattr(self, "held_ids", ()),
@@ -1500,7 +1501,8 @@ class CaptionReviewList(QWidget):
                 tip = tr("在本页改过；右键可把同样的改法用到全工程")
         elif target and target[0] == "find" and row is not None:
             excluded = (row["cue_id"], target[2]) in (self.find.get("excluded") or ())
-            tip = tr("已排除：这一处不替换；点一下恢复") if excluded else tr("会被替换；点一下排除这一处")
+            tip = (tr('这条字幕或它的轨道已锁定，请先解锁') if row["cue_id"] in (self.find.get("locked") or ()) else
+                   tr("已排除：这一处不替换；点一下恢复") if excluded else tr("会被替换；点一下排除这一处"))
         elif target and target[0] == "text":
             tip = tr("拖动鼠标选字，右键可批量替换相同文字；双击直接修改这句字幕")
         elif target and target[0] == "ignore":

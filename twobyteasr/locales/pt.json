@@ -9913,5 +9913,10 @@
   "字幕已锁定，请先解锁": "A legenda está bloqueada. Desbloqueie primeiro.",
   "译文轨已锁定，合并会改到译文，请先解锁": "A faixa de tradução está bloqueada e a mesclagem mudaria traduções. Desbloqueie primeiro.",
   "；跳过锁定的字幕 {count} 条": "; {count} legendas bloqueadas mantidas",
-  "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Ainda há {count} \"{word}\" em legendas bloqueadas; não foram alteradas."
+  "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Ainda há {count} \"{word}\" em legendas bloqueadas; não foram alteradas.",
+  "；锁定的 {count} 条文本没有改": "; textos bloqueados sem alteração: {count}",
+  "这条字幕或它的轨道已锁定，请先解锁": "Esta legenda ou a faixa dela está bloqueada. Desbloqueie-a primeiro.",
+  " · 锁定的字幕里 {count} 处不改": " · {count} em legendas bloqueadas não mudam",
+  "这些字幕都已锁定，没有修改；请先解锁": "Todas estas legendas estão bloqueadas; nada foi alterado. Desbloqueie-as primeiro.",
+  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Linhas unificadas: {count}; bloqueadas sem alteração: {kept}. Pode ser desfeito de uma vez."
 }
