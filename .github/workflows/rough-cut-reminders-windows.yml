@@ -1,4 +1,4 @@
-# TEMPORARY: runs the rough-cut reminders and the tests around them once on Windows. Removed after it has run.
+# TEMPORARY: how the process of the rough-cut panel ends on Windows, here and on main. Removed after it has run.
 name: rough-cut-reminders-windows
 on:
   push:
@@ -7,39 +7,17 @@ on:
 permissions:
   contents: read
 jobs:
-  tests:
-    name: ${{ matrix.name }}
+  ends:
+    name: how it ends, ${{ matrix.tree }}
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: reminders, offscreen, PYTHONUTF8 on
-            platform: offscreen
-            utf8: "1"
-            files: tests/test_rough_cut_guard.py tests/test_ai_rough_cut.py tests/test_rough_cut_timeline.py tests/test_roughcut_windows.py tests/test_clip_assistant_tabs.py
-          - name: reminders, offscreen, Windows default encoding
-            platform: offscreen
-            utf8: "0"
-            files: tests/test_rough_cut_guard.py tests/test_ai_rough_cut.py
-          - name: reminders, real Windows windows
-            platform: windows
-            utf8: "1"
-            files: tests/test_rough_cut_guard.py tests/test_ai_rough_cut.py
-            pictures: true
-          - name: chapter wizard and understanding
-            platform: offscreen
-            utf8: "1"
-            files: tests/test_chapter_wizard.py tests/test_chapter_wizard_content.py tests/test_understanding_*.py tests/test_i18n_catalogs.py
-          - name: files around it, compared with main
-            platform: offscreen
-            utf8: "1"
-            compare: true
-            files: tests/test_studio_feedback_20261204.py tests/test_auto_pipeline.py tests/test_package_layout.py tests/test_bunny_assistant.py tests/test_bunny_knowledge.py tests/test_nested_sequence_ui.py tests/test_clip_menu_20261216.py tests/test_tool_panel_b.py tests/test_smooth_scroll.py tests/test_studio_architecture.py
+        tree: [here, main]
     env:
-      QT_QPA_PLATFORM: ${{ matrix.platform }}
-      PYTHONUTF8: ${{ matrix.utf8 }}
+      QT_QPA_PLATFORM: windows
+      PYTHONUTF8: "1"
     defaults:
       run:
         shell: pwsh
@@ -54,115 +32,37 @@ jobs:
         run: |
           python -m pip install -q -U pip
           python -m pip install -q pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2 psutil==7.2.2 Pillow==12.3.0 av==17.1.0 jsonschema==4.26.0 opencv-python-headless==4.11.0.86 websockets==16.1.1 mcp==2.3.0 pycaw==20251023 comtypes==1.4.16 PyYAML==6.0.3
-      - name: FFmpeg as the Windows release ships it
-        run: |
-          $ErrorActionPreference = "Stop"
-          $build = "ffmpeg-n9.0.2-17-g2a571b6068-win64-gpl-9.0"
-          $zip = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
-          curl.exe -fsSL --retry 5 --retry-all-errors -o $zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-30-13-08/$build.zip"
-          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne "a0e45723c72141975f51d8666302e614711745f3102b704ca3f82c897a58d278") { throw "FFmpeg checksum" }
-          Expand-Archive $zip $env:RUNNER_TEMP
-          New-Item -ItemType Directory -Force tools/ffmpeg/bin | Out-Null
-          Copy-Item "$env:RUNNER_TEMP/$build/bin/ffmpeg.exe", "$env:RUNNER_TEMP/$build/bin/ffprobe.exe" tools/ffmpeg/bin
-      - name: Tests
-        if: ${{ !matrix.compare }}
-        run: |
-          $files = "${{ matrix.files }}".Split(" ") | ForEach-Object { (Get-Item $_).FullName }
-          python -m pytest -q -rs --durations=5 $files
-      - name: Tests here and on main
-        if: ${{ matrix.compare }}
-        run: |
-          git worktree add -q ../base origin/main
-          New-Item -ItemType Directory -Force ../base/tools/ffmpeg/bin | Out-Null
-          Copy-Item tools/ffmpeg/bin/*.exe ../base/tools/ffmpeg/bin
-          $files = "${{ matrix.files }}".Split(" ")
-          python -m pytest -q -p no:cacheprovider $files 2>&1 | Tee-Object here.txt | Select-Object -Last 40
-          Push-Location ../base
-          python -m pytest -q -p no:cacheprovider $files 2>&1 | Tee-Object ../base.txt | Select-Object -Last 5
-          Pop-Location
-          $pick = { param($f) Get-Content $f | Where-Object { $_ -match '^(FAILED|ERROR) ' } | ForEach-Object { ($_ -split ' - ')[0] } | Sort-Object -Unique }
-          $here = @(& $pick here.txt); $base = @(& $pick ../base.txt)
-          "failures here $($here.Count), on main $($base.Count)"
-          $new = @($here | Where-Object { $_ -notin $base })
-          $new | ForEach-Object { "ONLY HERE $_" }
-          if ((Get-Content here.txt | Select-String ' passed').Count -eq 0) { throw "no tests ran" }
-          exit $new.Count
-      - name: The Studio page and the panel
-        if: ${{ !cancelled() && matrix.pictures }}
+      - name: End the panel in four ways, three times each
         run: |
           @'
-          # the real Studio page in a real event loop
           if __name__!='__main__': raise SystemExit
-          import sys,os,tempfile,random,time,base64; sys.path.insert(0,'.')
-          from pathlib import Path
-          os.environ['TWOBYTEASR_DIAGNOSTIC_NO_PLAYER']='1'
-          def say(*a): print('##',sys.argv[1],*a,flush=True)
-          def picture(name,widget):
-              from PySide6.QtCore import QBuffer
-              b=QBuffer(); b.open(QBuffer.OpenModeFlag.WriteOnly); im=widget.grab().toImage(); im.convertToFormat(im.Format.Format_RGB888).save(b,'JPG',82)
-              text=base64.b64encode(bytes(b.data())).decode()
-              for at in range(0,len(text),4000): print(f'PIC {name} {text[at:at+4000]}')
-              sys.stdout.flush()
+          import sys,os,faulthandler; faulthandler.enable(); sys.path.insert(0,'.')
           import twobyteasr.i18n as i18n
-          from tests.understanding_samples import stream
-          from twobyteasr.projects.studio_project import StudioCue,StudioMedia,SubtitleProject
-          from twobyteasr.projects.studio_project_controller import save_project
+          how,theme,lang,W,H=sys.argv[1:6]; i18n._CURRENT_LANGUAGE_CACHE=lang
           from PySide6.QtCore import QTimer
           from PySide6.QtWidgets import QApplication
-          out,kind,mode,W,H,lang=sys.argv[1:7]
-          i18n._CURRENT_LANGUAGE_CACHE=lang
           app=QApplication([])
           from twobyteasr.design.theme_manager import apply_application_theme
-          theme,action=sys.argv[7:9]
           apply_application_theme(app,theme)
-          from twobyteasr.studio.studio_ui import SubtitleStudioPage
-          from twobyteasr.studio.studio_video_canvas import MpvCanvas
-          MpvCanvas.load=lambda *a,**k:None
-          s=stream(kind).source; d=Path(tempfile.mkdtemp())
-          p=SubtitleProject(media=StudioMedia(str(d/'video.mp4'),duration_ms=s.duration_ms),cues=[StudioCue(c.id,c.start_ms,c.end_ms,c.text,'S01') for c in s.cues]); p.validate()
-          path=save_project(p,d/'x.2byteproj')
-          page=SubtitleStudioPage(); page._generate_waveform=lambda *a,**k:None
-          page.resize(int(W),int(H)); page.show()
+          from twobyteasr.projects.studio_project import StudioCue,StudioMedia,SubtitleProject
+          from tests.understanding_samples import stream
+          def project_of(name):
+              x=stream(name).source
+              return SubtitleProject(media=StudioMedia(path='video.mp4',duration_ms=x.duration_ms),cues=[StudioCue(c.id,c.start_ms,c.end_ms,c.text,'S01') for c in x.cues])
+          import random
           from twobyteasr.studio.ai_rough_cut import merge_suggested_marks
-          from twobyteasr.studio.studio_rough_cut_marks import edit_marks
-          done=[]
-          def ready():
-              if done: return
-              done.append(1)
-              page._open_clip_assistant(); page.highlight_panel.set_tool('rough')
-              bar=page.highlight_panel.rough_cut_bar
-              ids=[c.id for c in page.project.cues]; rnd=random.Random(1)
-              if mode=='highlights':
-                  keep=set()
-                  for _ in range(6): a=rnd.randrange(len(ids)-12); keep|=set(ids[a:a+12])
-                  cuts={i:'非高光段' for i in ids if i not in keep}
-              else: cuts={c.id:'口癖水话' for i,c in enumerate(page.project.cues) if len(c.text)<=int(mode) and i%2}
-              t=time.perf_counter(); edit_marks(page,page.project,merge_suggested_marks,cuts); say('mark',round(time.perf_counter()-t,3),'s',len(cuts))
-              say('state',bar.reminders.isVisible(),bar.reminders.note.text())
-              QTimer.singleShot(2500,look)
-          def look():
-              bar=page.highlight_panel.rough_cut_bar; r=bar.reminders
-              for x in r.rows: say(x.kind,x.lines[0][:20],len(x.cue_ids))
-              say(r.title.text(),'|',r.note.text(),'|',bar.step_cut.sub.text(),'| panel',bar.width())
-              bar.body_scroll.ensureWidgetVisible(bar.step_cut,0,20); bar.body_scroll.ensureWidgetVisible(r,0,10)
-              QTimer.singleShot(200,shot)
-          def shot():
-              say('platform',app.platformName(),'ratio',page.devicePixelRatio(),'page',page.width(),page.height())
-              picture(out+'-page',page); picture(out+'-panel',page.highlight_panel)
-              bar=page.highlight_panel.rough_cut_bar; r=bar.reminders
-              if r.row_widgets and action=='1':
-                  tab=page.context_drawer.currentIndex()
-                  row=r.rows[-1] if len(r.rows)<=5 else r.rows[2]
-                  r.row_widgets[r.rows.index(row)].clicked.emit()
-                  say('jump: playhead',page.timeline.playhead_ms,'wanted',row.ms,'selected',page.session.selected_cue_id==row.cue_ids[0],'same tab',tab==page.context_drawer.currentIndex())
-                  n=len(r.rows); u=page.undo_stack.index(); r.row_widgets[0].keep.click(); say('keep one',n,'->',len(r.rows),'undo steps',page.undo_stack.index()-u,'|',bar.inline_note.text())
-                  r.keep_all.click(); say('keep all ->',len(r.rows),r.note.text())
-                  page.undo_stack.undo(); page.undo_stack.undo(); say('undo x2 ->',len(r.rows))
-              QTimer.singleShot(100,lambda:(sys.stdout.flush(),os._exit(0)))
-          page.open_project(path,on_ready=lambda:QTimer.singleShot(300,ready)); 
-          QTimer.singleShot(40000,lambda:(say('timeout'),os._exit(1)))
-          app.exec()
-          '@ | Set-Content -Encoding utf8 win_page.py
+          from twobyteasr.studio.studio_highlight_ui import HighlightAssistantPanel
+          p=project_of('demo-evening')
+          merge_suggested_marks(p,{c.id:'x' for i,c in enumerate(p.cues) if i%9})
+          panel=HighlightAssistantPanel(); panel.resize(int(W),int(H)); panel.show(); panel.set_project_status(p); panel.set_tool('rough')
+          def end():
+              r=getattr(panel.rough_cut_bar,'reminders',None)
+              print('#',how,'rows',len(r.rows) if r else None,'grabbing' if 'grab' in how else '',flush=True)
+              if 'grab' in how: panel.grab().toImage()
+              if 'exit' in how: sys.stdout.flush(); os._exit(0)
+              panel.close(); app.quit()
+          QTimer.singleShot(2500,end); code=app.exec(); print('# loop ended',code,flush=True)
+          '@ | Set-Content -Encoding utf8 win_end.py
           @'
           if __name__!='__main__': raise SystemExit
           import sys,os,base64; sys.path.insert(0,'.')
@@ -201,9 +101,17 @@ jobs:
               QTimer.singleShot(200,go)
           QTimer.singleShot(2500,shot); app.exec()
           '@ | Set-Content -Encoding utf8 win_narrow.py
-          python win_page.py zh demo-evening highlights 1500 1000 zh-Hans warm 1
-          python win_page.py dark a-souls highlights 1280 900 zh-Hans grape 1
-          python win_page.py poor c-story 4 1280 760 zh-Hans warm 1
-          python win_narrow.py narrow grape zh-Hans 310 900 1
-          python win_narrow.py en warm en 451 900 1
-          python win_narrow.py ja warm ja 310 1000 1
+          if ("${{ matrix.tree }}" -eq "main") { git checkout -q origin/main -- twobyteasr tests; Remove-Item twobyteasr/studio/rough_cut_guard.py, twobyteasr/studio/rough_cut_reminders.py }
+          foreach ($how in "grab-exit", "exit", "grab-close", "close") {
+            foreach ($try in 1..3) {
+              python win_end.py $how warm ja 310 1000
+              "CODE $how $try $LASTEXITCODE"
+            }
+          }
+          if ("${{ matrix.tree }}" -eq "here") {
+            foreach ($try in 1..4) {
+              python -X faulthandler win_narrow.py ja warm ja 310 1000 1 | Where-Object { $_ -notmatch '^PIC' }
+              "CODE picture $try $LASTEXITCODE"
+            }
+          }
+          exit 0
