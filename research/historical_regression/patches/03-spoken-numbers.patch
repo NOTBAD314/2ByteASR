@@ -1,0 +1,49 @@
+diff --git a/twobyteasr/subtitle_rules/number_fidelity.py b/twobyteasr/subtitle_rules/number_fidelity.py
+index 1454d9de..b21aa5c8 100644
+--- a/twobyteasr/subtitle_rules/number_fidelity.py
++++ b/twobyteasr/subtitle_rules/number_fidelity.py
+@@ -3,7 +3,7 @@ import re
+ from dataclasses import dataclass, asdict
+ from difflib import SequenceMatcher
+ 
+-RULE_VERSION = 'numeric-events-conservative-v3'
++RULE_VERSION = 'numeric-events-conservative-v4'
+ NUMBER_POLICY_PROMPT = (
+     '数字策略：保留原话数字事件的顺序和每次重复，不求和、不拼接、不去重。'
+     '普通整数1～9保留源文汉字，例如一个、两个办法、一技能、二技能；'
+@@ -19,7 +19,7 @@ CN = '零〇一二两三四五六七八九十百千万亿'
+ TOKEN = re.compile(rf'(?:百分之)?(?:\d+(?:\.\d+)*(?:[万亿])?|[{CN}]+(?:点[零〇一二两三四五六七八九]+)*)(?:[%％])?')
+ LEXICAL_NUMERALS = re.compile(r'二游|二次元|一边|一般|一定|一下|一直')
+ FIXED = re.compile(r'一会儿?|一点(?:也|都|不)|死路一条|一丝不苟|一心一意|三心二意|七上八下|乱七八糟|说一不二|万一|万物|统一|一起|一切|一试|一样|两位数|三国|七日杀|最终幻想十四|十有八九|十全十美|十拿九稳|十恶不赦|十年树木|十面埋伏|三十六计|三十年河东|三十年河西|七十二变|十二生肖|十二星座|二十四节气|十八般武艺|百发百中|百战百胜|千方百计|千奇百怪|千军万马|千言万语')
+-CLOCK = re.compile(rf'[{CN}0-9]+点(?:半|[{CN}0-9]+分(?:[{CN}0-9]+秒)?)')
++CLOCK = re.compile(rf'[{CN}0-9]+点(?:半|[一二两三1-3]刻|[{CN}0-9]+分(?:[{CN}0-9]+秒)?)')
+ COUNTERS = '个张卡局颗刀抽层次只套发星年月日号分秒块元岁级把轮种位件台条枚份瓶杯米段小时倍'
+ APPROXIMATE = re.compile(rf'[{CN}]+(?:几|多|来|余)|(?:两三|二三|三四|四五|五六|六七|七八|八九)[十百千万亿]?')
+ RATIO = re.compile(rf'(?:\d+(?:\.\d+)?|[{CN}]+(?:点[零〇一二两三四五六七八九]+)?)\s*(?:比|[:：])\s*(?:\d+(?:\.\d+)?|[{CN}]+(?:点[零〇一二两三四五六七八九]+)?)')
+@@ -77,13 +77,13 @@ def integer_value(token):
+     if not token or any(c not in DIGITS and c not in UNITS for c in token): return None
+     if token[0] in '百千万亿':return None
+     if not any(c in UNITS for c in token): return ''.join(str(DIGITS[c]) for c in token)
+-    total=section=number=0; previous_unit=10000; had_digit=False; large_units=set()
++    total=section=number=0; previous_unit=10000; had_digit=False; large_units=set(); last_unit=0
+     for char in token:
+         if char in DIGITS:
+             if had_digit and number != 0: return None  # ambiguous adjacent events
+             number=DIGITS[char]; had_digit=True
+         else:
+-            unit=UNITS[char]
++            unit=last_unit=UNITS[char]
+             if unit<10000:
+                 if unit>=previous_unit: return None  # 二十二十 is not forty
+                 section+=(number if had_digit else 1)*unit
+@@ -95,6 +95,10 @@ def integer_value(token):
+                 if unit==100000000: total=(total+section)*unit
+                 else: total+=section*unit
+                 section=number=0; had_digit=False; previous_unit=10000
++    # 三千五 is 3500 and 一万二 is 12000: a digit said right after 百/千/万/亿 counts
++    # in the next unit down. 三千零五 names the gap with 零 and stays 3005.
++    if number and last_unit>=100 and token[-2:-1] not in ('零','〇'):
++        number*=last_unit//10
+     return str(total+section+number)
+ 
+ 

@@ -1,0 +1,91 @@
+created_at,workflow,conclusion,commit,failed_steps,test_files_that_stop_collection
+2026-08-07T05:33:19Z,2byteasr-ci,failure,29e9a17480,,
+2026-08-07T06:00:31Z,2byteasr-ci,failure,cf37525887,,
+2026-08-07T06:03:25Z,2byteasr-ci,failure,d521e64793,,
+2026-08-07T09:18:20Z,2byteasr-ci,failure,4b6d428f76,,
+2026-08-07T09:23:47Z,2byteasr-ci,success,0aac251a0a,,
+2026-08-07T10:54:57Z,2byteasr-ci,success,816aabc3e1,,
+2026-08-07T11:49:32Z,2byteasr-ci,success,86fdfbb887,,
+2026-08-07T11:58:43Z,2byteasr-ci,success,7211cb3346,,
+2026-08-07T12:06:46Z,2byteasr-ci,success,b73a365c49,,
+2026-08-07T12:58:53Z,2byteasr-ci,success,a839c45c99,,
+2026-08-07T13:47:41Z,2byteasr-ci,success,f89e73b61a,,
+2026-08-07T14:27:53Z,2byteasr-ci,success,4e731d7869,,
+2026-08-07T14:43:58Z,2byteasr-ci,success,916ed0ae90,,
+2026-08-07T15:09:42Z,2byteasr-ci,success,50d9ec22e3,,
+2026-08-07T15:39:24Z,2byteasr-ci,success,4290e79f0c,,
+2026-08-07T16:11:26Z,2byteasr-ci,success,705a3c791e,,
+2026-08-08T03:05:30Z,2byteasr-ci,success,3fc2966fe5,,
+2026-08-08T05:30:58Z,2byteasr-ci,success,0a8d7622dd,,
+2026-08-08T05:36:52Z,2byteasr-ci,success,232359d148,,
+2026-08-08T05:44:46Z,2byteasr-ci,success,4175e509a8,,
+2026-08-08T05:53:56Z,2byteasr-ci,success,95e4d83c0c,,
+2026-08-08T06:12:03Z,2byteasr-ci,success,415ab82044,,
+2026-08-08T07:06:52Z,2byteasr-ci,success,34f9575344,,
+2026-08-08T07:14:27Z,2byteasr-ci,success,81d42b7dd3,,
+2026-08-08T07:37:13Z,2byteasr-ci,success,ac64f8f6df,,
+2026-08-08T07:46:36Z,2byteasr-ci,success,f99eaf7f13,,
+2026-08-08T07:52:10Z,2byteasr-ci,success,7d691d689b,,
+2026-08-08T07:59:22Z,2byteasr-ci,success,02742c76a3,,
+2026-08-08T08:07:40Z,2byteasr-ci,success,656ef3c9ff,,
+2026-08-08T08:15:56Z,2byteasr-ci,success,778d2c41fe,,
+2026-08-08T08:34:34Z,2byteasr-ci,success,c48a080488,,
+2026-08-08T08:57:11Z,2byteasr-ci,success,3406b8333d,,
+2026-08-08T10:55:06Z,2byteasr-ci,success,3bc6d47dce,,
+2026-08-08T11:20:43Z,2byteasr-ci,success,ec840b67e8,,
+2026-08-08T11:33:45Z,2byteasr-ci,success,65783640dd,,
+2026-08-08T11:47:41Z,2byteasr-ci,success,d5a95425b0,,
+2026-08-08T11:50:13Z,2byteasr-ci,success,382171b479,,
+2026-08-08T11:54:57Z,2byteasr-ci,success,cfd40b5bc5,,
+2026-08-08T12:17:49Z,2byteasr-ci,success,cf7523881a,,
+2026-08-08T12:41:23Z,2byteasr-ci,success,6f836c9adc,,
+2026-08-08T12:44:16Z,2byteasr-ci,success,3180400e5d,,
+2026-08-08T13:16:49Z,2byteasr-ci,success,c221fffd97,,
+2026-08-08T13:20:05Z,2byteasr-ci,success,29d54e5c1c,,
+2026-08-08T13:48:03Z,2byteasr-ci,success,e077c86297,,
+2026-08-08T14:06:40Z,2byteasr-ci,success,e9d29bc36f,,
+2026-08-08T14:22:25Z,2byteasr-ci,success,518f9b7bbd,,
+2026-08-08T14:27:19Z,2byteasr-ci,success,b0020f4b8a,,
+2026-08-08T14:49:44Z,2byteasr-ci,success,82aca435be,,
+2026-08-08T15:22:26Z,2byteasr-ci,failure,3bd80c8f5c,,
+2026-08-08T15:27:36Z,2byteasr-ci,failure,2e5b6408d9,,
+2026-08-08T16:01:47Z,2byteasr-ci,success,3f783556a4,,
+2026-08-08T16:38:12Z,2byteasr-ci,success,ccac23b607,,
+2026-08-08T16:40:19Z,2byteasr-ci,success,6d1af0b238,,
+2026-08-09T02:46:26Z,2byteasr-ci,success,79158d5bf2,,
+2026-08-09T05:26:15Z,2byteasr-ci,success,49107347e5,,
+2026-08-09T06:12:00Z,2byteasr-ci,success,c8c70805a7,,
+2026-08-09T07:23:33Z,2byteasr-ci,success,80f668f2bb,,
+2026-08-09T07:52:32Z,2byteasr-ci,success,6c15aee048,,
+2026-08-09T08:37:22Z,2byteasr-ci,success,c895018948,,
+2026-08-09T08:38:06Z,2byteasr-ci,success,d165931e3f,,
+2026-08-09T09:23:26Z,2byteasr-ci,success,7581732d6a,,
+2026-08-09T09:24:06Z,2byteasr-ci,success,030d0e936a,,
+2026-08-09T09:36:07Z,2byteasr-ci,failure,0f1039ad7a,,
+2026-08-09T09:37:17Z,2byteasr-ci,failure,b243cde7ff,,
+2026-08-09T09:37:59Z,2byteasr-ci,success,76eeca5db5,,
+2026-08-09T10:11:09Z,2byteasr-ci,success,45eb18fc41,,
+2026-09-30T09:42:34Z,2byteasr-ci,success,d5db5a4259,,
+2026-09-30T09:58:12Z,2byteasr-ci,success,cb44e9c15c,,
+2026-10-01T14:16:34Z,macOS arm64 experimental,failure,fbc02c516c,Fresh native .app and packaged normal-entry startup smoke,
+2026-10-11T09:40:59Z,2byteasr-ci,failure,7c6a4923da,Unit tests (no GPU),38
+2026-10-11T10:16:27Z,2byteasr-ci,failure,7e6f785b04,Unit tests (no GPU),38
+2026-10-11T10:31:02Z,2byteasr-ci,failure,dda6dd6990,Unit tests (no GPU),38
+2026-10-11T10:46:18Z,2byteasr-ci,failure,2e1ab6aab9,Unit tests (no GPU),38
+2026-10-11T16:25:01Z,2byteasr-ci,failure,d79df69c59,Unit tests (no GPU),49
+2026-10-11T16:27:25Z,2byteasr-ci,failure,a48f89de57,Unit tests (no GPU),49
+2026-10-14T13:16:21Z,2byteasr-ci,failure,2cf71a4304,Unit tests (no GPU),39
+2026-10-16T03:42:39Z,2byteasr-ci,failure,42b38ef88b,Unit tests (no GPU),39
+2026-10-19T01:58:20Z,2byteasr-ci,failure,1ecf1ea744,Unit tests (no GPU),40
+2026-10-19T11:01:49Z,2byteasr-ci,failure,d892ffe864,Unit tests (no GPU),39
+2026-10-19T11:18:29Z,2byteasr-ci,failure,96df0db5cd,Unit tests (no GPU),39
+2026-11-01T11:22:02Z,2byteasr-ci,failure,7a93512ea5,Unit tests (no GPU),45
+2026-11-16T14:57:22Z,2byteasr-ci,failure,c46aef0311,Recognition and bilingual integrity (isolated Qt files),1
+2026-11-16T14:58:12Z,2byteasr-ci,failure,4844ffb67d,Recognition and bilingual integrity (isolated Qt files),1
+2026-11-16T15:38:19Z,2byteasr-ci,failure,f3aadc4e8b,Recognition and bilingual integrity (isolated Qt files),1
+2026-11-16T15:38:59Z,2byteasr-ci,failure,e41731f782,Recognition and bilingual integrity (isolated Qt files),1
+2026-11-29T09:41:48Z,2byteasr-ci,failure,6a9bb2fb88,Recognition and bilingual integrity (isolated Qt files),1
+2026-12-26T05:23:16Z,2byteasr-ci,failure,0abb160b13,Recognition and bilingual integrity (isolated Qt files),1
+2026-12-26T07:00:55Z,2byteasr-ci,failure,cb44c91e60,Recognition and bilingual integrity (isolated Qt files); Unit tests (no GPU); Release hygiene (offline),13
+2026-12-26T07:01:03Z,2byteasr-ci,failure,c245b499c6,Unit tests (no GPU); Release hygiene (offline),13
+2026-12-26T07:29:46Z,2byteasr-ci,failure,03301c77d9,Unit tests (no GPU); Release hygiene (offline),13

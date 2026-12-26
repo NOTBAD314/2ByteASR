@@ -1,0 +1,71 @@
+diff --git a/twobyteasr/projects/studio_project.py b/twobyteasr/projects/studio_project.py
+index cea272e2..fd3e4fd3 100644
+--- a/twobyteasr/projects/studio_project.py
++++ b/twobyteasr/projects/studio_project.py
+@@ -509,6 +509,7 @@ class StudioCue:
+ _ATOMIC_CUE_VALUES = (str, int, float, bool)
+ 
+ 
++STYLE_FIELDS_WRITTEN_WHEN_SET = ("latin_font_family",)
+ SPEAKER_NAME_STYLE_FIELDS = ("name_color", "name_font", "name_bold")
+ 
+ 
+@@ -1493,8 +1494,10 @@ class SubtitleProject:
+         # Ordinary lanes are written exactly as before, so projects without
+         # multi-track sources keep opening in earlier builds.
+         payload["audio_tracks"] = [audio_track_payload(track) for track in self.audio_tracks]
+-        # Same for speakers: name styling is written only when it is set.
++        # Same for speakers: name styling is written only when it is set, and for
++        # style fields added after 1.3.1.
+         drop_unset_speaker_name_styles(payload)
++        drop_unset_style_fields(payload)
+         return payload
+ 
+     @classmethod
+@@ -2074,6 +2077,7 @@ def _private_project_payload(project: SubtitleProject) -> dict[str, Any]:
+     for track in payload["audio_tracks"]:
+         _omit_unset_stream_ordinal(track)
+     drop_unset_speaker_name_styles(payload)
++    drop_unset_style_fields(payload)
+     return payload
+ 
+ 
+@@ -2098,6 +2102,14 @@ def drop_unset_speaker_name_styles(payload: dict[str, Any]) -> None:
+                 speaker.pop(key, None)
+ 
+ 
++def drop_unset_style_fields(payload: dict[str, Any]) -> None:
++    """Styles that use nothing newer keep opening in earlier builds, which refuse unknown fields."""
++    for style in payload.get("styles", ()):
++        for key in STYLE_FIELDS_WRITTEN_WHEN_SET:
++            if not style.get(key):
++                style.pop(key, None)
++
++
+ def detached_snapshot_payload(project: SubtitleProject) -> dict[str, Any]:
+     """``to_dict`` of a snapshot the caller already owns (export worker input).
+ 
+diff --git a/twobyteasr/projects/studio_revisions.py b/twobyteasr/projects/studio_revisions.py
+index acaae811..e53805b9 100644
+--- a/twobyteasr/projects/studio_revisions.py
++++ b/twobyteasr/projects/studio_revisions.py
+@@ -18,6 +18,7 @@ from typing import Any
+ from ..timeline.studio_edit_sequence import sequence_of
+ from .studio_project import (
+     PROJECT_SCHEMA_VERSION,
++    STYLE_FIELDS_WRITTEN_WHEN_SET,
+     StudioCue,
+     StudioMedia,
+     StudioSpeaker,
+@@ -344,9 +345,11 @@ class RenderStyleDTO:
+         })
+ 
+     def to_dict(self) -> dict[str, Any]:
++        # Must agree with SubtitleProject.to_dict, or fingerprints differ.
+         return {
+             field: getattr(self, field)
+             for field in self.__dataclass_fields__
++            if getattr(self, field) or field not in STYLE_FIELDS_WRITTEN_WHEN_SET
+         }
+ 
+ 
