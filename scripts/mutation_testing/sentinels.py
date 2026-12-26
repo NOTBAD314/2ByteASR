@@ -117,10 +117,17 @@ def refresh(store, impact, args, say):
     return 0
 
 
-def dump(path, key, rows):
+def still_in_product(paths=None):
+    """正式產品裡還沒修好的歷史問題：沒有東西可以變異，由標記為已知缺陷（xfail strict）的測試看著。"""
+    rows = read(HISTORICAL, {}).get("still_in_product", [])
+    return [row for row in rows if paths is None or set(paths) & set(row["paths"])]
+
+
+def dump(path, key, rows, **more):
     """一項一行，合併衝突容易處理。"""
-    lines = ",\n".join("  " + json.dumps(row, ensure_ascii=False) for row in rows)
-    path.write_text('{"version": 1, "%s": [\n%s\n]}\n' % (key, lines), "utf-8", newline="\n")
+    parts = [f'"{name}": [\n' + ",\n".join("  " + json.dumps(row, ensure_ascii=False) for row in items) + "\n]"
+             for name, items in {key: rows, **more}.items()]
+    path.write_text('{"version": 1, ' + ", ".join(parts) + "}\n", "utf-8", newline="\n")
 
 
 def write_coverage_map(impact, say, limit=16):

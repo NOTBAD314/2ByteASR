@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -62,6 +63,20 @@ def report_guard(guard):
     say("tracked source files unchanged: yes")
     if guard.dirty_sandboxes:
         say("note: tests wrote to tracked files inside the disposable copy:", *guard.dirty_sandboxes)
+
+
+def expand_tests(names, box):
+    """把測試檔展開成一個個測試；已經寫到測試名稱的照舊。"""
+    files = [name for name in names if "::" not in name]
+    found = [name for name in names if "::" in name]
+    if files:
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONUTF8="1", PYTHONPATH="")
+        listing = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", *files],
+                                 cwd=box, env=env, capture_output=True).stdout.decode("utf-8", "replace")
+        found += [line.strip() for line in listing.splitlines() if line.startswith("tests/") and "::" in line]
+    if not found:
+        raise SystemExit("no test found in: " + " ".join(names))
+    return found
 
 
 # ---- 子命令 -----------------------------------------------------------------
@@ -208,8 +223,9 @@ def cmd_replay(args):
     mutants = store.load("id LIKE ?", (args.ident + "%",))
     if not mutants:
         from . import sentinels
-        mutants = [entry.mutant for entry in sentinels.locate(sentinels.load()) if entry.mutant
-                   and entry.mutant.ident.startswith(args.ident)]
+        entries = sentinels.locate_historical() + sentinels.locate(sentinels.load())
+        exact = [entry.mutant for entry in entries if entry.mutant and entry.name == args.ident]
+        mutants = exact or [entry.mutant for entry in entries if entry.mutant and entry.mutant.ident.startswith(args.ident)]
     if len(mutants) != 1:
         say(f"{len(mutants)} mutants match {args.ident}")
         return 2
@@ -220,7 +236,7 @@ def cmd_replay(args):
         say("recorded:", result["status"], result["kind"], result["killer"], result["detail"])
     if args.show:
         return 0
-    tests = args.tests or None
+    tests = expand_tests(args.tests, sandbox.make_sandbox(args.sandbox, context.names)) if args.tests else None
     impact = context.impact()
     selector = campaign.Selector(impact, args.max_seconds, args.max_tests, args.max_files)
     if tests:
@@ -261,7 +277,10 @@ def cmd_gate(args):
 
 def cmd_historical(args):
     from . import gate
-    return gate.historical(Context(args), args, say)
+    context = Context(args)
+    if args.tests:
+        args.tests = expand_tests(args.tests, sandbox.make_sandbox(args.sandbox, context.names))
+    return gate.historical(context, args, say)
 
 
 def cmd_rust(args):
@@ -345,6 +364,8 @@ def build_parser():
     item = add("historical", cmd_historical, "重現歷史上真的發生過的錯誤，確認有測試抓得到", (60.0, 1500, 80))
     item.add_argument("names", nargs="*")
     item.add_argument("--survey", action="store_true", help="不用指定的測試，改用影響圖找現有測試")
+    item.add_argument("--tests", nargs="*", help="改用這些測試（檔案或單一測試）")
+    item.add_argument("--save", action="store_true", help="把真正抓到它的測試寫回 historical.json")
 
     item = add("rust", cmd_rust, "以 cargo-mutants 測試 Rust 合成內核；-- 之後的參數原樣傳給它")
     item.add_argument("--name", default="all", help="這一批的名稱；不同批次的結果會合併")

@@ -45,6 +45,11 @@ class FixedTests:
         return list(self.tests[mutant.ident]), False, False
 
 
+def report_open(say, paths=None):
+    for row in sentinels.still_in_product(paths):
+        say(f"  STILL IN THE PRODUCT: {row['title']}\n      {row['test']} is marked as a known defect until it is fixed")
+
+
 def run_entries(context, entries, name, say):
     """回傳 {項目名稱: 結果列}。每次都真的執行，不沿用舊結果。"""
     store = campaign.Store(context.work / f"{name}.sqlite")
@@ -125,7 +130,7 @@ def fresh_mutants(context, args, lines, say):
 
 def run(context, args, say):
     entries = sentinels.locate(sentinels.load()) + sentinels.locate_historical()
-    lines = {}
+    lines, wanted = {}, None
     if args.changed or args.path:
         lines = changed_lines(args.changed or "HEAD")
         wanted = set(args.path or lines)
@@ -134,6 +139,7 @@ def run(context, args, say):
         say("checking:", *(sorted(path for path in wanted if path in targets.assign(context.names)) or ["no high-risk file changed"]))
     results = run_entries(context, entries, "gate", say)
     failed, blocked, stale = judge(entries, results, say)
+    report_open(say, wanted)
     fresh = fresh_mutants(context, args, lines, say) if lines and args.fresh else []
     survivors = [(m, row) for m, row in fresh if row["status"] in (model.SURVIVED, model.NO_COVERAGE)]
     if fresh:
@@ -163,7 +169,19 @@ def historical(context, args, say):
         for entry in entries:
             if entry.mutant is not None:
                 entry.tests = {name: selector.stable[name] for name in selector.choose(entry.mutant)[0]}
+    if args.tests:
+        known = context.impact().stable_tests()
+        for entry in entries:
+            entry.tests = {name: known.get(name, 5.0) for name in args.tests}
     results = run_entries(context, entries, "historical", say)
+    if args.save:
+        rows = sentinels.read(sentinels.HISTORICAL, {"historical": []})["historical"]
+        for row in rows:
+            result = results.get(row["name"])
+            if result and result["status"] == model.KILLED and result["killer"]:
+                seconds = next(entry.tests for entry in entries if entry.name == row["name"])[result["killer"]]
+                row["tests"] = {**row.get("tests", {}), result["killer"]: round(max(0.05, seconds), 2)}
+        sentinels.dump(sentinels.HISTORICAL, "historical", rows, still_in_product=sentinels.still_in_product())
     for entry in entries:
         row = results.get(entry.name)
         if row:
@@ -171,4 +189,5 @@ def historical(context, args, say):
         else:
             say(f"{'not run':20} {entry.name}: {entry.problem or 'no test covers it'}")
     failed, blocked, stale = judge(entries, results, say)
+    report_open(say)
     return 1 if failed else 2 if blocked or stale else 0

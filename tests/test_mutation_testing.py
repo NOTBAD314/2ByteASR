@@ -258,6 +258,13 @@ def test_committed_lists_still_match_the_source():
             compile(model.apply_edits(source, [edit for edit in entry.mutant.edits if edit.path == path]), path, "exec")
 
 
+def test_known_defects_name_a_test_that_exists():
+    for row in sentinels.still_in_product():
+        file, name = row["test"].split("::")
+        assert f"def {name}(" in (sandbox.REPO / file).read_text("utf-8")
+        assert all((sandbox.REPO / path).is_file() for path in row["paths"])
+
+
 def test_a_kill_is_kept_until_its_source_or_its_killer_changes(tmp_path, monkeypatch):
     monkeypatch.setattr(campaign, "REPO", tmp_path)
     for name in ("product.py", "test_a.py", "test_b.py"):
