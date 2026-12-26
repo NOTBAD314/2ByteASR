@@ -1,6 +1,6 @@
 # 字幕搜尋核心：結果報告
 
-基準：`4d3ca87`（1.3.3）。全部放在 `native/subtitle_search/`，沒有改動正式 Studio。
+開始於 `4d3ca87`（1.3.3），效能數字也是在那一版量的；之後合併了 `main` 到 `03301c7`。全部放在 `native/subtitle_search/`，沒有改動正式 Studio。
 
 ## 結論
 
