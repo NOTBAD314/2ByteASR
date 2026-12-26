@@ -53,7 +53,96 @@ class TextOccurrence:
 def cue_locked(cue: StudioCue, locked_ids: Iterable[str] | None = None) -> bool:
     if bool(getattr(cue, "locked", False)):
         return True
-    return str(cue.id) in {str(item) for item in (locked_ids or ())}
+    if not isinstance(locked_ids, frozenset):  # a frozenset holds strings already: a locked track can be thousands
+        locked_ids = {str(item) for item in (locked_ids or ())}
+    return str(cue.id) in locked_ids
+
+
+def locked_tracks(project, timeline=None) -> set[str]:
+    """The tracks locked on the timeline; ``translation`` stands for the translations."""
+    from ..timeline.studio_caption_timeline import locked_caption_speakers
+    if project is None:
+        return set()
+    return locked_caption_speakers(project, None, getattr(timeline, "locked_speakers", ()))
+
+
+def locked_caption_ids(project, timeline=None) -> frozenset[str]:
+    """Captions locked one by one or by their track, as the caption editor sees them; for :func:`cue_locked`."""
+    if project is None:
+        return frozenset()
+    locked = {str(item) for item in ((project.studio_state or {}).get("locked_cue_ids") or ())}
+    tracks = locked_tracks(project, timeline)
+    if tracks:
+        from ..projects.document_read import read_records_only
+        locked.update(str(cue.id) for cue in read_records_only(project) if cue.speaker_id in tracks)
+    return frozenset(locked)
+
+
+def caption_locked(project, cue: StudioCue, timeline=None) -> bool:
+    """The answer of :func:`locked_caption_ids` for one caption, without reading the others."""
+    return (cue.speaker_id in locked_tracks(project, timeline)
+            or cue_locked(cue, (project.studio_state or {}).get("locked_cue_ids")))
+
+
+def split_locked(project, cue_ids, timeline=None, *, lookup=None, translation: bool = False, recut: bool = False):
+    """The ids that may be edited, in the given order, and the locked captions among them; reads only these.
+
+    ``recut``: the edit cuts or joins captions, which cuts or joins their translations too; a locked one stays whole.
+    """
+    from ..projects.document_read import read_lookup
+    lookup = read_lookup(project) if lookup is None else lookup
+    tracks = locked_tracks(project, timeline)
+    own = frozenset(str(item) for item in (project.studio_state or {}).get("locked_cue_ids") or ())
+    whole = (project.generation_metadata.get("translations") or {}) if recut and "translation" in tracks else {}
+    locked = {}
+    for cue_id in cue_ids:
+        cue = lookup.get(cue_id)
+        if cue is not None and (translation and "translation" in tracks or cue.speaker_id in tracks or cue_locked(cue, own)
+                                or whole.get(cue_id)):
+            locked[cue_id] = cue
+    return [cue_id for cue_id in cue_ids if cue_id not in locked], list(locked.values())
+
+
+def locked_reason(project, cues: Iterable[StudioCue], timeline=None, *, translation: bool = False, recut: bool = False) -> str:
+    """What the page says when an edit of these locked captions is refused: which lock to open."""
+    from ..i18n import tr
+    tracks = locked_tracks(project, timeline)
+    if translation and "translation" in tracks or any(cue.speaker_id in tracks for cue in cues):
+        return tr("轨道已锁定，请先解锁")
+    if recut and locked_translations(project, cues, timeline):
+        return tr("译文轨已锁定，拆分会改到译文，请先解锁")
+    return tr("字幕已锁定，请先解锁")
+
+
+def locked_translations(project, cues: Iterable[StudioCue], timeline=None) -> bool:
+    """Whether the translation track is locked and has text for one of these; a merge would change it."""
+    texts = project.generation_metadata.get("translations") or {}
+    return "translation" in locked_tracks(project, timeline) and any(texts.get(cue.id) for cue in cues)
+
+
+def moves_refused(project, moves, timeline=None) -> str:
+    """Why captions cannot change speaker, by the locked tracks or captions involved; '' when they can.
+
+    ``moves``: caption ID -> the speaker it ends up with (None: it is taken away). A locked track gives
+    no caption away and takes none in, as on the timeline.
+    """
+    from ..i18n import tr
+    from ..projects.document_read import read_lookup
+    from ..projects.speaker_names import display_speaker_name
+    if not moves:
+        return ""
+    lookup = read_lookup(project)
+    _free, locked = split_locked(project, moves, timeline, lookup=lookup)
+    sides = {cue.speaker_id for cue in locked}
+    for cue_id, target in moves.items():
+        cue = lookup.get(cue_id)
+        if target and (cue is None or cue.speaker_id != target):
+            sides.add(target)
+    sides &= locked_tracks(project, timeline)
+    names = [display_speaker_name(project, speaker) for speaker in project.speakers if speaker.id in sides]
+    if names:
+        return tr("{value0} 轨道已锁定，请先解锁", value0="、".join(names))
+    return locked_reason(project, locked, timeline) if locked else ""
 
 
 def _playhead_ms(page) -> int:

@@ -7,8 +7,10 @@ from ..diagnostics.text_work import count, measured
 
 
 @measured('text_fingerprint')
-def text_key(project, *, mode='both', tracks=None):
+def text_key(project, *, mode='both', tracks=None, track_locks=True):
     """Also catches legacy writes that emit no revision; excludes view clocks.
+
+    ``track_locks=False``: a search that takes locked captions too does not depend on them.
 
     Reading occurs only on the GUI thread. Values passed to a search are
     frozen TextEntry strings and numbers, never the project or Qt widgets.
@@ -32,7 +34,7 @@ def text_key(project, *, mode='both', tracks=None):
                         meta.get('translations'),meta.get('translation_terminology'),meta.get('translation_glossary'))
     payload=(id(project),project.project_id,mode,tuple(sorted(tracks)) if tracks is not None else None,
         cues,translated,meta.get('language'),meta.get('subtitle_imports'),
-        project.studio_state.get('locked_cue_ids'),project.media.path,project.media.fingerprint,
+        project.studio_state.get('locked_cue_ids'),project.studio_state.get('locked_speakers') if track_locks else None,project.media.path,project.media.fingerprint,
         project.studio_state.get('punctuation'),project.studio_state.get('math_formulas'),
         [(a.asset_id,a.canonical_source,getattr(a,'fingerprint','')) for a in project.media_pool])
     count('text_dependency_scans')

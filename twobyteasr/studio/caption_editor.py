@@ -371,8 +371,7 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         if cue is None:
             return False
         target = replace(target, track_id=cue.speaker_id)
-        if cue.speaker_id in self.timeline.locked_speakers or (target.layer == "translation" and "translation" in self.timeline.locked_speakers):
-            self.save_state.setText("轨道已锁定，请先解锁")
+        if self.cue_controller.keeps_locked(cue, translation=target.layer == "translation"):
             return False
         text = target.read(self.project)
         if text is None:
@@ -1468,6 +1467,9 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         if (cue.speaker_id in self.timeline.locked_speakers or draft.target.layer == 'translation'
                 and 'translation' in self.timeline.locked_speakers):
             return reject('track_locked', '当前字幕轨道已锁定，输入已保留；解锁后可直接重试。')
+        from .studio_text_tools import caption_locked
+        if caption_locked(self.project, cue, self.timeline):
+            return reject('caption_locked', '字幕已锁定，请先解锁')
         stored, end_mark = value, None
         from ..subtitle_rules.punctuation_style import add_mode_editing, editor_value
         if draft.target.layer == 'original' and add_mode_editing(self.project):

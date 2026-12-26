@@ -1282,6 +1282,8 @@ class StudioCueController:
         if str(value) == cue.text and end_mark is None:
             if origin != MutationOrigin.USER_EDIT or self.page.cue_model.original_text(cue) == cue.text:
                 return False
+        if self.keeps_locked(cue):
+            return False
         if (str((read_value(project, "generation_metadata", "translations") or {}).get(cue.id, "") or "").strip()
                 and cue.id not in read_records(project)):
             # Preserve pre-edit original text in translation_records so status
@@ -1410,7 +1412,8 @@ class StudioCueController:
         if not project:
             return False
         from ..projects.document_read import read_lookup
-        if cue_id not in read_lookup(project):
+        cue = read_lookup(project).get(cue_id)
+        if cue is None or self.keeps_locked(cue, translation=True):
             return False
         # A typed translation is a manual record: protected from AI batches and
         # kept with its history (the render view follows the records).
@@ -1428,6 +1431,9 @@ class StudioCueController:
         project = self.session.project
         cue = self.session._cue_lookup.get(str(cue_id))
         if not project or cue is None or not speaker_id or speaker_id == cue.speaker_id:
+            return False
+        if self.keeps_locked(cue):
+            self._restore_fields()
             return False
         self.session.undo_stack.push(
             SetCueFieldsCommand(
@@ -1453,6 +1459,9 @@ class StudioCueController:
             return False
         cue = self.session._cue_lookup.get(str(cue_id))
         if cue is None or (start, end) == (cue.start_ms, cue.end_ms):
+            return False
+        if self.keeps_locked(cue):
+            self._restore_fields()
             return False
         local=prepare_intervals(project,{cue.id:(start,end,cue.speaker_id)},"Adjust timing",self.model_changed)
         if local is not None:
@@ -1557,10 +1566,17 @@ class StudioCueController:
     @observed('cue.drag_commit')
     def commit_timeline_edit(self, values) -> None:
         if self.session.project and values:
+            free, locked = self.split_locked(values)
+            if locked and not free:
+                self._restore_fields()
+                self.say_locked(locked)
+                return
+            values = {key: values[key] for key in free}
             cmd=prepare_intervals(self.session.project,{k:(v.start_ms,v.end_ms,v.speaker_id) for k,v in values.items()},
                                   "调整字幕时间与轨道",self.model_changed)
             self.session.undo_stack.push(cmd if cmd is not None else EditCueIntervalsCommand(
                 self.session.project, values, self.model_changed))
+            self._say_skipped(locked)
 
     @observed('cue.add')
     def add_subtitle_at_playhead(self) -> None:
@@ -1699,6 +1715,9 @@ class StudioCueController:
             return
         cue = self.session._cue_lookup.get(cue_id)
         if cue is None or cue.speaker_id == new_speaker:
+            return
+        if self.keeps_locked(cue):
+            self._restore_fields()
             return
         try:
             self.session.undo_stack.push(
@@ -1846,6 +1865,8 @@ class StudioCueController:
         from ..app.newbie_tasks import mark
         mark('cut')
         cue = read_cue_by_id(project, cue_id)
+        if self.keeps_whole(cue):
+            return
         # The timeline razor preview snaps and resolves before emitting, so
         # this value is already exactly what the preview card showed. Do NOT
         # snap again here: a second snap pass can shift a few ms and flip the
@@ -1945,6 +1966,8 @@ class StudioCueController:
             return
         from ..timeline.text_split import plan_text_split
         cue = cue_by_id(project, cue_id)
+        if self.keeps_whole(cue):
+            return
         view = lookup_for_runtime(self.session.runtime).get(cue_id, cue)
         plan = plan_text_split(evidence_view(project), view, int(position))
         self.page._last_text_split_plan = plan
@@ -1963,6 +1986,8 @@ class StudioCueController:
             return
         from ..timeline.studio_edit_sequence import map_timing_to_source
         cue = read_cue_by_id(project, cue_id)
+        if self.keeps_whole(cue):
+            return
         mapped = map_timing_to_source(project, cue, int(choice.split_ms), int(choice.split_ms) + 1)
         if mapped is None:
             bind_text(self.page.save_state, '切点跨剪辑边界，无法无损映射到原字幕')
@@ -2073,9 +2098,61 @@ class StudioCueController:
             cue.id == second_id for cue in project.cues
         ):
             return
-        self.session.undo_stack.push(
-            merge_cues_command(project, [first_id, second_id], self.model_changed)
-        )
+        self.merge_captions([first_id, second_id])
+
+    def keeps_locked(self, cue, *, translation: bool = False) -> bool:
+        """Whether an edit of this caption is refused because it is locked; the page then says so."""
+        from .studio_text_tools import caption_locked, locked_reason, locked_tracks
+        project, timeline = self.session.project, getattr(self.page, 'timeline', None)
+        if not (translation and 'translation' in locked_tracks(project, timeline) or caption_locked(project, cue, timeline)):
+            return False
+        self.page._show_studio_hint(locked_reason(project, [cue], timeline, translation=translation))
+        return True
+
+    def split_locked(self, cue_ids) -> tuple[list[str], list]:
+        from .studio_text_tools import split_locked
+        return split_locked(self.session.project, cue_ids, getattr(self.page, 'timeline', None), lookup=self.session._cue_lookup)
+
+    def keeps_whole(self, cue) -> bool:
+        """Whether cutting this caption is refused: it is locked, or its translation is and would be cut with it."""
+        if self.keeps_locked(cue):
+            return True
+        from .studio_text_tools import locked_reason, locked_translations
+        timeline = getattr(self.page, 'timeline', None)
+        if not locked_translations(self.session.project, [cue], timeline):
+            return False
+        self.page._show_studio_hint(locked_reason(self.session.project, [cue], timeline, recut=True))
+        return True
+
+    def _restore_fields(self) -> None:
+        """After a refusal: the fields and the timeline show the caption as it is."""
+        if self.session.selected_cue_id:
+            self._select_cue_ui(self.session.selected_cue_id)
+        self.page.timeline.update()
+
+    def _say_skipped(self, locked) -> None:
+        if locked:
+            self.page._show_studio_hint(tr('跳过锁定的字幕 {count} 条', count=len(locked)))
+
+    def say_locked(self, cues) -> None:
+        from .studio_text_tools import locked_reason
+        self.page._show_studio_hint(locked_reason(self.session.project, cues, getattr(self.page, 'timeline', None)))
+
+    def merge_captions(self, cue_ids: list[str]) -> bool:
+        """The one door of every merge on the page; a locked caption or translation stays as it is."""
+        from .studio_text_tools import cue_locked, locked_caption_ids, locked_translations
+        project, timeline = self.session.project, getattr(self.page, 'timeline', None)
+        wanted = set(cue_ids)
+        cues = [cue for cue in project.cues if cue.id in wanted]
+        locks = locked_caption_ids(project, timeline)
+        if locked := [cue for cue in cues if cue_locked(cue, locks)]:
+            self.say_locked(locked)
+            return False
+        if locked_translations(project, cues, timeline):
+            self.page._show_studio_hint(tr('译文轨已锁定，合并会改到译文，请先解锁'))
+            return False
+        self.session.undo_stack.push(merge_cues_command(project, cue_ids, self.model_changed))
+        return True
 
     def merge_with_next(self, cue_id: str) -> None:
         """Merge the given cue with its next neighbour (merge tool entry)."""
@@ -2085,13 +2162,7 @@ class StudioCueController:
         index = next((i for i, cue in enumerate(project.cues) if cue.id == cue_id), -1)
         if index < 0 or index + 1 >= len(project.cues):
             return
-        self.session.undo_stack.push(
-            merge_cues_command(
-                project,
-                [project.cues[index].id, project.cues[index + 1].id],
-                self.model_changed,
-            )
-        )
+        self.merge_captions([project.cues[index].id, project.cues[index + 1].id])
 
     @observed('cue.delete')
     def delete_current(self) -> None:
@@ -2112,12 +2183,10 @@ class StudioCueController:
                 delete_clips(self.page, primary_video_track_id(project), targets)
             return
         selected = set(self.selected_cue_ids())
-        targets = [
-            cue.id
-            for cue in project.cues
-            if cue.id in selected and cue.speaker_id not in self.page.timeline.locked_speakers
-        ]
+        targets, locked = self.split_locked([cue.id for cue in project.cues if cue.id in selected])
         if not targets:
+            if locked:
+                self.say_locked(locked)
             return
         from .ai_rough_cut import (
             REASON_MANUAL,
@@ -2142,6 +2211,7 @@ class StudioCueController:
         self.session.undo_stack.push(
             delete_cues_command(project, targets, self.model_changed)
         )
+        self._say_skipped(locked)
         self.select_cue(fallback, refresh_advanced=False)
         self.page._queue_caption_presentation(owner_reason="bulk_delete")
 
@@ -2150,13 +2220,20 @@ class StudioCueController:
         project = self.session.project
         if not project or not cue_ids:
             return
+        cue_ids, locked = self.split_locked(cue_ids)
+        if not cue_ids:
+            self.say_locked(locked)
+            return
         try:
             self.session.undo_stack.push(
                 set_cues_timing_offset_command(
                     project, cue_ids, offset_ms, changed=self.changed
                 )
             )
-            self.page._show_studio_hint(tr('已整体偏移 {value0:+d}ms（{value1} 条）', value0=offset_ms, value1=len(cue_ids)))
+            text = tr('已整体偏移 {value0:+d}ms（{value1} 条）', value0=offset_ms, value1=len(cue_ids))
+            if locked:
+                text = f"{text}{tr('；跳过锁定的字幕 {count} 条', count=len(locked))}"
+            self.page._show_studio_hint(text)
         except ValueError as exc:
             self.page._show_studio_hint(str(exc))
 

@@ -38,6 +38,12 @@ def start(page, *, whole_project=False, retry_ids=None):
     ids = set(retry_ids or getattr(page.timeline,'translation_selected_ids',()) or [page.selected_cue_id])
     originals = [cue for cue in project.cues if (whole_project or cue.id in ids) and translation_for_cue(available,cue.id)]
     if not originals: page.save_state.setText('译文断句：没有选中的译文'); return
+    from .studio_task_progress import skipped_note
+    from .studio_text_tools import locked_reason, split_locked
+    timeline=getattr(page,'timeline',None)
+    free,locked=split_locked(project,[cue.id for cue in originals],timeline,translation=True)
+    if not free: page.save_state.setText(locked_reason(project,locked,timeline,translation=True)); return
+    free=set(free);originals=[cue for cue in originals if cue.id in free]
     settings=load_runtime_settings();settings=settings[0] if isinstance(settings,tuple) else settings
     if text_ai_key_missing(settings,'group'):
         from ..app.api_key_explainer import offer_api_key_help
@@ -53,6 +59,7 @@ def start(page, *, whole_project=False, retry_ids=None):
         cue.text=before[cue.id];cue.evidence_refs=[]
         cue.transform=dict(cue.transform, _language_materialized='translation')
     task=page._new_subtitle_task('译文断句',originals); page._refine_task=task
+    task.locked_count=len(locked)
     from .studio_analysis_request import connect_result, retain_worker
     worker=SentenceRefineWorker(working.cues,working,settings);page._refine_worker=worker
     task.cancel_action=worker.requestInterruption
@@ -65,7 +72,9 @@ def start(page, *, whole_project=False, retry_ids=None):
         for unit in outcome.ranges:
             row=dict(outcome.results[unit.cue.id]);action=actions.get(unit.cue.id)
             stale=not valid or any(str(translation_for_cue(current,cue.id) or '')!=before[cue.id] for cue in unit.originals)
-            if stale:row.update(status='cancelled',phase='译文或工程已变化，丢弃旧结果')
+            if not stale and split_locked(project,[cue.id for cue in unit.originals],timeline,translation=True)[1]:
+                row.update(status='cancelled',phase='运行期间锁定了这段，保留译文')
+            elif stale:row.update(status='cancelled',phase='译文或工程已变化，丢弃旧结果')
             elif action and action.action=='keep':row.update(status='unchanged',phase='译文已校验，无需调整')
             elif action:
                 try:
@@ -80,7 +89,7 @@ def start(page, *, whole_project=False, retry_ids=None):
                 except Exception as exc:row.update(status='failed',phase='保留译文',error=str(exc))
             task.update(row)
         if values:page.undo_stack.push(TranslationLayoutCommand(project,values))
-        task.finish(cancelled=task.cancelled);page.save_state.setText(task.summary())
+        task.finish(cancelled=task.cancelled);page.save_state.setText(task.summary()+skipped_note(task))
     connect_result(page, worker, worker.finished_ok, done)
     connect_result(page, worker, worker.failed, lambda message:page._sentence_refine_failed(message,task=task))
     retain_worker(page, worker)
