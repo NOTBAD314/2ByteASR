@@ -93,6 +93,13 @@ jobs:
               step.moments._go(step.moments.list.item(6))
               QTimer.singleShot(1500, end)
           def end():
+              if len(sys.argv) > 6:
+                  step.adopt_button.click()
+                  wizard.go(int(sys.argv[6]))
+                  QTimer.singleShot(1500, save)
+              else:
+                  save()
+          def save():
               print(name, 'platform', app.platformName(), 'ratio', wizard.devicePixelRatio(), 'size', wizard.width(), wizard.height())
               buffer = QBuffer()
               buffer.open(QBuffer.OpenModeFlag.WriteOnly)
@@ -110,5 +117,7 @@ jobs:
           app.exec()
           '@ | Set-Content -Encoding utf8 pictures.py
           python pictures.py zh zh a-souls 1326 728
-          python pictures.py hant zh-Hant demo-evening 1100 680
+          python pictures.py look zh a-souls 1132 712 1
+          python pictures.py place zh a-souls 1132 712 2
+          python pictures.py hant zh-Hant demo-evening 1132 712
           python pictures.py en en a-souls 1326 728
