@@ -1,7 +1,7 @@
 //! What a stroke's settings do to the pixels: opacity, recolouring, taps, onion tints and what
 //! stays registered.
 use serde_json::{json, Value};
-use tb_paint::{Layout, Painter};
+use tb_paint::{Layout, Painter, PenEvent};
 
 const SIDE: u32 = 120;
 /// A round tip whose size follows how hard the pen is pressed.
@@ -73,6 +73,20 @@ fn recolouring_paints_only_where_something_is_and_keeps_its_shape() {
 }
 
 #[test]
+fn recolouring_mixes_by_its_opacity_whatever_is_below() {
+    for (below, over) in [(1.0, 1.0), (1.0, 0.5), (0.6, 0.5), (0.3, 1.0), (0.5, 0.25)] {
+        let under = line(60, json!({"opacity": below, "color": "#804020"}));
+        let recolour = line(60, json!({"blend": "lock_alpha", "color": "#2060ff", "size": 40.0, "opacity": over}));
+        let before = at(&draw(&painter(), &[("below", under.clone())]), 60, 60);
+        let after = at(&draw(&painter(), &[("below", under), ("over", recolour)]), 60, 60);
+        for (channel, new) in [0x20, 0x60, 0xff].into_iter().enumerate() {
+            let wanted = f64::from(before[channel]) * (1.0 - over) + f64::from(new) * f64::from(before[3]) / 255.0 * over;
+            assert!((f64::from(after[channel]) - wanted).abs() <= 1.6, "{before:?} became {after:?} with {over}");
+        }
+    }
+}
+
+#[test]
 fn a_tap_is_as_big_as_it_was_pressed_hard() {
     // The pen has already let go when the last sample comes, so that one has no pressure.
     let ink = |hardest: i64| {
@@ -97,6 +111,25 @@ fn a_tap_is_where_the_pen_was() {
             sum_y += weight * (f64::from(index as u32 / SIDE) + 0.5);
         }
         assert!((sum_x / all - x).abs() < 0.2 && (sum_y / all - y).abs() < 0.2, "{} {} is not {x} {y}", sum_x / all, sum_y / all);
+    }
+}
+
+#[test]
+fn what_was_drawn_can_be_stored_however_far_outside_the_pen_went() {
+    for (x, y) in [(200.0, 60.0), (1e8, 60.0), (60.0, -1e15)] {
+        let painter = painter();
+        let mut style = line(60, json!({"size": 90.0}));
+        style.as_object_mut().unwrap().remove("samples");
+        let empty = json!({"v": 1, "size": [SIDE, SIDE], "strokes": []}).to_string();
+        let mut live = painter.begin(&style.to_string(), "{}", &empty, None, Layout::RgbaPremul).unwrap();
+        let event = |x, y, time_ms| PenEvent { x, y, pressure: 1.0, tilt_x: 0.0, tilt_y: 0.0, rotation: 0.0, time_ms };
+        live.add(&[event(60.0, 60.0, 0.0), event(x, y, 8.0)]).unwrap();
+        live.finish();
+        style["samples"] = serde_json::from_str(&live.samples()).unwrap();
+        let there = style["samples"][1].clone();
+        assert!((there[0].as_f64().unwrap() / 64.0 - x.clamp(-1e6, 1e6)).abs() < 1.0, "{there} for {x}");
+        assert!((there[1].as_f64().unwrap() / 64.0 - y.clamp(-1e6, 1e6)).abs() < 1.0, "{there} for {y}");
+        assert_eq!(draw(&painter, &[("stored", style)]), pixels(live.pixels()), "{x} {y}");
     }
 }
 
