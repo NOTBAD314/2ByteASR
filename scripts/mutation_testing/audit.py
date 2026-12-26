@@ -1,0 +1,330 @@
+"""測試品質盤點：靜態讀測試怎麼寫，動態看它實際檢查了什麼。
+
+靜態結果只是線索；「真的執行到幾個斷言」以基準執行時的計數為準。
+"""
+from __future__ import annotations
+
+import ast
+import json
+import re
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from . import targets
+
+MOCK_NAMES = {"Mock", "MagicMock", "AsyncMock", "patch", "create_autospec", "SimpleNamespace"}
+MOCK_CHECKS = {"assert_called", "assert_called_once", "assert_called_with", "assert_called_once_with", "assert_any_call",
+               "assert_has_calls", "assert_not_called", "assert_awaited", "assert_awaited_once", "assert_not_awaited"}
+READERS = {"read_text", "read_bytes", "getsource", "getsourcelines"}
+
+
+def name_of(node):
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return node.id if isinstance(node, ast.Name) else ""
+
+
+def constant_truth(node):
+    """只看字面就知道一定成立的斷言。"""
+    if isinstance(node, ast.Constant):
+        return bool(node.value)
+    if isinstance(node, ast.Tuple):
+        return bool(node.elts)
+    if isinstance(node, ast.JoinedStr):
+        return True
+    if isinstance(node, ast.BoolOp):
+        parts = [constant_truth(value) for value in node.values]
+        return any(parts) if isinstance(node.op, ast.Or) else all(parts)
+    if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], (ast.Eq, ast.Is, ast.LtE, ast.GtE)):
+        same = ast.dump(node.left) == ast.dump(node.comparators[0])
+        return same and not any(isinstance(item, ast.Call) for item in ast.walk(node))
+    if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], ast.GtE):
+        return isinstance(node.left, ast.Call) and name_of(node.left.func) == "len" and _zero(node.comparators[0])
+    return False
+
+
+def _zero(node):
+    return isinstance(node, ast.Constant) and node.value == 0
+
+
+def weak_kind(node):
+    """斷言有檢查東西，但很多錯誤的結果也會通過。"""
+    if isinstance(node, ast.Compare) and len(node.ops) == 1:
+        right = node.comparators[0]
+        if isinstance(node.ops[0], ast.IsNot) and isinstance(right, ast.Constant) and right.value is None:
+            return "is_not_none"
+        if isinstance(node.ops[0], ast.GtE) and isinstance(node.left, ast.Call) and name_of(node.left.func) == "len" and _zero(right):
+            return "len_at_least_zero"
+    if isinstance(node, ast.Call) and name_of(node.func) in ("isinstance", "hasattr", "callable"):
+        return "type_only"
+    if isinstance(node, (ast.Name, ast.Attribute)):
+        return "truthy_only"
+    return ""
+
+
+_IMPORTED = {}
+
+
+def imported_helpers(tree, repo):
+    """``from tests.x import assert_same``：斷言寫在共用輔助模組裡。"""
+    found = {}
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module:
+            path = repo / "tests" / (node.module.removeprefix("tests.").replace(".", "/") + ".py")
+            if node.module.split(".")[0] in ("twobyteasr", "PySide6") or not path.is_file():
+                continue
+            if path not in _IMPORTED:
+                _IMPORTED[path] = {item.name: item for item in ast.parse(path.read_bytes()).body
+                                   if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            for name in node.names:
+                if name.name in _IMPORTED[path]:
+                    found.update({k: v for k, v in _IMPORTED[path].items() if not k.startswith("test")})
+                    found[name.asname or name.name] = _IMPORTED[path][name.name]
+    return found
+
+
+class FileAudit(ast.NodeVisitor):
+    def __init__(self, path, source, repo=None):
+        self.path, self.source = path, source
+        self.tree = ast.parse(source)
+        self.helpers = imported_helpers(self.tree, repo) if repo else {}
+        self.helpers |= {node.name: node for node in ast.walk(self.tree)
+                        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("test")}
+        self.tests, self.shadowed = [], []
+        self._collect(self.tree.body, "")
+
+    def _collect(self, body, prefix):
+        seen = {}
+        for node in body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
+                if node.name in seen:  # 後面的同名函式蓋掉前面的：前一個從來沒執行過
+                    self.shadowed.append((prefix + node.name, seen[node.name]))
+                seen[node.name] = node.lineno
+                self.tests.append((prefix + node.name, node))
+            elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+                self._collect(node.body, node.name + "::")
+
+    def checks(self, node, depth=0, visited=frozenset()):
+        """這個函式（含同檔案輔助函式）裡的檢查。"""
+        found = Counter()
+        for item in ast.walk(node):
+            if isinstance(item, ast.Assert):
+                found["assert"] += 1
+                if constant_truth(item.test):
+                    found["always_true"] += 1
+                kind = weak_kind(item.test)
+                if kind:
+                    found["weak"] += 1
+            elif isinstance(item, ast.Call):
+                name = name_of(item.func)
+                if name in ("raises", "warns"):
+                    found["raises"] += 1
+                    if item.args and name_of(item.args[0]) in ("Exception", "BaseException") and not any(
+                            keyword.arg == "match" for keyword in item.keywords):
+                        found["raises_anything"] += 1
+                elif name in MOCK_CHECKS:
+                    found["mock_assert"] += 1
+                elif name.startswith("assert_") and isinstance(item.func, ast.Attribute):
+                    found["library_assert"] += 1   # numpy.testing 等；動態計數看不到
+                elif name.startswith("assert") and isinstance(item.func, ast.Attribute):
+                    found["assert"] += 1
+                elif name == "fail" and isinstance(item.func, ast.Attribute):
+                    found["fail"] += 1
+                elif name in MOCK_NAMES or name in ("setattr", "setitem", "setenv") and isinstance(item.func, ast.Attribute):
+                    found["fake"] += 1
+                elif name in READERS:
+                    found["reads_text"] += 1
+                    found["reads_source"] += name.startswith("getsource")
+                elif name in ("run", "check_call", "check_output", "Popen", "communicate"):
+                    found["subprocess"] += 1
+                if name in self.helpers and name not in visited and depth < 3:
+                    inner = self.checks(self.helpers[name], depth + 1, visited | {name})
+                    for key in ("assert", "raises", "mock_assert", "library_assert", "fail"):
+                        if inner[key]:
+                            found["helper_" + key] += inner[key]
+            elif isinstance(item, ast.Constant) and isinstance(item.value, str) and item.value.endswith(".py"):
+                found["names_source_file"] += 1
+            elif isinstance(item, ast.ExceptHandler):
+                broad = item.type is None or name_of(item.type) in ("Exception", "BaseException", "AssertionError")
+                if broad and all(isinstance(line, ast.Pass) for line in item.body):
+                    found["swallows"] += 1
+        return found
+
+    def swallowed_assert(self, node):
+        """try 裡的 assert 被 ``except Exception: pass`` 吃掉。"""
+        for item in ast.walk(node):
+            if isinstance(item, ast.Try) and any(isinstance(sub, ast.Assert) for line in item.body for sub in ast.walk(line)):
+                for handler in item.handlers:
+                    broad = handler.type is None or name_of(handler.type) in ("Exception", "BaseException", "AssertionError")
+                    if broad and all(isinstance(line, ast.Pass) for line in handler.body):
+                        return True
+        return False
+
+
+def product_statements(repo, paths):
+    """產品函式裡夠長的敘述與運算式 -> 出處；用來找測試把實作抄一遍的地方。"""
+    table = {}
+    for path in paths:
+        try:
+            tree = ast.parse((repo / path).read_bytes())
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Assign, ast.Return, ast.AugAssign)) and node.value is not None:
+                value = node.value
+                if isinstance(value, (ast.BinOp, ast.BoolOp, ast.Compare, ast.IfExp, ast.ListComp, ast.DictComp, ast.GeneratorExp, ast.Call)):
+                    size = sum(1 for _ in ast.walk(value))
+                    if size >= 22:
+                        table.setdefault(ast.dump(value), f"{path}:{node.lineno}")
+    return table
+
+
+def copied_logic(tree, table):
+    hits = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.BinOp, ast.BoolOp, ast.Compare, ast.IfExp, ast.ListComp, ast.DictComp, ast.GeneratorExp, ast.Call)):
+            if sum(1 for _ in ast.walk(node)) >= 22:
+                origin = table.get(ast.dump(node))
+                if origin:
+                    hits.append((node.lineno, origin))
+    return hits
+
+
+def static_rows(repo, files, table):
+    rows, shadowed, copies = {}, [], []
+    for path in files:
+        audit = FileAudit(path, (repo / path).read_bytes(), repo)
+        for name, node in audit.tests:
+            found = audit.checks(node)
+            found["swallowed_assert"] = int(audit.swallowed_assert(node))
+            rows[f"{path}::{name}"] = found
+        shadowed += [(f"{path}::{name}", line) for name, line in audit.shadowed]
+        copies += [(path, line, origin) for line, origin in copied_logic(audit.tree, table)]
+    return rows, shadowed, copies
+
+
+def classify(static, dynamic):
+    """每個測試一個主要判定，由最嚴重到最輕。"""
+    strong = static["assert"] + static["helper_assert"] + static["raises"] + static["helper_raises"] + static["fail"] + static["helper_fail"]
+    library = static["library_assert"] + static["helper_library_assert"]
+    strong += library
+    ran = None if dynamic is None else dynamic.get("assert", 0) + dynamic.get("raises", 0)
+    mocked = static["mock_assert"] + static["helper_mock_assert"]
+    if static["swallowed_assert"]:
+        return "assertion_swallowed"
+    if static["assert"] and static["always_true"] == static["assert"] and not static["raises"] and not static["helper_assert"]:
+        return "cannot_fail"
+    if not strong and not mocked and not ran:
+        return "no_check"
+    if ran == 0 and dynamic is not None and not dynamic.get("mock_assert") and strong and not library and not static["helper_assert"]:
+        return "checks_never_ran"
+    if mocked and not strong and not ran:
+        return "calls_only"
+    if static["raises"] and static["raises_anything"] == static["raises"] and not static["assert"] and not static["helper_assert"]:
+        return "accepts_any_exception"
+    if static["assert"] and static["weak"] == static["assert"] and not static["raises"] and not static["helper_assert"]:
+        return "weak_only"
+    return "checked"
+
+
+MEANING = {
+    "no_check": "沒有任何檢查：只要不丟例外就通過",
+    "checks_never_ran": "寫了斷言，但通過時一個都沒執行到",
+    "cannot_fail": "斷言是恆真式，永遠不會失敗",
+    "assertion_swallowed": "斷言失敗會被 except 吃掉",
+    "calls_only": "只驗證假物件被呼叫",
+    "accepts_any_exception": "只要求丟出任何例外，錯的例外也算過",
+    "weak_only": "只檢查非 None、型別或真假值",
+    "checked": "有檢查實際結果",
+}
+
+
+def base_name(test):
+    return re.sub(r"\[.*\]$", "", test)
+
+
+def coverage_rows(repo, impact, paths):
+    """每個產品檔的敘述與分支覆蓋率。分支資料來自 branch 模式的基準。"""
+    from coverage.parser import PythonParser
+    arcs = defaultdict(set)
+    from .impact import unpack
+    for path, blob in impact.db.execute("SELECT path, data FROM arcs"):
+        arcs[path].update(map(tuple, unpack(blob)))
+    rows = {}
+    for path in paths:
+        try:
+            parser = PythonParser(text=(repo / path).read_text("utf-8"))
+            parser.parse_source()
+        except Exception:
+            continue
+        lines = {line for line, tests in impact.lines_for(path).items()}
+        by_test = {line for line, tests in impact.lines_for(path).items() if tests - {""}}
+        statements = parser.statements
+        hit = parser.translate_lines(lines) & statements
+        tested = parser.translate_lines(by_test) & statements
+        row = {"statements": len(statements), "covered": len(hit), "covered_by_a_test": len(tested),
+               "missing": sorted(statements - hit)}
+        if arcs.get(path):
+            executed = set(parser.translate_arcs(arcs[path]))
+            exits = {line for line, count in parser.exit_counts().items() if count > 1}
+            possible = {arc for arc in parser.arcs() if arc[0] in exits}
+            row.update(branches=len(possible), branches_covered=len(possible & executed),
+                       half_tested=sorted({arc[0] for arc in possible - executed if arc[0] in hit}))
+        rows[path] = row
+    return rows
+
+
+def write(repo, names, files, impact, folder: Path):
+    folder.mkdir(parents=True, exist_ok=True)
+    products = [name for name in names if name.startswith("twobyteasr/") and name.endswith(".py")
+                and not name.startswith("twobyteasr/acceptance/")]
+    static, shadowed, copies = static_rows(repo, files, product_statements(repo, products))
+    dynamic, outcomes, messages = {}, {}, {}
+    if impact is not None:
+        for test, outcome, counts, message in impact.db.execute("SELECT test, outcome, counts, message FROM tests"):
+            key, counts = base_name(test), json.loads(counts)
+            merged = dynamic.setdefault(key, Counter())
+            merged.update(counts)
+            outcomes.setdefault(test, set()).add(outcome)
+            if outcome != "passed":
+                messages[test] = [outcome, message]
+    verdicts, listing = Counter(), defaultdict(list)
+    passed = {base_name(test) for test, seen in outcomes.items() if seen == {"passed"}}
+    for test, found in static.items():
+        verdict = classify(found, dynamic.get(test) if test in passed else None)
+        verdicts[verdict] += 1
+        listing[verdict].append(test)
+    fakes = sorted(((found["fake"], found["assert"] + found["helper_assert"], test) for test, found in static.items()
+                    if found["fake"] >= 8 and found["fake"] > 3 * (found["assert"] + found["helper_assert"])), reverse=True)
+    result = {
+        "test_files": len(files), "test_functions": len(static), "verdicts": dict(verdicts), "meaning": MEANING,
+        "listing": {key: sorted(rows) for key, rows in listing.items() if key != "checked"},
+        "shadowed": shadowed, "copied_logic": copies,
+        "mostly_fakes": [[test, fake, checks] for fake, checks, test in fakes],
+        "reads_product_source": sorted(test for test, found in static.items()
+                                       if found["reads_source"] or found["reads_text"] and found["names_source_file"]),
+        "outcomes": dict(Counter("/".join(sorted(seen)) for seen in outcomes.values())),
+        "not_passing": messages,
+    }
+    if impact is not None:
+        coverage = coverage_rows(repo, impact, products)
+        groups = targets.assign(products)
+        result["coverage"] = coverage
+        result["untested_files"] = sorted(path for path in products if path in coverage and coverage[path]["statements"]
+                                          and not coverage[path]["covered_by_a_test"])
+        relation = {}
+        for path in products:
+            files_seen = defaultdict(set)
+            for line, tests in impact.lines_for(path).items():
+                for test in tests:
+                    if test:
+                        files_seen[test.split("::", 1)[0]].add(line)
+            relation[path] = {file: len(lines) for file, lines in sorted(files_seen.items(), key=lambda row: -len(row[1]))}
+        (folder / "relation.json").write_text(json.dumps(relation, indent=1), "utf-8")
+        (folder / "groups.json").write_text(json.dumps(groups, indent=1), "utf-8")
+    (folder / "inventory.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), "utf-8")
+    lines = [f"tests: {len(static)} functions in {len(files)} files"]
+    lines += [f"  {verdicts[key]:6} {text}" for key, text in MEANING.items()]
+    lines += [f"  {len(shadowed):6} 被同名函式蓋掉、從未執行", f"  {len(fakes):6} 假物件遠多於檢查",
+              f"  {len(copies):6} 處照抄產品運算式", f"  {len(result['reads_product_source']):6} 直接讀產品原始碼文字來判斷", str(folder)]
+    return "\n".join(lines)

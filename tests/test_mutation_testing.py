@@ -1,0 +1,272 @@
+"""變異測試平台自己的測試：分類必須誠實，正式原始碼不能被碰。
+
+用一個小型假倉庫真的跑一遍工作者程序，不碰產品程式碼。
+"""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from scripts.mutation_testing import campaign, gate, model, operators, sandbox, sentinels
+from scripts.mutation_testing.pool import Pool
+
+PRODUCT = '''LIMIT = 10
+
+
+def cap(value):
+    if value > LIMIT:
+        return LIMIT
+    return value
+
+
+class Box:
+    def add(self, a, b):
+        total = a + b
+        return total
+
+
+def loop(count):
+    i = 0
+    while i < count:
+        i += 1
+    return i
+
+
+def child():
+    import subprocess, sys
+    done = subprocess.run([sys.executable, "-c", "from twobyteasr import calc; print(calc.cap(50))"],
+                          capture_output=True, text=True)
+    return done.stdout.strip()
+
+
+def leave(flag):
+    import os
+    if flag:
+        os._exit(3)
+    return 1
+'''
+TESTS = '''from twobyteasr import calc
+
+
+def test_cap():
+    assert calc.cap(50) == 10
+
+
+def test_low():
+    assert calc.cap(3) == 3
+
+
+def test_add():
+    assert calc.Box().add(2, 3) == 5
+
+
+def test_loop():
+    assert calc.loop(3) == 3
+
+
+def test_child():
+    assert calc.child() == "10"
+
+
+def test_leave():
+    assert calc.leave(False) == 1
+
+
+def test_broken():
+    assert calc.cap(3) == 4
+'''
+PATH = "twobyteasr/calc.py"
+
+
+@pytest.fixture(scope="module")
+def mini(tmp_path_factory):
+    root = tmp_path_factory.mktemp("mini")
+    (root / "twobyteasr").mkdir()
+    (root / "tests").mkdir()
+    (root / "twobyteasr" / "__init__.py").write_text("", "utf-8")
+    (root / PATH).write_bytes(PRODUCT.encode("utf-8"))
+    (root / "tests" / "test_calc.py").write_text(TESTS, "utf-8")
+    return root
+
+
+def mutant(name, old, new, *tests, text=None):
+    start = PRODUCT.encode("utf-8").index(old.encode("utf-8"))
+    line = PRODUCT[:start].count("\n") + 1
+    return {"id": name, "qualname": name, "line": line, "tests": [f"tests/test_calc.py::{test}" for test in tests],
+            "edits": [dict(path=PATH, start=start, end=start + len(old), old=text or old, new=new)]}
+
+
+MUTANTS = [
+    (mutant("wrong comparison", "value > LIMIT", "value < LIMIT", "test_cap"), "killed", "assert"),
+    (mutant("boundary nobody checks", "value > LIMIT", "value >= LIMIT", "test_cap", "test_low"), "survived", None),
+    (mutant("method", "a + b", "a - b", "test_add"), "killed", "assert"),
+    (mutant("endless loop", "i += 1", "i += 0", "test_loop"), "timeout", None),
+    (mutant("seen by a child process", "return LIMIT", "return 11", "test_child"), "killed", "assert"),
+    (mutant("process dies", "if flag:", "if not flag:", "test_leave"), "killed", "crash"),
+    (mutant("same bytecode", "i += 1", "i += (1)", "test_loop"), "equivalent", None),
+    (mutant("does not compile", "i += 1", "i += ", "test_loop"), "compile_error", None),
+    (mutant("source moved on", "i += 1", "i += 2", "test_loop", text="i += 7"), "invalid", None),
+    (mutant("only a broken test", "value > LIMIT", "value < LIMIT", "test_broken"), "not a kill", None),
+]
+
+
+def run_worker(mini, kind, spawn):
+    names = sorted({name for row, _, _ in MUTANTS for name in row["tests"]})
+    job = {"job": 1, "kind": kind, "files": ["tests/test_calc.py"], "tests": {name: 0.05 for name in names},
+           "timeout": 300, "floor": 6.0, "mutants": [row for row, _, _ in MUTANTS]}
+    results = {}
+    Pool([mini], 1, spawn=spawn).run([job], lambda _job, event: results.__setitem__(event.get("id"), event))
+    return results
+
+
+MODES = [pytest.param("cold", True, id="spawn")]
+if hasattr(os, "fork"):
+    MODES += [pytest.param("hot", False, id="fork"), pytest.param("cold", False, id="fork-cold")]
+
+
+@pytest.mark.parametrize("kind, spawn", MODES)
+def test_every_outcome_gets_its_own_name(mini, kind, spawn):
+    results = run_worker(mini, kind, spawn)
+    for row, status, how in MUTANTS:
+        event = results[row["id"]]
+        if status == "not a kill":  # 未變異時就失敗的測試沒有資格殺死變異
+            assert event["status"] in ("no_tests", "unstable"), row["id"]
+            continue
+        assert event["status"] == status, (row["id"], event)
+        if how:
+            assert event["kind"] == how, (row["id"], event)
+    assert (mini / PATH).read_bytes() == PRODUCT.encode("utf-8")
+
+
+def test_a_failing_worker_is_never_a_kill(mini, monkeypatch):
+    """工作者起不來時要報錯，不能留下任何「殺死」。"""
+    monkeypatch.setenv("PYTHONHOME", str(mini / "nowhere"))
+    with pytest.raises(RuntimeError):
+        run_worker(mini, "cold", True)
+
+
+# ---- 變異器 -----------------------------------------------------------------
+
+EDITOR = '''
+def split(clip, point_ms, locked, store):
+    """Doc."""
+    if clip.track in locked:
+        raise ValueError("locked")
+    if point_ms <= clip.start_ms or point_ms >= clip.end_ms:
+        return None
+    left = dict(id=clip.id, start_ms=clip.start_ms, end_ms=point_ms)
+    right = dict(id=clip.new_id, start_ms=point_ms, end_ms=clip.end_ms)
+    store.save(left)
+    store.save(right)
+    return left, right
+
+
+def attach(ids, texts):
+    return dict(zip(ids, texts))
+
+
+def gain(db): return 10 ** (db / 20)
+'''
+
+
+def test_mutants_compile_differ_and_carry_the_text_they_replace():
+    source = EDITOR.encode("utf-8")
+    found = operators.generate("twobyteasr/x.py", source)
+    assert len({item.ident for item in found}) == len(found)
+    for item in found:
+        changed = model.apply_edits(source, item.edits)
+        assert changed != source
+        compile(changed, "x.py", "exec")
+    kinds = {item.category for item in found}
+    assert {"lock_check", "boundary", "skip_save", "early_return", "id_mapping", "time_shift", "condition_inverted"} <= kinds
+
+
+def test_a_mutant_keeps_its_id_when_lines_move():
+    before = operators.generate("twobyteasr/x.py", EDITOR.encode("utf-8"))
+    after = operators.generate("twobyteasr/x.py", ("import os\n\n\n" + EDITOR).encode("utf-8"))
+    windows = operators.generate("twobyteasr/x.py", EDITOR.replace("\n", "\r\n").encode("utf-8"))
+    assert [item.ident for item in before] == [item.ident for item in after]
+    assert len(windows) == len(before)
+    assert all(b.line == a.line - 3 for a, b in zip(after, before))
+
+
+def test_an_edit_refuses_text_it_does_not_recognise():
+    with pytest.raises(ValueError):
+        model.apply_edits(b"alpha beta", [model.Edit("x.py", 0, 5, "gamma", "delta")])
+
+
+# ---- 隔離 -------------------------------------------------------------------
+
+def test_the_guard_notices_a_changed_source(tmp_path, monkeypatch):
+    (tmp_path / "a.py").write_text("x = 1\n", "utf-8")
+    monkeypatch.setattr(sandbox, "REPO", tmp_path)
+    with sandbox.IntegrityGuard([], ["a.py"]) as guard:
+        pass
+    assert guard.clean
+    with pytest.raises(RuntimeError):
+        with sandbox.IntegrityGuard([], ["a.py"]):
+            (tmp_path / "a.py").write_text("x = 2\n", "utf-8")
+
+
+def test_a_folder_without_the_marker_is_left_alone(tmp_path, monkeypatch):
+    monkeypatch.setattr(sandbox, "WORK", tmp_path)
+    precious = tmp_path / "sandboxes" / "copy0" / "mine.txt"
+    precious.parent.mkdir(parents=True)
+    precious.write_text("keep", "utf-8")
+    with pytest.raises(RuntimeError):
+        sandbox.make_sandbox(0, [])
+    assert precious.read_text("utf-8") == "keep"
+
+
+# ---- 必殺清單 ----------------------------------------------------------------
+
+def test_a_rewritten_statement_is_reported_as_stale(tmp_path):
+    (tmp_path / "twobyteasr").mkdir()
+    target = tmp_path / "twobyteasr" / "x.py"
+    target.write_bytes(EDITOR.encode("utf-8"))
+    chosen = next(item for item in operators.generate("twobyteasr/x.py", EDITOR.encode("utf-8")) if item.category == "lock_check")
+    row = {"id": chosen.ident, "path": "twobyteasr/x.py", "qualname": "split", "operator": chosen.operator,
+           "old": "a", "new": "b", "tests": {"tests/test_x.py::test_locked": 0.1}}
+    assert sentinels.locate([row], tmp_path)[0].mutant is not None
+    target.write_bytes(EDITOR.replace("if clip.track in locked:", "if locked.holds(clip):").encode("utf-8"))
+    entry, = sentinels.locate([row], tmp_path)
+    assert entry.mutant is None and entry.problem
+
+
+@pytest.mark.parametrize("status, code_list", [
+    (model.KILLED, None), (model.SURVIVED, "failed"), (model.TIMEOUT, "failed"), (model.UNSTABLE, "failed"),
+    (model.NO_COVERAGE, "failed"), (model.ENVIRONMENT, "blocked"), (model.COMPILE_ERROR, "blocked"),
+    (model.EQUIVALENT, "stale")])
+def test_the_gate_accepts_nothing_but_a_kill(status, code_list):
+    entry = sentinels.Entry("one", "one", [PATH], {"tests/test_x.py::test_a": 1.0}, object())
+    failed, blocked, stale = gate.judge([entry], {"one": {"status": status, "detail": ""}}, lambda *_: None)
+    lists = {"failed": failed, "blocked": blocked, "stale": stale}
+    assert [name for name, rows in lists.items() if rows] == ([code_list] if code_list else [])
+
+
+def test_committed_lists_still_match_the_source():
+    """歷史事故必須都對得上目前的原始碼；自動挑出的清單容許少量失效，等下次更新。"""
+    history = sentinels.locate_historical()
+    assert len({entry.name for entry in history}) == len(history) >= 9
+    for entry in history:
+        assert entry.mutant is not None, f"{entry.name}: {entry.problem}"
+        for path in entry.paths:
+            source = (sandbox.REPO / path).read_bytes()
+            compile(model.apply_edits(source, [edit for edit in entry.mutant.edits if edit.path == path]), path, "exec")
+
+
+def test_the_same_question_always_gets_the_same_sample(monkeypatch):
+    paths = ["twobyteasr/timeline/easing.py", "twobyteasr/timeline/clip_time_mapper.py"]
+    first, _ = campaign.universe(paths)
+    again, _ = campaign.universe(list(reversed(paths)))
+    assert [item.ident for item, _ in first] == [item.ident for item, _ in again]
+    assert {item.path for item, _ in first[:10]} == set(paths)
+
+
+def test_help_works_without_the_test_environment():
+    done = subprocess.run([sys.executable, "-m", "scripts.mutation_testing", "gate", "--help"], cwd=Path(sandbox.REPO),
+                          capture_output=True, env=dict(os.environ, PYTHONUTF8="1"))
+    assert done.returncode == 0 and b"--changed" in done.stdout
