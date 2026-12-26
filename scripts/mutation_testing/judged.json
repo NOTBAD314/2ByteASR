@@ -1,0 +1,14 @@
+{
+ "e84bf8a595311332": {
+  "where": "twobyteasr/recognition/task_journal.py:177 TaskJournal.create [dict_field_dropped] \"created_epoch\": time.time(), -> ",
+  "reason": "created_epoch 只寫入、沒有任何地方讀取"
+ },
+ "00a96eb698728ba7": {
+  "where": "twobyteasr/timeline/studio_clip_edit.py:399 _prepare_ripple_ranges [call_removed] _editable(project, track_id, clip_ids=None if video_ids is None else … -> pass",
+  "reason": "_finalize_edit 以同樣的理由拒絕：連動音軌鎖定時整個命令不成立，專案不變"
+ },
+ "4a0063934b4ce9f7": {
+  "where": "twobyteasr/timeline/studio_clip_edit.py:400 _prepare_ripple_ranges [last_item_dropped] track.clips -> list(track.clips)[:-1]",
+  "reason": "_finalize_edit 以同樣的理由拒絕：連動音軌鎖定時整個命令不成立，專案不變"
+ }
+}

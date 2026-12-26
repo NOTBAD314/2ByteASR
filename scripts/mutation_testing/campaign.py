@@ -19,7 +19,6 @@ CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY, stage TEXT, status TEXT,
     ran INTEGER, planned INTEGER, truncated INTEGER, seconds REAL, source TEXT, tests TEXT, finished REAL,
     killer_source TEXT);
 CREATE TABLE IF NOT EXISTS unstable(test TEXT PRIMARY KEY, seen INTEGER);
-CREATE TABLE IF NOT EXISTS triage(id TEXT PRIMARY KEY, verdict TEXT, reason TEXT);
 """
 
 

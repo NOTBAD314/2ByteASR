@@ -316,6 +316,18 @@ def test_a_folder_without_the_marker_is_left_alone(tmp_path, monkeypatch):
     assert precious.read_text("utf-8") == "keep"
 
 
+def test_a_judged_mutant_is_neither_caught_nor_a_gap(tmp_path, monkeypatch):
+    from scripts.mutation_testing import campaign, report
+    monkeypatch.setattr(report, "JUDGED", tmp_path / "judged.json")
+    chosen = list(operators.generate("twobyteasr/x.py", EDITOR.encode("utf-8")))[:3]
+    store = campaign.Store(tmp_path / "campaign.sqlite")
+    store.save_mutants([(item, float(n)) for n, item in enumerate(chosen)], {"twobyteasr/x.py": "0"})
+    for item, status in zip(chosen, ("survived", "survived", "killed")):
+        store.db.execute("INSERT INTO results(id, status) VALUES(?, ?)", (item.ident, status))
+    report.judge([chosen[0], chosen[2]], "另一層以同樣理由拒絕")
+    assert [row["status"] for row in report.collect(store)] == ["equivalent", "survived", "killed"]
+
+
 # ---- 必殺清單 ----------------------------------------------------------------
 
 def test_a_rewritten_statement_is_reported_as_stale(tmp_path):

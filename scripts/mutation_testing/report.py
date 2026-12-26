@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import model, targets
 
+JUDGED = Path(__file__).with_name("judged.json")
 TITLES = {model.KILLED: "殺死", model.SURVIVED: "存活", model.NO_COVERAGE: "無測試執行到", model.EQUIVALENT: "等價",
           model.INVALID: "無效", model.COMPILE_ERROR: "編譯失敗", model.ENVIRONMENT: "環境阻擋", model.UNSTABLE: "測試不穩定",
           model.TIMEOUT: "超時"}
@@ -30,12 +31,26 @@ def percent(value):
 def collect(store):
     rows = [dict(row) for row in store.db.execute(
         "SELECT m.id, m.path, m.qualname, m.line, m.operator, m.category, m.grp, m.edits, r.status, r.killer, r.kind, r.detail,"
-        " r.ran, r.planned, r.truncated, r.stage, r.seconds, t.verdict, t.reason FROM mutants m JOIN results r USING(id)"
-        " LEFT JOIN triage t USING(id) ORDER BY m.rank")]
-    for row in rows:  # 人工判定為等價的存活變異另列，不混進「殺死」
-        if row["verdict"] == model.EQUIVALENT and row["status"] == model.SURVIVED:
-            row["status"] = model.EQUIVALENT
+        " r.ran, r.planned, r.truncated, r.stage, r.seconds FROM mutants m JOIN results r USING(id) ORDER BY m.rank")]
+    judged = load_judged()
+    for row in rows:  # 人工判定行為相同的存活變異另列；不算殺死，也不算盲區
+        reason = judged.get(row["id"], {}).get("reason")
+        if reason and row["status"] == model.SURVIVED:
+            row.update(status=model.EQUIVALENT, reason=reason)
     return rows
+
+
+def load_judged():
+    return json.loads(JUDGED.read_text("utf-8")) if JUDGED.exists() else {}
+
+
+def judge(mutants, reason):
+    """記下「看過了，使用者看不出差別」與理由。編號由原始碼內容算出，敘述改寫後判定自然失效。"""
+    judged = load_judged()
+    for mutant in mutants:
+        judged[mutant.ident] = {"where": mutant.label, "reason": reason}
+    JUDGED.write_text(json.dumps(dict(sorted(judged.items(), key=lambda row: row[1]["where"])), ensure_ascii=False, indent=1) + "\n", "utf-8")
+    return len(judged)
 
 
 def table(rows, key, title=lambda value: value):

@@ -268,6 +268,14 @@ def cmd_replay(args):
     return 0
 
 
+def cmd_judge(args):
+    from . import report
+    store = Context(args).store()
+    count = report.judge([find_mutant(store, name) for name in args.idents], args.same)
+    say(f"{count} mutants judged to behave the same: {report.JUDGED}")
+    return 0
+
+
 def cmd_inventory(args):
     from . import audit
     context = Context(args)
@@ -363,6 +371,10 @@ def build_parser():
     item.add_argument("idents", nargs="+", metavar="編號或名稱")
     item.add_argument("--show", action="store_true", help="只顯示差異")
     item.add_argument("--tests", action="append", help="改用指定的測試檔或測試；可重複")
+
+    item = add("judge", cmd_judge, "記下人工判定：這個存活的變異使用者看不出差別")
+    item.add_argument("idents", nargs="+", metavar="編號或名稱")
+    item.add_argument("--same", required=True, metavar="理由", help="為什麼行為相同，例如另一層以同樣方式擋住")
 
     item = add("inventory", cmd_inventory, "測試品質盤點")
     item.add_argument("--out")
