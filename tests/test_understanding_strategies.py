@@ -306,6 +306,10 @@ def test_a_goal_told_only_by_the_chapters_is_found_by_the_second_look():
     arc, = second_look('b-story', [{**goal, 'cues': [str(number) for number in (end, unseen, middle, begin)]}])[0].result.arcs
     assert [(step.phase, step.cue_ids) for step in arc.steps] == [('goal', [source.cues[begin - 1].id]), ('success', [source.cues[end - 1].id])]
     assert arc.status == 'completed'
+    # An ending in front of everything else is none.
+    backwards = second_look('b-story', [{**goal, 'cues': [str(end), str(middle)], 'end': str(begin)}])[0].result.arcs
+    assert not any(step.phase == 'success' for arc in backwards for step in arc.steps if step.cue_ids == [source.cues[begin - 1].id])
+
     # Captions it was not shown make no goal: that is no answer, and what the windows found stands.
     without = second_look('b-story', [])[0].result.arcs
     assert second_look('b-story', [{**goal, 'cues': [str(unseen)], 'end': str(unseen)}])[0].result.arcs == without and len(without) == 2

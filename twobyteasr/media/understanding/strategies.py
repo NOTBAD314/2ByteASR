@@ -334,7 +334,7 @@ def _joined(reply, steps, quoted=()):
         said = min((at for at in cues if at in quoted and at not in of_cue and at != end), default=None)
         if said is not None and not any(phase in ('challenge', 'goal') for phase, _ in marks):
             marks.append(('goal', said))
-        if end is not None:
+        if end is not None and any(at < end for _, at in marks):        # nothing comes out before it began
             marks = [(phase, at) for phase, at in marks if at != end or phase not in ('success', 'fail', 'abandon')] + [(row['result'], end)]
         if marks:
             goals.append((str(row.get('goal') or '').strip(), marks))
