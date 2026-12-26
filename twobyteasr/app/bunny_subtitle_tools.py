@@ -418,7 +418,13 @@ def _replace_text(window, args):
         ids = {_cue_number(page.project,args['number'])[1].id}
     else:
         ids = set(_scope_ids(page, scope) or [cue.id for cue in page.project.cues])
-    values = {cue.id: cue.text.replace(find, replace) for cue in page.project.cues if cue.id in ids and find in cue.text}
+    from ..studio.studio_text_tools import cue_locked, locked_caption_ids
+    locks = locked_caption_ids(page.project, page.timeline)
+    found = [cue for cue in page.project.cues if cue.id in ids and find in cue.text]
+    values = {cue.id: cue.text.replace(find, replace) for cue in found if not cue_locked(cue, locks)}
+    skipped = len(found) - len(values)
+    if skipped and not values:
+        raise ToolError(f'有「{find}」的 {skipped} 条字幕锁定了，没有改；要改请小兔纸先解锁字幕或它的轨道')
     if not values:
         raise ToolError(f'{"选中的" if scope == "selected" else "全片"}字幕里没有「{find}」')
     if any(not value.strip() for value in values.values()):
@@ -433,7 +439,8 @@ def _replace_text(window, args):
                                                  origin=MutationOrigin.MODEL_ADOPTION))
     record = checked(page,before,'替换',lambda:{c.id:c.text for c in page.project.cues if c.id in values}==values)
     record.restore = restore
-    return f'把「{find}」换成「{replace}」：{len(values)} 条字幕、{hits} 处（一步，Ctrl+Z 可以撤销）',record
+    return (f'把「{find}」换成「{replace}」：{len(values)} 条字幕、{hits} 处（一步，Ctrl+Z 可以撤销）'
+            + (f'；跳过锁定的字幕 {skipped} 条，没有改' if skipped else '')), record
 
 
 def _merge_cues(window, args):

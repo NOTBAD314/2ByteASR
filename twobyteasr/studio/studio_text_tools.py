@@ -58,6 +58,26 @@ def cue_locked(cue: StudioCue, locked_ids: Iterable[str] | None = None) -> bool:
     return str(cue.id) in locked_ids
 
 
+def locked_tracks(project, timeline=None) -> set[str]:
+    """The tracks locked on the timeline; ``translation`` stands for the translations."""
+    from ..timeline.studio_caption_timeline import locked_caption_speakers
+    if project is None:
+        return set()
+    return locked_caption_speakers(project, None, getattr(timeline, "locked_speakers", ()))
+
+
+def locked_caption_ids(project, timeline=None) -> frozenset[str]:
+    """Captions locked one by one or by their track, as the caption editor sees them; for :func:`cue_locked`."""
+    if project is None:
+        return frozenset()
+    locked = {str(item) for item in ((project.studio_state or {}).get("locked_cue_ids") or ())}
+    tracks = locked_tracks(project, timeline)
+    if tracks:
+        from ..projects.document_read import read_records_only
+        locked.update(str(cue.id) for cue in read_records_only(project) if cue.speaker_id in tracks)
+    return frozenset(locked)
+
+
 def _playhead_ms(page) -> int:
     for attr in ("_playhead_ms", "playhead_ms"):
         value = getattr(page, attr, None)

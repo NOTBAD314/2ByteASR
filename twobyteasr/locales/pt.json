@@ -9907,5 +9907,6 @@
   "选图片": "Escolher imagens",
   "有 {count} 张图片打不开，换成 PNG、JPG 或 WebP 再试试。": "Não foi possível abrir {count} imagens. Guarde-as como PNG, JPG ou WebP e tente de novo.",
   "这个选择没能存下来，请看看磁盘空间够不够。": "Não foi possível guardar esta escolha. Verifique o espaço em disco.",
-  "检查中": "Verificando"
+  "检查中": "Verificando",
+  "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Ainda há {count} \"{word}\" em legendas bloqueadas; não foram alteradas."
 }

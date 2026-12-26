@@ -9935,5 +9935,6 @@
   "选图片": "Scegli immagini",
   "有 {count} 张图片打不开，换成 PNG、JPG 或 WebP 再试试。": "Impossibile aprire {count} immagini. Salvale come PNG, JPG o WebP e riprova.",
   "这个选择没能存下来，请看看磁盘空间够不够。": "Impossibile salvare la scelta. Controlla lo spazio su disco.",
-  "检查中": "Verifica in corso"
+  "检查中": "Verifica in corso",
+  "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Nei sottotitoli bloccati restano {count} «{word}»; non sono stati modificati."
 }

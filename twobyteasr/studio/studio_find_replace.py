@@ -58,6 +58,7 @@ from .studio_text_tools import (
     clock_ms,
     find_occurrences,
     format_preview_row,
+    locked_caption_ids,
     scope_cue_ids,
     values_from_occurrences,
     occurrence_conflicts,
@@ -279,28 +280,9 @@ class _GlossaryReviewThread(QThread):
             self.failed.emit(str(exc))
 
 
-def _locked_tracks(page) -> set[str]:
-    """The tracks locked on the timeline; ``translation`` stands for the translations."""
-    from ..timeline.studio_caption_timeline import locked_caption_speakers
-    project = page.session.project if page is not None else None
-    if project is None:
-        return set()
-    return locked_caption_speakers(project, None, getattr(getattr(page, "timeline", None), "locked_speakers", ()))
-
-
 def _locked_ids(page) -> frozenset[str]:
-    """Captions locked one by one or by their track, as the caption editor sees them."""
     project = page.session.project if page is not None else None
-    if project is None:
-        return frozenset()
-    state = getattr(project, "studio_state", {}) or {}
-    raw = state.get("locked_cue_ids") if isinstance(state, dict) else []
-    locked = {str(item) for item in (raw or [])}
-    tracks = _locked_tracks(page)
-    if tracks:
-        from ..projects.document_read import read_records_only
-        locked.update(str(cue.id) for cue in read_records_only(project) if cue.speaker_id in tracks)
-    return frozenset(locked)
+    return locked_caption_ids(project, getattr(page, "timeline", None))
 
 
 def _scope_cue_ids(page, scope: str) -> list[str]:
