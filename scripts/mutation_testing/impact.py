@@ -57,10 +57,35 @@ class ImpactMap:
         return {row[0] for row in self.db.execute("SELECT file FROM runs WHERE round=?", (round_name,))}
 
     def stable_tests(self):
-        """在每一輪基準都通過的測試 -> 平均秒數；只有這些測試有資格殺死變異。"""
-        rounds = [row[0] for row in self.db.execute("SELECT DISTINCT round FROM runs")]
-        rows = self.db.execute("SELECT test, SUM(outcome='passed'), AVG(seconds), COUNT(*) FROM tests GROUP BY test")
-        return {test: seconds for test, passed, seconds, count in rows if passed == count == len(rounds)}
+        """在每一輪基準都通過的測試 -> 平均秒數；只有這些測試有資格殺死變異。
+
+        以「這個檔案跑過幾輪」為準：某一輪整檔崩潰就不算穩定；另一輪還沒跑到則不影響。
+        """
+        rounds = dict(self.db.execute("SELECT file, COUNT(*) FROM runs GROUP BY file"))
+        rows = self.db.execute("SELECT test, file, SUM(outcome='passed'), AVG(seconds), COUNT(*) FROM tests GROUP BY test")
+        return {test: seconds for test, file, passed, seconds, count in rows if passed == count == rounds.get(file)}
+
+    def not_passing(self, round_name):
+        """這一輪有測試沒通過，或整檔崩潰、逾時的測試檔。"""
+        return sorted({row[0] for row in self.db.execute(
+            "SELECT file FROM tests WHERE round=? AND outcome NOT IN ('passed', 'xfailed') "
+            "UNION SELECT file FROM runs WHERE round=? AND (exit IS NULL OR timed_out)", (round_name, round_name))})
+
+    def touching(self, paths):
+        """執行過這些產品檔的測試檔。"""
+        return sorted({row[0] for path in paths for row in self.db.execute("SELECT file FROM lines WHERE path=?", (path,))})
+
+    def forget(self, files, round_name=None):
+        """刪掉這些測試檔的紀錄，下一次 baseline 會重跑它們。不給輪次就每一輪都刪。"""
+        for file in files:
+            for table in ("runs", "tests"):
+                self.db.execute(f"DELETE FROM {table} WHERE file=?" + (" AND round=?" if round_name else ""),
+                                (file, round_name) if round_name else (file,))
+            if not self.db.execute("SELECT 1 FROM runs WHERE file=?", (file,)).fetchone():
+                self.db.execute("DELETE FROM lines WHERE file=?", (file,))
+                self.db.execute("DELETE FROM arcs WHERE file=?", (file,))
+        self.db.commit()
+        self._cache.clear()
 
     def lines_for(self, path):
         """{行號: {測試, ...}}；空字串代表匯入／收集時執行。"""

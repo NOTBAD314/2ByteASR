@@ -90,7 +90,7 @@ def link_extras(target: Path):
 class IntegrityGuard:
     """with 區塊結束時確認正式原始碼與副本都沒有被改動，並指出是哪些檔案。
 
-    變異測試跑很久，期間人可以繼續寫測試；測試檔的變動只列在 ``edited_tests``。
+    變異測試跑很久，期間人可以繼續寫測試、改這個平台與文件；這些變動只列在 ``edited_tests``。
     """
 
     def __init__(self, sandboxes, names=None):
@@ -105,7 +105,7 @@ class IntegrityGuard:
     def __exit__(self, kind, value, trace):
         after = file_hashes(REPO, self.names)
         changed = [name for name in self.names if after[name] != self.before[name]]
-        self.edited_tests = [name for name in changed if name.startswith("tests/")]
+        self.edited_tests = [name for name in changed if name.startswith(("tests/", "docs/", "scripts/mutation_testing/"))]
         self.changed = [name for name in changed if name not in self.edited_tests]
         self.clean = not self.changed
         self.dirty_sandboxes = [str(path) for path, digest in zip(self.sandboxes, self.copies)

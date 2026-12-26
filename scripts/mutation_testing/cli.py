@@ -86,11 +86,17 @@ def cmd_baseline(args):
     files = args.files or test_files(context.names)
     impact, pool = context.impact(), context.pool()
     digests = {path: campaign.file_digest(path) for path in context.names
-               if path.startswith("twobyteasr/") and path.endswith(".py")}
+               if path.startswith(("twobyteasr/", "tests/")) and path.endswith(".py")}
     old = impact.outdated(digests)
     if old:
-        say("these files changed since the stored baseline; delete", context.impact_path, "to rebuild it:", *old[:20])
-        return 2
+        again = sorted(set(impact.touching([path for path in old if path.startswith("twobyteasr/")]))
+                       | {path for path in old if path.startswith("tests/")})
+        impact.forget(again)
+        say(f"{len(old)} files changed since the stored baseline; measuring {len(again)} test files again in every round")
+    if args.again:
+        again = impact.not_passing(args.round)
+        impact.forget(again, args.round)
+        say(f"measuring {len(again)} test files that did not pass in round {args.round} again")
     impact.remember_sources(digests)
     with context.guard() as guard:
         run_baseline(impact, pool, files, args.round, None if args.mode == "none" else args.mode, args.timeout, say)
@@ -143,7 +149,7 @@ def cmd_run(args):
         return 2
     old = impact.outdated({mutant.path: digests[mutant.path] for mutant, _ in chosen})
     if old:
-        say("changed since the baseline, line numbers no longer match:", *old)
+        say("changed since the baseline, run `baseline` again to refresh:", *old)
         return 2
     pool = context.pool()
     with context.guard() as guard:
@@ -324,6 +330,7 @@ def build_parser():
     item.add_argument("--round", default="r1")
     item.add_argument("--mode", choices=("lines", "branch", "none"), default="lines")
     item.add_argument("--timeout", type=float, default=900)
+    item.add_argument("--again", action="store_true", help="這一輪沒通過的測試檔重跑（例如補上 FFmpeg 之後）")
     item.add_argument("files", nargs="*")
 
     item = add("plan", cmd_plan, "列出將要執行的變異與分布，不執行")

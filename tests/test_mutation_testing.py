@@ -232,6 +232,51 @@ def test_a_long_run_survives_someone_writing_tests(tmp_path, monkeypatch):
     assert guard.clean and guard.edited_tests == ["tests/test_a.py"]
 
 
+def _baseline(tmp_path):
+    from scripts.mutation_testing.impact import ImpactMap
+    impact = ImpactMap(tmp_path / "impact.sqlite")
+
+    def record(file, round_name, outcomes, path="twobyteasr/a.py"):
+        tests = {f"{file}::{name}": {"outcome": outcome, "seconds": 0.1, "counts": {}} for name, outcome in outcomes.items()}
+        session = {"exit": 0, "seconds": 1, "collect_errors": [], "tests": tests,
+                   "coverage": {path: {"3": [name for name in tests]}}}
+        impact.record(round_name, {"file": file, "session": session if outcomes else None, "status": 0}, "lines")
+    return impact, record
+
+
+def test_only_tests_that_passed_every_time_they_ran_can_kill(tmp_path):
+    impact, record = _baseline(tmp_path)
+    record("tests/test_a.py", "r1", {"test_good": "passed", "test_moody": "passed"})
+    record("tests/test_a.py", "r2", {"test_good": "passed", "test_moody": "failed"})
+    record("tests/test_b.py", "r1", {"test_crashes_later": "passed"})
+    record("tests/test_b.py", "r2", {})
+    record("tests/test_c.py", "r1", {"test_second_round_still_running": "passed"})
+    assert sorted(impact.stable_tests()) == [
+        "tests/test_a.py::test_good", "tests/test_c.py::test_second_round_still_running"]
+
+
+def test_a_changed_product_file_only_remeasures_the_tests_that_reach_it(tmp_path):
+    impact, record = _baseline(tmp_path)
+    record("tests/test_a.py", "r1", {"test_one": "passed"}, "twobyteasr/a.py")
+    record("tests/test_b.py", "r1", {"test_two": "passed"}, "twobyteasr/b.py")
+    impact.remember_sources({"twobyteasr/a.py": "1", "twobyteasr/b.py": "1"})
+    assert impact.outdated({"twobyteasr/a.py": "2", "twobyteasr/b.py": "1", "twobyteasr/new.py": "1"}) == ["twobyteasr/a.py"]
+    assert impact.lines_for("twobyteasr/a.py")
+    impact.forget(impact.touching(["twobyteasr/a.py"]))
+    assert impact.done("r1") == {"tests/test_b.py"}
+    assert impact.lines_for("twobyteasr/a.py") == {}
+    assert impact.lines_for("twobyteasr/b.py") == {3: {"tests/test_b.py::test_two"}}
+
+
+def test_failed_skipped_and_crashed_files_are_measured_again(tmp_path):
+    impact, record = _baseline(tmp_path)
+    record("tests/test_a.py", "r1", {"test_one": "passed", "test_known": "xfailed"})
+    record("tests/test_b.py", "r1", {"test_two": "failed"})
+    record("tests/test_c.py", "r1", {"test_three": "skipped"})
+    record("tests/test_d.py", "r1", {})
+    assert impact.not_passing("r1") == ["tests/test_b.py", "tests/test_c.py", "tests/test_d.py"]
+
+
 def test_a_folder_without_the_marker_is_left_alone(tmp_path, monkeypatch):
     monkeypatch.setattr(sandbox, "WORK", tmp_path)
     precious = tmp_path / "sandboxes" / "copy0" / "mine.txt"

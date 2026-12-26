@@ -79,7 +79,13 @@ python -m scripts.mutation_testing report
 - `inventory` 盤點測試本身：沒有檢查、恆真、只驗證呼叫、照抄實作等。
 - `sentinels` 由結果更新必殺清單與 `coverage_map.json`（每個產品檔最相關的測試檔）。
 
-倉庫不收、但測試需要的工具，放進 `tmp/mutation/extras/`，會照相同路徑連進副本。例如 `extras/tools/ffmpeg/bin/ffmpeg`、`extras/renderer/node_modules`。
+倉庫不收、但測試需要的工具，放進 `tmp/mutation/extras/`，會照相同路徑連進副本。例如 `extras/tools/ffmpeg/bin/ffmpeg`、`extras/renderer/node_modules`。補好之後只重跑沒通過的測試檔：
+
+```bash
+python -m scripts.mutation_testing baseline --round r1 --again
+```
+
+產品或測試改過之後不必重建基準。再跑一次相同的 `baseline` 指令，它只重量「執行過那些產品檔的測試檔」與「改過的測試檔」。
 
 ### Rust 合成內核
 
@@ -105,7 +111,7 @@ python -m scripts.mutation_testing historical <名稱> --survey --save
 
 - 變異是「檔案的第幾個位元組換成什麼」，只套用在記憶體裡的程式碼，連副本的檔案都不寫。
 - 測試在 `tmp/mutation/sandboxes/` 的副本裡跑；沒有標記檔的資料夾一律不碰。
-- 每次執行前後比對所有檔案的雜湊。產品檔不同就報錯並列出檔名；`tests/` 的變動不算，所以跑的時候可以繼續寫測試。
+- 每次執行前後比對所有檔案的雜湊。產品檔不同就報錯並列出檔名；`tests/`、`docs/` 與平台自己的變動不算，所以跑的時候可以繼續寫測試。
 - 被測程式用 `sys.executable` 開的 Python 子程序會帶著同一個變異。以打包後的執行檔啟動的子程序不會。
 
 ## 為什麼不是現成工具
