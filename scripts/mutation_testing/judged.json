@@ -22,5 +22,9 @@
  "4a0063934b4ce9f7": {
   "where": "twobyteasr/timeline/studio_clip_edit.py:400 _prepare_ripple_ranges [last_item_dropped] track.clips -> list(track.clips)[:-1]",
   "reason": "_finalize_edit 以同樣的理由拒絕：連動音軌鎖定時整個命令不成立，專案不變"
+ },
+ "f824bbed441eb5a6": {
+  "where": "twobyteasr/timeline/studio_selection.py:36 expand_linked_selection [filter_removed] owner not in selection.video_ids -> True",
+  "reason": "先全部移除、下一行再把主人仍被選取的加回來，結果集合相同"
  }
 }
