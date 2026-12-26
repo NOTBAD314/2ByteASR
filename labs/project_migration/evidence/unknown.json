@@ -1,0 +1,739 @@
+{
+ "stage": "unknown",
+ "title": "各層的未知欄位",
+ "trials": 216,
+ "seconds": 4.5,
+ "outcomes": {
+  "拒絕開啟": 96,
+  "一致": 64,
+  "遺失或改變": 56
+ },
+ "groups": [
+  {
+   "case": "未知欄位在 最上層",
+   "outcome": "遺失或改變",
+   "lost": 2,
+   "added": 0,
+   "areas": {
+    "其他": 2
+   },
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [
+    {
+     "path": "x_future/number",
+     "area": "其他",
+     "kind": "lost",
+     "before": "1.5",
+     "after": "null"
+    },
+    {
+     "path": "x_future/value",
+     "area": "其他",
+     "kind": "lost",
+     "before": "\"未來版本的資料\"",
+     "after": "null"
+    }
+   ],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 media",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "StudioMedia.__init__() got an unexpected keyword argument 'x_future'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 media_pool[0]",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "MediaAsset.__init__() got an unexpected keyword argument 'x_future'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 video_tracks[0]",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "VideoTrack.__init__() got an unexpected keyword argument 'x_future'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 video_tracks[0].clips[0]",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "VideoClip.__init__() got an unexpected keyword argument 'x_future'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 clip.transform",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "VideoTransform.__init__() got an unexpected keyword argument 'x_future'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 clip.effects",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 clip.effects.chromaKey",
+   "outcome": "遺失或改變",
+   "lost": 2,
+   "added": 0,
+   "areas": {
+    "動畫與片段效果": 2
+   },
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [
+    {
+     "path": "video_tracks/V1/clips/clip-a/effects/chromaKey/x_future/number",
+     "area": "動畫與片段效果",
+     "kind": "lost",
+     "before": "1.5",
+     "after": "null"
+    },
+    {
+     "path": "video_tracks/V1/clips/clip-a/effects/chromaKey/x_future/value",
+     "area": "動畫與片段效果",
+     "kind": "lost",
+     "before": "\"未來版本的資料\"",
+     "after": "null"
+    }
+   ],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 audio_tracks[0]",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "AudioTrack.__init__() got an unexpected keyword argument 'x_future'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 audio_tracks[0].clips[0]",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "AudioClip.__init__() got an unexpected keyword argument 'x_future'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 av_track_groups[0]",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "AVTrackGroup.__init__() got an unexpected keyword argument 'x_future'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 cues[0]",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "StudioCue.__init__() got an unexpected keyword argument 'x_future'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 cues[0].appearance_override",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 speakers[0]",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "StudioSpeaker.__init__() got an unexpected keyword argument 'x_future'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 styles[0]",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "SubtitleStyle.__init__() got an unexpected keyword argument 'x_future'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 studio_state",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 studio_state.clip_transitions[0]",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 generation_metadata",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 render_settings",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 effects",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 edit_sequence",
+   "outcome": "遺失或改變",
+   "lost": 2,
+   "added": 0,
+   "areas": {
+    "畫面片段": 2
+   },
+   "explained": {
+    "沒有改動的同一檔案也有的差異": 13,
+    "空值沒有寫出或補成空值": 2,
+    "存檔時間": 1
+   },
+   "rows": [
+    {
+     "path": "edit_sequence/x_future/number",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "1.5",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/x_future/value",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"未來版本的資料\"",
+     "after": "null"
+    }
+   ],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 edit_sequence.markers[0]",
+   "outcome": "遺失或改變",
+   "lost": 2,
+   "added": 0,
+   "areas": {
+    "畫面片段": 2
+   },
+   "explained": {
+    "沒有改動的同一檔案也有的差異": 13,
+    "空值沒有寫出或補成空值": 2,
+    "存檔時間": 1
+   },
+   "rows": [
+    {
+     "path": "edit_sequence/markers/mark-1/x_future/number",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "1.5",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/markers/mark-1/x_future/value",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"未來版本的資料\"",
+     "after": "null"
+    }
+   ],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 edit_sequence.segments[0]",
+   "outcome": "遺失或改變",
+   "lost": 2,
+   "added": 0,
+   "areas": {
+    "畫面片段": 2
+   },
+   "explained": {
+    "沒有改動的同一檔案也有的差異": 13,
+    "空值沒有寫出或補成空值": 2,
+    "存檔時間": 1
+   },
+   "rows": [
+    {
+     "path": "edit_sequence/segments/segment-1/x_future/number",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "1.5",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/segments/segment-1/x_future/value",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"未來版本的資料\"",
+     "after": "null"
+    }
+   ],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 edit_sequence.clip_candidates[0]",
+   "outcome": "遺失或改變",
+   "lost": 2,
+   "added": 0,
+   "areas": {
+    "畫面片段": 2
+   },
+   "explained": {
+    "沒有改動的同一檔案也有的差異": 13,
+    "空值沒有寫出或補成空值": 2,
+    "存檔時間": 1
+   },
+   "rows": [
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/x_future/number",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "1.5",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/x_future/value",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"未來版本的資料\"",
+     "after": "null"
+    }
+   ],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知欄位在 edit_history[0]",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "未知的混合模式名稱",
+   "outcome": "遺失或改變",
+   "lost": 1,
+   "added": 0,
+   "areas": {
+    "動畫與片段效果": 1
+   },
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [
+    {
+     "path": "video_tracks/V1/clips/clip-a/effects/blendMode",
+     "area": "動畫與片段效果",
+     "kind": "changed",
+     "before": "\"futureBlend\"",
+     "after": "\"normal\""
+    }
+   ],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "schema_version = 2",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "unsupported project schema_version 2",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  }
+ ]
+}

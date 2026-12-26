@@ -1,0 +1,29 @@
+{
+ "stage": "snapshots",
+ "title": "升級前快照：原檔與附件之後還在不在",
+ "trials": 3,
+ "seconds": 10.4,
+ "outcomes": {
+  "一致": 3
+ },
+ "groups": [
+  {
+   "case": "attached_evidence",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [],
+   "told": "快照沒有變動，重複建立得到同一份",
+   "trials": 3,
+   "versions": [
+    "v0.6.5→v1.3.3→v0.6.5",
+    "v1.2.3→v1.3.3→v1.2.3",
+    "v1.3.1→v1.3.3→v1.3.1"
+   ]
+  }
+ ]
+}

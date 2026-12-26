@@ -1,0 +1,2499 @@
+{
+ "stage": "optional",
+ "title": "逐一缺少欄位",
+ "trials": 312,
+ "seconds": 10.2,
+ "outcomes": {
+  "一致": 221,
+  "拒絕開啟": 63,
+  "多出未說明的值": 16,
+  "遺失或改變": 12
+ },
+ "groups": [
+  {
+   "case": "缺少 media",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "project media must be a JSON object",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 media_pool",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "video clip clip-a references missing asset asset-main",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 video_tracks",
+   "outcome": "遺失或改變",
+   "lost": 53,
+   "added": 36,
+   "areas": {
+    "音訊": 53
+   },
+   "explained": {
+    "補回省略的欄位": 10
+   },
+   "rows": [
+    {
+     "path": "audio_tracks/#order",
+     "area": "音訊",
+     "kind": "changed",
+     "before": "[\"A1\", \"A2\", \"A3\"]",
+     "after": "[\"A1\", \"A3\"]"
+    },
+    {
+     "path": "audio_tracks/A1/clips/#order",
+     "area": "音訊",
+     "kind": "changed",
+     "before": "[\"sound-a\", \"sound-b\"]",
+     "after": "[\"audio-clip-cb6d735d681f\"]"
+    },
+    {
+     "path": "audio_tracks/A1/clips/sound-a/asset_id",
+     "area": "音訊",
+     "kind": "lost",
+     "before": "\"asset-main\"",
+     "after": "null"
+    },
+    {
+     "path": "audio_tracks/A1/clips/sound-a/enabled",
+     "area": "音訊",
+     "kind": "lost",
+     "before": "true",
+     "after": "null"
+    },
+    {
+     "path": "audio_tracks/A1/clips/sound-a/gain_db",
+     "area": "音訊",
+     "kind": "lost",
+     "before": "-3.1",
+     "after": "null"
+    },
+    {
+     "path": "audio_tracks/A1/clips/sound-a/id",
+     "area": "音訊",
+     "kind": "lost",
+     "before": "\"sound-a\"",
+     "after": "null"
+    },
+    {
+     "path": "audio_tracks/A1/clips/sound-a/link_group_id",
+     "area": "音訊",
+     "kind": "lost",
+     "before": "\"group-V1\"",
+     "after": "null"
+    },
+    {
+     "path": "audio_tracks/A1/clips/sound-a/linked_video_clip_id",
+     "area": "音訊",
+     "kind": "lost",
+     "before": "\"clip-a\"",
+     "after": "null"
+    },
+    {
+     "path": "audio_tracks/A1/clips/sound-a/playback_rate",
+     "area": "音訊",
+     "kind": "lost",
+     "before": "1.0",
+     "after": "null"
+    },
+    {
+     "path": "audio_tracks/A1/clips/sound-a/source_in_ms",
+     "area": "音訊",
+     "kind": "lost",
+     "before": "0",
+     "after": "null"
+    },
+    {
+     "path": "audio_tracks/A1/clips/sound-a/source_out_ms",
+     "area": "音訊",
+     "kind": "lost",
+     "before": "300000",
+     "after": "null"
+    },
+    {
+     "path": "audio_tracks/A1/clips/sound-a/stream_index",
+     "area": "音訊",
+     "kind": "lost",
+     "before": "0",
+     "after": "null"
+    }
+   ],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 audio_tracks",
+   "outcome": "多出未說明的值",
+   "lost": 0,
+   "added": 36,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 21
+   },
+   "rows": [
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/asset_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"asset-main\""
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/enabled",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "true"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/gain_db",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0.0"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"audio-clip-a\""
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/link_group_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"group-V1\""
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/linked_video_clip_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"clip-a\""
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/playback_rate",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "1.0"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/source_in_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/source_out_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "300000"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/stream_index",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/timeline_in_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/timeline_out_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "300000"
+    }
+   ],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 av_track_groups",
+   "outcome": "多出未說明的值",
+   "lost": 0,
+   "added": 65,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [
+    {
+     "path": "audio_tracks/#order",
+     "area": "音訊",
+     "kind": "added",
+     "before": "[\"A1\", \"A2\", \"A3\"]",
+     "after": "[\"A1\", \"A2\", \"A3\", \"A4\", \"A5\"]"
+    },
+    {
+     "path": "audio_tracks/A4/clips/#order",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "[\"audio-clip-a\", \"audio-clip-b\"]"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/asset_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"asset-main\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/enabled",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "true"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/gain_db",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0.0"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"audio-clip-a\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/link_group_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"av-v1-a4\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/linked_video_clip_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"clip-a\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/playback_rate",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "1.0"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/source_in_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/source_out_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "300000"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/stream_index",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    }
+   ],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 cues",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 speakers",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 styles",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 25,
+    "空值沒有寫出或補成空值": 4
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 effects",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 style_recipes",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 generation_metadata",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 11
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 asr_evidence",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 glossary_ids",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 edit_history",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 render_settings",
+   "outcome": "拒絕開啟",
+   "error": "SubtitleConsistencyError",
+   "message": "第 1 条字幕：字幕引用的原始字幕不在保存的来源快照中。",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 report_path",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 original_outputs",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 studio_state",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 edit_sequence",
+   "outcome": "多出未說明的值",
+   "lost": 0,
+   "added": 6,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 7,
+    "補回省略的欄位": 6
+   },
+   "rows": [
+    {
+     "path": "edit_sequence/segments/seg-5d6205338a/id",
+     "area": "畫面片段",
+     "kind": "added",
+     "before": "null",
+     "after": "\"seg-5d6205338a\""
+    },
+    {
+     "path": "edit_sequence/segments/seg-5d6205338a/source_in_ms",
+     "area": "畫面片段",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    },
+    {
+     "path": "edit_sequence/segments/seg-5d6205338a/source_out_ms",
+     "area": "畫面片段",
+     "kind": "added",
+     "before": "null",
+     "after": "600000"
+    },
+    {
+     "path": "edit_sequence/segments/seg-5d6205338a/source_path",
+     "area": "畫面片段",
+     "kind": "added",
+     "before": "null",
+     "after": "\"D:\\\\合成素材\\\\主片.mp4\""
+    },
+    {
+     "path": "edit_sequence/segments/seg-5d6205338a/timeline_in_ms",
+     "area": "畫面片段",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    },
+    {
+     "path": "edit_sequence/segments/seg-5d6205338a/timeline_out_ms",
+     "area": "畫面片段",
+     "kind": "added",
+     "before": "null",
+     "after": "600000"
+    }
+   ],
+   "trials": 1,
+   "versions": [
+    "v0.9.8→v0.9.8"
+   ]
+  },
+  {
+   "case": "缺少 project_id",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "project_id must not be empty",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 created_at",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 updated_at",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 schema_version",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "unsupported project schema_version 0",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 media.display_name",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 media.duration_ms",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 media.fingerprint",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 media.width",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 media.height",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 media.path",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "StudioMedia.__init__() missing 1 required positional argument: 'path'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 素材.display_name",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 素材.fingerprint",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 素材.duration_ms",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 素材.video_metadata",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 2
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 素材.audio_metadata",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 素材.proxy_identity",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 素材.offline",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "這台電腦上找不到素材檔（離線標記）": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 素材.relink_state",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "這台電腦上找不到素材檔（離線標記）": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 素材.asset_id",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "MediaAsset.__init__() missing 1 required positional argument: 'asset_id'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊軌.name",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "VideoTrack.__init__() missing 1 required positional argument: 'name'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊軌.enabled",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊軌.muted",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊軌.soloed",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊軌.locked",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊軌.z_index",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊軌.kind",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊軌.id",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "VideoTrack.__init__() missing 1 required positional argument: 'id'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊片段.source_in_ms",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊片段.source_out_ms",
+   "outcome": "遺失或改變",
+   "lost": 3,
+   "added": 0,
+   "areas": {
+    "音訊": 2,
+    "畫面片段": 1
+   },
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [
+    {
+     "path": "audio_tracks/A1/clips/sound-a/source_out_ms",
+     "area": "音訊",
+     "kind": "changed",
+     "before": "300000",
+     "after": "600000"
+    },
+    {
+     "path": "audio_tracks/A1/clips/sound-a/timeline_out_ms",
+     "area": "音訊",
+     "kind": "changed",
+     "before": "300000",
+     "after": "600000"
+    },
+    {
+     "path": "video_tracks/V1/clips/clip-a/timeline_out_ms",
+     "area": "畫面片段",
+     "kind": "changed",
+     "before": "300000",
+     "after": "600000"
+    }
+   ],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊片段.timeline_in_ms",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊片段.timeline_out_ms",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊片段.playback_rate",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊片段.enabled",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊片段.audio_enabled",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊片段.transform",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 9
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊片段.effects",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 6
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 視訊片段.id",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "VideoClip.__init__() missing 1 required positional argument: 'id'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 變形.position_x",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 變形.scale_x",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 變形.rotation",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 變形.opacity",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 變形.fit_mode",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 音訊軌.name",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "AudioTrack.__init__() missing 1 required positional argument: 'name'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 音訊軌.muted",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 音訊軌.linked_video_track_id",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 音訊軌.z_index",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 音訊軌.id",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "AudioTrack.__init__() missing 1 required positional argument: 'id'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 音訊片段.stream_index",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 音訊片段.linked_video_clip_id",
+   "outcome": "多出未說明的值",
+   "lost": 0,
+   "added": 13,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [
+    {
+     "path": "audio_tracks/A1/clips/#order",
+     "area": "音訊",
+     "kind": "added",
+     "before": "[\"sound-a\", \"sound-b\"]",
+     "after": "[\"audio-clip-a\", \"sound-a\", \"sound-b\"]"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/asset_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"asset-main\""
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/enabled",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "true"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/gain_db",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0.0"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"audio-clip-a\""
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/link_group_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"group-V1\""
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/linked_video_clip_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"clip-a\""
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/playback_rate",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "1.0"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/source_in_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/source_out_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "300000"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/stream_index",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    },
+    {
+     "path": "audio_tracks/A1/clips/audio-clip-a/timeline_in_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    }
+   ],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 音訊片段.link_group_id",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 音訊片段.playback_rate",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 音訊片段.gain_db",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 音訊片段.id",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "AudioClip.__init__() missing 1 required positional argument: 'id'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 分組.video_track_id",
+   "outcome": "多出未說明的值",
+   "lost": 0,
+   "added": 40,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [
+    {
+     "path": "audio_tracks/#order",
+     "area": "音訊",
+     "kind": "added",
+     "before": "[\"A1\", \"A2\", \"A3\"]",
+     "after": "[\"A1\", \"A2\", \"A3\", \"A4\"]"
+    },
+    {
+     "path": "audio_tracks/A4/clips/#order",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "[\"audio-clip-a\", \"audio-clip-b\"]"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/asset_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"asset-main\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/enabled",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "true"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/gain_db",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0.0"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"audio-clip-a\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/link_group_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"av-v1-a4\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/linked_video_clip_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"clip-a\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/playback_rate",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "1.0"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/source_in_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/source_out_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "300000"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/stream_index",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    }
+   ],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 分組.linked",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 分組.id",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "AVTrackGroup.__init__() missing 1 required positional argument: 'id'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 分組.audio_track_id",
+   "outcome": "多出未說明的值",
+   "lost": 0,
+   "added": 35,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [
+    {
+     "path": "audio_tracks/#order",
+     "area": "音訊",
+     "kind": "added",
+     "before": "[\"A1\", \"A2\", \"A3\"]",
+     "after": "[\"A1\", \"A2\", \"A3\", \"A4\"]"
+    },
+    {
+     "path": "audio_tracks/A4/clips/#order",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "[\"audio-clip-a\", \"audio-clip-b\"]"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/asset_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"asset-main\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/enabled",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "true"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/gain_db",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0.0"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"audio-clip-a\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/link_group_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"group-V1\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/linked_video_clip_id",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "\"clip-a\""
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/playback_rate",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "1.0"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/source_in_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/source_out_ms",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "300000"
+    },
+    {
+     "path": "audio_tracks/A4/clips/audio-clip-a/stream_index",
+     "area": "音訊",
+     "kind": "added",
+     "before": "null",
+     "after": "0"
+    }
+   ],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 字幕.speaker_id",
+   "outcome": "拒絕開啟",
+   "error": "SubtitleConsistencyError",
+   "message": "第 1 条字幕：字幕引用的说话人不在工程名册中。",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 字幕.style_id",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 字幕.original_text",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 字幕.evidence_refs",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 字幕.appearance_override",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 字幕.transform",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 字幕.text",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "StudioCue.__init__() missing 1 required positional argument: 'text'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 字幕.start_ms",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "StudioCue.__init__() missing 1 required positional argument: 'start_ms'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 字幕.end_ms",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "StudioCue.__init__() missing 1 required positional argument: 'end_ms'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 字幕.id",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "StudioCue.__init__() missing 1 required positional argument: 'id'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 說話人.name",
+   "outcome": "遺失或改變",
+   "lost": 1,
+   "added": 0,
+   "areas": {
+    "說話人": 1
+   },
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [
+    {
+     "path": "generation_metadata/speaker_names/entries/S01/name",
+     "area": "說話人",
+     "kind": "changed",
+     "before": "\"兔白\"",
+     "after": "\"S01\""
+    }
+   ],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 說話人.style_id",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 說話人.color",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 說話人.hidden",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 說話人.is_host",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 說話人.id",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "StudioSpeaker.__init__() missing 1 required positional argument: 'id'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 樣式.font_family",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 樣式.font_size",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 樣式.outline_width",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 樣式.font_weight",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 樣式.id",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "SubtitleStyle.__init__() missing 1 required positional argument: 'id'",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 edit_sequence.version",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 edit_sequence.video_track_locked",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 edit_sequence.source_path",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 edit_sequence.source_duration_ms",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "補回省略的欄位": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 edit_sequence.segments",
+   "outcome": "遺失或改變",
+   "lost": 45,
+   "added": 6,
+   "areas": {
+    "畫面片段": 45
+   },
+   "explained": {
+    "空值沒有寫出或補成空值": 10,
+    "補回省略的欄位": 1
+   },
+   "rows": [
+    {
+     "path": "edit_sequence/clip_candidates/#order",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "[\"cand-1\"]",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/boundary_refs/0",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"cue-0000\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/boundary_refs/1",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"cue-0003\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/category",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"funny\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/clip_reason",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"節奏好\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/context_in_ms",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "10000",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/context_out_ms",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "30000",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/context_range/end_ms",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "30000",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/context_range/start_ms",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "10000",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/event_summary",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"合成事件\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/evidence/0/kind",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"caption\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/evidence/0/ref",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"cue-0001\"",
+     "after": "null"
+    }
+   ],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 edit_sequence.in_point_ms",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 edit_sequence.selected_segment_id",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1
+   },
+   "rows": [],
+   "trials": 3,
+   "versions": [
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "缺少 edit_sequence",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 7,
+    "補回省略的欄位": 18
+   },
+   "rows": [],
+   "trials": 2,
+   "versions": [
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  }
+ ]
+}

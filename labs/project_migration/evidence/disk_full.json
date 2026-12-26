@@ -1,0 +1,367 @@
+{
+ "stage": "disk_full",
+ "title": "升級存檔在每一次磁碟操作時磁碟已滿",
+ "trials": 56,
+ "seconds": 27.2,
+ "outcomes": {
+  "一致": 56
+ },
+ "groups": [
+  {
+   "case": "attached_evidence",
+   "at": 1,
+   "call": "open .工程.2byteproj.bak.zrcguxl2.tmp",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 2,
+   "versions": [
+    "v0.6.5→v0.8.1",
+    "v0.6.5→v0.8.1"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 3,
+   "call": "replace .工程.2byteproj.bak.zrcguxl2.tmp 工程.2byteproj.bak",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v0.8.1"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 4,
+   "call": "open .工程.2byteproj.….tmp",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 2,
+   "versions": [
+    "v0.6.5→v0.8.1",
+    "v0.6.5→v0.8.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 5,
+   "call": "fsync",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 13,
+   "versions": [
+    "v0.6.5→v0.8.1",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3",
+    "v0.6.5→v1.3.3",
+    "v1.2.2→v1.3.3",
+    "v1.3.1→v1.3.3",
+    "v1.3.3→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 6,
+   "call": "replace .工程.2byteproj.….tmp 工程.2byteproj",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 2,
+   "versions": [
+    "v0.6.5→v0.8.1",
+    "v0.6.5→v0.8.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 1,
+   "call": "open .工程.2byteproj.bak.9ufri2ww.tmp",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 3,
+   "versions": [
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.8.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 5,
+   "call": "replace .工程.2byteproj.bak.9ufri2ww.tmp 工程.2byteproj.bak",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v0.8.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 1,
+   "call": "open .2byte-backup-x8v6t4x8.tmp",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 3,
+   "versions": [
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v0.9.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 5,
+   "call": "replace .2byte-backup-x8v6t4x8.tmp 工程.2byteproj.bak",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v0.9.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 6,
+   "call": "open .2byte-….tmp",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 6,
+   "versions": [
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3",
+    "v1.2.2→v1.3.3",
+    "v1.3.1→v1.3.3",
+    "v1.3.3→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 8,
+   "call": "replace .2byte-….tmp 工程.2byteproj",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 6,
+   "versions": [
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3",
+    "v1.2.2→v1.3.3",
+    "v1.3.1→v1.3.3",
+    "v1.3.3→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 1,
+   "call": "open .evidence-sfp2jn_b.tmp",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.2.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 3,
+   "call": "replace .evidence-sfp2jn_b.tmp recognition_evidence.….json.gz",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.2.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 4,
+   "call": "open .2byte-backup-m06siakx.tmp",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 2,
+   "versions": [
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.2.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 5,
+   "call": "link 工程.2byteproj .2byte-backup-m06siakx.tmp",
+   "how": "full",
+   "state": "新工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.2.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 8,
+   "call": "replace .2byte-backup-m06siakx.tmp 工程.2byteproj.bak",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.2.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 1,
+   "call": "open .evidence-2oliolsq.tmp",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 3,
+   "call": "replace .evidence-2oliolsq.tmp recognition_evidence.….json.gz",
+   "how": "full",
+   "state": "舊工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 6,
+   "call": "link 工程.2byteproj .2byte-previous-….tmp",
+   "how": "full",
+   "state": "新工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 4,
+   "versions": [
+    "v0.6.5→v1.3.3",
+    "v1.2.2→v1.3.3",
+    "v1.3.1→v1.3.3",
+    "v1.3.3→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 8,
+   "call": "replace .2byte-previous-….tmp 工程.2byteproj.bak",
+   "how": "full",
+   "state": "新工程",
+   "told": "[Errno 28] No space left on device",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 4,
+   "versions": [
+    "v0.6.5→v1.3.3",
+    "v1.2.2→v1.3.3",
+    "v1.3.1→v1.3.3",
+    "v1.3.3→v1.3.3"
+   ]
+  }
+ ]
+}
