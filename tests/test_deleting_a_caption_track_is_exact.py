@@ -69,9 +69,10 @@ def test_random_deletions_change_only_what_they_should_and_come_back_exactly():
     for _ in range(60):
         at, scene = 0, []
         for _line in range(14):
-            at += pick.choice([0, 0, 120, 480, 700])
+            # 短句夾在兩句之間，刪掉後就會留下需要補上的短空隙。
+            at += pick.choice([0, 0, 0, 120, 700])
             length = pick.choice([pick.randint(150, 450), pick.randint(600, 2000)])
-            scene.append((pick.choice("ABC"), at, at + length))
+            scene.append((pick.choice("AAB") if _line % 3 else pick.choice("BC"), at, at + length))
             at += length
         p = project(*scene)
         before, old = everything(p), rows(p)
