@@ -13,6 +13,13 @@ STATUS_TEXT = {"pending": "等待处理", "running": "处理中", "validated": "
                "failed": "失败，保留原文", "cancelled": "取消，未处理", "suggestion": "建议已就绪，待采用"}
 
 
+def skipped_note(task) -> str:
+    """How many captions a task left out because they are locked, to follow its summary."""
+    from ..i18n import tr
+    count = getattr(task, 'locked_count', 0)
+    return ' · ' + tr('跳过锁定的字幕 {count} 条', count=count) if count else ''
+
+
 @dataclass
 class SubtitleTask:
     kind: str

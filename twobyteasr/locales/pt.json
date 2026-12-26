@@ -9912,6 +9912,8 @@
   "还没有设置文字 AI 的 API Key：在「设置 → AI 服务」里填写（字幕校对 / 润色用的那个），填好回来再点。不用 AI 也行：本机分析、时间轴标记、主轨切点、均分、手动。": "Ainda não há chave de API da IA de texto: informe em “Configurações → Serviço de IA” (a usada na revisão / polimento), volte e clique de novo. Sem IA: análise neste PC, marcadores, cortes da faixa principal, divisão igual, manual.",
   "字幕已锁定，请先解锁": "A legenda está bloqueada. Desbloqueie primeiro.",
   "译文轨已锁定，合并会改到译文，请先解锁": "A faixa de tradução está bloqueada e a mesclagem mudaria traduções. Desbloqueie primeiro.",
+  "译文轨已锁定，拆分会改到译文，请先解锁": "A faixa de tradução está bloqueada e a divisão mudaria traduções. Desbloqueie primeiro.",
+  "整稿替换会重写全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Substituir o roteiro inteiro reescreve todas as legendas; {count} legendas ou traduções estão bloqueadas. Desbloqueie primeiro.",
   "跳过锁定的字幕 {count} 条": "{count} legendas bloqueadas mantidas",
   "；跳过锁定的字幕 {count} 条": "; {count} legendas bloqueadas mantidas",
   "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Ainda há {count} \"{word}\" em legendas bloqueadas; não foram alteradas."

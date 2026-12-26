@@ -1102,10 +1102,10 @@ def _ai_refine(window, args):
     if started is None or not started.isRunning():
         hint = getattr(getattr(page, 'save_state', None), 'text', lambda: '')()
         raise ToolError(f'AI 断句没开始{"：" + hint if hint else ""}')
-    from .bunny_subtitle_tools import watch_refine
+    from .bunny_subtitle_tools import refine_skipped, watch_refine
     watch_refine(page, 'full', [])
     what = {'failed': '上次失败的', 'all': '整个工程的', 'selected': '选中的'}[scope]
-    return f'已派发 AI 重新断句：{what}范围，任务 ID {task_id}'
+    return f'已派发 AI 重新断句：{what}范围，任务 ID {task_id}' + refine_skipped(page)
 
 
 def _refine_status(window, args):

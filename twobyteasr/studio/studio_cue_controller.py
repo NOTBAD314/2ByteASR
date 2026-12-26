@@ -1865,7 +1865,7 @@ class StudioCueController:
         from ..app.newbie_tasks import mark
         mark('cut')
         cue = read_cue_by_id(project, cue_id)
-        if self.keeps_locked(cue):
+        if self.keeps_whole(cue):
             return
         # The timeline razor preview snaps and resolves before emitting, so
         # this value is already exactly what the preview card showed. Do NOT
@@ -1966,7 +1966,7 @@ class StudioCueController:
             return
         from ..timeline.text_split import plan_text_split
         cue = cue_by_id(project, cue_id)
-        if self.keeps_locked(cue):
+        if self.keeps_whole(cue):
             return
         view = lookup_for_runtime(self.session.runtime).get(cue_id, cue)
         plan = plan_text_split(evidence_view(project), view, int(position))
@@ -1986,7 +1986,7 @@ class StudioCueController:
             return
         from ..timeline.studio_edit_sequence import map_timing_to_source
         cue = read_cue_by_id(project, cue_id)
-        if self.keeps_locked(cue):
+        if self.keeps_whole(cue):
             return
         mapped = map_timing_to_source(project, cue, int(choice.split_ms), int(choice.split_ms) + 1)
         if mapped is None:
@@ -2112,6 +2112,17 @@ class StudioCueController:
     def split_locked(self, cue_ids) -> tuple[list[str], list]:
         from .studio_text_tools import split_locked
         return split_locked(self.session.project, cue_ids, getattr(self.page, 'timeline', None), lookup=self.session._cue_lookup)
+
+    def keeps_whole(self, cue) -> bool:
+        """Whether cutting this caption is refused: it is locked, or its translation is and would be cut with it."""
+        if self.keeps_locked(cue):
+            return True
+        from .studio_text_tools import locked_reason, locked_translations
+        timeline = getattr(self.page, 'timeline', None)
+        if not locked_translations(self.session.project, [cue], timeline):
+            return False
+        self.page._show_studio_hint(locked_reason(self.session.project, [cue], timeline, recut=True))
+        return True
 
     def _restore_fields(self) -> None:
         """After a refusal: the fields and the timeline show the caption as it is."""

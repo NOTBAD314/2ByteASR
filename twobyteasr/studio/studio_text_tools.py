@@ -84,26 +84,33 @@ def caption_locked(project, cue: StudioCue, timeline=None) -> bool:
             or cue_locked(cue, (project.studio_state or {}).get("locked_cue_ids")))
 
 
-def split_locked(project, cue_ids, timeline=None, *, lookup=None, translation: bool = False):
-    """The ids that may be edited, in the given order, and the locked captions among them; reads only these."""
+def split_locked(project, cue_ids, timeline=None, *, lookup=None, translation: bool = False, recut: bool = False):
+    """The ids that may be edited, in the given order, and the locked captions among them; reads only these.
+
+    ``recut``: the edit cuts or joins captions, which cuts or joins their translations too; a locked one stays whole.
+    """
     from ..projects.document_read import read_lookup
     lookup = read_lookup(project) if lookup is None else lookup
     tracks = locked_tracks(project, timeline)
     own = frozenset(str(item) for item in (project.studio_state or {}).get("locked_cue_ids") or ())
+    whole = (project.generation_metadata.get("translations") or {}) if recut and "translation" in tracks else {}
     locked = {}
     for cue_id in cue_ids:
         cue = lookup.get(cue_id)
-        if cue is not None and (translation and "translation" in tracks or cue.speaker_id in tracks or cue_locked(cue, own)):
+        if cue is not None and (translation and "translation" in tracks or cue.speaker_id in tracks or cue_locked(cue, own)
+                                or whole.get(cue_id)):
             locked[cue_id] = cue
     return [cue_id for cue_id in cue_ids if cue_id not in locked], list(locked.values())
 
 
-def locked_reason(project, cues: Iterable[StudioCue], timeline=None, *, translation: bool = False) -> str:
+def locked_reason(project, cues: Iterable[StudioCue], timeline=None, *, translation: bool = False, recut: bool = False) -> str:
     """What the page says when an edit of these locked captions is refused: which lock to open."""
     from ..i18n import tr
     tracks = locked_tracks(project, timeline)
     if translation and "translation" in tracks or any(cue.speaker_id in tracks for cue in cues):
         return tr("轨道已锁定，请先解锁")
+    if recut and locked_translations(project, cues, timeline):
+        return tr("译文轨已锁定，拆分会改到译文，请先解锁")
     return tr("字幕已锁定，请先解锁")
 
 

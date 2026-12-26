@@ -185,6 +185,12 @@ def watch_refine(page, kind: str, picked) -> None:
                                     project=page.project, spans=[(n, cue.start_ms, cue.end_ms, cue.text) for n, cue in picked])
 
 
+def refine_skipped(page) -> str:
+    """How many locked captions the 断句 that just started leaves out, for the reply."""
+    count = getattr(getattr(page, '_refine_task', None), 'locked_count', 0)
+    return f'；跳过锁定的字幕 {count} 条' if count else ''
+
+
 def _refine_cues(window, args):
     page = _studio(window)
     picked = _numbers(page.project, args)
@@ -207,7 +213,7 @@ def _refine_cues(window, args):
     watch_refine(page, 'trial', picked)
     first, last = picked[0][0], picked[-1][0]
     return (f'开始用 AI 断句第 {first}' + (f'–{last}' if last != first else '') + f' 条（{len(picked)} 条，用小兔纸的 Key，'
-            '按服务商计费）；做完兔白会贴出前后对照，不满意 Ctrl+Z 就回去')
+            '按服务商计费）；做完兔白会贴出前后对照，不满意 Ctrl+Z 就回去' + refine_skipped(page))
 
 
 def refine_report(page) -> list[str] | None:
@@ -286,29 +292,49 @@ def _check_subtitles(window, args) -> str:
         shown = '、'.join(str(n) for n in sorted(set(numbers))[:6])
         lines.append(f'- {label}：{len(set(numbers))} 条（第 {shown}{" 等" if len(set(numbers)) > 6 else ""} 条）'
                      + {'critical': '，较严重', 'info': '，小问题'}.get(severities[label], ''))
-    plan = build_safe_fix_plan(project)
+    plan, held = _safe_fixes(page)
     if plan.total:
         counts = plan.counts
         lines.append(f'能安全自动修的：格式 {counts["text_format"]} 处、时间 {counts["timeline"]} 处、重复碎片 '
                      f'{counts["duplicate_fragment"]} 处（fix_subtitles 一步做完，可撤销）')
+    if held:
+        lines.append(f'锁定的字幕或译文里还有 {held} 条能自动修，解锁后才会改')
     failed = len((project.studio_state.get('ai_sentence_refine') or {}).get('failed_cue_ids') or ())
     if failed:
         lines.append(f'上次 AI 断句有 {failed} 条失败、保留了原文（ai_refine scope=failed）')
     return '\n'.join(lines)
 
 
+def _safe_fixes(page):
+    """The safe fixes that leave locked captions and translations alone, and how many captions they pass over."""
+    from ..studio.studio_text_tools import locked_caption_ids, locked_tracks
+    from ..subtitle_rules.studio_qc import build_safe_fix_plan
+    project, timeline = page.project, getattr(page, 'timeline', None)
+    locked, whole = locked_caption_ids(project, timeline), set()
+    if 'translation' in locked_tracks(project, timeline):       # a caption is joined or deleted with its translation
+        whole = {key for key, text in (project.generation_metadata.get('translations') or {}).items() if text}
+    plan = build_safe_fix_plan(project, locked=locked, whole=whole)
+    held = locked | whole
+    if not held:
+        return plan, 0
+    fixed, unlocked = ({cue.id: cue for cue in cues} for cues in (plan.cues, build_safe_fix_plan(project).cues))
+    return plan, sum(cue_id in held and fixed.get(cue_id) != unlocked.get(cue_id) for cue_id in fixed)
+
+
 def _fix_subtitles(window, args):
     page = _studio(window)
-    from ..subtitle_rules.studio_qc import build_safe_fix_plan
     from ..timeline.studio_commands import ApplySafeFixesCommand
-    plan = build_safe_fix_plan(page.project)
+    plan, held = _safe_fixes(page)
+    if not plan.total and held:
+        raise ToolError(f'能自动修的 {held} 条都锁定了，没有改；要修请小兔纸先解锁字幕、它的轨道或译文轨')
     if not plan.total:
         raise ToolError('没有能安全自动修的问题')
     before = page.undo_stack.index()
     page.undo_stack.push(ApplySafeFixesCommand(page.project, plan, page._changed))
     counts = plan.counts
     return (f'安全修复做完：格式 {counts["text_format"]} 处、时间 {counts["timeline"]} 处、重复碎片 '
-            f'{counts["duplicate_fragment"]} 处（一步，Ctrl+Z 可以撤销）'), _pushed(page, before, '安全修复')
+            f'{counts["duplicate_fragment"]} 处（一步，Ctrl+Z 可以撤销）'
+            + (f'；跳过锁定的字幕 {held} 条' if held else '')), _pushed(page, before, '安全修复')
 
 
 # ------------------------------------------------------------------ text edits

@@ -15869,6 +15869,8 @@
   "点「•••」，要找的按钮收在里面": "Press \"•••\": the button is in there",
   "字幕已锁定，请先解锁": "The caption is locked. Unlock it first.",
   "译文轨已锁定，合并会改到译文，请先解锁": "The translation track is locked and merging would change translations. Unlock it first.",
+  "译文轨已锁定，拆分会改到译文，请先解锁": "The translation track is locked and splitting would change translations. Unlock it first.",
+  "整稿替换会重写全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Replacing the whole script rewrites every caption; {count} captions or translations are locked. Unlock them first.",
   "跳过锁定的字幕 {count} 条": "{count} locked captions left alone",
   "；跳过锁定的字幕 {count} 条": "; {count} locked captions left alone",
   "锁定的字幕里还有 {count} 处「{word}」，没有改。": "{count} more \"{word}\" in locked captions, left as they are.",
