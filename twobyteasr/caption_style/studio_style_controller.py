@@ -1772,6 +1772,7 @@ class StudioStyleController:
             compact_control.setFixedHeight(STYLE_FIELD_HEIGHT)
         page.style_scope.setFixedHeight(OPTION_HEIGHT)
         yield from _gui_slice.checkpoint()
+        self.session.undo_stack.travelled.connect(self._history_travelled)
         page._style_single_shot(0, page._load_style_inspector)
         return panel
 
@@ -2721,7 +2722,7 @@ class StudioStyleController:
         patch = effect_paint_patch(target, value)
         action = self._current_application()
         if action is None:
-            action = self._application = StyleApplication(context_key(p))
+            action = self._application = StyleApplication(context_key(p), place=self.session.undo_stack.here())
         action.extend(patch)
         if len(scope.cue_ids) >= 128 or getattr(p, '_style_application_busy', False):
             from .bulk_style_preparation import BulkStylePreparation
@@ -2738,6 +2739,7 @@ class StudioStyleController:
             finally: p._style_publication_owned = False
             p._style_dirty = True
             p._load_style_inspector()
+        self._application_written()
 
 
     def _apply_ai_preview(self) -> None:
@@ -4062,7 +4064,7 @@ class StudioStyleController:
             from .style_application import StyleApplication, context_key
             action = self._current_application()
             if action is None:
-                action = self._application = StyleApplication(context_key(page))
+                action = self._application = StyleApplication(context_key(page), place=self.session.undo_stack.here())
             action.extend(patch)
             from .paint_patch import paint_only
             if getattr(page,'_style_application_busy',False):
@@ -4088,6 +4090,7 @@ class StudioStyleController:
             try:self.session.undo_stack.push(command)
             finally:page._style_publication_owned=False
             page._load_style_inspector()
+        self._application_written()
         page._style_loaded_values = after
         if self._control_baseline:
             self._control_baseline['edited_fields'].clear()
@@ -4127,7 +4130,26 @@ class StudioStyleController:
         if action is not None and action.key != context_key(self.page):
             self._application = None
             if self._bulk_application is not None:self._bulk_application.cancel()
+        elif action is not None:
+            action.follow(self.session.undo_stack)
         return self._application
+
+    def _application_written(self):
+        """The captions have the action now: it goes and comes back with this step of the history."""
+        if self._application is not None:
+            self._application.written(self.session.undo_stack.here())
+
+    def _history_travelled(self, delta):
+        """Undo and redo change the captions behind the panel: show at once what the selected one has now."""
+        from ..projects.studio_runtime_state import DirtyDomain
+        from ..timeline.studio_edit_sequence import source_cue_id_of
+        page = self.page
+        if delta is None or not delta.dirty & DirtyDomain.CUE_STYLE:
+            return
+        if delta.affected_cue_ids and source_cue_id_of(self.session.selected_cue_id) not in delta.affected_cue_ids:
+            return
+        page._load_style_inspector()
+        page._update_style_dirty_label()
 
     def cancel_pending_application(self):
         if self._bulk_application is not None:self._bulk_application.cancel()
@@ -4175,7 +4197,8 @@ class StudioStyleController:
             recipe = self.session.project.style_recipes.get(source.id)
             if recipe:
                 patch['recipe'] = copy.deepcopy(recipe)
-        return StyleApplication(context_key(self.page), preset=copy.deepcopy(patch))
+        return StyleApplication(context_key(self.page), preset=copy.deepcopy(patch),
+            place=self.session.undo_stack.here())
 
     def _scope_activated(self, _index):
         if self._edit_draft is not None:
@@ -4209,7 +4232,7 @@ class StudioStyleController:
         scope = capture_scope(page)
         action = self._current_application()
         count = 0
-        if action is not None:
+        if action is not None and not action.empty:
             geometry=page.style_apply_geometry.isChecked()
             if action.applied==self._application_stamp(scope,geometry):
                 report_scope(page,scope,applied=0)
@@ -4229,6 +4252,7 @@ class StudioStyleController:
                 try:self.session.undo_stack.push(command)
                 finally:page._style_publication_owned=False
                 page.ensure_active_subtitle_renderer(reason='style_scope_action')
+            self._application_written()
         page._load_style_inspector()
         report_scope(page, scope, applied=count)
         self._remember_application_result(scope,page.style_apply_geometry.isChecked())

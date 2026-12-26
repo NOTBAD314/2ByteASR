@@ -227,6 +227,7 @@ class HistoryStack(QUndoStack):
     documentIndexChanged = Signal(int)
     captionsIndexChanged = Signal(int)
     inspectorIndexChanged = Signal(int)
+    travelled = Signal(object)  # undo, redo or a jump, with its state delta; the journal head has moved
 
     def __init__(self, page):
         super().__init__(page)
@@ -235,6 +236,7 @@ class HistoryStack(QUndoStack):
         self.route = []
         self.recording = False
         self.macro_depth = 0
+        self.macro_node = None
         self._notified_delta = None
         self.indexChanged.connect(self._notify_domains)
         self.indexChanged.connect(self._moved)
@@ -309,6 +311,27 @@ class HistoryStack(QUndoStack):
         if self.recording or self.bound is None or self.page.project is not self.bound or index >= len(self.route):
             return
         self._publish(self.bound, {**self.graph, 'head': self.route[index]})
+        self.travelled.emit(self._notified_delta)
+
+    def here(self):
+        """The step the project stands on; inside a macro, the step that macro will become."""
+        self._bind()
+        return self.macro_node if self.macro_depth else self.graph['head']
+
+    def held(self, steps):
+        """Those of ``steps`` the project still contains: not undone, not on another branch."""
+        self._bind()
+        missing = set(steps)
+        if self.macro_depth:
+            missing.discard(self.macro_node)
+        try:
+            for node in _ancestors(self.graph, self.graph['head']):
+                if not missing:
+                    break
+                missing.discard(node)
+        except ValueError:
+            pass  # A damaged journal: what lies behind the damage cannot be proven to be there.
+        return set(steps) - missing
 
     def clear(self):
         self.route, self.bound = [], None
@@ -319,14 +342,14 @@ class HistoryStack(QUndoStack):
             return self.command(0)
         return None
 
-    def _finish(self, project, old_index, old_front, before, label, target=None, delta=None):
+    def _finish(self, project, old_index, old_front, before, label, target=None, delta=None, node=None):
         graph = self.graph
         head = graph['head']
         if target is None:
             if delta is None:
                 delta = _diff(before, _capture(project))
             if delta:
-                target = uuid4().hex
+                target = node or uuid4().hex
                 # A macro's label is whatever its caller passed, often tr(...): a str subclass the
                 # export snapshot (marshal) refuses, so every export failed after it (2026-12-13).
                 item = dict(parent=head, time=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
@@ -391,6 +414,7 @@ class HistoryStack(QUndoStack):
         if not self.macro_depth and project:
             self.macro = (project, self.index(), self._front_at_limit(), None, text)
             self._macro_records = []
+            self.macro_node = uuid4().hex
             self.recording = True
         self.macro_depth += 1
         super().beginMacro(text)
@@ -400,7 +424,7 @@ class HistoryStack(QUndoStack):
         self.macro_depth -= 1
         if not self.macro_depth and self.recording:
             try:
-                self._finish(*self.macro,delta=self._macro_records)
+                self._finish(*self.macro,delta=self._macro_records,node=self.macro_node)
             finally:
                 self.recording = False
 
@@ -417,6 +441,7 @@ class HistoryStack(QUndoStack):
             self._finish(project, index, front, None, '', target)
         finally:
             self.recording = False
+        self.travelled.emit(self._notified_delta)
         return True
 
     def star(self, target):
