@@ -239,6 +239,33 @@ MEANING = {
 }
 
 
+CAUSES = {
+    "environment": "這台電腦缺東西（FFmpeg、字型、Windows 功能、私有素材、網路）",
+    "outdated_fake": "測試的假物件或建構方式跟不上產品，產品改版後就壞了",
+    "wrong_result": "跑得起來，但結果和測試期待的不同：產品或測試有一方過時",
+    "other": "其他例外，要看訊息",
+}
+_ENVIRONMENT = re.compile(
+    r"FileNotFoundError|No such file|ffmpeg|ffprobe|Unavailable|CREATE_NO_WINDOW|STARTUPINFO|WinDLL|windll|winreg|msvcrt|"
+    r"powershell|No module named|could not import|DirectX|Direct3D|font|字体|ConnectionError|ProxyError|"
+    r"Name or service|HTTPSConnection|Permission denied|libmpv|DLL|node_modules|缺少", re.I)
+_OUTDATED = re.compile(
+    r"^(AttributeError: .*(object|module) .*has no attribute|TypeError: .*(unexpected keyword|positional argument|required)|"
+    r"NameError|ImportError: cannot import name|KeyError)")
+
+
+def cause_of(message):
+    """一個沒有通過的測試，看訊息判斷是環境、測試過時，還是結果真的不同。只是分類，不當成證明。"""
+    first = (message or "").strip().split("\n", 1)[0]
+    if _ENVIRONMENT.search(message or ""):
+        return "environment"
+    if _OUTDATED.search(first):
+        return "outdated_fake"
+    if first.startswith(("AssertionError", "assert", "Failed:")):
+        return "wrong_result"
+    return "other"
+
+
 def base_name(test):
     return re.sub(r"\[.*\]$", "", test)
 
@@ -305,6 +332,7 @@ def write(repo, names, files, impact, folder: Path):
                                        if found["reads_source"] or found["reads_text"] and found["names_source_file"]),
         "outcomes": dict(Counter("/".join(sorted(seen)) for seen in outcomes.values())),
         "not_passing": messages,
+        "why_not_passing": dict(Counter(outcome + ":" + cause_of(message) for outcome, message in messages.values())),
     }
     if impact is not None:
         coverage = coverage_rows(repo, impact, products)
