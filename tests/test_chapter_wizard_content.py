@@ -280,6 +280,23 @@ def test_without_captions_there_is_nothing_to_read():
         _close(page, wizard)
 
 
+def test_a_small_screen_keeps_the_window_at_its_size():
+    from PySide6.QtCore import QSize
+    from PySide6.QtWidgets import QLayout
+    page = _film()
+    wizard = _open(page)
+    try:
+        _read(wizard.split)
+        for size in (QSize(1132, 712), QSize(1326, 728)):               # what Windows asks before it sizes a window
+            wizard.resize(size)
+            _until(lambda: False, seconds=.1)
+            assert QLayout.closestAcceptableSize(wizard, size) == size
+        foot = wizard.next_button
+        assert foot.mapTo(wizard, foot.rect().bottomLeft()).y() < 728
+    finally:
+        _close(page, wizard)
+
+
 def test_a_narrow_window_puts_the_options_under_the_tabs():
     from PySide6.QtWidgets import QHBoxLayout
     page = _film()

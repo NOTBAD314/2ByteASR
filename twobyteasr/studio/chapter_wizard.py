@@ -479,6 +479,14 @@ class StepChip(QPushButton):
         painter.end()
 
 
+class _Pages(QStackedWidget):
+    """The three steps. Windows makes a window as tall as its wrapped texts would like to be, past the bottom of a
+    small screen; the steps scroll what does not fit, so they ask for no height of their own."""
+
+    def hasHeightForWidth(self):
+        return False
+
+
 class ChapterWizard(QDialog):
     def __init__(self, page):
         super().__init__(page)
@@ -531,7 +539,7 @@ class ChapterWizard(QDialog):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self._build_top())
-        self.pages = QStackedWidget()
+        self.pages = _Pages()
         self.pages.setObjectName('chapterWizardPages')
         layout.addWidget(self.pages, 1)
         from .chapter_wizard_look import LookStep
