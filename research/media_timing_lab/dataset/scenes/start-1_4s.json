@@ -1,0 +1,38 @@
+{
+ "schema": "mtlab.scene/1",
+ "id": "start-1_4s",
+ "group": "start",
+ "title": "影片與音訊都從 1.4 秒開始（MPEG-TS）",
+ "question": "來源時間零點是否以容器起點計算，音畫是否同步？",
+ "plan": {
+  "schema": "mtlab.plan/1",
+  "name": "start-1_4s",
+  "fps": "30",
+  "sample_rate": 48000,
+  "start": "0",
+  "duration": "367/250",
+  "quantum": "1/1000",
+  "clips": [{"source": "A", "timeline": ["0", "1/2"], "media": ["0", "1/2"], "rate": "1"}, {"source": "A", "timeline": ["1/2", "1001/1000"], "media": ["1001/1000", "751/500"], "rate": "1"}, {"source": "A", "timeline": ["1001/1000", "367/250"], "media": ["733/1000", "6/5"], "rate": "1"}],
+  "sound": null,
+  "cues": []
+ },
+ "sources": {
+  "A": {"recipe": {"id": "start-ts", "key": 90, "container": "mpegts", "video": {"rate": "25", "vfr": "", "seed": 1, "seconds": "3", "start": "1.4", "codec": "libx264", "gop": 250, "b_frames": 3, "pyramid": true, "open_gop": false, "colour": ""}, "audio": [{"codec": "aac", "rate": 48000, "seconds": "3", "start": "1.4", "channels": 1, "kbps": 160}]}, "video": {"time_base": "1/90000", "first": 126000, "origin": "517/375", "runs": [[3600, 75]]}, "audio": [{"rate": 48000, "samples": 144000, "start": "170667/8000000", "priming": 0, "padding": 0, "tick": "1/90000"}]}
+ },
+ "answers": {
+  "rule": "snap",
+  "total_frames": 45,
+  "black_frames": "",
+  "total_samples": 70464,
+  "sample_rate": 48000,
+  "clips": [{"clip": 0, "source": "A", "project_ms": [0, 500], "source_ms": [0, 500], "rate": "1", "output_frames": [0, 14], "first_visible": 0, "last_visible": 11, "source_frames": "0,0-1,1-6,6-11"}, {"clip": 1, "source": "A", "project_ms": [500, 1001], "source_ms": [1001, 1502], "rate": "1", "output_frames": [15, 30], "first_visible": 24, "last_visible": 37, "source_frames": "24-27,27-32,32-37"}, {"clip": 2, "source": "A", "project_ms": [1001, 1468], "source_ms": [733, 1200], "rate": "1", "output_frames": [31, 44], "first_visible": 18, "last_visible": 29, "source_frames": "18-21,21-26,26-29"}],
+  "sound": [{"output_samples": [0, 24000], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "-512001/500", "last_source_sample": "11487999/500"}, {"output_samples": [24000, 48048], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "23511999/500", "last_source_sample": "35535999/500"}, {"output_samples": [48048, 70464], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "17079999/500", "last_source_sample": "28287999/500"}],
+  "audio_seams": [0, 24000, 48048, 70464],
+  "captions": []
+ },
+ "other_rules": {
+  "start": {"total_frames": 45, "frames_unlike_the_answer": 3},
+  "center": {"total_frames": 44, "frames_unlike_the_answer": 19},
+  "trim": {"total_frames": 45, "frames_unlike_the_answer": 5}
+ }
+}

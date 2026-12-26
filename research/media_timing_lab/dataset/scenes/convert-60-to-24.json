@@ -1,0 +1,38 @@
+{
+ "schema": "mtlab.scene/1",
+ "id": "convert-60-to-24",
+ "group": "conversion",
+ "title": "60 fps 來源放進 24 fps 專案",
+ "question": "不同幀率時每個輸出格該顯示哪一個來源格？",
+ "plan": {
+  "schema": "mtlab.plan/1",
+  "name": "convert-60-to-24",
+  "fps": "24",
+  "sample_rate": 48000,
+  "start": "0",
+  "duration": "1583/1000",
+  "quantum": "1/1000",
+  "clips": [{"source": "A", "timeline": ["0", "1/5"], "media": ["11/10", "13/10"], "rate": "1"}, {"source": "A", "timeline": ["1/5", "333/1000"], "media": ["17/5", "3533/1000"], "rate": "1"}, {"source": "A", "timeline": ["333/1000", "517/1000"], "media": ["133/1000", "317/1000"], "rate": "1"}, {"source": "A", "timeline": ["517/1000", "683/1000"], "media": ["3317/1000", "3483/1000"], "rate": "1"}, {"source": "A", "timeline": ["683/1000", "783/1000"], "media": ["2783/1000", "2883/1000"], "rate": "1"}, {"source": "A", "timeline": ["783/1000", "833/1000"], "media": ["77/20", "39/10"], "rate": "1"}, {"source": "A", "timeline": ["833/1000", "917/1000"], "media": ["483/1000", "567/1000"], "rate": "1"}, {"source": "A", "timeline": ["917/1000", "21/20"], "media": ["2017/1000", "43/20"], "rate": "1"}, {"source": "A", "timeline": ["21/20", "23/20"], "media": ["1633/1000", "1733/1000"], "rate": "1"}, {"source": "A", "timeline": ["23/20", "1333/1000"], "media": ["9/20", "633/1000"], "rate": "1"}, {"source": "A", "timeline": ["1333/1000", "1533/1000"], "media": ["1067/1000", "1267/1000"], "rate": "1"}, {"source": "A", "timeline": ["1533/1000", "1583/1000"], "media": ["3133/1000", "3183/1000"], "rate": "1"}],
+  "sound": null,
+  "cues": []
+ },
+ "sources": {
+  "A": {"recipe": {"id": "src-60", "key": 37, "container": "mp4", "video": {"rate": "60", "vfr": "", "seed": 1, "seconds": "4", "start": "0", "codec": "libx264", "gop": 250, "b_frames": 3, "pyramid": true, "open_gop": false, "colour": ""}, "audio": [{"codec": "aac", "rate": 48000, "seconds": "4", "start": "0", "channels": 1, "kbps": 160}]}, "video": {"time_base": "1/15360", "first": 0, "origin": "0", "runs": [[256, 240]]}, "audio": [{"rate": 48000, "samples": 192000, "start": "0", "priming": 0, "padding": 0, "tick": "1/48000"}]}
+ },
+ "answers": {
+  "rule": "snap",
+  "total_frames": 38,
+  "black_frames": "",
+  "total_samples": 75984,
+  "sample_rate": 48000,
+  "clips": [{"clip": 0, "source": "A", "project_ms": [0, 200], "source_ms": [1100, 1300], "rate": "1", "output_frames": [0, 4], "first_visible": 66, "last_visible": 76, "source_frames": "66,68,71,73,76"}, {"clip": 1, "source": "A", "project_ms": [200, 333], "source_ms": [3400, 3533], "rate": "1", "output_frames": [5, 7], "first_visible": 204, "last_visible": 209, "source_frames": "204,207,209"}, {"clip": 2, "source": "A", "project_ms": [333, 517], "source_ms": [133, 317], "rate": "1", "output_frames": [8, 12], "first_visible": 8, "last_visible": 18, "source_frames": "8,10,13,15,18"}, {"clip": 3, "source": "A", "project_ms": [517, 683], "source_ms": [3317, 3483], "rate": "1", "output_frames": [13, 16], "first_visible": 200, "last_visible": 207, "source_frames": "200,202,205,207"}, {"clip": 4, "source": "A", "project_ms": [683, 783], "source_ms": [2783, 2883], "rate": "1", "output_frames": [17, 18], "first_visible": 168, "last_visible": 171, "source_frames": "168,171"}, {"clip": 5, "source": "A", "project_ms": [783, 833], "source_ms": [3850, 3900], "rate": "1", "output_frames": [19, 19], "first_visible": 231, "last_visible": 231, "source_frames": "231"}, {"clip": 6, "source": "A", "project_ms": [833, 917], "source_ms": [483, 567], "rate": "1", "output_frames": [20, 21], "first_visible": 29, "last_visible": 31, "source_frames": "29,31"}, {"clip": 7, "source": "A", "project_ms": [917, 1050], "source_ms": [2017, 2150], "rate": "1", "output_frames": [22, 25], "first_visible": 121, "last_visible": 128, "source_frames": "121,123,126,128"}, {"clip": 8, "source": "A", "project_ms": [1050, 1150], "source_ms": [1633, 1733], "rate": "1", "output_frames": [26, 27], "first_visible": 100, "last_visible": 102, "source_frames": "100,102"}, {"clip": 9, "source": "A", "project_ms": [1150, 1333], "source_ms": [450, 633], "rate": "1", "output_frames": [28, 31], "first_visible": 28, "last_visible": 35, "source_frames": "28,30,33,35"}, {"clip": 10, "source": "A", "project_ms": [1333, 1533], "source_ms": [1067, 1267], "rate": "1", "output_frames": [32, 36], "first_visible": 64, "last_visible": 74, "source_frames": "64,66,69,71,74"}, {"clip": 11, "source": "A", "project_ms": [1533, 1583], "source_ms": [3133, 3183], "rate": "1", "output_frames": [37, 37], "first_visible": 188, "last_visible": 188, "source_frames": "188"}],
+  "sound": [{"output_samples": [0, 9600], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "52800", "last_source_sample": "62400"}, {"output_samples": [9600, 15984], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "163200", "last_source_sample": "169584"}, {"output_samples": [15984, 24816], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "6384", "last_source_sample": "15216"}, {"output_samples": [24816, 32784], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "159216", "last_source_sample": "167184"}, {"output_samples": [32784, 37584], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "133584", "last_source_sample": "138384"}, {"output_samples": [37584, 39984], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "184800", "last_source_sample": "187200"}, {"output_samples": [39984, 44016], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "23184", "last_source_sample": "27216"}, {"output_samples": [44016, 50400], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "96816", "last_source_sample": "103200"}, {"output_samples": [50400, 55200], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "78384", "last_source_sample": "83184"}, {"output_samples": [55200, 63984], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "21600", "last_source_sample": "30384"}, {"output_samples": [63984, 73584], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "51216", "last_source_sample": "60816"}, {"output_samples": [73584, 75984], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "150384", "last_source_sample": "152784"}],
+  "audio_seams": [0, 9600, 15984, 24816, 32784, 37584, 39984, 44016, 50400, 55200, 63984, 73584, 75984],
+  "captions": []
+ },
+ "other_rules": {
+  "start": {"total_frames": 38, "frames_unlike_the_answer": 4},
+  "center": {"total_frames": 38, "frames_unlike_the_answer": 38},
+  "trim": {"total_frames": 38, "frames_unlike_the_answer": 10}
+ }
+}
