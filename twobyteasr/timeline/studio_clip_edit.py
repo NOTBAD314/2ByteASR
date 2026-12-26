@@ -582,13 +582,18 @@ def split_origin(project, track, clip):
         and s.source_in_ms <= clip.source_in_ms < clip.source_out_ms <= s.source_out_ms), clip)
 
 
+def split_source(project, track, clip, time_ms):
+    """The source millisecond a razor at ``time_ms`` cuts the clip at."""
+    origin = split_origin(project, track, clip)
+    return origin.source_in_ms + round(Fraction((time_ms-origin.timeline_in_ms) *
+        (origin.source_out_ms-origin.source_in_ms), origin.timeline_out_ms-origin.timeline_in_ms))
+
+
 def _split(project, track, clip, time_ms):
     if not clip.timeline_in_ms < time_ms < clip.timeline_out_ms:
         raise ValueError('切点必须位于片段内部')
     sequence = sequence_of(project)
-    origin = split_origin(project, track, clip)
-    source = origin.source_in_ms + round(Fraction((time_ms-origin.timeline_in_ms) *
-        (origin.source_out_ms-origin.source_in_ms), origin.timeline_out_ms-origin.timeline_in_ms))
+    source = split_source(project, track, clip, time_ms)
     if not clip.source_in_ms < source < clip.source_out_ms:
         raise ValueError('切点过于贴近片段边界')
     right = copy.deepcopy(clip)
