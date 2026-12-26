@@ -347,8 +347,7 @@ def _edit_cue(window, args):
     page = _studio(window)
     number, cue = _cue_number(page.project, args.get('number'))
     from .bunny_readback import assign, checked
-    from ..timeline.studio_commands import (MutationOrigin, SetCueFieldsCommand,
-                                             SetCueTranslationCommand, seal_undo_merge)
+    from ..timeline.studio_commands import MutationOrigin, SetCueFieldsCommand, seal_undo_merge
     layer = str(args.get('layer') or 'original').strip()
     if layer not in ('original','translation'):
         raise ToolError('layer 只能是 original（原文）或 translation（译文）')
@@ -357,6 +356,10 @@ def _edit_cue(window, args):
     text = _clean_text(args['text']) if 'text' in args else None
     if text is None and 'speaker' not in args:
         raise ToolError('请给出新文字或要指定的说话人。')
+    if text is not None and layer == 'translation':
+        # Stored this way by the controller; the check below compares with what is stored.
+        from ..subtitle_rules.subtitle_translation import clean_translation
+        text = clean_translation(text)
     target, operation = assign(page, cue, args['speaker']) if 'speaker' in args else (None,None)
     def read_text():
         if layer == 'translation':
@@ -369,13 +372,15 @@ def _edit_cue(window, args):
     if text is not None and text != read_text():
         _check_word_change(getattr(window, '_bunny_question', ''), read_text(), text)
         if layer == 'translation':
-            edit = SetCueTranslationCommand(page.project, cue.id, text, page._changed)
+            # The path of a person's edit: it keeps the translation's record and the picture up to
+            # date, and every edit is its own undo step.
+            page.cue_controller.set_translation(cue.id, text)
         else:
             edit = SetCueFieldsCommand(page.project, cue.id, {'text': text}, '兔白改字幕', page._changed,
                                        origin=MutationOrigin.MODEL_ADOPTION)
-        seal_undo_merge(page.undo_stack)
-        page.undo_stack.push(edit)
-        seal_undo_merge(page.undo_stack)
+            seal_undo_merge(page.undo_stack)
+            page.undo_stack.push(edit)
+            seal_undo_merge(page.undo_stack)
         if operation:
             # SpeakerStateCommand snapshots cue content. Build it after the text edit.
             current = next(c for c in page.project.cues if c.id == cue.id)

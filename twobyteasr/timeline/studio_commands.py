@@ -532,10 +532,14 @@ class SetCueTranslationCommand(QUndoCommand):
                 | DirtyDomain.NATIVE_SUBTITLE
                 | DirtyDomain.QC
                 | DirtyDomain.AUTOSAVE
+                # The render snapshot reads translations again only for this domain.
+                | DirtyDomain.PROJECT_METADATA
             ),
             cue_ids=(self.cue_id,),
             mutate=mutate,
             changed=self.changed,
+            studio_state_keys=(),
+            generation_metadata_keys=("translations",),
         )
 
     def redo(self) -> None:
@@ -545,7 +549,8 @@ class SetCueTranslationCommand(QUndoCommand):
         self._apply(self.before)
 
     def mergeWith(self, other: QUndoCommand) -> bool:
-        if not isinstance(other, SetCueTranslationCommand) or self.cue_id != other.cue_id:
+        if (not isinstance(other, SetCueTranslationCommand) or self.cue_id != other.cue_id
+                or getattr(self, '_merge_sealed', False)):
             return False
         self.after = other.after
         return True
