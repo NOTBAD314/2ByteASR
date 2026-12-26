@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>字幕搜尋示範</title>
+<meta name="claude:search" content="A working subtitle search in the browser: type Chinese keywords, pinyin or a whole question and see the matching captions on a film timeline with speakers and laughter. Captions can be edited, the index can be left behind on purpose, and a replacement shows the exact words it would change before anything happens. Light grey instrument look with an orange pointer.">
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#111214,#eceef0);--soft:light-dark(#565b63,#a2a8b0);--line:light-dark(#c3c6cb,#383c42);--point:#ff4f00;--mark:light-dark(#ffd0b8,#6b2a0a);--key:light-dark(#111214,#eceef0);--onkey:light-dark(#fff,#111214)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif;overflow-x:clip}
+main,header{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 20px;padding-top:22px}
+h1{font-size:32px;line-height:1.05;font-weight:600;margin:0}h2{font-size:19px;font-weight:600;margin:0 0 10px}p{margin:0}
+.soft{color:var(--soft);font-size:14px}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--key);color:var(--onkey);border-color:var(--key)}
+:focus-visible{outline:3px solid var(--point);outline-offset:2px}
+#ask{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-top:16px}
+#ask input{height:56px;padding:0 18px;font-size:20px;border:2px solid var(--key);border-radius:10px;background:var(--panel)}
+select{height:56px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+#ask button{height:56px;border-radius:10px}
+#tries{display:flex;gap:8px;overflow-x:auto;padding:12px 2px 6px}#tries button{flex:none;min-height:44px;border-radius:22px;font-size:15px}
+#scale{position:relative;margin-top:10px;background:var(--panel);border-block:1px solid var(--line);padding-inline:max(16px,3vw)}
+#lanes{max-width:1200px;margin:auto;position:relative;touch-action:pan-y;cursor:ew-resize}
+#lanes svg{display:block;width:100%}
+#lanes text{font-size:13px;fill:var(--soft)}
+#lanes .cue{fill:var(--line)}#lanes .hit{fill:var(--ink)}#lanes .now{fill:var(--point)}#lanes .noise{fill:none;stroke:var(--soft);stroke-width:1.5}#lanes .noise.hit{stroke:var(--point);stroke-width:3}
+#head{display:block;height:44px;margin:0;accent-color:var(--point)}
+#state{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;min-height:44px;margin-top:14px}
+#state b{font-size:22px;font-weight:600}
+#body{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px;padding-bottom:56px;margin-top:6px}
+ol{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+#found>li{border-bottom:1px solid var(--line);padding:10px 0}
+.row{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:2px 14px;align-items:baseline}
+.row+.row{margin-top:4px}
+.time{border:0;background:none;padding:0;min-height:32px;text-align:start;font-variant-numeric:tabular-nums;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.words{overflow-wrap:anywhere}.words[contenteditable]:hover{box-shadow:0 1px 0 var(--line)}i{font-style:normal}
+mark{background:var(--mark);color:inherit;border-radius:3px;padding:1px 2px}
+.why{font-size:14px;color:var(--soft);text-align:end}
+aside{display:grid;gap:26px;align-content:start}aside section{border-top:2px solid var(--ink);padding-top:12px}
+aside .line{display:flex;gap:8px;margin-bottom:10px}aside input:not([type=checkbox]){flex:1;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+label.pick{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:44px;border-bottom:1px solid var(--line);cursor:pointer}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--point);margin:0}
+#skips{margin:10px 0;font-size:15px}.stop{border:2px solid var(--point);border-radius:10px;padding:14px 16px;margin-bottom:12px}.stop button{margin-top:10px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0;font-variant-numeric:tabular-nums}
+.keys{display:flex;flex-wrap:wrap;gap:8px}
+details{margin-top:12px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center}pre{overflow-x:auto;margin:0;font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;max-height:340px}
+@media(max-width:860px){#body{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){#ask{grid-template-columns:minmax(0,1fr) auto}#ask input{grid-column:1/-1}.row{grid-template-columns:70px minmax(0,1fr)}.why{grid-column:2;text-align:start}}
+</style>
+</head>
+<body>
+<header><h1>字幕搜尋</h1><p class="soft">搜尋核心在這個網頁裡執行，沒有連線。這段直播和台詞是編的。</p></header>
+<main>
+<form id="ask">
+ <input id="q" autocomplete="off" spellcheck="false" aria-label="要找什麼" value="迪莫">
+ <select id="how" aria-label="搜尋方式"><option value="smart">智慧</option><option value="ask">問一句話</option><option value="find">繁簡與數字</option><option value="exact">一模一樣</option><option value="all">全部層次</option><option value="regex">正規表示式</option></select>
+ <button class="main">搜尋</button>
+</form>
+<div id="tries" aria-label="可以試的搜尋"></div>
+</main>
+<div id="scale"><div id="lanes"><svg role="img" aria-label="整段影片的字幕，依說話人分行"></svg></div>
+<div style="max-width:1200px;margin:auto"><input id="head" type="range" min="0" step="100" aria-label="播放位置"></div></div>
+<main>
+<div id="state" aria-live="polite"><span>載入搜尋核心…</span></div>
+<div id="body">
+ <section><div id="stop"></div><ol id="found"></ol><button id="more" hidden>再看 50 個</button></section>
+ <aside>
+  <section><h2>批量取代</h2>
+   <div class="line"><input id="to" aria-label="換成什麼" value="迪摩"><button id="plan">列出會改的字</button></div>
+   <div id="surfaces"></div><div id="skips"></div>
+   <div class="keys"><button id="apply" class="main" disabled>改這些</button><button id="undo" disabled>復原</button></div>
+   <p class="soft" id="told" aria-live="polite"></p></section>
+  <section><h2>工程和索引</h2><dl id="numbers"></dl>
+   <label class="pick"><input type="checkbox" id="auto" checked><span>改字幕後馬上更新索引</span></label>
+   <p class="soft">點一條字幕的文字就能改。關掉上面這格再改，看看索引落後時會怎樣。</p>
+   <div class="keys" id="sizes" style="margin-top:10px"></div>
+   <details><summary>這次的查詢與回答（JSON）</summary><pre id="json"></pre></details></section>
+ </aside>
+</div>
+</main>
+<script id="wasm" type="text/plain">/*WASM*/</script>
+<script>
+{
+const DATA = /*DATA*/null;
+const $ = id => document.getElementById(id);
+const escape = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const clock = ms => `${Math.floor(ms / 60000)}:${(ms % 60000 / 1000).toFixed(1).padStart(4, '0')}`;
+const LEVEL = {exact:'一模一樣', case:'大小寫不同', pattern:'符合規則', fold:'繁簡或寫法不同', number:'同一個數字', alias:'別名', known_error:'已知錯字', pinyin:'拼音', homophone:'同音', initials:'拼音首字母', near_sound:'近音', asr:'可能聽錯', fuzzy:'差幾個字', similar:'相似句', meaning:'意思相近', event:'符合條件'};
+const REASON = {locked:'已鎖定', speaker_locked:'軌道已鎖定', confirmed:'人工確認過', manual:'人工改過', special:'特殊資料', inside_markup:'在標籤或公式裡', across_captions:'跨兩條字幕', would_be_empty:'會變成空白', changed:'文字已變', missing:'已不存在'};
+const TRIES = [['迪莫','smart'],['刚刚那个技能','ask'],['兔白说完之后小鹿笑了','ask'],['dimo','smart'],['終末地','smart'],['15000','smart'],['迪莫第一次介绍','ask'],['火焰冲锋','smart'],['迪莫和抓挠相距十秒以内','ask'],['找出相同句子重复出现的位置','ask'],['实力','smart'],['boss二阶段','smart'],['哈{4,}|笑死','regex']];
+
+// ---- the engine: JSON in, JSON out
+let core;
+const send = message => {
+  const bytes = new TextEncoder().encode(JSON.stringify(message)), at = core.room(bytes.length);
+  new Uint8Array(core.memory.buffer, at, bytes.length).set(bytes);
+  core.call(at, bytes.length);
+  const reply = JSON.parse(new TextDecoder().decode(new Uint8Array(core.memory.buffer, core.reply_at(), core.reply_len())));
+  if (reply.error) throw new Error(reply.error);
+  return reply.ok;
+};
+
+// ---- the project: this page holds it, the index only follows
+const doc = {id: 'demo', epoch: 'page', revision: 1, rows: new Map(), length: 0, seen: 0, undo: null};
+const keyOf = r => r.storage === 'translation' ? 'translation:' + JSON.stringify([r.cue_id, r.language, r.track_id]) : r.cue_id;
+const expect = () => [{project_id: doc.id, epoch: doc.epoch, revision: doc.revision}];
+let took = 0;
+const timed = work => { const t = performance.now(), value = work(); took = performance.now() - t; return value; };
+const load = rows => {
+  doc.rows = new Map(rows.map(r => [keyOf(r), {...r}]));
+  doc.length = Math.max(...rows.map(r => r.end_ms)) + 2000;
+  doc.revision++;
+  doc.undo = null;
+  whole();
+  $('head').max = doc.length;
+};
+const whole = () => {
+  const project = {project_id: doc.id, epoch: doc.epoch, revision: doc.revision, speakers: DATA.speakers, events: DATA.events};
+  const rows = [...doc.rows.values()];
+  const done = timed(() => send({do: 'update', update: {op: 'reconcile', project, rows}}));
+  if (done.outcome !== 'applied') throw new Error(JSON.stringify(done));
+  doc.seen = doc.revision;
+  doc.told = `${done.inserted + done.retexted} 條重新索引，${took.toFixed(1)} 毫秒`;
+};
+const edit = values => {
+  const changes = Object.entries(values).map(([key, text]) => {
+    const row = doc.rows.get(key);
+    row.text = text;
+    return {op: 'put', row};
+  });
+  doc.revision++;
+  if ($('auto').checked && doc.seen === doc.revision - 1) {
+    const done = timed(() => send({do: 'update', update: {op: 'apply', project_id: doc.id, epoch: doc.epoch, base_revision: doc.seen, revision: doc.revision, changes}}));
+    if (done.outcome === 'applied') { doc.seen = doc.revision; doc.told = `${changes.length} 條重新索引，${took.toFixed(2)} 毫秒`; }
+  }
+  numbers();
+};
+
+// ---- asking
+let last = null, plan = null, limit = 50;
+const node = () => $('how').value === 'regex' ? {kind: 'regex', pattern: $('q').value} : {kind: 'text', text: $('q').value, match: $('how').value === 'ask' ? 'smart' : $('how').value};
+const search = () => {
+  if (!core) return;
+  if (!$('q').value.trim()) { $('found').innerHTML = ''; $('stop').innerHTML = ''; $('state').innerHTML = '<span>輸入要找的字，或用一句話問</span>'; last = null; picture(); return; }
+  let query, explain = [];
+  if ($('how').value === 'ask') {
+    const moment = {project_id: doc.id, at_ms: +$('head').value};
+    const read = timed(() => send({do: 'ask', question: $('q').value, moment, limit: 1})).understood;
+    explain = read.explain;
+    query = {...read.query, limit, expect: expect()};
+  } else query = {find: node(), limit, expect: expect()};
+  try { last = timed(() => send({do: 'search', query})); } catch (e) { last = {status: 'invalid', error: e.message, results: [], levels: {}, total: 0}; }
+  last.took = took;
+  $('json').textContent = JSON.stringify({query, answer: {...last, results: last.results.slice(0, 3)}}, null, 1);
+  show(explain);
+};
+const cut = (text, spans) => {
+  const chars = [...text];
+  let out = '', at = 0;
+  for (const [from, to] of spans.map(s => s.chars).sort((a, b) => a[0] - b[0])) {
+    if (from < at) continue;
+    out += escape(chars.slice(at, from).join('')) + `<mark>${escape(chars.slice(from, to).join(''))}</mark>`;
+    at = to;
+  }
+  return out + escape(chars.slice(at).join(''));
+};
+const name = id => DATA.speakers.find(s => s.id === id)?.name ?? '';
+const show = explain => {
+  const stale = last.status === 'stale';
+  $('stop').innerHTML = stale ? `<div class="stop"><p>索引還停在第 ${doc.seen} 版，字幕已經是第 ${doc.revision} 版。這時不給結果，免得指到舊的字。</p><button id="catch">更新索引再找</button></div>`
+    : last.status !== 'ok' ? `<div class="stop"><p>${escape(last.error)}</p></div>` : '';
+  if (stale) $('catch').onclick = () => { whole(); numbers(); search(); };
+  const levels = Object.entries(last.levels).map(([l, n]) => `${LEVEL[l]} ${n}`).join('、');
+  $('state').innerHTML = `<b>${last.total} 個結果</b><span class="soft">${escape(levels)}</span><span class="soft">${last.took.toFixed(last.took < 10 ? 2 : 0)} 毫秒</span>${explain.length ? `<span>${escape(explain.join('；'))}</span>` : ''}`;
+  let group = null;
+  $('found').innerHTML = last.results.map(r => {
+    const head = r.group != null && r.group !== group ? `<p class="soft">第 ${r.group + 1} 組</p>` : '';
+    group = r.group;
+    return `<li>${head}${r.captions.map(c => {
+      const via = c.spans.map(s => s.via).find(v => v && v.name !== v.term), kinds = [...new Set(c.spans.map(s => LEVEL[s.level]))].join('、');
+      const who = c.storage === 'translation' ? '譯文' : name(c.speaker_id);
+      return `<div class="row"><button class="time" data-at="${c.start_ms}">${clock(c.start_ms)}</button><div><i class="soft">${escape(who)}　</i><span class="words" contenteditable="plaintext-only" spellcheck="false" data-key="${escape(c.key)}">${cut(c.text, c.spans)}</span></div><span class="why">${escape(kinds)}${via ? `：${escape(via.name)}＝${escape(via.term)}` : ''}${c.protect?.length ? '　受保護' : ''}</span></div>`;
+    }).join('')}${(r.sounds ?? []).map(s => `<div class="row"><button class="time" data-at="${s.start_ms}">${clock(s.start_ms)}</button><span class="soft">${s.kind === 'laugh' ? '笑聲' : escape(s.kind)}${s.confirmed ? '' : '（未確認）'}</span></div>`).join('')}</li>`;
+  }).join('');
+  $('more').hidden = !last.cursor;
+  picture();
+};
+
+// ---- the film
+const picture = () => {
+  const svg = $('lanes').querySelector('svg'), W = svg.clientWidth, side = W < 600 ? 44 : 64, lane = 22, top = 24, H = top + DATA.speakers.length * lane + 26;
+  const x = ms => side + ms / doc.length * (W - side - 4);
+  const hits = new Set(), sounds = new Set();
+  last?.results.forEach(r => { r.captions.forEach(c => hits.add(c.key)); (r.sounds ?? []).forEach(s => sounds.add(s.id)); });
+  const step = [10, 20, 30, 60, 300, 600, 1800, 3600, 7200, 14400, 36000, 86400].find(s => doc.length / 1000 / s <= W / 90) ?? 172800;
+  let out = '';
+  for (let t = 0; t * 1000 < doc.length; t += step) out += `<path d="M${x(t * 1000)} ${top - 6}V${H}" stroke="var(--line)" stroke-width=".7"/><text x="${x(t * 1000) + 3}" y="13">${t >= 3600 ? `${Math.floor(t / 3600)}h${String(t / 60 % 60 | 0).padStart(2, '0')}` : `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`}</text>`;
+  DATA.speakers.forEach((s, i) => out += `<text x="0" y="${top + i * lane + 15}">${escape(s.name)}</text>`);
+  const now = +$('head').value, rows = doc.rows.size <= 2000 ? [...doc.rows.values()] : [...hits].map(k => doc.rows.get(k));
+  const back = [], front = [];
+  for (const r of rows) {
+    if (!r || r.storage === 'translation') continue;
+    const i = DATA.speakers.findIndex(s => s.id === r.speaker_id), hit = hits.has(keyOf(r));
+    (hit ? front : back).push(`<rect class="cue${hit ? ' hit' : ''}" x="${x(r.start_ms)}" y="${top + i * lane + 3}" width="${Math.max(1.5, x(r.end_ms) - x(r.start_ms))}" height="${lane - 7}" rx="2"/>`);
+  }
+  out += back.join('') + front.join('');
+  if (doc.rows.size <= 2000) DATA.events.forEach(e => out += `<path class="noise${sounds.has(e.id) ? ' hit' : ''}" d="M${x(e.start_ms)} ${H - 9}${Array.from({length: 6}, (_, i) => `L${x(e.start_ms + (e.end_ms - e.start_ms) * (i + 1) / 6)} ${H - (i % 2 ? 4 : 15)}`).join('')}"/>`);
+  out += `<text x="0" y="${H - 5}">聲音</text><path d="M${x(now)} ${top - 8}V${H}" stroke="var(--point)" stroke-width="2.5"/><path class="now" d="M${x(now) - 7} ${top - 14}h14l-7 10z"/>`;
+  // The thumb is 16px wide and stops at its own edges.
+  Object.assign($('head').style, {marginLeft: side - 8 + 'px', width: W - side + 12 + 'px'});
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.style.height = H + 'px';
+  svg.innerHTML = out;
+};
+const go = ms => { $('head').value = ms; picture(); };
+
+// ---- replacing
+const planned = () => {
+  const find = node();
+  try { plan = send({do: 'plan', ask: {find, replacement: $('to').value, expect: expect()}}); } catch (e) { plan = {status: 'invalid', error: e.message, surfaces: [], skipped_by_reason: {}}; }
+  $('surfaces').innerHTML = plan.surfaces.map((s, i) => `<label class="pick"><input type="checkbox" id="s${i}"${s.selected ? ' checked' : ''}><span>${escape(s.text)} → ${escape(s.to) || '（刪掉）'}</span><span class="why">${LEVEL[s.level]}，${s.places} 處${s.blocked ? '；禁用過的改法' : ''}</span></label>`).join('')
+    || `<p class="soft">${plan.status === 'stale' ? '索引落後，先更新索引才能列出。' : escape(plan.error ?? '沒有可以改的地方。')}</p>`;
+  const skips = Object.entries(plan.skipped_by_reason ?? {});
+  $('skips').innerHTML = skips.length ? `不會動：${skips.map(([r, n]) => `${REASON[r]} ${n} 處`).join('、')}` : '';
+  $('apply').disabled = !plan.surfaces.length;
+  $('told').textContent = '';
+};
+const apply = () => {
+  const surfaces = plan.surfaces.filter((_, i) => $('s' + i).checked).map(s => s.text);
+  const current = plan.rows.filter(r => doc.rows.has(r.key)).map(r => ({project_id: doc.id, key: r.key, text: doc.rows.get(r.key).text, protect: doc.rows.get(r.key).protect ?? []}));
+  const done = send({do: 'finish', plan, confirm: {plan_id: plan.plan_id, surfaces}, current});
+  if (done.error || !done.values.length) { $('told').textContent = done.refused?.length ? `有 ${done.refused.length} 條在列出之後被改過，這次什麼都沒有改。請重新列出。` : done.error ?? '沒有勾選任何字。'; return; }
+  doc.undo = Object.fromEntries(done.values.map(v => [v.key, v.before]));
+  edit(Object.fromEntries(done.values.map(v => [v.key, v.after])));
+  $('apply').disabled = true;
+  $('undo').disabled = false;
+  search();
+  $('told').textContent = `改了 ${done.values.length} 條裡的 ${done.places} 處。`;
+};
+
+// ---- numbers and sizes
+const numbers = () => {
+  const s = send({do: 'stats'});
+  $('numbers').innerHTML = [['字幕', `${doc.rows.size.toLocaleString()} 條，第 ${doc.revision} 版`], ['索引', `第 ${doc.seen} 版${doc.seen === doc.revision ? '' : '（落後）'}`], ['上次更新', doc.told ?? ''], ['索引大小', `${((s.postings_bytes + s.recent_bytes) / 1e6).toFixed(2)} MB`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+};
+const long = count => {
+  const own = DATA.rows.filter(r => r.storage !== 'translation'), rows = [];
+  for (let i = 0; i < count; i++) {
+    const r = own[i % own.length], turn = Math.floor(i / own.length);
+    const text = turn ? r.text + ['', '吧', '啊', `，第${turn}次`, `，还有${turn % 90}秒`][(i * 7 + turn) % 5] : r.text;
+    rows.push({...r, cue_id: turn ? `${r.cue_id}-${turn}` : r.cue_id, text, start_ms: r.start_ms + turn * 220000, end_ms: r.end_ms + turn * 220000, protect: turn ? [] : r.protect});
+  }
+  return rows;
+};
+const size = async count => {
+  $('state').innerHTML = `<span>正在建立 ${count ? count.toLocaleString() : ''} 條字幕的索引…</span>`;
+  await new Promise(r => setTimeout(r, 30));
+  load(count ? long(count) : DATA.rows);
+  numbers(); search();
+};
+
+// ---- hands
+$('ask').onsubmit = e => { e.preventDefault(); limit = 50; search(); };
+let wait;
+$('q').oninput = () => { clearTimeout(wait); wait = setTimeout(() => { limit = 50; search(); }, 60); };
+$('how').onchange = () => { limit = 50; search(); };
+$('more').onclick = () => { limit += 50; search(); };
+$('tries').innerHTML = TRIES.map(([q], i) => `<button type="button" data-i="${i}">${escape(q)}</button>`).join('');
+$('tries').onclick = e => { const t = TRIES[e.target.dataset.i]; if (t) { [$('q').value, $('how').value] = t; limit = 50; search(); } };
+$('found').onclick = e => { if (e.target.dataset.at) go(+e.target.dataset.at); };
+$('found').addEventListener('focusout', e => {
+  const key = e.target.dataset?.key, text = e.target.textContent.trim();
+  if (key && text && text !== doc.rows.get(key).text) { edit({[key]: text}); search(); }
+});
+$('found').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.key) { e.preventDefault(); e.target.blur(); } });
+$('head').oninput = () => { picture(); if ($('how').value === 'ask') { clearTimeout(wait); wait = setTimeout(search, 60); } };
+let held = false;
+const drag = e => { const b = $('lanes').getBoundingClientRect(), side = b.width < 600 ? 44 : 64; go(Math.max(0, Math.min(1, (e.clientX - b.left - side) / (b.width - side - 4))) * doc.length); $('head').oninput(); };
+$('lanes').onpointerdown = e => { held = true; $('lanes').setPointerCapture(e.pointerId); drag(e); };
+$('lanes').onpointermove = e => held && drag(e);
+$('lanes').onpointerup = $('lanes').onpointercancel = () => held = false;
+$('plan').onclick = planned;
+$('apply').onclick = apply;
+$('undo').onclick = () => { edit(doc.undo); doc.undo = null; $('undo').disabled = true; $('told').textContent = '已復原。'; search(); };
+$('sizes').innerHTML = [[0, '原來的直播'], [10000, '1 萬條'], [100000, '10 萬條']].map(([n, t]) => `<button data-n="${n}">${t}</button>`).join('');
+$('sizes').onclick = e => e.target.dataset.n && size(+e.target.dataset.n);
+const wide = new ResizeObserver(() => core && picture());
+wide.observe($('lanes'));
+
+const start = async saved => {
+  const text = atob($('wasm').textContent.trim()), bytes = Uint8Array.from(text, c => c.charCodeAt(0));
+  $('wasm').remove();
+  core = (await WebAssembly.instantiate(bytes, {})).instance.exports;
+  send({do: 'glossary', rows: DATA.glossary});
+  load(DATA.rows);
+  $('q').value = saved.q ?? '迪莫';
+  $('how').value = saved.how ?? 'smart';
+  $('to').value = saved.to ?? '迪摩';
+  $('head').value = saved.at ?? 56000;
+  numbers(); search(); if (last?.status === 'ok') planned();
+  document.documentElement.dataset.ready = '1';
+};
+window.claude?.hot?.snapshot(() => ({q: $('q').value, how: $('how').value, to: $('to').value, at: +$('head').value}));
+const boot = saved => start(saved ?? {}).catch(e => { $('state').textContent = '搜尋核心沒有載入：' + e.message; });
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>

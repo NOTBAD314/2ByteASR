@@ -1,0 +1,108 @@
+{"about":"精確關鍵詞","text":"迪莫","match":"exact","cues":["dimo1","dimo2","locked","confirmed","manual","ass","track_locked","dimo_last"]}
+{"about":"部分匹配","text":"洛克","match":"exact","cues":["today"],"spans":{"today":["洛克"]}}
+{"about":"大小寫","text":"boss","match":"studio","layers":["original"],"cues":["bossin","boss2"],"levels":{"bossin":"exact","boss2":"case"},"spans":{"boss2":["BOSS"]}}
+{"about":"區分大小寫","find":{"kind":"text","text":"BOSS","match":"studio","case_sensitive":true},"cues":["boss2"]}
+{"about":"全詞匹配","find":{"kind":"text","text":"cat","match":"studio","whole_word":true},"cues":["word"],"spans":{"word":["cat"]}}
+{"about":"不是全詞時也找得到詞的一部分","find":{"kind":"text","text":"cat","match":"studio"},"layers":["original"],"cues":["word"],"spans":{"word":["cat","cat"]}}
+{"about":"逗號匹配各種逗號，不動數字裡的","text":",","match":"studio","has":["comma","comma2","open"],"not":["number"]}
+{"about":"全形逗號只匹配自己","text":"，","match":"studio","has":["comma2"],"not":["comma","number"]}
+{"about":"正規表示式","find":{"kind":"regex","pattern":"\\d+级"},"cues":["lv15"],"spans":{"lv15":["15级"]}}
+{"about":"正規表示式不分繁簡","find":{"kind":"regex","pattern":".阶段","any_script":true},"cues":["bossin","boss2"],"spans":{"boss2":["二階段"]}}
+{"about":"正規表示式預設分繁簡","find":{"kind":"regex","pattern":".阶段"},"cues":["bossin"]}
+{"about":"正規表示式反向引用","find":{"kind":"regex","pattern":"(.)\\1{2,}"},"cues":["hello","laugh1","laugh3","self","money2"],"spans":{"laugh3":["哈哈哈哈哈哈"],"money2":["000"]}}
+{"about":"正規表示式前後斷言","find":{"kind":"regex","pattern":"(?<=皮肤).*(?=错)"},"cues":["catgirl"],"spans":{"catgirl":["也不"]}}
+{"about":"寫錯的正規表示式","find":{"kind":"regex","pattern":"("},"status":"invalid"}
+{"about":"簡體找繁體","text":"终于开始","match":"find","cues":["trad"],"spans":{"trad":["終於開始"]},"levels":{"trad":"fold"}}
+{"about":"繁體找簡體","text":"直播間","match":"find","cues":["open"],"spans":{"open":["直播间"]}}
+{"about":"繁簡都找到","text":"兄弟們準備好了嗎","match":"find","cues":["kaidan1","kaidan2","kaidan3"],"levels":{"kaidan1":"fold","kaidan3":"exact"}}
+{"about":"異體字","text":"裏面還有","match":"find","cues":["variant","variant2"]}
+{"about":"精確模式分繁簡","text":"里面还有","match":"exact","cues":["variant2"]}
+{"about":"跨過標點","text":"等等我先","match":"find","cues":["comma"],"spans":{"comma":["等等,我先"]}}
+{"about":"阿拉伯數字找中文數字","text":"15级","match":"find","cues":["dimo_err","lv15"],"spans":{"dimo_err":["十五级"]},"levels":{"dimo_err":"number","lv15":"exact"}}
+{"about":"中文數字找阿拉伯數字，連繁體","text":"十五級","match":"find","cues":["dimo_err","lv15"],"spans":{"lv15":["15级"]}}
+{"about":"5級不是十五級","text":"五级","match":"find","cues":["dimo_err"],"spans":{"dimo_err":["五级"]},"levels":{"dimo_err":"exact"}}
+{"about":"時間長度的數字","text":"30分钟","match":"find","cues":["trad"],"spans":{"trad":["三十分鐘"]}}
+{"about":"百分比","text":"50%","match":"find","cues":["hp50","hp50b"],"spans":{"hp50":["百分之五十"]}}
+{"about":"一萬五、15000、1.5萬","text":"15000","match":"find","cues":["money","money2","money3"],"spans":{"money":["一万五千"],"money3":["1.5万"]}}
+{"about":"千分位","text":"1234567","match":"find","cues":["number"],"spans":{"number":["1,234,567"]}}
+{"about":"第2階段","text":"第2阶段","match":"find","cues":["bossin"],"spans":{"bossin":["第二阶段"]}}
+{"about":"中英混合又混繁簡","text":"boss二阶段","match":"find","cues":["boss2"],"spans":{"boss2":["BOSS 二階段"]}}
+{"about":"中英夾雜的片語","text":"这波critical","match":"find","cues":["eng"],"spans":{"eng":["这波 critical"]}}
+{"about":"遊戲別名","text":"猫又","match":"smart","cues":["catgirl","catgirl2"],"levels":{"catgirl":"alias","catgirl2":"exact"}}
+{"about":"從長名找短名","text":"猫宫又奈","match":"smart","cues":["catgirl","catgirl2"],"levels":{"catgirl":"exact","catgirl2":"alias"}}
+{"about":"中文名找英文名","text":"伊埃斯","match":"smart","cues":["eous"],"spans":{"eous":["Eous"]}}
+{"about":"ASR 錯字：迪莫被聽成底墨","text":"迪莫","match":"smart","cues":["dimo1","dimo2","dimo_err","locked","confirmed","manual","ass","track_locked","dimo_last"],"levels":{"dimo_err":"known_error"}}
+{"about":"ASR 錯字：抽枝被聽成抽汁","text":"抽枝","match":"smart","cues":["skill_err"],"spans":{"skill_err":["抽汁"]}}
+{"about":"ASR 錯字：終末地被聽成周末地","text":"终末地","match":"smart","cues":["zhongmo","zhongmo2"],"levels":{"zhongmo":"known_error"}}
+{"about":"ASR 錯字：紀行被聽成騎行","text":"纪行","match":"smart","cues":["jixing","jixing2"]}
+{"about":"ASR 錯字：針葉巡林被聽成針葉尋靈","text":"针叶巡林","match":"smart","cues":["near1"],"spans":{"near1":["针叶寻灵"]}}
+{"about":"拿聽錯的字也找得到正名","text":"底墨","match":"smart","has":["dimo1","dimo_err","dimo_last"]}
+{"about":"拼音","text":"dimo","match":"smart","layers":["original"],"cues":["dimo1","dimo2","dimo_err","locked","confirmed","manual","ass","track_locked","dimo_last"]}
+{"about":"分開打的拼音","text":"ji neng","match":"smart","cues":["what","locked","tone"],"spans":{"tone":["技能"]}}
+{"about":"拼音不混淆技能和智能","text":"zhineng","match":["pinyin"],"cues":["tone2"],"spans":{"tone2":["智能"]}}
+{"about":"拼音首字母","text":"zmd","match":"smart","cues":["zhongmo","zhongmo2"],"spans":{"zhongmo2":["终末地"]}}
+{"about":"首字母跨越兩條字幕","text":"hycf","match":"smart","cues":["split1","split2"],"across":true}
+{"about":"拼音和漢字混打","text":"di莫","match":"smart","has":["dimo1","dimo_last"]}
+{"about":"同音字","text":"视力","match":"smart","cues":["homo","homo2","homo3"],"levels":{"homo2":"exact","homo":"homophone","homo3":"homophone"}}
+{"about":"一般查找不給同音字","text":"视力","match":"find","cues":["homo2"]}
+{"about":"近音字（平翹舌）","text":"滋能手机","match":"smart","cues":["tone2"],"levels":{"tone2":"near_sound"}}
+{"about":"模糊匹配：多一個字","text":"洛克王者国","match":"smart","cues":["today"],"levels":{"today":"fuzzy"},"spans":{"today":["洛克王国"]}}
+{"about":"模糊匹配：少一個字","text":"欢迎来到兔白直播间","match":"smart","cues":["open"],"levels":{"open":"fuzzy"}}
+{"about":"模糊匹配：英文拼錯","text":"critcal hit","match":"smart","layers":["original"],"cues":["eng"],"spans":{"eng":["critical hit"]}}
+{"about":"找不到就是找不到","text":"完全沒有說過的一句話","match":"smart","cues":[]}
+{"about":"跨句匹配","text":"火焰冲锋","match":"find","cues":["split1","split2"],"spans":{"split1":["火焰"],"split2":["冲锋"]},"across":true}
+{"about":"關掉跨句","find":{"kind":"text","text":"火焰冲锋","match":"find","across_captions":false},"cues":[]}
+{"about":"不同的人說的不算同一句","text":"直播间今天我们","match":"find","cues":["open","today"],"across":true}
+{"about":"別人接的話不算跨句","text":"绑住什么","match":"find","cues":[]}
+{"about":"搜尋譯文","text":"dimo","match":"studio","layers":["translation"],"cues":["translation:[\"dimo1\",\"en\",\"translation-records:en\"]","translation:[\"dimo_last\",\"en\",\"translation-records:en\"]"]}
+{"about":"依語言篩選","text":"boss","match":"studio","languages":["en"],"cues":["translation:[\"boss2\",\"en\",\"translation-records:en\"]"]}
+{"about":"依說話人篩選","text":"迪莫","match":"exact","speakers":["S04"],"cues":["track_locked"]}
+{"about":"依來源篩選","text":"critical","match":"studio","sources":["asr"],"cues":["eng","eng2"]}
+{"about":"依時間篩選","text":"迪莫","match":"exact","from_ms":100000,"to_ms":172000,"cues":["locked","confirmed","manual"]}
+{"about":"同一條裡的多個關鍵詞","find":{"kind":"all","of":[{"kind":"text","text":"迪莫"},{"kind":"text","text":"精灵"}]},"cues":["dimo1","dimo2"],"spans":{"dimo1":["迪莫","精灵"]}}
+{"about":"任一關鍵詞","find":{"kind":"any","of":[{"kind":"text","text":"礼物"},{"kind":"text","text":"公测"}]},"cues":["zhongmo2","thanks"]}
+{"about":"有這個、沒有那個","find":{"kind":"without","of":{"kind":"text","text":"迪莫","match":"exact"},"not":{"kind":"any","of":[{"kind":"text","text":"精灵"},{"kind":"text","text":"再见"},{"kind":"text","text":"大招"}]}},"cues":["locked","confirmed","manual","track_locked"]}
+{"about":"兩個詞相距十秒內","find":{"kind":"all","within_ms":10000,"of":[{"kind":"text","text":"底墨","match":"exact"},{"kind":"text","text":"抓挠"}]},"cues":["dimo_err","scratch"],"total":1}
+{"about":"差一點就超過","find":{"kind":"all","within_ms":7500,"of":[{"kind":"text","text":"底墨","match":"exact"},{"kind":"text","text":"抓挠"}]},"cues":[]}
+{"about":"三個詞相距十秒內","find":{"kind":"all","within_ms":10000,"of":[{"kind":"text","text":"抓挠"},{"kind":"text","text":"飞踢"},{"kind":"text","text":"抽汁"}]},"cues":["scratch","kick","skill_err"],"total":1}
+{"about":"相距十秒內而且是同一個人","find":{"kind":"all","within_ms":10000,"speaker":"same","of":[{"kind":"text","text":"抓挠"},{"kind":"text","text":"飞踢"}]},"cues":[]}
+{"about":"相距十秒內而且是不同人","find":{"kind":"all","within_ms":10000,"speaker":"different","of":[{"kind":"text","text":"抓挠"},{"kind":"text","text":"飞踢"}]},"cues":["scratch","kick"]}
+{"about":"某人說話後其他人立刻笑（條件式）","find":{"kind":"then","first":{"kind":"speech"},"next":{"kind":"sound","kinds":["laugh"]},"within_ms":3000,"speaker":"different"},"groups":[["scratch","laugh1"],["joke","laugh2","laugh3"],["comma"]],"sounds":["n1","n4"]}
+{"about":"只信人確認過的聲音","find":{"kind":"sound","kinds":["laugh"],"confirmed_only":true,"written":false},"cues":[],"sounds":["n1"]}
+{"about":"音樂和掌聲","find":{"kind":"sound","kinds":["music","applause"]},"cues":[],"sounds":["n2","n3"]}
+{"about":"重複的句子，繁簡算同一句","find":{"kind":"repeats"},"cues":["kaidan1","kaidan2","kaidan3","variant","variant2"],"total":5}
+{"about":"相似句","find":{"kind":"similar","text":"兄弟们你们准备好了吗"},"has":["kaidan1","kaidan2","kaidan3"],"first":"kaidan1"}
+{"about":"剛剛那個技能","ask":"剛剛那個技能","at_ms":44000,"first":"skill_err","cues":["skill_err","kick","scratch"],"rule":"near"}
+{"about":"剛剛那個技能，換個時間點","ask":"刚刚那个技能","at_ms":40500,"first":"kick","rule":"near"}
+{"about":"剛才說的那個東西","ask":"刚才说的那个BOSS","at_ms":60000,"first":"boss2","cues":["boss2","bossin"]}
+{"about":"前面那個","ask":"前面那个宝箱","at_ms":170000,"first":"variant2","cues":["variant","variant2"]}
+{"about":"後面第一個","ask":"后面提到的迪莫","at_ms":170000,"first":"manual"}
+{"about":"角色第一次介紹","ask":"迪莫的第一次介紹","first":"dimo1","notes":["first_mention","best_introduction"],"rule":"introduction"}
+{"about":"角色第一次介紹，換個說法","ask":"找出第一次介绍迪莫的地方","first":"dimo1","rule":"introduction"}
+{"about":"每個角色的第一次介紹","ask":"某個角色的第一次介紹","has":["catgirl","eous"],"rule":"introduction"}
+{"about":"第一次提到，連聽錯的也算","ask":"第一次提到终末地","cues":["zhongmo"],"rule":"pick"}
+{"about":"最後一次","ask":"最后一次提到迪莫是什么时候？","cues":["dimo_last"],"rule":"pick"}
+{"about":"第二次","ask":"第二次提到迪莫","cues":["dimo2"],"rule":"pick"}
+{"about":"重複句子","ask":"找出相同句子重複出現的位置","first":"kaidan1","cues":["kaidan1","kaidan2","kaidan3","variant","variant2"],"rule":"repeats"}
+{"about":"相距十秒內","ask":"找出「底墨」和「抓撓」在相距十秒內出現的片段","cues":["dimo_err","scratch"],"rule":"close"}
+{"about":"相距十秒內，引號是逐字的","ask":"「迪莫」和「抓挠」相距10秒内","cues":[]}
+{"about":"沒有引號就連錯字一起找","ask":"迪莫和抓挠相距十秒以内","cues":["dimo_err","scratch"],"rule":"close"}
+{"about":"多久以內同時出現","ask":"十五秒内同时提到抓挠和抽枝","cues":["scratch","skill_err"],"rule":"close"}
+{"about":"別人立刻笑","ask":"找出某人說話後其他人立刻笑的區域","groups":[["scratch","laugh1"],["joke","laugh2","laugh3"],["comma"]],"rule":"then"}
+{"about":"指名誰說完誰笑","ask":"兔白说完之后小鹿笑了","groups":[["scratch","laugh1"],["joke","laugh2"]],"rule":"then"}
+{"about":"誰說過","ask":"谁说过实力问题？","cues":["homo3"]}
+{"about":"某人說過","ask":"小鹿说过实力吗","cues":["homo3"]}
+{"about":"別的人說的","ask":"除了兔白以外谁提到过迪莫","cues":["track_locked"],"rule":"by"}
+{"about":"哪裡提到","ask":"哪里提到终末地","cues":["zhongmo","zhongmo2"]}
+{"about":"哪裡提到（倒裝）","ask":"终末地在哪里提到过","cues":["zhongmo","zhongmo2"]}
+{"about":"開頭多久","ask":"开头三十秒的迪莫","cues":["dimo1","dimo2","dimo_err"],"rule":"time_start"}
+{"about":"最後多久","ask":"最后20秒的迪莫","cues":["dimo_last"],"rule":"time_end"}
+{"about":"時間點附近，由近到遠","ask":"1:20附近的皮肤","first":"money","cues":["money","catgirl"],"rule":"near"}
+{"about":"時間範圍","ask":"从1:00到1:10的笑声","cues":["laugh2","laugh3","self"],"sounds":["n1"],"rule":"time_range"}
+{"about":"跟這句相似","ask":"跟這句相似的句子","key":"kaidan1","first":"kaidan2","has":["kaidan2","kaidan3"],"not":["kaidan1"],"rule":"similar"}
+{"about":"笑聲","ask":"大家笑的地方","cues":["laugh1","laugh2","laugh3","self"],"sounds":["n1","n4"]}
+{"about":"名字裡有「和」不拆開","ask":"和平精英","cues":["heping"]}
+{"about":"空白分開的關鍵詞","ask":"底墨 抓挠","cues":["dimo_err","scratch"],"rule":"close"}
+{"about":"直接打關鍵詞","ask":"抽枝","cues":["skill_err"],"rule":"words"}
+{"about":"直接打拼音","ask":"zhongmodi","cues":["zhongmo2"],"rule":"words"}
+{"about":"引號裡的話逐字找，不分繁簡","ask":"「三十分钟」","cues":["trad"]}

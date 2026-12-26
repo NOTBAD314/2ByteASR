@@ -1,0 +1,19 @@
+[package]
+name = "ss-cli"
+description = "subsearch: subtitle search on the command line and as a JSON-lines service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "subsearch"
+path = "src/main.rs"
+
+[dependencies]
+ss-core = { workspace = true, features = ["parallel"] }
+ss-files.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap = { version = "4", features = ["derive"] }

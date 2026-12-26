@@ -1,0 +1,19 @@
+[package]
+name = "ss-bench"
+description = "Measures the engine beside SQLite FTS5, Tantivy, a character index and a plain scan"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ss-core = { workspace = true, features = ["parallel"] }
+ss-files.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+memchr.workspace = true
+rayon.workspace = true
+hashbrown.workspace = true
+rusqlite = { version = "0.37", features = ["bundled"] }
+tantivy = { version = "0.25", default-features = false, features = ["mmap", "lz4-compression"] }
