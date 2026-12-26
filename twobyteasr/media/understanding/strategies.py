@@ -60,9 +60,11 @@ DIGEST = _object(chapters=_ALL_CHAPTERS, goals={'type': 'array', 'items': _objec
 SUMMARIES = _object(parts={'type': 'array', 'items': _object(
     part={'type': 'string'}, summary={'type': 'string', 'description': '这一部分讲了什么，一句，写明名称和结果'},
     evidence={'type': 'array', 'items': {'type': 'string'}, 'description': '字幕编号'})}, steps={'type': 'array', 'items': _FOUND_STEP})
-_GOALS = ('目标是主播这一场要做成的事，例如打过某个首领、升到某个段位、抽到某个角色、解开某个谜题、一个赌约。步骤只标关键的那一句：'
-          'challenge=有人提议或打赌，goal=说出目标，attempt=第一次开始，fail=一次失败，adjust=改变打法或计划，retry=再次开始，'
-          'success=做成了，abandon=放弃，review=事后回顾。没有就留空。')
+_GOALS = ('先看主播在忙着做成什么：打过某个首领、升到某个段位、抽到某个角色、解开某个谜题、赢一个赌约，或者剧情里查清一件事、替某人办成一件事。'
+          '这样过一阵才知道成不成的事就是目标，随手做完的小事不算。目标可能很长，中间会聊别的；开头或结果不在下面的字幕里，也标出看得到的步骤。'
+          '步骤只标关键的那一句：challenge=有人提议或打赌，goal=主播这边说出目标，attempt=第一次开始，fail=主播这边输了或没做成，'
+          'adjust=改变打法或计划，retry=再次开始，success=主播这边赢了或做成了（对手认输也算），abandon=主播这边放弃，review=事后回顾。'
+          '字幕里混着游戏角色的话，说话人可能没标或标错，先分清是谁说的。没有目标就留空。')
 WINDOW_MS, OVERLAP_MS = 480_000, 60_000        # the windows the highlight summary of this application uses
 LINK_TOKENS = 3_000             # room kept for the request that joins what the parts found
 PART_CHARS = 5_000
@@ -258,6 +260,7 @@ def _hybrid(work, model, cache, permit, outcome):
 # ---------------------------------------------------------------- goals: steps found in parts, joined afterwards
 
 _JOIN = ('下面是在各段里找到的目标步骤：字幕编号|时间|阶段|所属目标|字幕。同一个目标在不同段里的写法可能不同。'
+         '开头和结果可能隔很久：只有开头的和只有结果的，看看说的是不是同一件事。'
          '把属于同一个目标的归在一起，每个目标写一句话，cues 填它的字幕编号；与任何目标无关的步骤不要列。')
 
 
