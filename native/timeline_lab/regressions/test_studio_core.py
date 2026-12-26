@@ -597,6 +597,23 @@ def test_a_sound_lane_that_came_back_with_a_paste_goes_when_it_is_emptied_again(
     assert [t.id for t in page.project.audio_tracks] == ['A1']
 
 
+def test_a_picture_lane_goes_although_sound_was_pasted_on_its_former_sound_lane(tmp_path):
+    """The silent lane had done without a sound lane; the one that came back kept it alive and it got a third."""
+    p = project(clips=[(0, 4000)])
+    p.video_tracks.append(sp.VideoTrack('V2', 'V2', [sp.VideoClip('upper', 'm', 0, 1000, 0, 1000)], z_index=1))
+    p.validate()
+    page = opened(p, tmp_path)
+    page.undo_stack.push(media_graph_command(page.project, '分离音频', lambda w: pool.detach_clip_audio(w, 'V2', 'upper')))
+    sound, = page.project.audio_tracks[1].clips
+    board = media_clipboard.capture(page.project, ClipSelection(audio_ids={sound.id}), set())
+    page.undo_stack.push(delete_selection_command(page.project, ClipSelection(audio_ids={sound.id})))
+    assert [t.id for t in page.project.audio_tracks] == ['A1']
+    page.undo_stack.push(media_clipboard.paste_command(page.project, board, 5000, locked=set()))
+    page.undo_stack.push(delete_selection_command(page.project, ClipSelection({'upper'})))
+    assert [t.id for t in page.project.video_tracks] == ['V1']
+    assert [(t.id, len(t.clips)) for t in page.project.audio_tracks] == [('A1', 1), ('A2', 1)]
+
+
 # ---- locks ----
 
 def test_detaching_sound_leaves_a_locked_sound_lane_alone(tmp_path):
