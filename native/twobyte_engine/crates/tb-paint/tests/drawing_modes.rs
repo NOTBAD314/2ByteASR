@@ -85,6 +85,22 @@ fn a_tap_is_as_big_as_it_was_pressed_hard() {
 }
 
 #[test]
+fn a_tap_is_where_the_pen_was() {
+    for (x, y) in [(60.5, 60.5), (20.0, 90.25), (101.75, 33.0)] {
+        let place = |step: i64| json!([(x * 64.0) as i64, (y * 64.0) as i64, 900, 0, 0, 0, step]);
+        let picture = draw(&painter(), &[("tap", line(60, json!({"samples": [place(0), place(4)]})))]);
+        let (mut all, mut sum_x, mut sum_y) = (0.0, 0.0, 0.0);
+        for (index, pixel) in picture.iter().enumerate() {
+            let weight = f64::from(pixel[3]);
+            all += weight;
+            sum_x += weight * (f64::from(index as u32 % SIDE) + 0.5);
+            sum_y += weight * (f64::from(index as u32 / SIDE) + 0.5);
+        }
+        assert!((sum_x / all - x).abs() < 0.2 && (sum_y / all - y).abs() < 0.2, "{} {} is not {x} {y}", sum_x / all, sum_y / all);
+    }
+}
+
+#[test]
 fn an_onion_skin_is_tinted_evenly_up_to_its_soft_edge() {
     let painter = painter();
     painter.register_stroke("s", &line(60, json!({"color": "#804020"})).to_string()).unwrap();
