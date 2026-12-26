@@ -1,0 +1,82 @@
+Subject: [PATCH 14/20] Keep a sound lane that has volume keys
+
+A lane with volume keys went away with its last sound or picture, keys and all,
+or lost its place after a jump in the history.
+
+Defect 18 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/projects/studio_project.py    | 2 ++
+ twobyteasr/studio/history_drawer_ui.py   | 5 +++++
+ twobyteasr/timeline/audio_keyframes.py   | 7 +++++++
+ twobyteasr/timeline/studio_media_pool.py | 1 +
+ 4 files changed, 15 insertions(+)
+
+diff --git a/twobyteasr/projects/studio_project.py b/twobyteasr/projects/studio_project.py
+index 38fd79d..65882e2 100644
+--- a/twobyteasr/projects/studio_project.py
++++ b/twobyteasr/projects/studio_project.py
+@@ -909,6 +909,8 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
+                                 for c in audio_track.clips) and audio_track.stream_ordinal < 0
+                     and audio_track.id != project.studio_state.get("audio_master_track_id")
+                     and audio_track.id not in (project.studio_state.get("audio_track_gain_db") or {})
++                    # A person has drawn volume keys on this lane (timeline.audio_keyframes.KEY).
++                    and audio_track.id not in (project.studio_state.get("audio_keyframes") or {})
+                     and audio_track.name == audio_track.id and audio_track.enabled
+                     and not (audio_track.muted or audio_track.locked or audio_track.soloed)
+                     and sum(g.audio_track_id == audio_track.id for g in project.av_track_groups) == 1):
+diff --git a/twobyteasr/studio/history_drawer_ui.py b/twobyteasr/studio/history_drawer_ui.py
+index 90194da..c7fcf17 100644
+--- a/twobyteasr/studio/history_drawer_ui.py
++++ b/twobyteasr/studio/history_drawer_ui.py
+@@ -235,6 +235,11 @@ def _prepare(project, graph, source, target):
+         if name not in payload and (('cues' in data and name in ('styles', 'speakers')) or
+                 set(data).intersection({'media_pool','video_tracks','audio_tracks','av_track_groups'})):
+             payload[name] = _plain(project, name)
++    if 'studio_state' not in payload and 'audio_tracks' in payload:
++        # What keeps an empty lane of silent pictures; without it the lane would be left out here.
++        state = _plain(project, 'studio_state')
++        payload['studio_state'] = {key: state[key] for key in
++                                   ('audio_master_track_id', 'audio_track_gain_db', 'audio_keyframes') if key in state}
+     decoded = SubtitleProject.from_dict(payload, owned=True)
+     return {name: getattr(decoded, name) if name not in ('studio_state', 'generation_metadata', 'edit_sequence') else data[name] for name in data}
+ 
+diff --git a/twobyteasr/timeline/audio_keyframes.py b/twobyteasr/timeline/audio_keyframes.py
+index 3f44a3b..35461ae 100644
+--- a/twobyteasr/timeline/audio_keyframes.py
++++ b/twobyteasr/timeline/audio_keyframes.py
+@@ -95,9 +95,14 @@ def replace_curve_command(project, lane, kind, curve, *, settings=None):
+         after['duck_settings'] = deepcopy(settings)
+ 
+     class CurveCommand(QUndoCommand):
++        retired = None
++
+         def apply(self, record):
++            lanes = (list(project.audio_tracks), list(project.av_track_groups))
+             dirty = DirtyDomain.AUDIO_TRACKS | DirtyDomain.AUDIO_GAIN | DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS
+             with state_for(project).transaction(project, action_id=self.text(), dirty=dirty, snapshot_cues=False):
++                if self.retired:
++                    project.audio_tracks, project.av_track_groups = map(list, self.retired)
+                 bank = project.studio_state.setdefault(KEY, {})
+                 if record:
+                     bank[lane] = deepcopy(record)
+@@ -105,6 +110,8 @@ def replace_curve_command(project, lane, kind, curve, *, settings=None):
+                     bank.pop(lane, None)
+                 if not bank:
+                     project.studio_state.pop(KEY, None)
++            # Without its last key, an empty lane of silent pictures is a default one again; validation takes it away.
++            self.retired = lanes if len(project.audio_tracks) < len(lanes[0]) else None
+ 
+         def redo(self):
+             self.apply(after)
+diff --git a/twobyteasr/timeline/studio_media_pool.py b/twobyteasr/timeline/studio_media_pool.py
+index a0907dc..6401d84 100644
+--- a/twobyteasr/timeline/studio_media_pool.py
++++ b/twobyteasr/timeline/studio_media_pool.py
+@@ -550,6 +550,7 @@ def prune_emptied_tracks(project, occupied):
+     state = project.studio_state
+     protected = {"V1", "A1", primary_video_track_id(project), state.get("audio_master_track_id")}
+     protected.update(state.get("audio_track_gain_db") or {})
++    protected.update(state.get("audio_keyframes") or {})      # drawn before the lane had any sound
+     def protect_references(value):
+         if isinstance(value, dict):
+             for key, child in value.items():

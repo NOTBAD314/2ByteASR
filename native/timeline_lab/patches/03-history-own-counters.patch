@@ -1,0 +1,162 @@
+Subject: [PATCH 03/20] Compare the history with what a person changed only
+
+Undo and opening leave marks of their own: a counter that only goes up, the
+first observed context of a translation, a noted interval, empty containers,
+unset stream numbers. The history took each of them for a change made outside
+of it and refused to go back or forth.
+
+Defect 2, 14, 15 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/projects/edit_journal.py    |  9 +++++
+ twobyteasr/studio/history_drawer_ui.py | 69 +++++++++++++++++++++++++++++-----
+ 2 files changed, 69 insertions(+), 9 deletions(-)
+
+diff --git a/twobyteasr/projects/edit_journal.py b/twobyteasr/projects/edit_journal.py
+index e545bf6..27a2890 100644
+--- a/twobyteasr/projects/edit_journal.py
++++ b/twobyteasr/projects/edit_journal.py
+@@ -49,16 +49,25 @@ def history_value(value):
+     return value.unpack() if isinstance(value, HistoryJSON) else value
+ 
+ 
++CONTEXT_FIELDS = ('source_context_identity', 'source_context_cues', 'source_context_basis')
++FIRST_OBSERVED = 'first_observed_project_revision'
++
++
+ def changes(old, new, path, out):
+     """Append the records that turn ``old`` into ``new``."""
+     if old == new:
+         return
+     old, new = history_value(old), history_value(new)
+     if isinstance(old, dict) and isinstance(new, dict):
++        # Opening a project notes a context without a step. Once an edit makes it its own, the
++        # step holds all of it: another branch may never have had the note.
++        owned = old.get('source_context_basis') == FIRST_OBSERVED != new.get('source_context_basis')
+         for key in sorted(old.keys() | new.keys()):
+             if key not in old or key not in new:
+                 out.append([path + [key], [history_value(old[key])] if key in old else [],
+                             [history_value(new[key])] if key in new else []])
++            elif owned and key in CONTEXT_FIELDS and old[key] == new[key]:
++                out.append([path + [key], [old[key]], [new[key]]])
+             else:
+                 changes(old[key], new[key], path + [key], out)
+     elif isinstance(old, list) and isinstance(new, list):
+diff --git a/twobyteasr/studio/history_drawer_ui.py b/twobyteasr/studio/history_drawer_ui.py
+index cb6137f..90194da 100644
+--- a/twobyteasr/studio/history_drawer_ui.py
++++ b/twobyteasr/studio/history_drawer_ui.py
+@@ -11,12 +11,13 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidg
+ 
+ from ..design.studio_theme import apply_secondary_surface_theme
+ from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_value
+-from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
+-                                     joined, plain_graph, same_graph)
++from ..projects.edit_journal import (CONTEXT_FIELDS, FIRST_OBSERVED, HistoryJSON as _HistoryJSON, JournalRecords,
++                                     changes as _changes, compact_node, joined, plain_graph, same_graph)
+ from ..projects.save_ownership import access
+-from ..projects.studio_project import SubtitleProject, borrowed_record
++from ..projects.studio_project import SPEAKER_NAME_STYLE_FIELDS, SubtitleProject, borrowed_record
+ from ..projects.studio_revisions import EDIT_JOURNAL_KEY
+ from ..projects.studio_runtime_state import CUE_DOMAINS, MEDIA_DOMAINS, SEQUENCE_DOMAINS, DirtyDomain, state_for
++from ..subtitle_rules.subtitle_translation import RENDER_KEY
+ from ..timeline.studio_edit_sequence import EditSequence, replace_runtime_sequence, sequence_of
+ 
+ KEY = EDIT_JOURNAL_KEY
+@@ -119,6 +120,38 @@ def _ancestors(graph, node):
+     yield ROOT
+ 
+ 
++def _told(key, held):
++    """``held`` ([] or [value]) as far as it says something of its own.
++
++    The first timing edit notes a caption's own interval and a word offset;
++    undo leaves the interval, an offset of 0 or an empty list behind."""
++    nothing = (key == 'display_interval' or key == 'word_clock_offset_ms' and held == [0]
++               or key == 'stream_ordinal' and held == [-1] or key in SPEAKER_NAME_STYLE_FIELDS and not any(held)
++               or held in ([[]], [{}]))
++    return [] if nothing else held
++
++
++def _comparable(value):
++    """``value`` without what changes on its own between two edits.
++
++    ``appearance_generation`` only ever counts up, undo included; opening a
++    project notes the first observed context of a translation that has none."""
++    if isinstance(value, dict):
++        if isinstance(value.get(RENDER_KEY), dict):     # no text and no entry show the same
++            value = {**value, RENDER_KEY: {key: text for key, text in value[RENDER_KEY].items() if text != ''}}
++        skipped = {'appearance_generation'} | {key for key, part in value.items() if not _told(key, [part])}
++        if value.get('source_context_basis') == FIRST_OBSERVED:
++            skipped.update(CONTEXT_FIELDS)
++        return {key: _comparable(part) for key, part in value.items() if key not in skipped}
++    if isinstance(value, (list, tuple)):
++        return [_comparable(part) for part in value]
++    return value
++
++
++def _same(now, then):
++    return now == then or _comparable(now) == _comparable(then)
++
++
+ def _replay(data, record, reverse):
+     path, old, new, *splice = record
+     if reverse:
+@@ -127,7 +160,15 @@ def _replay(data, record, reverse):
+         raise ValueError('无效的历史字段')
+     parent = data
+     for part in path[:-1]:
++        if part == 'display_interval' and part not in parent:
++            return      # see _told
++        if isinstance(parent, dict) and part not in parent:
++            # An empty container is the same as none; this branch began without one.
++            if old:
++                raise ValueError('字段已在历史之外改变，未覆盖当前内容')
++            parent[part] = {}
+         parent = parent[part]
++    noted = 'display_interval' in path[:-1]
+     key = path[-1]
+     if splice==['speaker_fields_v1'] and path==['cues']:
+         if len(old)!=len(new):raise ValueError('无效的说话人历史')
+@@ -147,18 +188,24 @@ def _replay(data, record, reverse):
+         return
+     if splice:
+         start = splice[0]
+-        sequence = parent[key]
+-        if not isinstance(sequence, list) or not 0 <= start <= len(sequence) or sequence[start:start+len(old)] != old:
++        sequence = parent.setdefault(key, []) if isinstance(parent, dict) else parent[key]
++        if not isinstance(sequence, list) or not 0 <= start <= len(sequence) or not _same(sequence[start:start+len(old)], old):
+             raise ValueError('列表已在历史之外改变，未覆盖当前内容')
+         sequence[start:start+len(old)] = deepcopy(new)
+     else:
+-        present = not isinstance(parent, dict) or key in parent
+-        if present != bool(old) or (present and parent[key] != old[0]):
++        if key == 'appearance_generation' and path[0] == 'cues':
++            parent[key] = int(parent[key]) + 1      # a counter: what is shown changed once more
++            return
++        now = [parent[key]] if not isinstance(parent, dict) or key in parent else []
++        # No context at all is what the project held before it was first observed.
++        own = key in CONTEXT_FIELDS and parent.get('source_context_basis', FIRST_OBSERVED) == FIRST_OBSERVED
++        own = own or path[:-1] == ['generation_metadata', RENDER_KEY] and (now or ['']) == (old or [''])
++        if not own and not noted and not _same(_told(key, now), _told(key, old)):
+             raise ValueError('字段已在历史之外改变，未覆盖当前内容')
+         if new:
+             parent[key] = deepcopy(new[0])
+         else:
+-            del parent[key]
++            parent.pop(key, None)
+ 
+ 
+ def _prepare(project, graph, source, target):
+@@ -170,7 +217,11 @@ def _prepare(project, graph, source, target):
+     data = {}
+     for node, reverse in route:
+         changes = list(graph['nodes'][node]['delta'])
+-        for change in reversed(changes) if reverse else changes:
++        if reverse:
++            changes.reverse()
++        # The basis says whether the two fields beside it count, so it goes after them.
++        changes.sort(key=lambda change: change[0][-1:] == ['source_context_basis'])
++        for change in changes:
+             field = change[0][0]
+             if field not in FIELDS:
+                 raise ValueError('历史字段不存在')

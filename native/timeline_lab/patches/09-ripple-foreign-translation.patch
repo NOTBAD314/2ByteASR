@@ -1,0 +1,93 @@
+Subject: [PATCH 09/20] Give nobody the translation of a removed caption
+
+A caption cut in two by a ripple edit could get the translation of a caption the
+same edit had removed.
+
+Defect 11 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/timeline/caption_translation_revision.py | 8 +++++---
+ twobyteasr/timeline/caption_translation_splice.py   | 7 ++++---
+ twobyteasr/timeline/studio_clip_edit.py             | 5 ++++-
+ 3 files changed, 13 insertions(+), 7 deletions(-)
+
+diff --git a/twobyteasr/timeline/caption_translation_revision.py b/twobyteasr/timeline/caption_translation_revision.py
+index 5dadc3a..1494aad 100644
+--- a/twobyteasr/timeline/caption_translation_revision.py
++++ b/twobyteasr/timeline/caption_translation_revision.py
+@@ -84,7 +84,9 @@ class TranslationChange:
+         from .caption_revision import editable
+         from .caption_translation_splice import TranslationSplice
+         from ..projects.studio_revisions import RenderCueDTO
+-        merged=self._legacy_merge()
++        # After a cut the new pieces belong to captions that are still there, not to the removed ones.
++        related=not self.cuts
++        merged=self._legacy_merge() if related else None
+         if merged is not None:return merged
+         removed=[editable(row) for row in self.removed]
+         added=[editable(self.geometry.get_by_id(k)) for k in self.added_ids]
+@@ -95,7 +97,7 @@ class TranslationChange:
+             meta['translation_records']=dict(header,records={k:v for k in ids
+                 if (v:=self.before.translation_at(k,record=True)) is not None})
+         mini=SimpleNamespace(generation_metadata=meta,cues=removed)
+-        splice=TranslationSplice(mini,removed,added,stamp=self.stamp)
++        splice=TranslationSplice(mini,removed,added,stamp=self.stamp,related=related)
+         splice.apply(mini,True)
+         return (meta['translations'],meta.get('translation_records',{}).get('records',{}),
+                 {row.id:RenderCueDTO.capture(row) for row in added})
+@@ -115,7 +117,7 @@ class TranslationChange:
+             mini = SimpleNamespace(generation_metadata=metadata, cues=self.before.tree)
+             removed = [editable(self.before.tree.get_by_id(key)) for key in removed_ids]
+             added = [editable(self.geometry.get_by_id(key)) for key in self.added_ids]
+-            splice = TranslationSplice(mini, removed, added, stamp=self.stamp)
++            splice = TranslationSplice(mini, removed, added, stamp=self.stamp, related=not self.cuts)
+             splice.apply(mini, True)
+         return marshal.dumps(metadata, 2), MappingProxyType({row.id:RenderCueDTO.capture(row) for row in added})
+ 
+diff --git a/twobyteasr/timeline/caption_translation_splice.py b/twobyteasr/timeline/caption_translation_splice.py
+index 7ef1abb..8c66453 100644
+--- a/twobyteasr/timeline/caption_translation_splice.py
++++ b/twobyteasr/timeline/caption_translation_splice.py
+@@ -28,7 +28,8 @@ class RemovedTranslations:
+ class TranslationSplice:
+     fields = (translation.RECORDS_KEY, translation.RENDER_KEY)
+ 
+-    def __init__(self, project, before, after, *, stamp=None):
++    def __init__(self, project, before, after, *, stamp=None, related=True):
++        """``related``: ``after`` was made out of ``before`` (a division, a join)."""
+         self.ids = {cue.id for cue in before+after}
+         metadata = project.generation_metadata
+         stored = metadata.get(translation.RECORDS_KEY)
+@@ -67,7 +68,7 @@ class TranslationSplice:
+         for key in self.ids:
+             self.after_view[key] = None
+         source = [(cue, self.before.get(cue.id)) for cue in before if self.before.get(cue.id)]
+-        if len(before) == 1 and len(after) > 1 and source:
++        if related and len(before) == 1 and len(after) > 1 and source:
+             parent, record = source[0]
+             from ..subtitle_rules.translation_split import split_translation_text
+             from ..caption_style.text_marks import remap_marks
+@@ -86,7 +87,7 @@ class TranslationSplice:
+                     record['text'], value, layer_marks(parent, 'translation'))
+                 self.after[cue.id] = linked
+                 self.after_view[cue.id] = value
+-        elif len(before) > 1 and len(after) == 1 and source:
++        elif related and len(before) > 1 and len(after) == 1 and source:
+             cue = after[0]
+             texts, marks, groups, offset = [], [], set(), 0
+             for parent, record in sorted(source, key=lambda item: (item[0].start_ms, item[0].id)):
+diff --git a/twobyteasr/timeline/studio_clip_edit.py b/twobyteasr/timeline/studio_clip_edit.py
+index 7c79607..71e296d 100644
+--- a/twobyteasr/timeline/studio_clip_edit.py
++++ b/twobyteasr/timeline/studio_clip_edit.py
+@@ -776,7 +776,10 @@ class ClipEditCommand(QUndoCommand):
+             elif removed or added:
+                 self.caption_translations = TranslationSplice(project,
+                     [cue for cue in project.cues if cue.id not in new],
+-                    [cue for cue in after.cues if cue.id not in old])
++                    [cue for cue in after.cues if cue.id not in old],
++                    # A cut takes some captions away and divides others; the
++                    # new pieces belong to captions that are still there.
++                    related=False)
+             shared = old.keys() & new.keys()
+             remaining = shared - self.cue_shifts.keys()
+             changed_rows = {key for key in remaining if old[key] is not new[key] and old[key] != new[key]}
