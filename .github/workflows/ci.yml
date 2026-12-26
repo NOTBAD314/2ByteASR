@@ -41,12 +41,44 @@ jobs:
           $env:PYTHONUTF8 = "1"
           python scripts/check_release_hygiene.py
 
+  # The compositing engine twobyte_gpu, built once for all the unit test jobs.
+  native-engine:
+    name: Native engine
+    # On other branches the pull request already runs the suite; a manual run covers the rest.
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    concurrency:
+      group: native-engine-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - *checkout
+      - *python
+      # The Rust version whose license texts are in licenses/, and the maturin of macos-experimental.yml.
+      # The runner may have no usable graphics adapter, so opening one is not part of the build's own check.
+      - name: Build the engine
+        run: |
+          $env:RUSTUP_TOOLCHAIN = (Get-Content licenses/native-engine-crates.json -Raw | ConvertFrom-Json).rust_std.version
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --only-binary=:all: maturin==1.16.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 scripts/build_native_engine.py --without-adapter
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-engine
+          path: native/twobyte_engine/artifacts
+          if-no-files-found: error
+          retention-days: 14
+
   # Every test file in a process of its own, so one that cannot be imported,
   # crashes Python or hangs costs only its own result.
   unit-tests:
     name: Unit tests (no GPU) ${{ matrix.shard }}/10
-    # On other branches the pull request already runs the suite; a manual run covers the rest.
-    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
+    needs: native-engine
     runs-on: windows-latest
     timeout-minutes: 180
     # A newer commit on a pull request replaces the run of the older one.
@@ -89,6 +121,17 @@ jobs:
           npx --no-install remotion browser ensure
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe)) { throw "The renderer's browser is missing" }
+      # The mpv that the release ships, and the Vulkan loader it cannot start without.
+      - name: Install mpv
+        run: |
+          ./scripts/collect_tools.ps1 -MpvOnly
+          $env:PATH += ";$PWD/tools/vulkan-loader"
+          tools/mpv/mpv.com --version
+          if ($LASTEXITCODE -ne 0) { throw "mpv does not start" }
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: native-engine
+          path: native/twobyte_engine/artifacts
       - name: Unit tests (no GPU)
         env:
           PYTHONUTF8: "1"
