@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>章节导航</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f4f5f7; --surface: #ffffff; --sunken: #eceef2; --line: #d9dce3;
+  --ink: #17191e; --ink-2: #565c69; --mark: #257de0; --mark-soft: #b6d5f8; --wash: #e6f0fc; --on-mark: #ffffff;
+  --good: #0b7a3b; --bad: #b3261e; --hit: #fff0b8;
+}
+@media (prefers-color-scheme: dark) { :root {
+  color-scheme: dark;
+  --page: #111317; --surface: #191c21; --sunken: #23272e; --line: #333943;
+  --ink: #eceef2; --ink-2: #a1a8b5; --mark: #338ced; --mark-soft: #1f4f8a; --wash: #1a2c42; --on-mark: #0b1016;
+  --good: #58c98a; --bad: #f28b82; --hit: #57480f;
+} }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.6 "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+.time { font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 20px 24px 64px; }
+header h1 { font-size: 22px; line-height: 1.35; margin: 0; text-wrap: balance; }
+header p { margin: 4px 0 0; color: var(--ink-2); max-width: 75ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 16px 0; }
+.bar select, .bar input { height: 36px; padding: 0 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; max-width: 100%; }
+.bar input { flex: 1 1 220px; min-width: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.seg button { height: 34px; padding: 0 14px; border: 0; background: none; }
+.seg button[aria-pressed=true] { background: var(--mark); color: var(--on-mark); }
+.plain { height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.plain:hover { border-color: var(--mark); }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.map { padding: 14px 18px 12px; margin-bottom: 16px; }
+.map h2, .list h2 { font-size: 14px; margin: 0 0 8px; color: var(--ink-2); font-weight: 600; }
+.lane { display: grid; grid-template-columns: 148px 1fr; gap: 12px; align-items: center; min-height: 26px; }
+.lane > span { color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track { position: relative; height: 18px; background: var(--sunken); border-radius: 4px; }
+.track button { position: absolute; top: 0; height: 100%; border: 0; border-right: 2px solid var(--surface); padding: 0; background: var(--mark-soft); border-radius: 4px; min-width: 5px; }
+.track button:hover, .track button[aria-current=true] { background: var(--mark); }
+.goals { margin-top: 14px; }
+.goal { background: none; }
+.goal i { position: absolute; top: 8px; height: 2px; background: var(--line); }
+.goal button { width: 20px; margin-left: -10px; top: -1px; height: 20px; border: 2px solid var(--surface); border-radius: 50%; background: var(--ink-2); color: var(--surface); font-size: 11px; line-height: 1; min-width: 0; }
+.goal button.success { background: var(--good); } .goal button.fail, .goal button.abandon { background: var(--bad); }
+.goal button:hover { background: var(--mark); }
+.axis { position: relative; height: 18px; font-size: 12px; }
+.axis span { position: absolute; transform: translateX(-50%); } .axis span:first-child { transform: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-2); margin: 8px 0 0 160px; }
+.columns { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.list { padding: 14px 8px 8px; }
+.list h2 { padding: 0 10px; }
+.list ol { list-style: none; margin: 0; padding: 0; }
+.list button { display: grid; grid-template-columns: 62px 1fr; gap: 2px 8px; width: 100%; text-align: left; padding: 9px 10px; border: 0; border-radius: 6px; background: none; }
+.list button:hover { background: var(--sunken); }
+.list button[aria-current=true] { background: var(--wash); box-shadow: inset 3px 0 var(--mark); }
+.list small { grid-column: 2; color: var(--ink-2); font-size: 13px; }
+.list b { font-weight: 600; }
+.detail { padding: 20px 24px 24px; }
+.detail h2 { font-size: 20px; line-height: 1.4; margin: 2px 0 8px; text-wrap: balance; }
+.detail h3 { font-size: 14px; margin: 22px 0 6px; color: var(--ink-2); font-weight: 600; }
+.detail p { margin: 0 0 6px; max-width: 75ch; }
+.said { cursor: pointer; border-bottom: 1px dotted var(--ink-2); }
+.said:hover { color: var(--mark); }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: grid; grid-template-columns: 62px 1fr; gap: 8px; padding: 3px 0; }
+.link { border: 0; background: none; padding: 0; text-align: left; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.link:hover { text-decoration-color: var(--mark); }
+.tag { display: inline-block; font-size: 13px; background: var(--sunken); border: 0; border-radius: 4px; padding: 1px 8px; margin: 0 6px 6px 0; }
+button.tag:hover { background: var(--mark-soft); }
+.muted { color: var(--ink-2); font-size: 13px; }
+.cues { border-top: 1px solid var(--line); padding-top: 8px; }
+.cue { display: grid; grid-template-columns: 62px 1fr; gap: 8px; padding: 2px 6px; margin: 0 -6px; border-radius: 4px; }
+.cue.lit { background: var(--hit); }
+.cue em { font-style: normal; color: var(--ink-2); margin-right: 6px; }
+details summary { cursor: pointer; color: var(--ink-2); font-size: 14px; margin-top: 18px; }
+#tip { position: fixed; z-index: 5; pointer-events: none; max-width: 320px; background: var(--ink); color: var(--page); padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.5; display: none; }
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); width: min(680px, calc(100vw - 32px)); padding: 20px; }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog textarea { width: 100%; height: 300px; margin: 12px 0; padding: 10px; background: var(--sunken); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+dialog h2 { margin: 0 0 10px; font-size: 18px; }
+@media (max-width: 860px) {
+  .wrap { padding: 16px 16px 48px; }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .lane { grid-template-columns: 1fr; gap: 0; padding: 2px 0; }
+  .legend { margin-left: 0; }
+  .detail { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1 id="title"></h1><p id="about"></p></header>
+  <div class="bar" role="search">
+    <select id="video" aria-label="影片"></select>
+    <span class="seg" id="detail" role="group" aria-label="章节详细程度"></span>
+    <button class="plain" id="stamps">复制时间戳</button>
+  </div>
+  <div class="bar">
+    <input id="query" type="search" placeholder="搜索全部影片：台词、标题、简介" aria-label="搜索">
+    <select id="role" aria-label="角色或名称"></select>
+    <select id="event" aria-label="事件"></select>
+    <select id="type" aria-label="内容类型"></select>
+    <button class="plain" id="clear" hidden>清除搜索</button>
+  </div>
+  <section class="map" id="map" aria-label="整部影片"></section>
+  <div class="columns">
+    <section class="list" id="list"></section>
+    <section class="detail" id="chapter" tabindex="-1"></section>
+  </div>
+  <p class="muted" id="note"></p>
+</div>
+<div id="tip" role="tooltip"></div>
+<dialog id="copy">
+  <h2>时间戳文字</h2>
+  <span class="seg" id="site" role="group" aria-label="网站"></span>
+  <textarea id="text" readonly aria-label="时间戳文字"></textarea>
+  <p class="muted" id="site-note"></p>
+  <button class="plain" id="do-copy">复制</button> <button class="plain" id="close">关闭</button>
+</dialog>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+'use strict';
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const {types, events, phases, links, relations, families, details} = DATA.labels;
+const $ = id => document.getElementById(id);
+const state = {video: 0, detail: 'standard', chapter: 0, lit: new Set(), site: 'youtube'};
+
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs || {})) {
+    if (name.startsWith('on')) node.addEventListener(name.slice(2), value);
+    else if (name.startsWith('aria-')) node.setAttribute(name, value);
+    else if (value !== null && value !== undefined && value !== false) node.setAttribute(name, value === true ? '' : value);
+  }
+  node.append(...children.flat().filter(child => child !== null && child !== undefined && child !== ''));
+  return node;
+}
+function clock(ms) {
+  const s = Math.floor(ms / 1000), two = n => String(n).padStart(2, '0');
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+}
+const table = new Map(Array.from(DATA.fold[0]).map((char, at) => [char, Array.from(DATA.fold[1])[at]]));
+const fold = text => Array.from(text.toLowerCase(), char => table.get(char) || char).join('');
+const video = () => DATA.videos[state.video];
+const chapters = () => video().chapters[state.detail];
+const time = ms => el('span', {class: 'time'}, clock(ms));
+
+for (const row of DATA.videos) {
+  row.at = new Map(row.cues.map((cue, at) => [cue.id, at]));
+  row.names = new Map();
+  row.about = new Map();
+  for (const arc of row.arcs) for (const step of arc.steps) row.about.set(step.event_id, [...(row.about.get(step.event_id) || []), arc.goal, ...arc.terms]);
+  for (const m of row.mentions) { if (!row.names.has(m.canonical)) row.names.set(m.canonical, []); row.names.get(m.canonical).push(m); }
+}
+
+function hint(node, text) {
+  const show = event => {
+    const tip = $('tip');
+    tip.textContent = text; tip.style.display = 'block';
+    const box = event.type === 'focus' ? node.getBoundingClientRect() : {left: event.clientX, bottom: event.clientY + 8};
+    tip.style.left = Math.max(8, Math.min(box.left, innerWidth - tip.offsetWidth - 12)) + 'px';
+    tip.style.top = Math.min(box.bottom + 8, innerHeight - tip.offsetHeight - 8) + 'px';
+  };
+  const hide = () => { $('tip').style.display = 'none'; };
+  node.addEventListener('mousemove', show); node.addEventListener('focus', show);
+  node.addEventListener('mouseleave', hide); node.addEventListener('blur', hide);
+  node.setAttribute('aria-label', text);
+  return node;
+}
+
+function open(videoAt, ms, cueIds) {
+  state.video = videoAt;
+  state.chapter = Math.max(0, chapters().findIndex(row => ms >= row.start_ms && ms < row.end_ms));
+  state.lit = new Set(cueIds || []);
+  draw();
+  const lit = document.querySelector('.cue.lit');
+  if (lit) lit.scrollIntoView({block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  else if (innerWidth <= 860) $('chapter').scrollIntoView();
+}
+
+function drawMap() {
+  const row = video(), total = row.video.duration_ms, left = ms => (100 * ms / total) + '%';
+  const lanes = Object.entries(families).map(([name, kinds]) => {
+    const inside = chapters().filter(ch => kinds.includes(ch.content_type));
+    if (!inside.length) return null;
+    return el('div', {class: 'lane'}, el('span', {}, name), el('div', {class: 'track'}, inside.map(ch => {
+      const bar = el('button', {'aria-current': ch === chapters()[state.chapter], style: `left:${left(ch.start_ms)};width:${left(ch.end_ms - ch.start_ms)}`, onclick: () => open(state.video, ch.start_ms)});
+      return hint(bar, `${clock(ch.start_ms)}–${clock(ch.end_ms)} ${types[ch.content_type]}：${ch.title}`);
+    })));
+  });
+  const step = [60, 300, 600, 900, 1800, 3600, 7200].find(s => total / 1000 / s <= 8) * 1000 || 14400000;
+  const ticks = [];
+  for (let ms = 0; ms < total * .97; ms += step) ticks.push(el('span', {class: 'time', style: `left:${left(ms)}`}, clock(ms)));
+  const status = {completed: '完成', abandoned: '放弃', open: '没有结果'};
+  const goals = row.arcs.filter(arc => arc.stated || arc.steps.length > 2).map(arc => {
+    const name = `${arc.goal}（${status[arc.status]}）`;
+    let free = 0;                       // marks that would cover each other move right a little; the tooltip has the true time
+    const gap = 2200 / Math.max(240, $('map').clientWidth - (innerWidth > 860 ? 198 : 36));
+    const place = ms => { const at = Math.max(100 * ms / total, free); free = at + gap; return at + '%'; };
+    const lane = el('div', {class: 'track goal'}, el('i', {style: `left:${left(arc.start_ms)};width:${left(arc.end_ms - arc.start_ms)}`}), arc.steps.map(item => {
+      const mark = el('button', {class: item.phase, style: `left:${place(item.start_ms)}`, onclick: () => open(state.video, item.start_ms, item.cue_ids)},
+        {success: '✓', fail: '✕', abandon: '✕', challenge: '起', goal: '标', adjust: '调', review: '回'}[item.phase] || '');
+      const cue = row.cues[row.at.get(item.cue_ids[0])];
+      return hint(mark, `${clock(item.start_ms)} ${phases[item.phase]}：${cue.text}${item.reason ? '（' + item.reason + '）' : ''}`);
+    }));
+    return el('div', {class: 'lane'}, hint(el('span', {tabindex: 0}, name), name), lane);
+  });
+  $('map').replaceChildren(el('h2', {}, `整部影片 · ${clock(total)}`), ...lanes.filter(Boolean),
+    el('div', {class: 'lane'}, el('span', {}), el('div', {class: 'axis'}, ticks)),
+    ...(goals.length ? [el('div', {class: 'goals'}, el('h2', {}, '贯穿全片的目标'), goals),
+      el('p', {class: 'legend'}, el('span', {}, '起 提出挑战'), el('span', {}, '标 设定目标'), el('span', {}, '● 尝试'), el('span', {}, '✕ 失败或放弃'), el('span', {}, '调 换打法'), el('span', {}, '✓ 完成'), el('span', {}, '回 回顾'))] : []));
+}
+
+function drawList() {
+  $('list').replaceChildren(el('h2', {}, `${chapters().length} 个章节`), el('ol', {}, chapters().map((ch, at) =>
+    el('li', {}, el('button', {'aria-current': at === state.chapter, onclick: () => open(state.video, ch.start_ms)},
+      time(ch.start_ms), el('b', {}, ch.title), el('small', {}, types[ch.content_type] + (ch.secondary_types.length ? '，含' + ch.secondary_types.map(t => types[t]).join('、') : '')))))));
+}
+
+function toChapter(link, word) {
+  const at = chapters().findIndex(row => row.id === link.chapter_id), target = chapters()[at];
+  return target ? el('li', {}, time(target.start_ms), el('span', {}, el('span', {class: 'muted'}, `${word}${links[link.kind]} `),
+    el('button', {class: 'link', onclick: () => open(state.video, target.start_ms)}, target.title), link.reason ? el('div', {class: 'muted'}, link.reason) : '')) : '';
+}
+
+function drawChapter() {
+  const row = video(), ch = chapters()[state.chapter];
+  const light = ids => () => open(state.video, ch.start_ms, ids);
+  const connected = [ch.previous && toChapter(ch.previous, '与前一章：'), ...ch.related.map(link => toChapter(link, '')), ch.next && toChapter(ch.next, '下一章：')].filter(Boolean);
+  const own = new Set([...ch.event_ids]);
+  const joined = row.relations.filter(rel => own.has(rel.source) && ['prerequisite', 'callback', 'answers'].includes(rel.kind)).slice(0, 8);
+  const node = id => row.events.find(event => event.id === id);
+  $('chapter').replaceChildren(
+    el('div', {}, time(ch.start_ms), el('span', {class: 'time'}, '–' + clock(ch.end_ms)), ' ', el('span', {class: 'muted'}, types[ch.content_type])),
+    el('h2', {}, ch.title),
+    el('p', {}, ch.summary.map(s => hint(el('span', {class: 'said', tabindex: 0, role: 'button', onclick: light(s.cue_ids), onkeydown: e => { if (e.key === 'Enter') light(s.cue_ids)(); }}, s.text), `依据 ${s.cue_ids.length} 句字幕，点击查看`))),
+    el('div', {}, [...ch.roles, ...ch.terms.filter(t => !ch.roles.includes(t))].slice(0, 12).map(name => el('button', {class: 'tag', onclick: () => { $('role').value = name; search(); }}, name))),
+    ch.key_moments.length ? el('h3', {}, '重要时间点') : '',
+    el('ul', {class: 'rows'}, ch.key_moments.map(m => el('li', {}, time(m.ms), el('button', {class: 'link', onclick: light([m.cue_id])}, m.label)))),
+    connected.length ? el('h3', {}, '前后关系') : '', el('ul', {class: 'rows'}, connected),
+    joined.length ? el('h3', {}, '远处的关联') : '',
+    el('ul', {class: 'rows'}, joined.map(rel => { const to = node(rel.target), from = node(rel.source); return to && from ? el('li', {}, time(to.start_ms),
+      el('span', {}, el('button', {class: 'link', onclick: () => open(state.video, to.start_ms, to.cue_ids)}, `${events[to.kind]}：${to.text}`), el('div', {class: 'muted'}, rel.reason))) : ''; })),
+    ch.clips.length ? el('h3', {}, '封面和预告候选（只看了字幕，画面需要人确认）') : '',
+    el('ul', {class: 'rows'}, ch.clips.map(c => el('li', {}, time(c.start_ms), el('span', {}, el('button', {class: 'link', onclick: light(c.cue_ids)}, `${c.kind === 'cover' ? '封面' : '预告'} ${clock(c.start_ms)}–${clock(c.end_ms)}`),
+      el('span', {class: 'muted'}, ` ${c.reason}${c.spoiler ? '，会剧透结果' : ''}`))))),
+    el('details', {}, el('summary', {}, '为什么从这里分章'), el('ul', {class: 'rows'}, ch.reasons.length ? ch.reasons.map(r => el('li', {}, el('span', {class: 'time'}, r.weight.toFixed(2)), el('span', {}, r.rule, r.detail ? `：${r.detail}` : ''))) : el('li', {}, '', '影片开头'))),
+    el('h3', {}, `字幕（${ch.cue_ids.length} 句）`),
+    el('div', {class: 'cues'}, ch.cue_ids.map(id => { const cue = row.cues[row.at.get(id)]; return el('div', {class: 'cue' + (state.lit.has(id) ? ' lit' : '')}, time(cue.start_ms), el('span', {}, cue.speaker ? el('em', {}, cue.speaker) : '', cue.text)); })));
+}
+
+function search() {
+  const query = fold($('query').value.trim()).split(/\s+/).filter(Boolean), role = $('role').value, event = $('event').value, type = $('type').value;
+  const active = query.length || role || event || type;
+  $('clear').hidden = !active;
+  if (!active) return drawList();
+  const hits = [], has = text => { const folded = fold(text); return query.every(word => folded.includes(word)); };
+  const names = (terms, text) => !role || terms.includes(role) || text.includes(role);
+  DATA.videos.forEach((row, at) => {
+    if (!event) for (const ch of row.chapters[state.detail]) {
+      const text = [ch.title, ...ch.summary.map(s => s.text), ...ch.keywords, types[ch.content_type]].join(' ');
+      if ((!type || ch.content_type === type) && names([...ch.terms, ...ch.roles], text) && has(text)) hits.push([0, at, ch.start_ms, types[ch.content_type], ch.title, []]);
+    }
+    if (!type) for (const e of row.events) {
+      const text = [events[e.kind], e.text, ...(row.about.get(e.id) || [])].join(' ');
+      if ((!event || e.kind === event) && names(e.terms, text) && has(text) && (event || query.length || role)) hits.push([1, at, e.start_ms, events[e.kind], e.text, e.cue_ids]);
+    }
+    if (!type && !event) {
+      const spoken = new Set((row.names.get(role) || []).map(m => m.cue_id));
+      for (const cue of row.cues) if ((!role || spoken.has(cue.id)) && has(cue.text)) hits.push([2, at, cue.start_ms, '字幕', cue.text, [cue.id]]);
+    }
+  });
+  hits.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  $('list').replaceChildren(el('h2', {}, hits.length ? `${hits.length} 处结果${hits.length > 120 ? '，显示前 120 处' : ''}` : '没有结果。换个词，或清除右边的筛选条件'),
+    el('ol', {}, hits.slice(0, 120).map(([, at, ms, kind, text, ids]) => el('li', {}, el('button', {onclick: () => { state.lit = new Set(ids); openKeepingSearch(at, ms, ids); }},
+      time(ms), el('b', {}, text), el('small', {}, `${kind} · ${DATA.videos[at].video.title}`))))));
+}
+function openKeepingSearch(at, ms, ids) { open(at, ms, ids); search(); }
+
+function drawCopy() {
+  const row = video().exports[state.detail][state.site];
+  $('site').replaceChildren(...[['youtube', 'YouTube'], ['bilibili', '哔哩哔哩']].map(([key, name]) => el('button', {'aria-pressed': key === state.site, onclick: () => { state.site = key; drawCopy(); }}, name)));
+  $('text').value = row.text; $('site-note').textContent = row.note;
+}
+
+function draw() {
+  const row = video().video;
+  $('title').textContent = row.title;
+  $('about').textContent = row.summary.map(s => s.text).join('');
+  $('video').value = state.video;
+  $('detail').replaceChildren(...Object.entries(details).map(([key, name]) => el('button', {'aria-pressed': key === state.detail, onclick: () => {
+    const ms = chapters()[state.chapter].start_ms; state.detail = key; open(state.video, ms); }}, name)));
+  drawMap(); drawChapter(); search();
+}
+
+const fill = (id, first, rows) => $(id).replaceChildren(el('option', {value: ''}, first), ...rows.map(([value, name]) => el('option', {value}, name)));
+$('video').replaceChildren(...DATA.videos.map((row, at) => el('option', {value: at}, row.video.title)));
+const everyone = new Map();
+for (const row of DATA.videos) for (const [name, list] of row.names) everyone.set(name, (everyone.get(name) || 0) + list.length);
+fill('role', '全部角色和名称', [...everyone].sort((a, b) => b[1] - a[1]).map(([name, count]) => [name, `${name}（${count}）`]));
+const seenEvents = new Set(DATA.videos.flatMap(row => row.events.map(e => e.kind)));
+fill('event', '全部事件', Object.entries(events).filter(([key]) => seenEvents.has(key)));
+const seenTypes = new Set(DATA.videos.flatMap(row => row.chapters.fine.map(ch => ch.content_type)));
+fill('type', '全部内容类型', Object.entries(types).filter(([key]) => seenTypes.has(key)));
+$('video').onchange = () => { state.video = +$('video').value; state.chapter = 0; state.lit = new Set(); draw(); };
+$('query').oninput = search;
+for (const id of ['role', 'event', 'type']) $(id).onchange = search;
+$('clear').onclick = () => { for (const id of ['query', 'role', 'event', 'type']) $(id).value = ''; search(); };
+$('stamps').onclick = () => { drawCopy(); $('copy').showModal(); };
+$('close').onclick = () => $('copy').close();
+$('do-copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('text').value); } catch { $('text').select(); document.execCommand('copy'); }
+  $('do-copy').textContent = '已复制'; setTimeout(() => { $('do-copy').textContent = '复制'; }, 1500);
+};
+addEventListener('resize', drawMap);
+$('note').textContent = DATA.note;
+draw();
+</script>
+</body>
+</html>
