@@ -860,7 +860,9 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             tuple(sorted(light.get('subtitle_track_visibility',{}).items())))
         old_visibility=getattr(self.project,'_editorial_visibility_signature',visibility)
         self.project._editorial_visibility_signature=visibility
-        if (not self.caption_switch and self.action_id != 'caption_editor_preview'
+        # A history jump puts recorded captions back, their hand-offs included: planning the
+        # whole document again here would shorten or lengthen captions no step has touched.
+        if (not self.caption_switch and self.action_id not in ('caption_editor_preview', 'history_checkout')
                 and self.project.generation_metadata.get('display_overlap_audit',{}).get('status') != 'user_undone'
                 and (self.dirty & (DirtyDomain.CUE_CONTENT|DirtyDomain.CUE_TIMING|DirtyDomain.CUE_MODEL)
                      or visibility!=old_visibility)):
