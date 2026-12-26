@@ -354,12 +354,12 @@ def _edit_cue(window, args):
     if 'text' in args and not isinstance(args['text'], str):
         raise ToolError('新的文字必须是字符串。')
     text = _clean_text(args['text']) if 'text' in args else None
-    if text is None and 'speaker' not in args:
-        raise ToolError('请给出新文字或要指定的说话人。')
     if text is not None and layer == 'translation':
         # Stored this way by the controller; the check below compares with what is stored.
         from ..subtitle_rules.subtitle_translation import clean_translation
         text = clean_translation(text)
+    if text is None and 'speaker' not in args:
+        raise ToolError('请给出新文字或要指定的说话人。')
     target, operation = assign(page, cue, args['speaker']) if 'speaker' in args else (None,None)
     def read_text():
         if layer == 'translation':
