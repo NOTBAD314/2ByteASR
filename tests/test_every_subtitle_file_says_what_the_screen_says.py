@@ -209,7 +209,7 @@ def test_final_cut_titles_sit_on_whole_frames(fps):
     for title, cue in zip(titles, cues, strict=True):
         start, length = seconds(title.get("offset")), seconds(title.get("duration"))
         assert (start / frame).denominator == (length / frame).denominator == 1 and length >= frame
-        assert abs(start - cue.start_ms) <= frame / 2 and abs(length - (cue.end_ms - cue.start_ms)) <= frame / 2
+        assert abs(start - cue.start_ms) <= frame / 2 and abs(start + length - cue.end_ms) <= frame / 2
         assert title.get("ref") in {item.get("id") for item in root.find("resources")}
         assert {node.get("ref") for node in title.find("text")} == {node.get("id") for node in title.iter("text-style-def")}
         assert title.get("lane") == ("1" if cue.speaker_id == "S00" else "2")
