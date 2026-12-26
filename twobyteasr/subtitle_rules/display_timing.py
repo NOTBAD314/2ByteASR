@@ -491,10 +491,11 @@ def apply_project_editorial_handoffs(project, *, editorial_only=False):
         cue=by_id[pair['left']]
         before=[cue.start_ms,cue.end_ms]
         cue.end_ms=ends[cue.id]
-        cue.transform['display_handoff']=dict(version='editorial-handoff-v1',
+        # The caller may share this dictionary with the document it plans for.
+        cue.transform=dict(cue.transform,display_handoff=dict(version='editorial-handoff-v1',
             base_display_interval_ms=before,display_interval_ms=[cue.start_ms,cue.end_ms],
             reason='bounded_tail_handoff',adjustment_ms=cue.end_ms-before[1],
-            acoustic_overlap_claim='unchanged',successor_id=pair['right'])
+            acoustic_overlap_claim='unchanged',successor_id=pair['right']))
     if any(p['classification']=='editorial_handoff' for p in report['pairs_before']):
         project.generation_metadata['display_overlap_audit']=report
     return report

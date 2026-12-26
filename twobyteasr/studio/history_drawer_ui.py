@@ -3,6 +3,7 @@ from . import edit_journal_capture as local
 from copy import deepcopy
 from dataclasses import fields
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 from PySide6.QtCore import Qt, Signal, QTimer
@@ -13,6 +14,7 @@ from ..design.studio_theme import apply_secondary_surface_theme
 from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_value
 from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
                                      joined, plain_graph, same_graph)
+from ..projects.edit_journal_replay import raise_counters, replay, replay_step
 from ..projects.save_ownership import access
 from ..projects.studio_project import SubtitleProject, borrowed_record
 from ..projects.studio_revisions import EDIT_JOURNAL_KEY
@@ -119,46 +121,26 @@ def _ancestors(graph, node):
     yield ROOT
 
 
-def _replay(data, record, reverse):
-    path, old, new, *splice = record
-    if reverse:
-        old, new = new, old
+def _check(record):
+    path = record[0]
     if not path or path[0] not in FIELDS or path[:2] == ['studio_state', KEY]:
         raise ValueError('无效的历史字段')
-    parent = data
-    for part in path[:-1]:
-        parent = parent[part]
-    key = path[-1]
-    if splice==['speaker_fields_v1'] and path==['cues']:
-        if len(old)!=len(new):raise ValueError('无效的说话人历史')
-        for previous,updated in zip(old,new):
-            rank,identity,speaker,*timing = previous
-            if updated[:2]!=previous[:2] or not 0<=rank<len(parent[key]):
-                raise ValueError('说话人历史位置已改变')
-            cue = parent[key][rank]
-            if cue['id']!=identity or cue['speaker_id']!=speaker or (timing and
-                    [cue['end_ms'],cue['transform'].get('display_handoff')]!=timing):
-                raise ValueError('字幕在历史之外改变，未覆盖当前内容')
-            cue['speaker_id'] = updated[2]
-            if timing:
-                cue['end_ms'] = updated[3]
-                if updated[4] is None:cue['transform'].pop('display_handoff',None)
-                else:cue['transform']['display_handoff'] = deepcopy(updated[4])
-        return
-    if splice:
-        start = splice[0]
-        sequence = parent[key]
-        if not isinstance(sequence, list) or not 0 <= start <= len(sequence) or sequence[start:start+len(old)] != old:
-            raise ValueError('列表已在历史之外改变，未覆盖当前内容')
-        sequence[start:start+len(old)] = deepcopy(new)
-    else:
-        present = not isinstance(parent, dict) or key in parent
-        if present != bool(old) or (present and parent[key] != old[0]):
-            raise ValueError('字段已在历史之外改变，未覆盖当前内容')
-        if new:
-            parent[key] = deepcopy(new[0])
-        else:
-            del parent[key]
+
+
+def _replay(data, record, reverse):
+    _check(record)
+    replay(data, record, reverse)
+
+
+def _find_words(project, data):
+    """What an opening does for the captions without word times, in the document being replayed."""
+    from ..timeline.studio_caption_timeline import recover_caption_words
+    with access(project):
+        rows = data['cues'] if 'cues' in data else _plain(project, 'cues')
+        recover_caption_words(SimpleNamespace(
+            cues=[SimpleNamespace(**row) for row in rows], studio_state=data['studio_state'],
+            render_settings=data.get('render_settings', project.render_settings),
+            asr_evidence=data.get('asr_evidence', project.asr_evidence)), allow_realign=False)
 
 
 def _prepare(project, graph, source, target):
@@ -170,15 +152,17 @@ def _prepare(project, graph, source, target):
     data = {}
     for node, reverse in route:
         changes = list(graph['nodes'][node]['delta'])
-        for change in reversed(changes) if reverse else changes:
+        for change in changes:
+            _check(change)
             field = change[0][0]
-            if field not in FIELDS:
-                raise ValueError('历史字段不存在')
             if field not in data:
                 data[field] = _plain(project, field)
-            _replay(data, change, reverse)
+        replay_step(data, changes, reverse, lambda known: _find_words(project, known))
     if not data:
         return {}
+    if 'cues' in data:
+        with access(project):
+            raise_counters(data['cues'], {cue.id: borrowed_record(cue) for cue in read_cues(project)})
     payload = {'schema_version': project.schema_version, 'project_id': project.project_id, 'media': _plain(project, 'media'), **data}
     for name in ('media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups', 'styles', 'speakers'):
         if name not in payload and (('cues' in data and name in ('styles', 'speakers')) or
