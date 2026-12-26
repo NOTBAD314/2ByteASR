@@ -108,7 +108,8 @@ def test_the_same_voice_gives_the_same_curve_in_any_format(rate, channels, kind)
 @pytest.mark.parametrize("good", [dict(threshold_db=-100), dict(threshold_db=0), dict(depth_db=0), dict(depth_db=60), dict(attack_ms=0, release_ms=0, hold_ms=0, window_ms=1),
                                   dict(attack_ms=60000, release_ms=60000, hold_ms=60000, window_ms=60000)])
 def test_every_value_the_panel_offers_is_accepted(good):
-    DuckingSettings(**good)
+    settings = DuckingSettings(**good)
+    assert {name: getattr(settings, name) for name in good} == good
 
 
 @pytest.mark.parametrize("bad", [dict(threshold_db=-100.5), dict(threshold_db=0.5), dict(threshold_db=float("nan")), dict(depth_db=-1), dict(depth_db=61), dict(depth_db=float("inf")),

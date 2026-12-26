@@ -129,7 +129,8 @@ def test_a_changed_task_does_not_get_the_old_result(journal, changes):
 def test_settings_that_do_not_change_the_text_do_not_cost_a_rerun(journal):
     save(journal)
     faster = {**SETTINGS, "performance": {"threads": 16}, "ui": {"theme": "dark"}, "cache": {"size": 9}, "updates": {}}
-    assert delivery_checkpoint.load(context(journal, asr_settings_snapshot=faster)) is not None
+    found = delivery_checkpoint.load(context(journal, asr_settings_snapshot=faster))
+    assert found is not None and found == delivery_checkpoint.load(context(journal))
 
 
 def test_a_damaged_checkpoint_is_not_used(journal):

@@ -32,7 +32,8 @@ def test_a_page_gives_its_names_once_with_the_right_kind():
 
 @pytest.mark.parametrize("html", ["", None, "没有任何标签", "<ul><li>没有关", "<table><tr><td>没有关", "</li></td></a>", "<" * 200])
 def test_a_broken_page_is_not_a_crash(html):
-    assert isinstance(smart.StructuredWikiSource().collect("某游戏", html), list)
+    rows = smart.StructuredWikiSource().collect("某游戏", html)
+    assert isinstance(rows, list) and all(row.term and row.term in html for row in rows)
 
 
 # --- AI 失敗的原因 ----------------------------------------------------------
