@@ -16,7 +16,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS mutants(id TEXT PRIMARY KEY, path TEXT, qualname TEXT, line INTEGER, operator TEXT,
     category TEXT, grp TEXT, hot INTEGER, edits TEXT, lines TEXT, source TEXT, rank REAL);
 CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY, stage TEXT, status TEXT, killer TEXT, kind TEXT, detail TEXT,
-    ran INTEGER, planned INTEGER, truncated INTEGER, seconds REAL, source TEXT, tests TEXT, finished REAL);
+    ran INTEGER, planned INTEGER, truncated INTEGER, seconds REAL, source TEXT, tests TEXT, finished REAL,
+    killer_source TEXT);
 CREATE TABLE IF NOT EXISTS unstable(test TEXT PRIMARY KEY, seen INTEGER);
 CREATE TABLE IF NOT EXISTS triage(id TEXT PRIMARY KEY, verdict TEXT, reason TEXT);
 """
@@ -27,6 +28,8 @@ class Store:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.executescript(SCHEMA)
+        if "killer_source" not in {row[1] for row in self.db.execute("PRAGMA table_info(results)")}:
+            self.db.execute("ALTER TABLE results ADD COLUMN killer_source TEXT")
         self.db.row_factory = sqlite3.Row
 
     def save_mutants(self, mutants, digests):
@@ -46,9 +49,11 @@ class Store:
         return self.db.execute("SELECT * FROM results WHERE id=?", (ident,)).fetchone()
 
     def put(self, stage, ident, status, source, tests="", planned=0, truncated=False, **row):
-        self.db.execute("INSERT OR REPLACE INTO results VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+        killer_file = row.get("killer", "").split("::", 1)[0]
+        self.db.execute("INSERT OR REPLACE INTO results VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             ident, stage, status, row.get("killer", ""), row.get("kind", ""), row.get("detail", ""), row.get("ran", 0),
-            planned, int(truncated), row.get("seconds", 0.0), source, tests, time.time()))
+            planned, int(truncated), row.get("seconds", 0.0), source, tests, time.time(),
+            file_digest(killer_file) if killer_file else ""))
 
     def commit(self):
         self.db.commit()
@@ -196,9 +201,10 @@ def execute(store, impact, pool, mutants, stage, selector, progress=print, batch
         digest = parts[0] + ":" + hashlib.sha256("".join(parts[1:] + tests).encode("utf-8")).hexdigest()[:20]
         info[mutant.ident] = digest
         previous = store.result(mutant.ident)
-        if previous is not None and previous["source"] == digest and not force and previous["status"] != model.ENVIRONMENT:
-            stats["cached"] += 1
-            continue
+        if previous is not None and not force and previous["status"] != model.ENVIRONMENT:
+            if previous["source"] == digest or still_killed(previous, parts[0], digests):
+                stats["cached"] += 1
+                continue
         if not tests:
             covering = selector.covering(mutant) - {""}
             if covering:  # 有測試執行到，但那些測試在這個環境的基準就沒有穩定通過
@@ -281,6 +287,19 @@ def execute(store, impact, pool, mutants, stage, selector, progress=print, batch
     store.commit()
     progress(f"[{stage}] finished in {time.monotonic() - began:.0f}s {dict(stats)}")
     return stats
+
+
+def still_killed(previous, source, digests):
+    """殺死只取決於產品檔與殺手所在的測試檔；別的測試增減時，這個結論仍然成立。"""
+    if previous["status"] != model.KILLED or not previous["killer"]:
+        return False
+    if previous["source"].split(":", 1)[0] != source:
+        return False
+    file = previous["killer"].split("::", 1)[0]
+    try:
+        return digests.setdefault(file, file_digest(file)) == previous["killer_source"]
+    except OSError:
+        return False
 
 
 def make_job(number, kind, rows, seconds):
