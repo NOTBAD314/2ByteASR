@@ -2179,6 +2179,7 @@ class StudioWorkspaceBuilder:
         rc_bar.gap_toggled.connect(page._toggle_rough_cut_gap)
         rc_bar.reminders.jump_requested.connect(page._show_rough_cut_cue)
         rc_bar.reminders.keep_requested.connect(page._keep_rough_cut_cues)
+        rc_bar.reminders.use_ai(lambda: getattr(page, "runtime_settings", None) or {})
         yield from _gui_slice.checkpoint()
         page.timeline.text_edit_committed.connect(page._timeline_text_edited)
         # 2026-10-22: Ctrl+Enter in the inline editor splits at the text cursor.

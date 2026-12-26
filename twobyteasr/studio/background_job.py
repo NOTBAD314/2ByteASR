@@ -11,7 +11,7 @@ class BackgroundJob:
     """``work(cancelled, report)`` runs on a thread (``cancelled()`` says ``cancel`` was called,
     ``report(value)`` hands ``on_progress`` a value); every 120 ms the GUI thread looks for news, and
     when the work is over ``on_finished(kind, value)`` gets ('done', its result), ('failed', the
-    exception) or ('cancelled', None). Nothing is called any more once ``owner`` is gone."""
+    exception) or ('cancelled', whatever it came to). Nothing is called any more once ``owner`` is gone."""
 
     def __init__(self, owner, work, on_finished, *, on_progress=None, name='studio-background-job'):
         self._cancel, self._mailbox = threading.Event(), queue.Queue()
@@ -32,6 +32,10 @@ class BackgroundJob:
 
     def cancel(self):
         self._cancel.set()
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancel.is_set()
 
     def _poll(self):
         while True:
