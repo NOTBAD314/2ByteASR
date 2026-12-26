@@ -250,6 +250,8 @@ class Generator(ast.NodeVisitor):
         target = node.targets[0]
         if not isinstance(target, ast.Name) and is_diagnostic(target):
             return
+        if isinstance(target, ast.Name) and target.id == "__all__":  # 只影響 import *，沒有產品行為
+            return
         if len(node.targets) == 1 and isinstance(target, (ast.Attribute, ast.Subscript)) and self.functions:
             names = identifiers(target)
             in_init = self.scope and self.scope[-1][0] == "__init__"

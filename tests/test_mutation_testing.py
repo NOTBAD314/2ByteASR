@@ -204,6 +204,11 @@ def test_diagnostics_are_not_worth_a_mutant():
     assert [item.line for item in found] == [5]
 
 
+def test_the_public_name_list_is_not_worth_a_mutant():
+    source = b'__all__ = ["save", "load"]\nFIELDS = ["start", "end"]\n'
+    assert {item.line for item in operators.generate("twobyteasr/x.py", source)} == {2}
+
+
 def test_an_edit_refuses_text_it_does_not_recognise():
     with pytest.raises(ValueError):
         model.apply_edits(b"alpha beta", [model.Edit("x.py", 0, 5, "gamma", "delta")])
