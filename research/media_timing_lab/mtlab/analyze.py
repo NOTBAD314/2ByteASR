@@ -464,11 +464,10 @@ def _seams(report, plan, sources, segments, heard, shift, rate, limit_ms, holes=
                 continue                                     # a razor cut nobody can hear
         room_left = min(reach, (seam - first[0]) if first else reach, seam)
         room_right = min(reach, (second[1] - seam) if second else reach)
-        start, count = seam - room_left, room_left + room_right
-        if start + shift < 0 or start + shift + count > len(heard):
-            count = len(heard) - start - shift
-            if count <= room_left:
-                continue
+        room_left = min(room_left, seam + shift)              # stay inside the file
+        start, count = seam - room_left, min(room_left + room_right, len(heard) - seam - shift + room_left)
+        if room_left <= 0 or count <= room_left:
+            continue
         piece = heard[start + shift:start + shift + count]
         a = _reference_window(sources, first, start, count, rate) if first else np.zeros(count)
         b = _reference_window(sources, second, start, count, rate) if second else np.zeros(count)
@@ -479,6 +478,8 @@ def _seams(report, plan, sources, segments, heard, shift, rate, limit_ms, holes=
         residual = np.mean((piece - best) ** 2) / max(np.mean(best ** 2), 1e-9)
         if residual > .5:
             continue                                         # neither side: reported by the windows
+        if place and not _proves(piece, a, b, *sorted((room_left, room_left + place))):
+            place = 0
         measured.append(place / rate * 1000)
         if abs(place) > limit_ms * rate / 1000:
             late = place > 0
@@ -492,6 +493,17 @@ def _seams(report, plan, sources, segments, heard, shift, rate, limit_ms, holes=
     if measured:
         report.stats['音訊接縫'] = f'{len(measured)} 處，最大偏差 {max(measured, key=abs):+.3f} ms'
     return wrong
+
+
+def _proves(piece, a, b, low, high) -> bool:
+    """Do these samples really tell the two sounds apart, or would silence do as well?
+
+    Where a source ends exactly at the cut, both sides continue as silence and any position fits.
+    """
+    apart = np.sum((a[low:high] - b[low:high]) ** 2)
+    level = np.mean(np.concatenate([a, b]) ** 2)
+    gain = abs(np.sum((piece[low:high] - a[low:high]) ** 2 - (piece[low:high] - b[low:high]) ** 2))
+    return apart > .01 * level * (high - low) and gain > .5 * apart
 
 
 def _holes(report, sources, segments, heard, shift, rate, tolerance):

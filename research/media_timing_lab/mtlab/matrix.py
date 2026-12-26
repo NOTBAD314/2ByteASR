@@ -12,8 +12,9 @@ import numpy as np
 
 from . import pool, probe
 from .engines import programme_offset
+from .ff import ToolError
 from .synth import COLOURS, Picture, Recipe, Sound, build
-from .timebase import RATES, as_fraction
+from .timebase import MS, RATES, as_fraction
 from .video import VFR_PATTERNS, coded_order, decode_times, reorder_depth
 
 FACTORS = {
@@ -32,6 +33,7 @@ CODING = {'g1': (1, 0, False, False), 'g12b0': (12, 0, False, False), 'g12b2': (
           'g48b2': (48, 2, False, False), 'g48b3p': (48, 3, True, False), 'g250b3p': (250, 3, True, False),
           'g24b2open': (24, 2, False, True)}
 INTRA = {'ffv1', 'prores_ks'}
+SOFTWARE = {'h264': 'libx264', 'hevc': 'libx265', 'av1': 'libsvtav1'}      # what a hardware encoder stands in for
 NO_ORDER = {'libvpx-vp9', 'libsvtav1', 'libx265', 'ffv1', 'prores_ks'}   # B structure not fixed by the options used here
 VIDEO_IN = {
     'mp4': {'libx264', 'libx265', 'mpeg4', 'libsvtav1', 'libvpx-vp9'}, 'fmp4': {'libx264', 'libx265', 'libsvtav1'},
@@ -163,16 +165,18 @@ def measure(recipe_: Recipe, path) -> dict:
         sync.append(error)
         sounds.append(dict(samples_before=round(offset, 2), samples_after=round(heard.samples - offset - expected.audio[i].samples, 1),
                            start_ms=_ms(heard.start), signalled_priming=heard.priming, sync_ms=_ms(error), score=round(score, 3)))
-    out['audio'] = sounds
+    out['sounds'] = sounds
     out['sync_ms'] = _ms(max(sync, key=abs)) if sync else None
-    stamp = max([tick] + [as_fraction(media.stream('audio', i)['time_base']) for i in range(len(recipe_.audio))])
+    # An edit list that delays a stream is written in the movie clock, 1/1000 s by default.
+    movie = [MS] if recipe_.container in ('mp4', 'mov', 'fmp4') else []
+    stamp = max([tick] + movie + [as_fraction(media.stream('audio', i)['time_base']) for i in range(len(recipe_.audio))])
     out['sync_ok'] = all(abs(e) <= stamp for e in sync)
     out |= _coding(recipe_, media, track)
     if recipe_.video.colour:
         found = media.stream('video')
         want = COLOURS[recipe_.video.colour]
         got = tuple(found.get(k) for k in ('color_primaries', 'color_transfer', 'color_space', 'color_range'))
-        out['colour'] = 'kept' if got == want else '/'.join(map(str, got))
+        out['colour_tag'] = 'kept' if got == want else '/'.join(map(str, got))
     return out
 
 
@@ -181,7 +185,7 @@ def _coding(recipe_, media, track):
     rows = media.packets.get(media.stream('video')['index'], [])
     stamps = [(p, d) for p, d, *_ in rows if p is not None]
     if not stamps:
-        return dict(dts='沒有 PTS')
+        return dict(order_ok=None)
     pts, dts = [p for p, _ in stamps], [d for _, d in stamps if d is not None]
     out = dict(packets=len(rows), dts_rises=all(a < b for a, b in zip(dts, dts[1:])),
                dts_before_pts=all(d is None or d <= p for p, d in stamps),
@@ -190,8 +194,9 @@ def _coding(recipe_, media, track):
     real = [rank[p] for p in pts]
     out['reorder'] = max(i - r for i, r in enumerate(real))
     video = recipe_.video
-    if video.codec not in NO_ORDER and not video.open_gop:
-        order = coded_order(len(track), video.gop, video.b_frames, pyramid=video.pyramid)
+    if video.codec not in NO_ORDER and '_' not in video.codec and not video.open_gop:
+        order = coded_order(len(track), video.gop, video.b_frames, pyramid=video.pyramid,
+                            ends_on_anchor=video.codec in ('mpeg4', 'mpeg2video'))
         out['order_ok'] = real == [i for i, _ in order]
         depth = reorder_depth(order)
         if out['order_ok'] and len(dts) == len(track):
@@ -209,7 +214,12 @@ def _ms(value) -> float:
 def _one(job, folder):
     number, row = job
     item = recipe(row, number)
-    path = build(item, folder)
+    try:
+        path = build(item, folder)
+    except ToolError as error:
+        if '_' in row['codec'] and any(word in error.text.lower() for word in ('not supported', 'unsupported', 'no capable')):
+            return dict(number=number, **row, verdict='not_supported', reason=error.text.strip()[-200:])
+        raise
     result = measure(item, path)
     size = path.stat().st_size
     path.unlink()
@@ -230,12 +240,61 @@ def judge(result) -> str:
     return 'ok'
 
 
-def run(folder, seed: int = 7, limit: int | None = None):
-    rows, pairs, impossible = pairwise(seed)
-    rows = rows[:limit]
+def rows_with(encoder: str) -> list:
+    """The high-risk rows of one encoder, plus its share of the pairwise rows."""
+    twin = SOFTWARE.get(encoder.split('_')[0], encoder)
+    out = [{**row, 'codec': twin} for row in high_risk() if row['coding'] != 'g24b2open']
+    out += [row for row in pairwise(7)[0] if row['codec'] == twin and row['coding'] != 'g24b2open']
+    seen, rows = set(), []
+    for row in filter(allowed, out):
+        key = tuple(row[name] for name in FACTORS)
+        if key not in seen:
+            seen.add(key)
+            rows.append({**row, 'codec': encoder})
+    return rows
+
+
+def high_risk() -> list:
+    """Triples that pairwise rows meet only by luck, each known to go wrong in real players."""
+    plain = dict(codec='libx264', coding='g250b3p', container='mp4', audio='aac/48000', start='together',
+                 tail='equal', colour='bt709', tracks='1')
+    out = [{**plain, 'rate': rate} for rate in FACTORS['rate']]
+    out += [{**plain, 'rate': rate, 'start': start, 'audio': audio} for rate in ('23.976', '59.94', 'vfr:jitter')
+            for start in FACTORS['start'] for audio in ('aac/44100', 'opus/48000')]
+    out += [{**plain, 'rate': '29.97', 'container': box, 'tail': tail, 'audio': audio}
+            for box in ('mp4', 'mov', 'matroska', 'mpegts') for tail in FACTORS['tail']
+            for audio in ('aac/44100', 'aac/96000')]
+    out += [{**plain, 'rate': '60', 'codec': codec, 'coding': coding} for codec in ('libx264', 'libx265')
+            for coding in FACTORS['coding']]
+    return out
+
+
+def rows_for(seeds=(7, 11)) -> list:
+    rows = [row for seed in seeds for row in pairwise(seed)[0]] + high_risk()
+    seen, out = set(), []
+    for row in rows:
+        key = tuple(row[name] for name in FACTORS)
+        if key not in seen and allowed(row):
+            seen.add(key)
+            out.append(row)
+    return out
+
+
+def compact(rows) -> list:
+    """What evidence needs of each row: the setting, the verdict and the measured offsets."""
+    keep = ('number', *FACTORS, 'frames', 'packets', 'origin_ms', 'pts_against_exact_ms', 'sync_ms', 'reorder', 'first_dts_ms',
+            'order_ok', 'dts_ok', 'colour_tag', 'verdict', 'reason', 'error')
+    return [{k: row[k] for k in keep if row.get(k) is not None} | (
+        {'priming': [round(float(s['samples_before'])) for s in row['sounds']],
+         'padding': [round(float(s['samples_after'])) for s in row['sounds']]} if row.get('sounds') else {}) for row in rows]
+
+
+def run(folder, seeds=(7, 11), limit: int | None = None, encoder: str | None = None):
+    _, pairs, impossible = pairwise(seeds[0])
+    rows = (rows_with(encoder) if encoder else rows_for(seeds))[:limit]
     Path(folder).mkdir(parents=True, exist_ok=True)
     results = pool.run(partial(_one, folder=str(folder)), list(enumerate(rows)))
     failed = [r for r in results if 'error' in r]
-    summary = dict(cases=len(rows), pairs_covered=pairs, pairs_impossible=len(impossible), errors=len(failed),
+    summary = dict(encoder=encoder or '軟體編碼器', cases=len(rows), measured=len(results) - len(failed), **({} if encoder or limit else dict(pairs_covered=pairs, pairs_impossible=impossible)), errors=len(failed),
                    verdicts=dict(Counter(r.get('verdict', 'error') for r in results)))
     return summary, results

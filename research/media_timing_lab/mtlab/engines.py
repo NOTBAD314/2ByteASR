@@ -79,7 +79,7 @@ def write_lists(path, plan: Plan, pictures, audio, output: Output, *, captions=N
     """Encode explicit pictures and samples. ``captions``: caption index (or None) per frame."""
     video = video_of(output, plan)
     base = mp4_time_base(plan.fps)
-    times = [Fraction(i) / plan.fps for i in range(len(pictures))] if times is None else times
+    times = [Fraction(i) / plan.fps for i in range(len(pictures) + 1)] if times is None else times
     sounds = [] if output.audio is None or audio is None else [(replace(output.audio, rate=plan.sample_rate), audio)]
 
     def frames():

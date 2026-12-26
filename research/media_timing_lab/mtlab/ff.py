@@ -59,5 +59,8 @@ def usable_encoder(name: str) -> str:
         ffmpeg('-f', 'lavfi', '-i', source, *(() if kind == 'a' else ('-pix_fmt', 'yuv420p')),
                f'-c:{kind}', name, '-f', 'null', '-', timeout=60)
         return ''
-    except (ToolError, OSError, subprocess.TimeoutExpired) as error:
-        return str(error).splitlines()[-1][-200:]
+    except ToolError as error:
+        lines = [line.split('] ', 1)[-1] for line in error.text.splitlines() if line.strip()]
+        return (lines or ['沒有訊息'])[0][:200]              # the first complaint is the cause, the rest follow from it
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return str(error)[:200]

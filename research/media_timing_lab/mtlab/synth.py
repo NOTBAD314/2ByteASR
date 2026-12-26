@@ -87,12 +87,14 @@ class Recipe:
         if video.vfr:
             return [start + t for t in vfr_times(video.vfr, video.seconds, video.seed)]
         rate = as_fraction(video.rate)
+        if video.codec == 'mpeg2video':                 # its clock is the frame rate, start included
+            start = Fraction(to_int(start * rate, NEAR_AWAY)) / rate
         count = max(1, to_int(as_fraction(video.seconds) * rate, NEAR_AWAY))
         return [start + i / rate for i in range(count + 1)]
 
     def encoder_base(self) -> Fraction:
         """A clock in which the encoder can hold these times (exactly, for constant rates)."""
-        if self.video.codec == 'mpeg2video':
+        if self.video.codec == 'mpeg2video' or self.container == 'avi':
             return 1 / as_fraction(self.video.rate)
         if self.video.vfr:
             return Fraction(1, 60000) if self.video.codec == 'mpeg4' else MPEG
@@ -142,18 +144,28 @@ def _number(name: int, value: int) -> bytes:
     return _element(name, value.to_bytes(max(1, (value.bit_length() + 7) // 8), 'big'))
 
 
-def raw_stream(frames, times, width=identity.WIDTH, height=identity.HEIGHT):
-    """Matroska bytes: uncompressed yuv420p pictures at exact ``times`` (seconds, >= 0)."""
+def raw_stream(frames, times, width=identity.WIDTH, height=identity.HEIGHT, rate=None, durations=True):
+    """Matroska bytes: uncompressed yuv420p pictures at exact ``times`` (seconds, >= 0).
+
+    Give one more time than pictures to state how long the last one lasts.
+
+    Without ``durations`` no picture says how long it lasts, as with many screen recorders.
+    ``rate`` only announces the nominal rate, which encoders such as MPEG-2 insist on.
+    """
     yield _element(0x1A45DFA3, _number(0x4286, 1) + _number(0x42F7, 1) + _number(0x42F2, 4) + _number(0x42F3, 8)
                    + _element(0x4282, b'matroska') + _number(0x4287, 4) + _number(0x4285, 2))
     yield bytes.fromhex('18538067') + b'\x01' + b'\xff' * 7
     yield _element(0x1549A966, _number(0x2AD7B1, 1) + _element(0x4D80, b'mtlab') + _element(0x5741, b'mtlab'))
     picture = _number(0xB0, width) + _number(0xBA, height) + _element(0x2EB524, b'I420')
     yield _element(0x1654AE6B, _element(0xAE, _number(0xD7, 1) + _number(0x73C5, 1) + _number(0x83, 1)
-                                        + _number(0x9C, 0) + _element(0x86, b'V_UNCOMPRESSED') + _element(0xE0, picture)))
-    for data, time in zip(frames, times):
-        stamp = to_int(as_fraction(time) * 1_000_000_000, NEAR_AWAY)
-        yield _element(0x1F43B675, _number(0xE7, stamp) + _element(0xA3, b'\x81\x00\x00\x80' + data))
+                                        + _number(0x9C, 0) + (_number(0x23E383, to_int(1_000_000_000 / rate, NEAR_AWAY)) if rate else b'')
+                                        + _element(0x86, b'V_UNCOMPRESSED') + _element(0xE0, picture)))
+    stamps = [to_int(as_fraction(t) * 1_000_000_000, NEAR_AWAY) for t in times]
+    for i, data in enumerate(frames):
+        block = _element(0xA1, b'\x81\x00\x00\x00' + data)
+        if durations and i + 1 < len(stamps):                         # one more time than pictures: the last one's end
+            block += _number(0x9B, stamps[i + 1] - stamps[i])
+        yield _element(0x1F43B675, _number(0xE7, stamps[i]) + _element(0xA0, block))
 
 
 # ---------------------------------------------------------------- encoder options
@@ -175,7 +187,8 @@ def video_options(video: Picture) -> list:
     if name == 'libsvtav1':
         return ['-preset', '12', '-crf', '35', '-g', str(g), '-svtav1-params', 'lp=1']
     if name in ('mpeg4', 'mpeg2video'):
-        return ['-q:v', '3', '-g', str(g), '-bf', str(b), '-sc_threshold', '1000000000', '-b_strategy', '0']
+        return ['-q:v', '3', '-g', str(g), '-bf', str(b), '-sc_threshold', '1000000000', '-b_strategy', '0',
+                *([] if video.open_gop else ['-flags', '+cgop'])]
     if name == 'ffv1':
         return ['-level', '3', '-g', '1']
     if name == 'prores_ks':
@@ -216,11 +229,16 @@ def muxer(container: str, base: Fraction | None) -> list:
 
 def encode(path, frames, times, video: Picture | None, sounds, container: str, base: Fraction | None,
            extra=(), timeout=300) -> Path:
-    """Encode exact pictures and exact samples. ``sounds``: ``[(Sound, float array)]``."""
+    """Encode exact pictures and exact samples. ``sounds``: ``[(Sound, float array)]``.
+
+    ``times`` holds one more entry than there are pictures: the end of the last one. Without it
+    MP4/MOV may give the last picture no duration, and players then drop it.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as folder:
         args, maps = ['-copyts', '-threads', '1'], []
+        announced = as_fraction(video.rate) if video and video.codec == 'mpeg2video' else None
         if video:
             args += ['-f', 'matroska', '-i', 'pipe:0']
             maps += ['-map', '0:v:0']
@@ -234,14 +252,12 @@ def encode(path, frames, times, video: Picture | None, sounds, container: str, b
         args += maps + ['-map_metadata', '-1', '-fflags', '+bitexact', '-threads', '1']
         if video:
             args += ['-fps_mode', 'passthrough', '-enc_time_base:v', f'{base.numerator}:{base.denominator}']
-            if not video.vfr:
-                args += ['-r', video.rate] if video.codec in ('mpeg2video',) else []
             args += ['-c:v', video.codec] + (['-pix_fmt', 'yuv420p'] if video.codec != 'prores_ks' else [])
             args += video_options(video) + colour_options(video.colour)
         for i, (item, _) in enumerate(sounds):
             args += audio_options(i, item)
         args += muxer(container, base if video else None) + list(extra) + [str(path)]
-        ffmpeg(*args, data=b''.join(raw_stream(frames, times)) if video else None, timeout=timeout)
+        ffmpeg(*args, data=b''.join(raw_stream(frames, times, rate=announced)) if video else None, timeout=timeout)
     return path
 
 
@@ -256,8 +272,8 @@ def build(recipe: Recipe, folder, *, force=False) -> Path:
               for i, item in enumerate(recipe.audio)]
     times, base = [], None
     if recipe.video:
-        times, base = recipe.times()[:-1], recipe.encoder_base()
-    encode(path, (identity.picture(recipe.key, i) for i in range(len(times))), times, recipe.video, sounds,
+        times, base = recipe.times(), recipe.encoder_base()
+    encode(path, (identity.picture(recipe.key, i) for i in range(len(times) - 1)), times, recipe.video, sounds,
            recipe.container, base)
     note.write_text(text, 'utf8')
     return path

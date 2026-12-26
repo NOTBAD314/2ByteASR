@@ -132,15 +132,23 @@ VFR_PATTERNS = ('pulldown', 'switch', 'dropped', 'jitter', 'hold')
 
 # ---------------------------------------------------------------- coding order
 
-def coded_order(count: int, gop: int, b_frames: int, *, pyramid: bool = False) -> list:
+def coded_order(count: int, gop: int, b_frames: int, *, pyramid: bool = False, ends_on_anchor: bool = False) -> list:
     """Display indices in decoding order for closed GOPs with a fixed B-frame pattern.
 
     Returns ``[(display index, 'I'|'P'|'B')]``. The last picture of a GOP is always coded
-    forward, because a closed GOP may not refer to the next one.
+    forward, because a closed GOP may not refer to the next one. x264 turns that picture into
+    a P; FFmpeg's own MPEG encoders (``ends_on_anchor``) start the next GOP early instead,
+    unless the stream ends within one B run: then they extend the GOP to the last picture.
     """
     out = []
-    for first in range(0, count, gop):
+    if ends_on_anchor:
+        gop = (gop - 1) // (b_frames + 1) * (b_frames + 1) + 1
+    first, last = 0, -1
+    while last + 1 < count:
+        first = last + 1
         last = min(first + gop, count) - 1
+        if ends_on_anchor and 0 < count - 1 - last <= b_frames:
+            last = count - 1
         out.append((first, 'I'))
         previous = first
         while previous < last:
