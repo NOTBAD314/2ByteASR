@@ -942,17 +942,10 @@ def _compile_extra(format_name, project, plain, options, stem, target, candidate
 
 
 def _project_fps(project) -> float:
-    media = getattr(project, "media", None)
-    for key in ("frame_rate", "fps"):
-        value = getattr(media, key, None)
-        if value:
-            return float(value)
-    state = getattr(project, "studio_state", None)
-    rate = state.get("sequence_fps") if isinstance(state, dict) else None
-    try:
-        return float(rate) if rate else 30.0
-    except (TypeError, ValueError):
-        return 30.0
+    """Frame rate of the film the project also takes its width and height from, 30 while that film does not say."""
+    from ..projects.studio_project import canvas_asset
+    from ..timeline.media_edit_time import asset_frame_rate
+    return float(asset_frame_rate(canvas_asset(project)) or 30)
 
 
 def _verify_extra(artifact, rows):
