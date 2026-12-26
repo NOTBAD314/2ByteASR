@@ -1,0 +1,4448 @@
+{
+ "shadowed": [
+  "twobyteasr/design/bunny_moves.py::_push",
+  "twobyteasr/local_models/model_workshop.py::ModelCard.showEvent",
+  "twobyteasr/subtitle_rules/subtitle_translation.py::mark_manual_intent",
+  "twobyteasr/subtitle_rules/subtitle_translation.py::translation_revisions"
+ ],
+ "repeated_keys": [
+  "twobyteasr/design/bunny_moves.py:904 'push'"
+ ],
+ "legacy": [
+  [
+   "字幕讀寫",
+   "subtitle_core.py",
+   "migrate_user_verified_profile_terms",
+   33
+  ],
+  [
+   "字幕讀寫",
+   "subtitle_core.py",
+   "review_legacy_mappings",
+   17
+  ],
+  [
+   "UI事件",
+   "twobyteasr/app/bunny_harness_tools.py",
+   "_legacy",
+   5
+  ],
+  [
+   "UI事件",
+   "twobyteasr/app/modal_host_widgets.py",
+   "retired",
+   3
+  ],
+  [
+   "UI事件",
+   "twobyteasr/app/modal_host_widgets.py",
+   "retired",
+   5
+  ],
+  [
+   "UI事件",
+   "twobyteasr/app/user_overlay_runtime.py",
+   "_legacy",
+   5
+  ],
+  [
+   "UI事件",
+   "twobyteasr/app/user_overlay_runtime.py",
+   "incompatible",
+   18
+  ],
+  [
+   "UI事件",
+   "twobyteasr/caption_design/authored_generation.py",
+   "legacy_direction_schema",
+   11
+  ],
+  [
+   "UI事件",
+   "twobyteasr/caption_design/visual_design_graph.py",
+   "_legacy_motion_tracks",
+   31
+  ],
+  [
+   "UI事件",
+   "twobyteasr/caption_style/font_metadata.py",
+   "restore_legacy_heavy_identity",
+   13
+  ],
+  [
+   "UI事件",
+   "twobyteasr/cover/cover_gimp_library.py",
+   "backup_legacy",
+   16
+  ],
+  [
+   "UI事件",
+   "twobyteasr/cover/cover_gimp_workbench.py",
+   "migrated",
+   3
+  ],
+  [
+   "UI事件",
+   "twobyteasr/design/color_picker.py",
+   "_hex_editing_compatible",
+   3
+  ],
+  [
+   "UI事件",
+   "twobyteasr/design/transitions.py",
+   "_panel_retired",
+   4
+  ],
+  [
+   "其他",
+   "twobyteasr/diagnostics/event_bridge.py",
+   "legacy_event",
+   18
+  ],
+  [
+   "匯出",
+   "twobyteasr/exports/export_filtergraph.py",
+   "legacy_curves",
+   9
+  ],
+  [
+   "匯出",
+   "twobyteasr/exports/native_frame_windows.py",
+   "legacy_device_spec",
+   15
+  ],
+  [
+   "AI校對",
+   "twobyteasr/glossary/glossary_hub.py",
+   "_legacy",
+   5
+  ],
+  [
+   "AI校對",
+   "twobyteasr/glossary/glossary_learning.py",
+   "sync_legacy",
+   33
+  ],
+  [
+   "AI校對",
+   "twobyteasr/glossary/learning_review.py",
+   "suspected_legacy",
+   8
+  ],
+  [
+   "翻譯",
+   "twobyteasr/glossary/multilingual_terms.py",
+   "legacy_is_confirmed",
+   8
+  ],
+  [
+   "翻譯",
+   "twobyteasr/glossary/multilingual_terms.py",
+   "legacy_id",
+   6
+  ],
+  [
+   "翻譯",
+   "twobyteasr/glossary/multilingual_terms.py",
+   "legacy_concept",
+   12
+  ],
+  [
+   "翻譯",
+   "twobyteasr/glossary/multilingual_terms.py",
+   "legacy_projection",
+   14
+  ],
+  [
+   "AI校對",
+   "twobyteasr/glossary/scheme_glossary.py",
+   "_legacy",
+   5
+  ],
+  [
+   "AI校對",
+   "twobyteasr/glossary/terminology.py",
+   "_legacy_concept_id",
+   3
+  ],
+  [
+   "AI校對",
+   "twobyteasr/glossary/zstd_decode.py",
+   "_backward_bits",
+   4
+  ],
+  [
+   "其他",
+   "twobyteasr/local_mcp/mcp_bridge.py",
+   "_legacy",
+   5
+  ],
+  [
+   "背景任務",
+   "twobyteasr/local_models/model_runtime_cleanup.py",
+   "_legacy_runtime_files",
+   37
+  ],
+  [
+   "背景任務",
+   "twobyteasr/media/indexed_media.py",
+   "_verify_legacy_sync_map",
+   29
+  ],
+  [
+   "播放器",
+   "twobyteasr/playback/playback_clock.py",
+   "backward_replay_windows",
+   19
+  ],
+  [
+   "工程格式",
+   "twobyteasr/projects/auto_pipeline.py",
+   "_default_glossary_legacy",
+   24
+  ],
+  [
+   "工程格式",
+   "twobyteasr/projects/project_paths.py",
+   "legacy_stem",
+   2
+  ],
+  [
+   "工程格式",
+   "twobyteasr/projects/series_store.py",
+   "migrate_legacy_sources",
+   50
+  ],
+  [
+   "工程格式",
+   "twobyteasr/projects/studio_project.py",
+   "legacy_project_library_root",
+   2
+  ],
+  [
+   "工程格式",
+   "twobyteasr/projects/studio_project.py",
+   "from_legacy",
+   14
+  ],
+  [
+   "工程格式",
+   "twobyteasr/projects/studio_runtime_state.py",
+   "notify_legacy_if_unbound",
+   7
+  ],
+  [
+   "字幕讀寫",
+   "twobyteasr/projects/subtitle_import.py",
+   "_legacy_companion",
+   51
+  ],
+  [
+   "背景任務",
+   "twobyteasr/providers/ai_providers.py",
+   "OpenAICompatibleProvider",
+   399
+  ],
+  [
+   "背景任務",
+   "twobyteasr/providers/api_endpoints.py",
+   "compatible_base_url",
+   3
+  ],
+  [
+   "背景任務",
+   "twobyteasr/providers/llm_config.py",
+   "legacy_secrets_path",
+   2
+  ],
+  [
+   "背景任務",
+   "twobyteasr/providers/llm_config.py",
+   "old_project_secrets_path",
+   4
+  ],
+  [
+   "背景任務",
+   "twobyteasr/providers/llm_config.py",
+   "model_is_retired",
+   2
+  ],
+  [
+   "背景任務",
+   "twobyteasr/providers/llm_config.py",
+   "fetch_openai_compatible_models",
+   3
+  ],
+  [
+   "背景任務",
+   "twobyteasr/providers/qwen31_asr.py",
+   "compatible_prefix",
+   11
+  ],
+  [
+   "UI事件",
+   "twobyteasr/puppet/spine_binary.py",
+   "_old_curve",
+   6
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/alignment_backend.py",
+   "official_compat_directory",
+   5
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/asr.py",
+   "_legacy_runtime_value",
+   5
+  ],
+  [
+   "快取",
+   "twobyteasr/recognition/cache.py",
+   "cleanup_old_cache",
+   10
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/diagnosis_checks.py",
+   "_legacy_alignment_component",
+   4
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/language_decision.py",
+   "migrate_project",
+   11
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/language_recovery_project.py",
+   "legacy_observations",
+   31
+  ],
+  [
+   "歷史",
+   "twobyteasr/recognition/recognition_history.py",
+   "discover_legacy_report_roots",
+   29
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/resident_protocol.py",
+   "IncompatibleWeights",
+   2
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/run_context.py",
+   "runtime_context_from_legacy",
+   35
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/run_context.py",
+   "sync_legacy_runtime",
+   20
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/service.py",
+   "from_legacy",
+   32
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/service.py",
+   "legacy_successes",
+   2
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/service.py",
+   "legacy_failures",
+   2
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/speech_coverage.py",
+   "reconcile_legacy_text_loss",
+   23
+  ],
+  [
+   "背景任務",
+   "twobyteasr/recognition/streaming_recognition.py",
+   "LocalStageLegacy",
+   3
+  ],
+  [
+   "快取",
+   "twobyteasr/rendering/caption_disk_cache.py",
+   "compatible_keys",
+   7
+  ],
+  [
+   "封裝",
+   "twobyteasr/runtime_paths.py",
+   "discover_legacy_model_roots",
+   5
+  ],
+  [
+   "封裝",
+   "twobyteasr/runtime_paths.py",
+   "_discover_legacy_model_roots",
+   50
+  ],
+  [
+   "工程格式",
+   "twobyteasr/storage/idle_inventory.py",
+   "_old_audio",
+   26
+  ],
+  [
+   "工程格式",
+   "twobyteasr/storage/settings.py",
+   "_legacy_settings_candidates",
+   12
+  ],
+  [
+   "工程格式",
+   "twobyteasr/storage/settings.py",
+   "_migrate_settings_into_stable_root",
+   39
+  ],
+  [
+   "工程格式",
+   "twobyteasr/storage/storage_legacy.py",
+   "legacy_consumers",
+   17
+  ],
+  [
+   "工程格式",
+   "twobyteasr/storage/storage_ui.py",
+   "adopt_legacy",
+   13
+  ],
+  [
+   "UI事件",
+   "twobyteasr/studio/caption_ownership.py",
+   "_legacy",
+   4
+  ],
+  [
+   "斷句",
+   "twobyteasr/studio/caption_split_editor.py",
+   "_restore_legacy_container",
+   4
+  ],
+  [
+   "UI事件",
+   "twobyteasr/studio/shortcut_registry.py",
+   "_migrate_review_pronoun",
+   7
+  ],
+  [
+   "匯出",
+   "twobyteasr/studio/studio_finish_flow.py",
+   "ensure_series_migrated",
+   12
+  ],
+  [
+   "匯出",
+   "twobyteasr/studio/studio_finish_flow.py",
+   "_legacy",
+   3
+  ],
+  [
+   "匯出",
+   "twobyteasr/studio/studio_finish_flow.py",
+   "handle_micro_upgrade_action",
+   13
+  ],
+  [
+   "播放器",
+   "twobyteasr/studio/studio_source_monitor.py",
+   "_surface_retired",
+   4
+  ],
+  [
+   "音訊",
+   "twobyteasr/studio/waveform_tiles.py",
+   "retired",
+   3
+  ],
+  [
+   "AI校對",
+   "twobyteasr/subtitle_rules/correction_safety.py",
+   "reference_differences_are_compatible",
+   29
+  ],
+  [
+   "AI校對",
+   "twobyteasr/subtitle_rules/current_issues.py",
+   "legacy_review_inputs",
+   12
+  ],
+  [
+   "AI校對",
+   "twobyteasr/subtitle_rules/current_issues.py",
+   "legacy_scope",
+   10
+  ],
+  [
+   "AI校對",
+   "twobyteasr/subtitle_rules/current_issues.py",
+   "prepare_legacy_scopes",
+   3
+  ],
+  [
+   "AI校對",
+   "twobyteasr/subtitle_rules/current_issues.py",
+   "legacy_asr_decision",
+   26
+  ],
+  [
+   "斷句",
+   "twobyteasr/subtitle_rules/english_segmentation.py",
+   "_legacy_word_guidance",
+   12
+  ],
+  [
+   "AI校對",
+   "twobyteasr/subtitle_rules/review_evidence_policy.py",
+   "retired_review_reason",
+   2
+  ],
+  [
+   "AI校對",
+   "twobyteasr/subtitle_rules/studio_review.py",
+   "_legacy_reason",
+   9
+  ],
+  [
+   "翻譯",
+   "twobyteasr/subtitle_rules/subtitle_translation.py",
+   "_migrated_container",
+   42
+  ],
+  [
+   "翻譯",
+   "twobyteasr/subtitle_rules/subtitle_translation.py",
+   "migrate",
+   15
+  ],
+  [
+   "封裝",
+   "twobyteasr/system/macos_compatibility.py",
+   "compatibility_problem",
+   15
+  ],
+  [
+   "封裝",
+   "twobyteasr/system/macos_compatibility.py",
+   "require_compatible",
+   4
+  ],
+  [
+   "歷史",
+   "twobyteasr/timeline/caption_revision.py",
+   "_legacy_record",
+   6
+  ],
+  [
+   "翻譯",
+   "twobyteasr/timeline/caption_translation_revision.py",
+   "_legacy_merge",
+   29
+  ],
+  [
+   "時間軸",
+   "twobyteasr/timeline/easing.py",
+   "_legacy",
+   8
+  ]
+ ],
+ "file_replace": [
+  {
+   "module": "背景任務",
+   "path": "canary_asr_worker.py",
+   "function": "main",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "cohere_asr_worker.py",
+   "function": "_atomic_write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "firered_llm_worker.py",
+   "function": "atomic_write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "音訊",
+   "path": "firered_vad_worker.py",
+   "function": "_atomic_write",
+   "fsync": false,
+   "retry": true
+  },
+  {
+   "module": "背景任務",
+   "path": "glm_asr_worker.py",
+   "function": "main",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "mfa_aligner_worker.py",
+   "function": "_atomic_write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "mlx_worker.py",
+   "function": "_atomic_write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "moss_worker.py",
+   "function": "atomic_write_json",
+   "fsync": true,
+   "retry": true
+  },
+  {
+   "module": "背景任務",
+   "path": "qwen_aligner_worker.py",
+   "function": "_atomic_write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "qwen_asr_worker.py",
+   "function": "_atomic_write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "說話人",
+   "path": "register_host_voiceprint.py",
+   "function": "main",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "sensevoice_worker.py",
+   "function": "_atomic_write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/bunny_files.py",
+   "function": "_atomic_write",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/bunny_memory.py",
+   "function": "save_chat",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/bunny_memory.py",
+   "function": "put_chat_away",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/bunny_memory.py",
+   "function": "open_past_chat",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/app/completion_ai_repair.py",
+   "function": "_write_atomic",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/app/completion_ai_repair.py",
+   "function": "commit_repair",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/film_notes.py",
+   "function": "_save",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/home_showcase.py",
+   "function": "save",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/home_showcase.py",
+   "function": "keep_picture",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/launch_art.py",
+   "function": "keep",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/launch_picture.py",
+   "function": "remember",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/app/link_subtitle_preview.py",
+   "function": "show_preview",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/app/micro_upgrade.py",
+   "function": "_save_prefs",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/app/project_stage_summary.py",
+   "function": "_ProjectReceiptsDialog._collect",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/app/sample_project.py",
+   "function": "_make_video",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/teach_hints.py",
+   "function": "TeachHintStore._save",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/app/updater.py",
+   "function": "_write_cache",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/app/updater.py",
+   "function": "download_asset",
+   "fsync": false,
+   "retry": true
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/app/updater.py",
+   "function": "_download_once",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/user_overlay.py",
+   "function": "_set_aside",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/app/user_overlay.py",
+   "function": "_write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/caption_design/caption_design_trials.py",
+   "function": "CaptionPreferences.write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/caption_design/public_art.py",
+   "function": "_read_art",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/caption_design/title_fonts.py",
+   "function": "install_wenkai",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/caption_style/motion_card_prefs.py",
+   "function": "CardPrefs._write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/caption_style/style_recipe.py",
+   "function": "save_recipe",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/cover/cover_document.py",
+   "function": "CoverDocument.save",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/cover/cover_psd.py",
+   "function": "atomic_bytes",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/design/picture_theme.py",
+   "function": "save",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/design/picture_theme.py",
+   "function": "take_picture",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/design/soft_qss.py",
+   "function": "qss_svg",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/diagnostics/event_log.py",
+   "function": "EventStore._write_session",
+   "fsync": false,
+   "retry": true
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/diagnostics/event_log.py",
+   "function": "EventStore._rotate",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/diagnostics/process_diagnostics.py",
+   "function": "_write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/diagnostics/runtime_trace.py",
+   "function": "RuntimeTraceWriter._open_bounded",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/diagnostics/support_bundle.py",
+   "function": "export_report",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/environment_repair.py",
+   "function": "atomic_replace_directory",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "匯出",
+   "path": "twobyteasr/exports/caption_composite_region.py",
+   "function": "moving_alpha_bounds",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "匯出",
+   "path": "twobyteasr/exports/export_acceleration.py",
+   "function": "record_outcome",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "匯出",
+   "path": "twobyteasr/exports/export_acceleration.py",
+   "function": "note_session_failure",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/exports/export_index_cache.py",
+   "function": "save",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "匯出",
+   "path": "twobyteasr/exports/export_validation.py",
+   "function": "publish_output",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "匯出",
+   "path": "twobyteasr/exports/gpu_caption_layers.py",
+   "function": "segment_stream",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/exports/gpu_shader_cache.py",
+   "function": "retain_programs",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "匯出",
+   "path": "twobyteasr/exports/nested_render.py",
+   "function": "render_graph",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "匯出",
+   "path": "twobyteasr/exports/nested_render.py",
+   "function": "_write_note",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/exports/render_cache_worker.py",
+   "function": "write_chunk",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/exports/render_cache_worker.py",
+   "function": "run",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "匯出",
+   "path": "twobyteasr/exports/studio_subtitle_export.py",
+   "function": "_atomic_text_write",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "匯出",
+   "path": "twobyteasr/exports/studio_subtitle_export.py",
+   "function": "export_subtitle_artifacts",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "AI校對",
+   "path": "twobyteasr/glossary/glossary_hub.py",
+   "function": "_write_cache",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "AI校對",
+   "path": "twobyteasr/glossary/glossary_hub.py",
+   "function": "_write_prompts",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "AI校對",
+   "path": "twobyteasr/glossary/glossary_learning.py",
+   "function": "_atomic_write",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "AI校對",
+   "path": "twobyteasr/glossary/knowledge_base.py",
+   "function": "_atomic_write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "AI校對",
+   "path": "twobyteasr/glossary/official_dictionary.py",
+   "function": "_atomic_json",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "AI校對",
+   "path": "twobyteasr/glossary/official_dictionary.py",
+   "function": "install_concepts",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "AI校對",
+   "path": "twobyteasr/glossary/term_source_guard.py",
+   "function": "record",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/local_mcp/mcp_clients.py",
+   "function": "_remember",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/local_mcp/mcp_clients.py",
+   "function": "_write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/local_mcp/mcp_common.py",
+   "function": "create_key",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/local_mcp/mcp_external_client.py",
+   "function": "_atomic",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/local_mcp/production.py",
+   "function": "ProductionCore._persist",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/local_mcp/puppet_observer.py",
+   "function": "snapshot",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "其他",
+   "path": "twobyteasr/local_mcp/puppet_observer.py",
+   "function": "film",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/local_models/haas_preparation.py",
+   "function": "_import_weights",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/local_models/macos_model_prepare.py",
+   "function": "download_archive",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/local_models/macos_model_prepare.py",
+   "function": "ensure_main_runtime",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/local_models/macos_model_prepare.py",
+   "function": "install_moss_source",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/local_models/macos_model_prepare.py",
+   "function": "ensure_moss_runtime",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/local_models/macos_model_prepare.py",
+   "function": "prepare_mlx",
+   "fsync": false,
+   "retry": true
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/local_models/optional_components.py",
+   "function": "_publish",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/media/animated_gif.py",
+   "function": "prepare_gif",
+   "fsync": false,
+   "retry": true
+  },
+  {
+   "module": "音訊",
+   "path": "twobyteasr/media/dubbing.py",
+   "function": "mix",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/media/footage_index.py",
+   "function": "still",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/media/indexed_media.py",
+   "function": "IndexedMediaCache._prepare_locked",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/media/indexed_media.py",
+   "function": "build_audio_seek_copy",
+   "fsync": false,
+   "retry": true
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/media/link_download.py",
+   "function": "_reuse_download",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/media/link_tool_updates.py",
+   "function": "install_latest",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/media/link_tools.py",
+   "function": "ensure_tools",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/media/media_service.py",
+   "function": "MediaService._write_manifest",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/media/media_service.py",
+   "function": "MediaService._build_proxy",
+   "fsync": false,
+   "retry": true
+  },
+  {
+   "module": "播放器",
+   "path": "twobyteasr/media/transport_clock.py",
+   "function": "continuous_source",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "音訊",
+   "path": "twobyteasr/media/vocal_enhancement.py",
+   "function": "_cache_output",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "音訊",
+   "path": "twobyteasr/media/vocal_enhancement.py",
+   "function": "enhance_studio_clip",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "音訊",
+   "path": "twobyteasr/media/vocal_separation_service.py",
+   "function": "_publish_ref",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "播放器",
+   "path": "twobyteasr/playback/avsync.py",
+   "function": "save_sync_map",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "播放器",
+   "path": "twobyteasr/playback/avsync.py",
+   "function": "build_continuous_proxy",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "AI校對",
+   "path": "twobyteasr/playback/cut_preview.py",
+   "function": "_encode_fragments",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "AI校對",
+   "path": "twobyteasr/playback/cut_preview.py",
+   "function": "_assemble_preview",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "播放器",
+   "path": "twobyteasr/playback/mpv_motion.py",
+   "function": "script_path",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "播放器",
+   "path": "twobyteasr/playback/project_edl.py",
+   "function": "_black_clip",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/playback/render_cache_verify.py",
+   "function": "reject_receipt",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "播放器",
+   "path": "twobyteasr/playback/text_fonts.py",
+   "function": "_unpacked",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "播放器",
+   "path": "twobyteasr/playback/text_fonts.py",
+   "function": "import_font",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/playback/waveform_cache.py",
+   "function": "_write_metadata",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/playback/waveform_cache.py",
+   "function": "append_outline_level",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/playback/waveform_cache.py",
+   "function": "generate_waveform_cache_incremental",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/playback/waveform_cache.py",
+   "function": "_generate_waveform_variant",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/projects/damaged_project.py",
+   "function": "put_back",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/projects/project_cover.py",
+   "function": "write_project_cover",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/projects/recognition_evidence_store.py",
+   "function": "_keep_damaged",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/projects/recognition_evidence_store.py",
+   "function": "write_blob",
+   "fsync": true,
+   "retry": true
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/projects/recognition_evidence_store.py",
+   "function": "publish_staged",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/providers/ai_connection_record.py",
+   "function": "remember",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/providers/cloud_api_worker.py",
+   "function": "write_results",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/providers/network_policy.py",
+   "function": "system_trust_bundle",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/puppet/ai_pose.py",
+   "function": "fetch_model",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/puppet/see_through.py",
+   "function": "_fetch",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/puppet/see_through.py",
+   "function": "_fetch_code",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/recognition/alignment_checkpoints.py",
+   "function": "save_worker_checkpoint",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/recognition/cache.py",
+   "function": "load_shared_audio",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "音訊",
+   "path": "twobyteasr/recognition/candidate_audio.py",
+   "function": "prepare_candidate_input",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/recognition/incremental_asr.py",
+   "function": "IncrementalASRPipeline._extract_chunk",
+   "fsync": false,
+   "retry": true
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/recognition/lama_inpaint.py",
+   "function": "erase_video",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/recognition/pipeline_runtime.py",
+   "function": "_vocal_source",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/recognition/qwen_upgrade.py",
+   "function": "prove_current_ultra",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "歷史",
+   "path": "twobyteasr/recognition/recognition_history.py",
+   "function": "RecognitionHistoryIndex.write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/recognition/report_stream.py",
+   "function": "save_redacted_report",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/recognition/reporting.py",
+   "function": "_archive_previous_report",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "音訊",
+   "path": "twobyteasr/recognition/streaming_audio.py",
+   "function": "StreamingAudio._decode",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/recognition/timing_evidence.py",
+   "function": "save_aligner_payload",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/recognition/timing_ledger.py",
+   "function": "TimingLedger.save",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "背景任務",
+   "path": "twobyteasr/recognition/visual_ocr.py",
+   "function": "scan_video",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "播放器",
+   "path": "twobyteasr/rendering/advanced_renderer.py",
+   "function": "_cache_overlay",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/rendering/caption_disk_cache.py",
+   "function": "CaptionDiskCache.put",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "播放器",
+   "path": "twobyteasr/rendering/renderer_environment.py",
+   "function": "install_renderer",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/rendering/static_export_cache.py",
+   "function": "store",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/repository_download.py",
+   "function": "publish_files",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/repository_download.py",
+   "function": "reuse_verified_from_other_sources",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/repository_download.py",
+   "function": "_download_model_locked",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/runtime_paths.py",
+   "function": "backup_and_rebuild_runtime_paths",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/storage/atomic_files.py",
+   "function": "replace_atomic",
+   "fsync": false,
+   "retry": true
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/storage/guarded_publish.py",
+   "function": "_exchange",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/storage/settings.py",
+   "function": "_migrate_settings_into_stable_root",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/storage/storage_media_preservation.py",
+   "function": "record_preserved_asset",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/storage/storage_relocation.py",
+   "function": "_write_atomic",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/storage/storage_service.py",
+   "function": "StorageService.write_state_json",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/studio/chapter_bar_ai.py",
+   "function": "keep_reference",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/studio/chapter_bar_art.py",
+   "function": "keep",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/studio/interaction_runtime.py",
+   "function": "InteractionRuntimeAudit.flush",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "時間軸",
+   "path": "twobyteasr/studio/keyframe_tools.py",
+   "function": "save_custom_presets",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "音訊",
+   "path": "twobyteasr/studio/live_audio_meter.py",
+   "function": "render_limited",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "音訊",
+   "path": "twobyteasr/studio/live_audio_meter.py",
+   "function": "LiveAudioPanel.bind",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "音訊",
+   "path": "twobyteasr/studio/live_audio_meter.py",
+   "function": "LiveAudioPanel._changed",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "音訊",
+   "path": "twobyteasr/studio/live_audio_meter.py",
+   "function": "LiveAudioPanel.result",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/studio/looks_widgets.py",
+   "function": "LookGrid.set_looks",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/studio/palette_effects.py",
+   "function": "remember",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "匯出",
+   "path": "twobyteasr/studio/puppet_export.py",
+   "function": "write",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "字幕讀寫",
+   "path": "twobyteasr/studio/studio_ass_flow.py",
+   "function": "StudioAssFlowMixin._write_ass_content",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "播放器",
+   "path": "twobyteasr/studio/studio_performance.py",
+   "function": "StudioPerformanceDialog.export_capture",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "AI校對",
+   "path": "twobyteasr/studio/text_preview_list.py",
+   "function": "TextPreviewList.replace_items",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "播放器",
+   "path": "twobyteasr/studio/video_filmstrip.py",
+   "function": "FilmstripCache._work",
+   "fsync": false,
+   "retry": true
+  },
+  {
+   "module": "UI事件",
+   "path": "twobyteasr/studio/visual_context_ui.py",
+   "function": "VisualContextDialog._remember",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "工程格式",
+   "path": "twobyteasr/studio/workspace_store.py",
+   "function": "WorkspaceStore._keep_unreadable",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "字幕讀寫",
+   "path": "twobyteasr/subtitle_rules/output.py",
+   "function": "write_all_outputs_transactional",
+   "fsync": true,
+   "retry": false
+  },
+  {
+   "module": "翻譯",
+   "path": "twobyteasr/subtitle_rules/translation_diagnostics.py",
+   "function": "TranslationLog.__call__",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "快取",
+   "path": "twobyteasr/system/preparation_cache.py",
+   "function": "save",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/system/runtime_package_download.py",
+   "function": "WheelDownload.fetch",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "封裝",
+   "path": "twobyteasr/system/runtime_registry.py",
+   "function": "_save_registry",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "時間軸",
+   "path": "twobyteasr/timeline/cut_cli.py",
+   "function": "_put_sound_back",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "時間軸",
+   "path": "twobyteasr/timeline/cut_sheet.py",
+   "function": "dump",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "時間軸",
+   "path": "twobyteasr/timeline/freeze_frame.py",
+   "function": "freeze_asset",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "匯出",
+   "path": "twobyteasr/timeline/lottie_export.py",
+   "function": "save",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "時間軸",
+   "path": "twobyteasr/timeline/lottie_import.py",
+   "function": "place",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "時間軸",
+   "path": "twobyteasr/timeline/media_generators.py",
+   "function": "GeneratorSpec.asset",
+   "fsync": false,
+   "retry": false
+  },
+  {
+   "module": "時間軸",
+   "path": "twobyteasr/timeline/text_presets.py",
+   "function": "turned",
+   "fsync": false,
+   "retry": false
+  }
+ ],
+ "identical": [
+  [
+   [
+    "twobyteasr/app/brand_bubble.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/app/bunny_chat.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/app/help_menu.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/app/home_script_match_ui.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/app/link_download_widgets.py",
+    "active_theme",
+    4
+   ],
+   [
+    "twobyteasr/app/progress_widgets.py",
+    "_theme",
+    5
+   ],
+   [
+    "twobyteasr/app/rounded_dialog.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/app/settings_widgets.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/diagnostics/support_views.py",
+    "active_theme",
+    4
+   ],
+   [
+    "twobyteasr/glossary/glossary_page_parts.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/glossary/glossary_term_cards.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/glossary/main_ui_glossary.py",
+    "_glossary_theme",
+    4
+   ],
+   [
+    "twobyteasr/local_models/download_widgets.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/local_models/model_language_badges.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/providers/api_setup_dialog.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/recognition/history_json_page.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/recognition/recognition_history.py",
+    "_current_theme",
+    4
+   ],
+   [
+    "twobyteasr/studio/effects_list_card.py",
+    "theme",
+    4
+   ],
+   [
+    "twobyteasr/studio/effects_stack_ui.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/studio/gain_fader.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/studio/looks_tools_ui.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/studio/recognition_role_rows.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/studio/studio_shortcuts.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/studio/toolbar_audio_buttons.py",
+    "_theme",
+    4
+   ]
+  ],
+  [
+   [
+    "cohere_asr_worker.py",
+    "_atomic_write",
+    4
+   ],
+   [
+    "mfa_aligner_worker.py",
+    "_atomic_write",
+    4
+   ],
+   [
+    "mlx_worker.py",
+    "_atomic_write",
+    4
+   ],
+   [
+    "qwen_aligner_worker.py",
+    "_atomic_write",
+    4
+   ],
+   [
+    "qwen_asr_worker.py",
+    "_atomic_write",
+    4
+   ],
+   [
+    "sensevoice_worker.py",
+    "_atomic_write",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/home_ai_widgets.py",
+    "HomeAiCard.event",
+    4
+   ],
+   [
+    "twobyteasr/app/home_content_tiles.py",
+    "ContentPanel.event",
+    4
+   ],
+   [
+    "twobyteasr/app/home_language_panel.py",
+    "LanguageField.event",
+    5
+   ],
+   [
+    "twobyteasr/app/home_language_panel.py",
+    "LanguagePanel.event",
+    4
+   ],
+   [
+    "twobyteasr/app/home_pairing.py",
+    "PairingStrip.event",
+    4
+   ],
+   [
+    "twobyteasr/app/ui_recognition.py",
+    "RecognitionRoleCard.event",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/ask_bunny_button.py",
+    "AskBunnyButton.setText",
+    4
+   ],
+   [
+    "twobyteasr/app/support_letter.py",
+    "_PaintedText.setText",
+    4
+   ],
+   [
+    "twobyteasr/studio/hub_shelf_page.py",
+    "LipButton.setText",
+    4
+   ],
+   [
+    "twobyteasr/studio/mask_draft_kit.py",
+    "Btn.setText",
+    4
+   ],
+   [
+    "twobyteasr/studio/mask_draft_kit.py",
+    "Chip.setText",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/layer_cards.py",
+    "LayerCards._target",
+    4
+   ],
+   [
+    "twobyteasr/studio/paint_card.py",
+    "PaintCard.target",
+    4
+   ],
+   [
+    "twobyteasr/studio/shape_card.py",
+    "ShapeCard.target",
+    4
+   ],
+   [
+    "twobyteasr/studio/space_rows.py",
+    "SpaceRows.target",
+    4
+   ],
+   [
+    "twobyteasr/studio/text_card.py",
+    "TextCard.target",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/exports/subtitle_export_widgets.py",
+    "ChipFlowLayout._arrange",
+    13
+   ],
+   [
+    "twobyteasr/local_models/model_workshop.py",
+    "_PillFlowLayout._arrange",
+    13
+   ]
+  ],
+  [
+   [
+    "twobyteasr/design/color_picker.py",
+    "HueSlider.mousePressEvent",
+    6
+   ],
+   [
+    "twobyteasr/design/color_picker.py",
+    "AlphaSlider.mousePressEvent",
+    6
+   ],
+   [
+    "twobyteasr/design/fill_picker.py",
+    "AngleDial.mousePressEvent",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/puppet_stage_widgets.py",
+    "TextButton.set_lit",
+    4
+   ],
+   [
+    "twobyteasr/studio/puppet_stage_widgets.py",
+    "FaceTile.set_lit",
+    4
+   ],
+   [
+    "twobyteasr/studio/shape_card_parts.py",
+    "Surface.set_lit",
+    4
+   ],
+   [
+    "twobyteasr/studio/shape_card_widgets.py",
+    "StyleRow.set_lit",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/completion_ai_repair_ui.py",
+    "_FlowLayout.minimumSize",
+    5
+   ],
+   [
+    "twobyteasr/exports/subtitle_export_widgets.py",
+    "ChipFlowLayout.minimumSize",
+    5
+   ],
+   [
+    "twobyteasr/glossary/glossary_page_parts.py",
+    "FlowLayout.minimumSize",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/matte_card.py",
+    "MatteCard.open_menu",
+    10
+   ],
+   [
+    "twobyteasr/studio/parenting_ui.py",
+    "ParentCard.open_menu",
+    10
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/puppet_rig_card.py",
+    "RigSections._pop_up",
+    5
+   ],
+   [
+    "twobyteasr/studio/puppet_speech.py",
+    "_Speech._open",
+    5
+   ],
+   [
+    "twobyteasr/studio/puppet_stage_card.py",
+    "StageCard._pop_up",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/glossary/term_window.py",
+    "TermWindow.paintEvent",
+    9
+   ],
+   [
+    "twobyteasr/studio/translation_style_dialog.py",
+    "TranslationStyleDialog.paintEvent",
+    10
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/paint_card.py",
+    "PaintCard.source_ms",
+    9
+   ],
+   [
+    "twobyteasr/studio/text_card.py",
+    "TextCard.source_ms",
+    9
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/completion_widgets.py",
+    "CompletionDiagnosisHint.mouseReleaseEvent",
+    4
+   ],
+   [
+    "twobyteasr/glossary/glossary_library_row.py",
+    "TermGameListRow.mouseReleaseEvent",
+    4
+   ],
+   [
+    "twobyteasr/studio/preview_foot_bar.py",
+    "_IconLabel.mouseReleaseEvent",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/help_menu.py",
+    "_Row.leaveEvent",
+    4
+   ],
+   [
+    "twobyteasr/design/rich_menu.py",
+    "_RichRow.leaveEvent",
+    4
+   ],
+   [
+    "twobyteasr/studio/gain_fader.py",
+    "GainFader.leaveEvent",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/caption_design/candidate_rail.py",
+    "MoveButton.event",
+    4
+   ],
+   [
+    "twobyteasr/caption_design/candidate_rail.py",
+    "OptionRow.event",
+    4
+   ],
+   [
+    "twobyteasr/caption_design/candidate_stage.py",
+    "PresentCard.event",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/caption_style/style_tiles.py",
+    "StyleCell.mouseReleaseEvent",
+    8
+   ],
+   [
+    "twobyteasr/exports/export_plates.py",
+    "ExportCell.mouseReleaseEvent",
+    8
+   ]
+  ],
+  [
+   [
+    "twobyteasr/cover/cover_editor.py",
+    "CoverEditor.advance_preparation",
+    8
+   ],
+   [
+    "twobyteasr/studio/studio_find_replace.py",
+    "FindReplaceDialog.advance_preparation",
+    8
+   ]
+  ],
+  [
+   [
+    "twobyteasr/design/card_info.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/design/dialog_dress.py",
+    "_theme",
+    4
+   ],
+   [
+    "twobyteasr/design/ui_navigation.py",
+    "_active_theme",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/paint_card_build.py",
+    "PaintCardFace.set_quietly",
+    4
+   ],
+   [
+    "twobyteasr/studio/shape_card.py",
+    "ShapeCard.set_quietly",
+    4
+   ],
+   [
+    "twobyteasr/studio/text_card.py",
+    "TextCard.set_quietly",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/puppet_card_widgets.py",
+    "SwayTile.setWords",
+    4
+   ],
+   [
+    "twobyteasr/studio/puppet_card_widgets.py",
+    "BinButton.setWords",
+    4
+   ],
+   [
+    "twobyteasr/studio/puppet_rig_card.py",
+    "SectionHead.setWords",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/series_folder_card.py",
+    "_clear",
+    8
+   ],
+   [
+    "twobyteasr/studio/term_harvest_window.py",
+    "_clear",
+    8
+   ]
+  ],
+  [
+   [
+    "twobyteasr/design/studio_theme.py",
+    "_active_theme",
+    7
+   ],
+   [
+    "twobyteasr/design/themed_icons.py",
+    "_active_theme",
+    7
+   ]
+  ],
+  [
+   [
+    "twobyteasr/environment_repair.py",
+    "install_root",
+    7
+   ],
+   [
+    "twobyteasr/system/environment.py",
+    "install_root",
+    8
+   ]
+  ],
+  [
+   [
+    "twobyteasr/glossary/term_library_ui.py",
+    "GlossaryPickerDialog._find_main_window",
+    7
+   ],
+   [
+    "twobyteasr/local_models/model_workshop.py",
+    "ModelWorkshopPage._find_main_window",
+    7
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/paint_canvas.py",
+    "PaintCanvasEditor.changed",
+    7
+   ],
+   [
+    "twobyteasr/studio/puppet_canvas.py",
+    "PuppetCanvasEditor._redraw",
+    7
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/paint_card.py",
+    "PaintCard._into_view",
+    7
+   ],
+   [
+    "twobyteasr/studio/text_card.py",
+    "TextCard._into_view",
+    7
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/puppet_import.py",
+    "_Importing._end",
+    7
+   ],
+   [
+    "twobyteasr/studio/puppet_make.py",
+    "_Making._end",
+    7
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/puppet_rig_card.py",
+    "RigSections._stop_drag",
+    7
+   ],
+   [
+    "twobyteasr/studio/puppet_stage_card.py",
+    "StageCard._stop_drag",
+    8
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/shape_pen_editor.py",
+    "ShapePenEditor.changed",
+    7
+   ],
+   [
+    "twobyteasr/studio/text_canvas_editor.py",
+    "TextCanvasEditor.changed",
+    7
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/bunny_audit.py",
+    "_allowed",
+    6
+   ],
+   [
+    "twobyteasr/app/bunny_bond.py",
+    "_allowed",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/bunny_files.py",
+    "_within",
+    6
+   ],
+   [
+    "twobyteasr/model_integrity.py",
+    "_is_relative_to",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/completion_facts.py",
+    "_font",
+    6
+   ],
+   [
+    "twobyteasr/app/completion_widgets.py",
+    "_ui_font",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/modal_host_widgets.py",
+    "_ModalBackdrop.release",
+    6
+   ],
+   [
+    "twobyteasr/design/main_ui_dialogs.py",
+    "_FadingBackdrop._release_window",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/caption_style/style_tiles.py",
+    "StyleCell.mousePressEvent",
+    6
+   ],
+   [
+    "twobyteasr/exports/export_plates.py",
+    "ExportCell.mousePressEvent",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/cover/cover_editor.py",
+    "CoverEditor.finish_preparation",
+    6
+   ],
+   [
+    "twobyteasr/studio/studio_find_replace.py",
+    "FindReplaceDialog.finish_preparation",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/design/color_picker.py",
+    "CurrentPreviousPlate.mousePressEvent",
+    6
+   ],
+   [
+    "twobyteasr/design/fill_picker.py",
+    "SplitPlate.mousePressEvent",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/playback/effect_gpu.py",
+    "EffectSession.wait",
+    6
+   ],
+   [
+    "twobyteasr/rendering/caption_motion_process.py",
+    "CaptionMotionSession.wait",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/recognition/cohere_backend.py",
+    "worker_path",
+    6
+   ],
+   [
+    "twobyteasr/recognition/mfa_aligner.py",
+    "worker_path",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/ai_cut_ui.py",
+    "ShotBoard.mouseMoveEvent",
+    6
+   ],
+   [
+    "twobyteasr/studio/puppet_split_layers.py",
+    "LayerGrid.mouseMoveEvent",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/paint_canvas.py",
+    "PaintCanvasEditor.key",
+    6
+   ],
+   [
+    "twobyteasr/studio/puppet_canvas.py",
+    "PuppetCanvasEditor.key",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/paint_card.py",
+    "PaintCard._find",
+    6
+   ],
+   [
+    "twobyteasr/studio/text_card.py",
+    "TextCard._find",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/puppet_bake.py",
+    "_Baking._look",
+    6
+   ],
+   [
+    "twobyteasr/studio/puppet_speech.py",
+    "_Speaking._look",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/studio_task_panel.py",
+    "TaskTable.mouseMoveEvent",
+    6
+   ],
+   [
+    "twobyteasr/studio/usage_dialog.py",
+    "UsageTable.mouseMoveEvent",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/bunny_errands.py",
+    "_visible",
+    5
+   ],
+   [
+    "twobyteasr/app/bunny_scenes.py",
+    "_shown",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/bunny_persona.py",
+    "_step_now",
+    5
+   ],
+   [
+    "twobyteasr/glossary/corpus_bundle.py",
+    "_int",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/run_diagnosis_dialog.py",
+    "AiAnalysisPanel.shutdown",
+    5
+   ],
+   [
+    "twobyteasr/recognition/history_diagnosis_panel.py",
+    "HistoryDiagnosisPanel.shutdown",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/ui_recognition.py",
+    "RecognitionRoleCard.keyPressEvent",
+    5
+   ],
+   [
+    "twobyteasr/studio/recognition_role_rows.py",
+    "RecognitionRoleRow.keyPressEvent",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/design/bunny_moves.py",
+    "_color",
+    5
+   ],
+   [
+    "twobyteasr/design/bunny_props.py",
+    "_color",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/glossary/glossary_hub.py",
+    "_legacy",
+    5
+   ],
+   [
+    "twobyteasr/glossary/scheme_glossary.py",
+    "_legacy",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/glossary/term_window.py",
+    "_clear",
+    5
+   ],
+   [
+    "twobyteasr/studio/usage_dialog.py",
+    "_clear",
+    6
+   ]
+  ],
+  [
+   [
+    "twobyteasr/local_models/model_picker_cards.py",
+    "PickerCard.sync_configure_button",
+    5
+   ],
+   [
+    "twobyteasr/local_models/model_workshop.py",
+    "ModelCard.sync_configure_button",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/media/audio_streams.py",
+    "_seconds_ms",
+    5
+   ],
+   [
+    "twobyteasr/media/media_service.py",
+    "_stream_start_time_ms",
+    11
+   ]
+  ],
+  [
+   [
+    "twobyteasr/providers/cloud_api_test.py",
+    "_json",
+    5
+   ],
+   [
+    "twobyteasr/providers/mosi_asr.py",
+    "_json",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/canvas_background_ui.py",
+    "CanvasBackground._repaint",
+    5
+   ],
+   [
+    "twobyteasr/studio/chapter_bar_ui.py",
+    "ChapterBar._repaint",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/effects_list_rows.py",
+    "_font",
+    5
+   ],
+   [
+    "twobyteasr/studio/quick_command_palette.py",
+    "_font",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/mask_draft_kit.py",
+    "SpinSliderRow._from_slider",
+    5
+   ],
+   [
+    "twobyteasr/studio/video_inspector_widgets.py",
+    "SliderValueRow._from_slider",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/paint_canvas.py",
+    "PaintCanvasEditor.wants",
+    5
+   ],
+   [
+    "twobyteasr/studio/text_canvas_editor.py",
+    "TextCanvasEditor.wants",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/paint_canvas.py",
+    "PaintCanvasEditor.blocked",
+    5
+   ],
+   [
+    "twobyteasr/studio/text_canvas_editor.py",
+    "TextCanvasEditor.blocked",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/paint_card.py",
+    "PaintCard.say",
+    5
+   ],
+   [
+    "twobyteasr/studio/text_card.py",
+    "TextCard.say",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/shape_diagram.py",
+    "ShapeDiagram.leaveEvent",
+    5
+   ],
+   [
+    "twobyteasr/studio/shape_key_tracks.py",
+    "KeyTracks.leaveEvent",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/bunny_chat.py",
+    "ChoicesWorker.__init__",
+    4
+   ],
+   [
+    "twobyteasr/app/run_diagnosis_dialog.py",
+    "DiagnosisAiWorker.__init__",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/bunny_chat.py",
+    "_words",
+    4
+   ],
+   [
+    "twobyteasr/app/bunny_context.py",
+    "_words",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/completion_todo.py",
+    "CompletionTodoSection.minimumSizeHint",
+    4
+   ],
+   [
+    "twobyteasr/app/completion_widgets.py",
+    "CompletionContent.minimumSizeHint",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/home_ai_widgets.py",
+    "HomeAiCard.mousePressEvent",
+    4
+   ],
+   [
+    "twobyteasr/design/ui_widgets.py",
+    "SettingTile.mousePressEvent",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/link_quick_card.py",
+    "_Floating.showEvent",
+    4
+   ],
+   [
+    "twobyteasr/studio/ai_cleanup_dialog.py",
+    "AiCleanupDialog.showEvent",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/app/link_subtitle_preview.py",
+    "CaptionTable.replace",
+    4
+   ],
+   [
+    "twobyteasr/app/project_stage_summary.py",
+    "_ReceiptsModel.replace",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/exports/export_success.py",
+    "ElidedLabel.setText",
+    4
+   ],
+   [
+    "twobyteasr/studio/studio_source_monitor.py",
+    "ElidedLabel.set_full_text",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/local_models/model_picker_cards.py",
+    "PickerCard.mousePressEvent",
+    4
+   ],
+   [
+    "twobyteasr/local_models/model_workshop.py",
+    "ModelCard.mousePressEvent",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/playback/paint_sources.py",
+    "unwatch",
+    4
+   ],
+   [
+    "twobyteasr/playback/text_fonts.py",
+    "unwatch",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/projects/studio_runtime_state.py",
+    "SequenceState.timeline_duration_ms",
+    4
+   ],
+   [
+    "twobyteasr/timeline/studio_edit_sequence.py",
+    "EditSequence.timeline_duration_ms",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/recognition/recognition_history.py",
+    "_ElideLabel.changeEvent",
+    4
+   ],
+   [
+    "twobyteasr/studio/text_card_widgets.py",
+    "WordsBox.changeEvent",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/ai_actions.py",
+    "_click",
+    4
+   ],
+   [
+    "twobyteasr/studio/studio_ai_menu.py",
+    "_click",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/asset_vault_grid.py",
+    "VaultGrid.changeEvent",
+    4
+   ],
+   [
+    "twobyteasr/studio/asset_vault_ui.py",
+    "VaultPanel.changeEvent",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/asset_vault_ui.py",
+    "VaultInsert.redo",
+    4
+   ],
+   [
+    "twobyteasr/studio/studio_media_drop.py",
+    "LibraryDropCommand.redo",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/asset_vault_ui.py",
+    "VaultInsert.undo",
+    4
+   ],
+   [
+    "twobyteasr/studio/studio_media_drop.py",
+    "LibraryDropCommand.undo",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/dubbing_ui.py",
+    "_Job.__init__",
+    4
+   ],
+   [
+    "twobyteasr/studio/onscreen_text_ui.py",
+    "_Job.__init__",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/dubbing_ui.py",
+    "DubbingDialog._cancel",
+    4
+   ],
+   [
+    "twobyteasr/studio/onscreen_text_ui.py",
+    "OnscreenTextDialog._cancel",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/highlight_summary_ui.py",
+    "HighlightSummaryDialog.closeEvent",
+    4
+   ],
+   [
+    "twobyteasr/studio/knowledge_extract_ui.py",
+    "KnowledgeExtractionDialog.closeEvent",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/keyframe_panel_page.py",
+    "KeyframePanel.canvas_size",
+    4
+   ],
+   [
+    "twobyteasr/studio/video_property_keys.py",
+    "PixelPosition.canvas",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/mask_draft_kit.py",
+    "Btn.set_kind",
+    4
+   ],
+   [
+    "twobyteasr/studio/puppet_stage_widgets.py",
+    "Portrait.set_kind",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/puppet_canvas.py",
+    "PuppetCanvasEditor._space",
+    4
+   ],
+   [
+    "twobyteasr/studio/puppet_canvas_face.py",
+    "FaceHandles._space",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/puppet_rig_card.py",
+    "GroupName.show_words",
+    4
+   ],
+   [
+    "twobyteasr/studio/puppet_stage_widgets.py",
+    "HeadName.show_words",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/shape_card_parts.py",
+    "ColourBand.set_colour",
+    4
+   ],
+   [
+    "twobyteasr/studio/shape_card_widgets.py",
+    "SwatchButton.set_colour",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/shape_card_widgets.py",
+    "_alpha",
+    4
+   ],
+   [
+    "twobyteasr/studio/shape_preset_widgets.py",
+    "_alpha",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/studio_task_panel.py",
+    "TaskTable.leaveEvent",
+    4
+   ],
+   [
+    "twobyteasr/studio/usage_dialog.py",
+    "UsageTable.leaveEvent",
+    4
+   ]
+  ],
+  [
+   [
+    "twobyteasr/studio/timeline_puppet_acts.py",
+    "_clear",
+    4
+   ],
+   [
+    "twobyteasr/studio/timeline_puppet_rows.py",
+    "_clear",
+    5
+   ]
+  ],
+  [
+   [
+    "twobyteasr/timeline/content_paint.py",
+    "_choice",
+    4
+   ],
+   [
+    "twobyteasr/timeline/content_shapes.py",
+    "_choice",
+    4
+   ]
+  ]
+ ],
+ "same_name": [
+  [
+   "_theme",
+   45,
+   9
+  ],
+  [
+   "main",
+   42,
+   42
+  ],
+  [
+   "install",
+   34,
+   34
+  ],
+  [
+   "_number",
+   26,
+   26
+  ],
+  [
+   "_clock",
+   24,
+   24
+  ],
+  [
+   "enabled",
+   22,
+   22
+  ],
+  [
+   "load",
+   21,
+   21
+  ],
+  [
+   "_rows",
+   19,
+   18
+  ],
+  [
+   "clock",
+   18,
+   18
+  ],
+  [
+   "prepare",
+   17,
+   17
+  ],
+  [
+   "_key",
+   17,
+   16
+  ],
+  [
+   "digest",
+   17,
+   15
+  ],
+  [
+   "_read",
+   16,
+   16
+  ],
+  [
+   "_text",
+   16,
+   13
+  ],
+  [
+   "remember",
+   14,
+   14
+  ],
+  [
+   "start",
+   14,
+   14
+  ],
+  [
+   "_digest",
+   13,
+   13
+  ],
+  [
+   "_write",
+   13,
+   13
+  ],
+  [
+   "_plain",
+   13,
+   13
+  ],
+  [
+   "_font",
+   13,
+   12
+  ],
+  [
+   "_atomic_write",
+   12,
+   7
+  ],
+  [
+   "save",
+   12,
+   12
+  ],
+  [
+   "_color",
+   12,
+   11
+  ],
+  [
+   "_icon",
+   12,
+   12
+  ],
+  [
+   "compose",
+   12,
+   12
+  ],
+  [
+   "paint",
+   12,
+   12
+  ],
+  [
+   "tools",
+   11,
+   11
+  ],
+  [
+   "_words",
+   11,
+   10
+  ],
+  [
+   "status",
+   11,
+   11
+  ],
+  [
+   "_settings",
+   11,
+   9
+  ],
+  [
+   "_label",
+   11,
+   11
+  ],
+  [
+   "_clear",
+   11,
+   8
+  ],
+  [
+   "measure",
+   11,
+   11
+  ],
+  [
+   "capability_text",
+   11,
+   11
+  ],
+  [
+   "clean",
+   11,
+   11
+  ],
+  [
+   "read",
+   10,
+   10
+  ],
+  [
+   "_save",
+   10,
+   9
+  ],
+  [
+   "_check",
+   10,
+   10
+  ],
+  [
+   "place",
+   10,
+   10
+  ],
+  [
+   "_load",
+   10,
+   10
+  ],
+  [
+   "_identity",
+   10,
+   10
+  ],
+  [
+   "_tokens",
+   10,
+   10
+  ],
+  [
+   "available",
+   10,
+   10
+  ],
+  [
+   "_emit",
+   9,
+   9
+  ],
+  [
+   "_short",
+   9,
+   9
+  ],
+  [
+   "_numbers",
+   9,
+   9
+  ],
+  [
+   "show",
+   9,
+   9
+  ],
+  [
+   "describe",
+   9,
+   9
+  ],
+  [
+   "remove",
+   9,
+   9
+  ],
+  [
+   "_remember",
+   9,
+   9
+  ],
+  [
+   "_button",
+   9,
+   9
+  ],
+  [
+   "_path",
+   9,
+   9
+  ],
+  [
+   "_run",
+   9,
+   9
+  ],
+  [
+   "runtime_python",
+   9,
+   9
+  ],
+  [
+   "run",
+   8,
+   8
+  ],
+  [
+   "_picture",
+   8,
+   8
+  ],
+  [
+   "resolve",
+   8,
+   8
+  ],
+  [
+   "_shown",
+   8,
+   8
+  ],
+  [
+   "_record",
+   8,
+   8
+  ],
+  [
+   "capture",
+   8,
+   8
+  ],
+  [
+   "snapshot",
+   8,
+   8
+  ],
+  [
+   "_snapshot",
+   8,
+   8
+  ],
+  [
+   "draw",
+   8,
+   8
+  ],
+  [
+   "_seconds",
+   8,
+   6
+  ],
+  [
+   "_clean",
+   7,
+   7
+  ],
+  [
+   "_inside",
+   7,
+   7
+  ],
+  [
+   "_smooth",
+   7,
+   7
+  ],
+  [
+   "_mix",
+   7,
+   7
+  ],
+  [
+   "search",
+   7,
+   7
+  ],
+  [
+   "_get",
+   7,
+   6
+  ],
+  [
+   "_place",
+   7,
+   7
+  ],
+  [
+   "_px",
+   7,
+   5
+  ],
+  [
+   "restore",
+   7,
+   7
+  ],
+  [
+   "_repolish",
+   7,
+   4
+  ],
+  [
+   "normalize",
+   7,
+   7
+  ],
+  [
+   "_store",
+   7,
+   6
+  ],
+  [
+   "_runs",
+   7,
+   7
+  ],
+  [
+   "normalized",
+   7,
+   7
+  ],
+  [
+   "_time",
+   7,
+   7
+  ],
+  [
+   "_distance",
+   7,
+   7
+  ],
+  [
+   "_rgba",
+   6,
+   5
+  ],
+  [
+   "_size",
+   6,
+   6
+  ],
+  [
+   "_ease",
+   6,
+   5
+  ],
+  [
+   "_search",
+   6,
+   6
+  ],
+  [
+   "_open",
+   6,
+   6
+  ],
+  [
+   "classify",
+   6,
+   6
+  ],
+  [
+   "watch",
+   6,
+   5
+  ],
+  [
+   "refusal",
+   6,
+   6
+  ],
+  [
+   "_overlap",
+   6,
+   6
+  ],
+  [
+   "file_identity",
+   6,
+   6
+  ],
+  [
+   "_colour",
+   6,
+   6
+  ],
+  [
+   "_lines",
+   6,
+   6
+  ],
+  [
+   "kind_of",
+   6,
+   6
+  ],
+  [
+   "split",
+   6,
+   6
+  ],
+  [
+   "active",
+   6,
+   6
+  ],
+  [
+   "_rgb",
+   6,
+   6
+  ],
+  [
+   "_bounds",
+   6,
+   6
+  ],
+  [
+   "number",
+   6,
+   6
+  ],
+  [
+   "_call",
+   6,
+   6
+  ],
+  [
+   "write",
+   6,
+   6
+  ],
+  [
+   "_outline",
+   6,
+   6
+  ],
+  [
+   "summary",
+   6,
+   6
+  ],
+  [
+   "attempt",
+   6,
+   6
+  ],
+  [
+   "_overlaps",
+   6,
+   6
+  ],
+  [
+   "_render",
+   6,
+   6
+  ],
+  [
+   "forget",
+   6,
+   6
+  ],
+  [
+   "words",
+   6,
+   5
+  ],
+  [
+   "_unpack",
+   6,
+   6
+  ],
+  [
+   "candidates",
+   6,
+   6
+  ],
+  [
+   "_whole",
+   6,
+   6
+  ],
+  [
+   "_keys",
+   6,
+   6
+  ],
+  [
+   "_alpha",
+   6,
+   5
+  ],
+  [
+   "encode",
+   5,
+   5
+  ],
+  [
+   "__getattr__",
+   5,
+   5
+  ],
+  [
+   "_visible",
+   5,
+   5
+  ],
+  [
+   "summarize",
+   5,
+   5
+  ],
+  [
+   "_script",
+   5,
+   5
+  ],
+  [
+   "_decode",
+   5,
+   5
+  ],
+  [
+   "_legacy",
+   5,
+   4
+  ],
+  [
+   "preview",
+   5,
+   5
+  ],
+  [
+   "build_messages",
+   5,
+   5
+  ],
+  [
+   "_alive",
+   5,
+   5
+  ],
+  [
+   "_norm",
+   5,
+   5
+  ],
+  [
+   "_document",
+   5,
+   5
+  ],
+  [
+   "refresh",
+   5,
+   5
+  ],
+  [
+   "_title",
+   5,
+   5
+  ],
+  [
+   "_look",
+   5,
+   5
+  ],
+  [
+   "_value",
+   5,
+   5
+  ],
+  [
+   "_find",
+   5,
+   5
+  ],
+  [
+   "_finish",
+   5,
+   5
+  ],
+  [
+   "_scale",
+   5,
+   5
+  ],
+  [
+   "_between",
+   5,
+   5
+  ],
+  [
+   "_same",
+   5,
+   5
+  ],
+  [
+   "rounded",
+   5,
+   5
+  ],
+  [
+   "_joined",
+   5,
+   5
+  ],
+  [
+   "_clamp",
+   5,
+   5
+  ],
+  [
+   "_valid",
+   5,
+   5
+  ],
+  [
+   "_blend",
+   5,
+   5
+  ],
+  [
+   "mix",
+   5,
+   5
+  ],
+  [
+   "configure",
+   5,
+   5
+  ],
+  [
+   "_ink",
+   5,
+   5
+  ],
+  [
+   "render",
+   5,
+   5
+  ],
+  [
+   "canonical",
+   5,
+   4
+  ],
+  [
+   "examples",
+   5,
+   5
+  ],
+  [
+   "_choice",
+   5,
+   4
+  ],
+  [
+   "_line",
+   5,
+   5
+  ],
+  [
+   "signature",
+   5,
+   5
+  ],
+  [
+   "moves",
+   5,
+   5
+  ],
+  [
+   "bind",
+   5,
+   5
+  ],
+  [
+   "_through",
+   5,
+   5
+  ],
+  [
+   "_active_theme",
+   5,
+   4
+  ],
+  [
+   "handles",
+   5,
+   4
+  ],
+  [
+   "_now",
+   5,
+   4
+  ],
+  [
+   "_frames",
+   5,
+   5
+  ],
+  [
+   "_name",
+   5,
+   5
+  ],
+  [
+   "build",
+   5,
+   5
+  ],
+  [
+   "prune",
+   5,
+   5
+  ],
+  [
+   "_item",
+   5,
+   5
+  ],
+  [
+   "apply",
+   5,
+   5
+  ],
+  [
+   "installed",
+   5,
+   5
+  ],
+  [
+   "discover",
+   5,
+   5
+  ],
+  [
+   "_rounded",
+   5,
+   5
+  ],
+  [
+   "counts",
+   5,
+   5
+  ],
+  [
+   "size_text",
+   5,
+   5
+  ],
+  [
+   "_parse",
+   5,
+   5
+  ],
+  [
+   "worker_script",
+   5,
+   5
+  ],
+  [
+   "shared",
+   5,
+   5
+  ],
+  [
+   "of",
+   5,
+   5
+  ],
+  [
+   "_work",
+   5,
+   5
+  ],
+  [
+   "_content",
+   5,
+   5
+  ],
+  [
+   "transcribe",
+   5,
+   5
+  ],
+  [
+   "_cut",
+   5,
+   5
+  ],
+  [
+   "add_menu",
+   5,
+   5
+  ],
+  [
+   "key_times",
+   5,
+   5
+  ],
+  [
+   "serve",
+   4,
+   4
+  ],
+  [
+   "record",
+   4,
+   4
+  ],
+  [
+   "clear",
+   4,
+   4
+  ],
+  [
+   "_index",
+   4,
+   4
+  ],
+  [
+   "_say",
+   4,
+   4
+  ],
+  [
+   "shown",
+   4,
+   4
+  ],
+  [
+   "_encode",
+   4,
+   4
+  ],
+  [
+   "_apply",
+   4,
+   4
+  ],
+  [
+   "_restore",
+   4,
+   4
+  ],
+  [
+   "dispatch",
+   4,
+   4
+  ],
+  [
+   "spoken",
+   4,
+   4
+  ],
+  [
+   "system_prompt",
+   4,
+   4
+  ],
+  [
+   "_unique",
+   4,
+   4
+  ],
+  [
+   "take",
+   4,
+   4
+  ],
+  [
+   "_page",
+   4,
+   4
+  ],
+  [
+   "_fit",
+   4,
+   4
+  ],
+  [
+   "_face",
+   4,
+   4
+  ],
+  [
+   "checked",
+   4,
+   4
+  ],
+  [
+   "_spans",
+   4,
+   4
+  ],
+  [
+   "_language",
+   4,
+   4
+  ],
+  [
+   "_catalog",
+   4,
+   4
+  ],
+  [
+   "_scaled",
+   4,
+   4
+  ],
+  [
+   "_stored",
+   4,
+   4
+  ],
+  [
+   "_review",
+   4,
+   4
+  ],
+  [
+   "entries",
+   4,
+   4
+  ],
+  [
+   "_kind",
+   4,
+   4
+  ],
+  [
+   "_set",
+   4,
+   4
+  ],
+  [
+   "_names",
+   4,
+   4
+  ],
+  [
+   "_clips",
+   4,
+   4
+  ],
+  [
+   "_motion",
+   4,
+   4
+  ],
+  [
+   "folder",
+   4,
+   4
+  ],
+  [
+   "usable",
+   4,
+   4
+  ],
+  [
+   "palette",
+   4,
+   4
+  ],
+  [
+   "mark",
+   4,
+   4
+  ],
+  [
+   "_cache_path",
+   4,
+   4
+  ],
+  [
+   "revision",
+   4,
+   4
+  ],
+  [
+   "notes",
+   4,
+   4
+  ],
+  [
+   "_direction",
+   4,
+   4
+  ],
+  [
+   "_layer",
+   4,
+   4
+  ],
+  [
+   "_shape",
+   4,
+   4
+  ],
+  [
+   "card",
+   4,
+   4
+  ],
+  [
+   "current",
+   4,
+   4
+  ],
+  [
+   "settle",
+   4,
+   4
+  ],
+  [
+   "_colors",
+   4,
+   4
+  ],
+  [
+   "_view",
+   4,
+   4
+  ],
+  [
+   "plan",
+   4,
+   4
+  ],
+  [
+   "placement",
+   4,
+   4
+  ],
+  [
+   "compact",
+   4,
+   4
+  ],
+  [
+   "_raster",
+   4,
+   4
+  ],
+  [
+   "collect",
+   4,
+   4
+  ],
+  [
+   "frame",
+   4,
+   4
+  ],
+  [
+   "_capture",
+   4,
+   4
+  ],
+  [
+   "_mapping",
+   4,
+   4
+  ],
+  [
+   "_fetch",
+   4,
+   4
+  ],
+  [
+   "release",
+   4,
+   4
+  ],
+  [
+   "_transform",
+   4,
+   4
+  ],
+  [
+   "_pixels",
+   4,
+   4
+  ],
+  [
+   "_push",
+   4,
+   4
+  ],
+  [
+   "_round",
+   4,
+   4
+  ],
+  [
+   "_cached",
+   4,
+   4
+  ],
+  [
+   "measured",
+   4,
+   4
+  ],
+  [
+   "_glyph",
+   4,
+   4
+  ],
+  [
+   "eligible",
+   4,
+   4
+  ],
+  [
+   "_stamp",
+   4,
+   4
+  ],
+  [
+   "_rate",
+   4,
+   4
+  ],
+  [
+   "_version",
+   4,
+   4
+  ],
+  [
+   "_row",
+   4,
+   4
+  ],
+  [
+   "probe",
+   4,
+   4
+  ],
+  [
+   "arguments",
+   4,
+   4
+  ],
+  [
+   "_records",
+   4,
+   4
+  ],
+  [
+   "_table",
+   4,
+   4
+  ],
+  [
+   "identity",
+   4,
+   4
+  ],
+  [
+   "evaluate",
+   4,
+   4
+  ],
+  [
+   "_items",
+   4,
+   4
+  ],
+  [
+   "content",
+   4,
+   4
+  ],
+  [
+   "_ms",
+   4,
+   4
+  ],
+  [
+   "still",
+   4,
+   4
+  ],
+  [
+   "_caption",
+   4,
+   4
+  ],
+  [
+   "_drawn",
+   4,
+   4
+  ],
+  [
+   "later",
+   4,
+   4
+  ],
+  [
+   "_moment",
+   4,
+   4
+  ],
+  [
+   "cache_key",
+   4,
+   4
+  ],
+  [
+   "_crop",
+   4,
+   4
+  ],
+  [
+   "missing",
+   4,
+   4
+  ],
+  [
+   "_named",
+   4,
+   4
+  ],
+  [
+   "fingerprint",
+   4,
+   4
+  ],
+  [
+   "_span",
+   4,
+   4
+  ],
+  [
+   "point",
+   4,
+   4
+  ],
+  [
+   "snap",
+   4,
+   4
+  ],
+  [
+   "paint_ring",
+   4,
+   4
+  ],
+  [
+   "_points",
+   4,
+   4
+  ],
+  [
+   "build_menu",
+   4,
+   4
+  ],
+  [
+   "display_length",
+   4,
+   4
+  ],
+  [
+   "frame_at",
+   4,
+   4
+  ]
+ ]
+}
