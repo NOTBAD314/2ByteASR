@@ -33,6 +33,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - name: Unit tests (no GPU)
+        if: ${{ !cancelled() }}
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
@@ -40,6 +41,7 @@ jobs:
           $env:DASHSCOPE_API_KEY = "sk-ci-dummy"
           python -m pytest -q tests
       - name: Release hygiene (offline)
+        if: ${{ !cancelled() }}
         run: |
           $env:PYTHONUTF8 = "1"
           python scripts/check_release_hygiene.py
