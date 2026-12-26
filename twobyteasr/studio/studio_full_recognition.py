@@ -77,12 +77,12 @@ def _fit_sequence(result, target):
         if cue.end_ms - cue.start_ms != old.end_ms - old.start_ms:
             # A cut may cross a word. Do not stretch the text or retain stale
             # timestamps as measured evidence for a different interval.
-            from ..timeline.studio_caption_timeline import CLOCK
+            from ..timeline.studio_caption_timeline import CLIP_EDIT, CLOCK, SPLICED
             receipt = instances[key]
             receipt.pop(CLOCK, None)
+            receipt[SPLICED] = True     # opening the project must not put them back on one clock either
             receipt.update(words=[], word_base_words=[], word_base_interval=[cue.start_ms, cue.end_ms],
-                           word_alignment="clip_edit_requires_review", word_base_alignment="clip_edit_requires_review",
-                           needs_review="clip_edit_requires_review")
+                           word_alignment=CLIP_EDIT, word_base_alignment=CLIP_EDIT, needs_review=CLIP_EDIT)
     fitted.cues = mapped
     fitted.studio_state["caption_timeline"]["instances"] = {c.id: instances[c.id] for c in mapped}
     return fitted, True

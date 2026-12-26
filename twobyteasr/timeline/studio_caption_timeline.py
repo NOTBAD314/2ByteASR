@@ -16,6 +16,14 @@ DISABLED_KEY = 'caption_ripple_disabled_speakers'
 # Receipt field: project time minus the clock of the caption's evidence rows.
 # Kept through moves, ripples, splits and merges; absent when unknown.
 CLOCK = 'evidence_clock_offset_ms'
+# Receipt field, True once a deletion went through this caption's sound while its
+# text was kept whole. One clock no longer fits every evidence token: without CLOCK
+# the caption has sound from both sides of the cut, with CLOCK only what lies inside
+# the caption is left.
+SPLICED = 'evidence_clock_spliced'
+NO_WHOLE_WORD = 'no_complete_surviving_token'
+CLIP_EDIT = 'clip_edit_requires_review'     # a recognition result fitted to a timeline cut meanwhile
+CUT_REVIEW = 'ripple_boundary_requires_manual_text_review:'
 
 
 class CaptionReceiptSplice:
@@ -128,6 +136,39 @@ def _word_clock(project, words, cache):
     return offset if count >= 2 and (not rest or rest[0][1] * 2 < count) else None
 
 
+def cut_through(receipt):
+    """Whether a deletion went through this caption's sound (see ``SPLICED``).
+
+    Builds before 2026-12-26 wrote only the review note and the reason."""
+    return bool(receipt.get(SPLICED) or receipt.get('word_alignment') in (NO_WHOLE_WORD, CLIP_EDIT)
+                or str(receipt.get('needs_review') or '').startswith(CUT_REVIEW))
+
+
+def _forget_one_clock_words(project, cue, receipt):
+    """Drop word times an earlier build laid whole over a caption that was cut through.
+
+    It moved every token by one offset, although not all of them had moved, or
+    not whole. A clock the caption kept from before the cut stays, so its words can be
+    recovered inside the caption; one borrowed from a neighbour goes too. Words
+    measured since then no longer match the evidence that way and are left alone."""
+    from ..recognition.cue_word_alignment import evidence_tokens, normalized_content
+    words, clock = receipt.get('words'), receipt.get(CLOCK)
+    if SPLICED in receipt or not words or clock is None:
+        return
+    borrowed = (receipt.get('word_recovery') or {}).get('previous_alignment') in (NO_WHOLE_WORD, CLIP_EDIT)
+    if not borrowed and receipt.get('needs_review') != CUT_REVIEW + NO_WHOLE_WORD:
+        return
+    records, _pending, _derived = evidence_tokens(project, receipt.get('evidence_refs') or cue.evidence_refs)
+    onsets = {(start + int(clock), text) for start, _end, text, _ref in records}
+    if any((word['start_ms'], normalized_content(word['text'])) not in onsets for word in words):
+        return
+    if borrowed:
+        receipt.pop(CLOCK)
+        receipt.pop('word_recovery')
+    receipt.update(words=[], word_base_words=[], word_alignment=NO_WHOLE_WORD, word_base_alignment=NO_WHOLE_WORD)
+    receipt[SPLICED] = True
+
+
 def recover_caption_words(project, *, allow_realign=True):
     """Re-derive missing caption words from the project's saved evidence.
 
@@ -137,7 +178,9 @@ def recover_caption_words(project, *, allow_realign=True):
     in the project. Each caption is re-aligned on a clock taken from its own
     receipt, else from the nearest captions whose words map back to evidence,
     else zero; a clock counts only when the text aligns on the caption itself.
-    Recovered receipts say so in ``word_recovery``. Returns the count.
+    A caption that was cut through and has no clock of its own stays without
+    words: its sound comes from both sides of the cut, a borrowed clock is wrong
+    on one of them. Recovered receipts say so in ``word_recovery``. Returns the count.
     """
     if project is None or not independent_captions(project) or KEY not in project.studio_state:
         return 0
@@ -152,11 +195,13 @@ def recover_caption_words(project, *, allow_realign=True):
         receipt = receipts.get(cue.id)
         if not receipt:
             continue
+        _forget_one_clock_words(project, cue, receipt)
         if not allow_realign and receipt.get('text', cue.text) != cue.text:
             continue  # Loading must keep an edited caption on sentence time.
         words, _reason = cue_words(project, cue, allow_realign=allow_realign)
         if not words:
-            missing.append(cue)
+            if CLOCK in receipt or not cut_through(receipt):
+                missing.append(cue)
         elif CLOCK in receipt:
             clocks.append((cue.start_ms, cue.speaker_id, int(receipt[CLOCK])))
         else:
@@ -182,6 +227,8 @@ def recover_caption_words(project, *, allow_realign=True):
         receipt.update(text=cue.text, words=rows, word_alignment=reason,
                        word_base_interval=[cue.start_ms, cue.end_ms], word_base_words=copy.deepcopy(rows),
                        word_base_alignment=reason, word_clock_offset_ms=0)
+        if cut_through(receipt):
+            receipt[SPLICED] = True
         receipt[CLOCK] = offset
         receipt['word_recovery'] = {'source': 'project_asr_evidence', 'clock_offset_ms': offset,
                                     'previous_alignment': previous}
@@ -362,6 +409,8 @@ def caption_replacement_receipts(project, removed, inserted):
             receipt[CLOCK]=next(iter(clocks))
         else:
             receipt.pop(CLOCK,None)
+        if len(clocks-{None})>1 or any(cut_through(receipts.get(c.id,{})) for c in removed):
+            receipt[SPLICED]=True  # sound from both sides of a cut: no neighbour's clock fits it
         # A split keeps the measured basis of its parent words, including
         # whole replaced spans; it never re-allocates them.
         # Downloaded word onsets keep that basis (the weaker one when mixed).
@@ -411,6 +460,59 @@ def ripple_caption_range(project, start, end, *, locked=(), shared_cues=False, r
     return _ripple_rows(project, start, end, locked=locked, shared_cues=shared_cues, rigid_shifts=rigid_shifts)
 
 
+def _heard_after_cut(words, start, end, interval, reason):
+    """Words of a caption none of whose tokens a deletion left whole, on the sound that is left.
+
+    Each side keeps its own clock: sound before the deletion stays, sound after it
+    moves back. A word whose sound is gone entirely shares the span of both
+    neighbours, as unheard text always does. Returns ``(words, reason)``; no words
+    when less than ``MIN_VERBATIM_SHARE`` of the text can still be heard.
+    """
+    from ..recognition.cue_word_alignment import DOWNLOADED_WORD_ONSETS, MIN_VERBATIM_SHARE, normalized_content
+    kept = [_closed(word, start, end, interval) for word in words]
+    size = [len(normalized_content(word['text'])) for word in words]
+    heard = sum(n for n, word in zip(size, kept) if word)
+    if not heard or heard < MIN_VERBATIM_SHARE * sum(size):
+        return [], NO_WHOLE_WORD
+    groups, joined = [], False
+    for original, word in zip(words, kept):
+        if groups and (joined or not word):
+            groups[-1].append((original, word))
+        else:
+            groups.append([(original, word)])
+        joined = not word
+    rows = []
+    for group in groups:
+        sounding = [word for _original, word in group if word]
+        rows.append(dict(sounding[0], text=''.join(original['text'] for original, _word in group),
+                         char_start=group[0][0]['char_start'], char_end=group[-1][0]['char_end'],
+                         end_ms=max(word['end_ms'] for word in sounding)))
+    if len(rows) < len(words) and reason != DOWNLOADED_WORD_ONSETS:
+        reason = 'derived_term_source_span'
+    return rows, reason
+
+
+def _closed(word, start, end, interval):
+    """``word`` after ``[start, end)`` was removed, inside ``interval``; None when nothing of it is left."""
+    a, b = (time if time <= start else max(start, time - (end - start))
+            for time in (word['start_ms'], word['end_ms']))
+    a, b = max(a, interval[0]), min(b, interval[1])
+    return dict(word, start_ms=a, end_ms=b) if b > a else None
+
+
+def _cut_term_override(project, cue, words, start, end):
+    """A word override outranks the receipt, so it takes the same cut (see ``_shift_term_override``)."""
+    override = project.studio_state.get('term_word_overrides', {}).get(cue.id)
+    if not override or not override.get('words'):
+        return
+    if words and override.get('text') == cue.text:
+        override['words'] = [dict(text=cue.text[w['char_start']:w['char_end']], start_ms=w['start_ms'],
+                                  end_ms=w['end_ms']) for w in words]
+    else:
+        kept = (_closed(word, start, end, (cue.start_ms, cue.end_ms)) for word in override['words'])
+        override['words'] = [word for word in kept if word]
+
+
 def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shifts=None):
     ensure_independent_captions(project)
     delta = end-start
@@ -457,23 +559,29 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
                 _remember(project, item, cue, adjusted, reason,
                           'word_crosses_deleted_boundary' if removed_boundary_words else None,
                           clock_delta=offset)
+                _shift_term_override(project, item.id, offset)
                 output.append(item); kept += 1
             if kept:
                 continue
-            # No complete token survives, but surviving speech time is still
-            # retained once with an explicit review receipt.
-            reason = 'no_complete_surviving_token'
+            # No complete token survives. The surviving speech time keeps the
+            # whole text once, for a person to check, and each word keeps what is
+            # left of its sound on its own side of the deletion.
         item = copy.deepcopy(cue)
         item.start_ms = a if a < start else start
         item.end_ms = b-delta if b > end else start
         if item.end_ms > item.start_ms:
-            _remember(project, item, cue, [], reason,
-                      'ripple_boundary_requires_manual_text_review:' + reason)
+            note = NO_WHOLE_WORD if words else reason
+            if words:
+                words, reason = _heard_after_cut(words, start, end, (item.start_ms, item.end_ms), reason)
+            _cut_term_override(project, item, words, start, end)
+            _remember(project, item, cue, words, reason, CUT_REVIEW + note)
+            receipt = project.studio_state[KEY]['instances'][item.id]
+            receipt[SPLICED] = True
             if a < start and b > end:
                 # Text spans both sides of the deleted range: no single clock.
-                project.studio_state[KEY]['instances'][item.id].pop(CLOCK, None)
-            elif a >= start and CLOCK in project.studio_state[KEY]['instances'][item.id]:
-                project.studio_state[KEY]['instances'][item.id][CLOCK] -= delta
+                receipt.pop(CLOCK, None)
+            elif a >= start and CLOCK in receipt:
+                receipt[CLOCK] -= delta
             output.append(item)
     project.cues = sorted(output, key=lambda c: (c.start_ms, c.end_ms, c.id))
     return skipped
