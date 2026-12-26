@@ -128,6 +128,21 @@ jobs:
           $env:PATH += ";$PWD/tools/vulkan-loader"
           tools/mpv/mpv.com --version
           if ($LASTEXITCODE -ne 0) { throw "mpv does not start" }
+      # Windows Server, and so the runner, starts with window animations off; Windows 10 and 11 have them on.
+      # With them off the app shows its reduced-motion version, and the tests of the moving one fail.
+      - name: Turn on window animations, as on a desktop Windows
+        run: |
+          Add-Type -Namespace Win32 -Name User -MemberDefinition @'
+          [DllImport("user32.dll", SetLastError = true)]
+          public static extern bool SystemParametersInfoW(uint action, uint param, IntPtr value, uint flags);
+          [DllImport("user32.dll", SetLastError = true)]
+          public static extern bool SystemParametersInfoW(uint action, uint param, out int value, uint flags);
+          '@
+          # SPI_SETCLIENTAREAANIMATION, kept for the processes of the next steps; then SPI_GETCLIENTAREAANIMATION.
+          $set = [Win32.User]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 3)
+          $on = 0
+          $read = [Win32.User]::SystemParametersInfoW(0x1042, 0, [ref]$on, 0)
+          if (-not ($set -and $read -and $on)) { throw "Window animations are still off" }
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           name: native-engine
