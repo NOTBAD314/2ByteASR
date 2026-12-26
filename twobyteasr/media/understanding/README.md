@@ -3,7 +3,7 @@
 輸入字幕，輸出一份帶證據的內容結構：章節、事件、目標、話題、回合，以及它們之間的長距離關係。
 它是中間層：不改工程、不剪輯、不播放、沒有介面，也不 import `studio/` 或 `app/`。精華、粗剪、章節條和搜尋各自讀它的結果。
 
-原型狀態：全部可以執行和測試，但還沒有接到任何介面。
+原型狀態：全部可以執行和測試。已接上的介面只有章節嚮導第一步的「本机分析」（`studio/chapter_content.py`），用預設的 `lexical` 策略。
 
 ## 先看哪裡
 
@@ -148,18 +148,19 @@
 
 ## 跨模組整合建議
 
-以下都還沒有接上。左邊的模組不需要認識這裡的型別，由呼叫端轉接。
+章節條已經接上，其餘還沒有。左邊的模組不需要認識這裡的型別，由呼叫端轉接。
 
 | 對象 | 用什麼 | 怎麼接 |
 | --- | --- | --- |
 | AI 粗剪 `studio/ai_rough_cut.py` | `rough_cut.guard_ranges(result)` | 直接傳給 `compute_rough_cut_ranges(..., protected_ranges=…)`，測試已驗證。`rough_cut_timeline.py` 走另一條路，需要把範圍加進它的 `protected` |
 | AI 粗剪，剪完之後 | `rough_cut.conflicts(result, 剪掉的字幕)` | 列出「留下的成功缺了前面的賭約」這類問題，交給使用者決定 |
 | AI 精華 `studio/studio_highlight_analyzer.py` | `result.events`、`result.arcs`、`dependencies` | 為候選補上「前因在第幾分鐘」；同一個目標的候選放在一起。不要取代它的評分 |
-| 章節條 `studio/chapter_actions.py` | `exports.chapter_bar(result)` | 傳給 `propose_chapters(project, rows)`，測試已驗證 |
+| 章節條 `studio/chapter_content.py` | `exports.chapter_bar(result)`、`key_moments`、`arcs` | **已接上**：章節嚮導預覽，「采用」才寫入；重點清單只負責跳轉。轉接時處理了三件事：繁體字幕的標題整句轉繁體、非中文字幕只用切點不用標題、過長的目標引文縮短 |
+| 章節條的 MCP 工具 `studio/chapter_actions.py` | `exports.chapter_bar(result)` | 傳給 `propose_chapters(project, rows)`，測試已驗證 |
 | 字幕搜尋 | `library.Library.search`、`where_is` | 作為「在所有工程中搜尋」的另一個來源。目前工程內的搜尋不用改 |
 | 素材索引、彈幕、場景偵測 | `Source.signals` | 傳入 `scene_cut`、`danmaku_peak`、`silence`，作為切點和笑點的旁證 |
 
-接介面時的順序建議：先接章節條和導航（只讀），再接粗剪保護，最後才接模型策略，因為它需要一個同意費用的畫面。
+接下來的順序建議：先接粗剪保護，最後才接模型策略，因為它需要一個同意費用的畫面。
 分析要放在背景執行緒；`from_project` 要在持有工程的執行緒上呼叫，回傳的 `Source` 不可變，可以交給背景。
 
 ## 已知限制

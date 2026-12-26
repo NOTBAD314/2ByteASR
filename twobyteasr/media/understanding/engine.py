@@ -21,6 +21,13 @@ from .structure import WELL_READ, Boundary, Reading, Weights, boundaries, covera
 from .titles import Wording
 
 
+# What a result may warn of (``Understanding.warnings``), by name for a caller that acts on one.
+NOT_CHINESE = '多数字幕不是中文：只有停顿和用词参与分段，事件、目标和内容类型不可靠'
+POORLY_READ = '规则只看懂少数字幕的内容：目标、失败和成功多半会漏，内容类型主要靠游戏类型推断；需要这些时请用模型策略'
+NO_TERMS = '没有游戏术语：认不出角色、技能和装备的名称，标题会更笼统'
+NO_SPEAKERS = '字幕没有说话人：不判断多人连麦和谁说了什么'
+
+
 @dataclass
 class Prepared:
     """The analysis up to where chapters start. A strategy may move the cuts and hand it to ``finish``."""
@@ -130,11 +137,11 @@ def _warnings(reading):
     rows, source = [], reading.source
     chinese = sum(1 for cue in source.cues if any('\u4e00' <= char <= '\u9fff' for char in cue.text))
     if chinese < len(source.cues) * .5:
-        rows.append('多数字幕不是中文：只有停顿和用词参与分段，事件、目标和内容类型不可靠')
+        rows.append(NOT_CHINESE)
     if coverage(reading.feats) < WELL_READ and chinese >= len(source.cues) * .5:
-        rows.append('规则只看懂少数字幕的内容：目标、失败和成功多半会漏，内容类型主要靠游戏类型推断；需要这些时请用模型策略')
+        rows.append(POORLY_READ)
     if not source.terms:
-        rows.append('没有游戏术语：认不出角色、技能和装备的名称，标题会更笼统')
+        rows.append(NO_TERMS)
     if not any(cue.speaker for cue in source.cues):
-        rows.append('字幕没有说话人：不判断多人连麦和谁说了什么')
+        rows.append(NO_SPEAKERS)
     return rows
