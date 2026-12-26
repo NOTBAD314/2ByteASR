@@ -2073,9 +2073,29 @@ class StudioCueController:
             cue.id == second_id for cue in project.cues
         ):
             return
-        self.session.undo_stack.push(
-            merge_cues_command(project, [first_id, second_id], self.model_changed)
-        )
+        self.merge_captions([first_id, second_id])
+
+    def _say_locked(self, cues) -> None:
+        from .studio_text_tools import locked_tracks
+        tracks = locked_tracks(self.session.project, getattr(self.page, 'timeline', None))
+        self.page._show_studio_hint(tr('轨道已锁定，请先解锁') if any(cue.speaker_id in tracks for cue in cues)
+                                    else tr('字幕已锁定，请先解锁'))
+
+    def merge_captions(self, cue_ids: list[str]) -> bool:
+        """The one door of every merge on the page; a locked caption or translation stays as it is."""
+        from .studio_text_tools import cue_locked, locked_caption_ids, locked_translations
+        project, timeline = self.session.project, getattr(self.page, 'timeline', None)
+        wanted = set(cue_ids)
+        cues = [cue for cue in project.cues if cue.id in wanted]
+        locks = locked_caption_ids(project, timeline)
+        if locked := [cue for cue in cues if cue_locked(cue, locks)]:
+            self._say_locked(locked)
+            return False
+        if locked_translations(project, cues, timeline):
+            self.page._show_studio_hint(tr('译文轨已锁定，合并会改到译文，请先解锁'))
+            return False
+        self.session.undo_stack.push(merge_cues_command(project, cue_ids, self.model_changed))
+        return True
 
     def merge_with_next(self, cue_id: str) -> None:
         """Merge the given cue with its next neighbour (merge tool entry)."""
@@ -2085,13 +2105,7 @@ class StudioCueController:
         index = next((i for i, cue in enumerate(project.cues) if cue.id == cue_id), -1)
         if index < 0 or index + 1 >= len(project.cues):
             return
-        self.session.undo_stack.push(
-            merge_cues_command(
-                project,
-                [project.cues[index].id, project.cues[index + 1].id],
-                self.model_changed,
-            )
-        )
+        self.merge_captions([project.cues[index].id, project.cues[index + 1].id])
 
     @observed('cue.delete')
     def delete_current(self) -> None:
@@ -2150,13 +2164,24 @@ class StudioCueController:
         project = self.session.project
         if not project or not cue_ids:
             return
+        from .studio_text_tools import cue_locked, locked_caption_ids
+        locks = locked_caption_ids(project, getattr(self.page, 'timeline', None))
+        wanted = set(cue_ids)
+        locked = {cue.id: cue for cue in project.cues if cue.id in wanted and cue_locked(cue, locks)}
+        cue_ids = [cue_id for cue_id in cue_ids if cue_id not in locked]
+        if not cue_ids:
+            self._say_locked(locked.values())
+            return
         try:
             self.session.undo_stack.push(
                 set_cues_timing_offset_command(
                     project, cue_ids, offset_ms, changed=self.changed
                 )
             )
-            self.page._show_studio_hint(tr('已整体偏移 {value0:+d}ms（{value1} 条）', value0=offset_ms, value1=len(cue_ids)))
+            text = tr('已整体偏移 {value0:+d}ms（{value1} 条）', value0=offset_ms, value1=len(cue_ids))
+            if locked:
+                text = f"{text}{tr('；跳过锁定的字幕 {count} 条', count=len(locked))}"
+            self.page._show_studio_hint(text)
         except ValueError as exc:
             self.page._show_studio_hint(str(exc))
 

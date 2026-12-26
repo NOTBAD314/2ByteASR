@@ -269,10 +269,10 @@ def translate_selected(page, *, merge=False, cue_id=None, provider=None, sync: b
         from ..app.settings_lifecycle import activate
         if activate(getattr(page, '_translation_dialog', None)):
             return
-        from ..timeline.studio_commands import merge_cues_command
         ids = page.selected_cue_ids()
         if len(ids) >= 2:
-            page.undo_stack.push(merge_cues_command(page.project, ids, page.cue_controller.model_changed))
+            if not page.cue_controller.merge_captions(ids):
+                return
         else:
             before = tuple((cue.id, cue.text) for cue in page.project.cues)
             page.cue_controller.merge_next()

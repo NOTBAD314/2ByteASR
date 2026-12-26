@@ -458,12 +458,11 @@ def _merge_cues(window, args):
     cues = _cues(page.project)[first - 1:last]
     if len({cue.speaker_id for cue in cues}) > 1:
         raise ToolError('这几条不是同一个说话人，不合')
-    from ..studio.studio_text_tools import cue_locked, locked_caption_ids, locked_tracks
+    from ..studio.studio_text_tools import cue_locked, locked_caption_ids, locked_translations
     locks = locked_caption_ids(page.project, page.timeline)
     if locked := [str(number) for number, cue in enumerate(cues, first) if cue_locked(cue, locks)]:
         raise ToolError(f'第 {"、".join(locked)} 条锁定了，没有合并；要合请小兔纸先解锁字幕或它的轨道')
-    translations = page.project.generation_metadata.get('translations') or {}
-    if 'translation' in locked_tracks(page.project, page.timeline) and any(translations.get(cue.id) for cue in cues):
+    if locked_translations(page.project, cues, page.timeline):
         raise ToolError('译文轨锁定了，合并会改到译文，没有合并；要合请小兔纸先解锁译文轨')
     from ..timeline.studio_commands import merge_cues_command
     before = page.undo_stack.index()
