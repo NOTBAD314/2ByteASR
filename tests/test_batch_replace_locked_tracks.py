@@ -7,6 +7,7 @@ from time import monotonic
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -129,3 +130,25 @@ def test_term_reviews_get_the_same_locks(studio):
     page, _dialog = studio(locked_speakers=["S02"])
     locked = _locked_ids(page)
     assert {cue.id for cue in page.project.cues if cue_locked(cue, locked)} == {"locked_cue", "track_a", "track_b"}
+
+
+def test_with_the_option_off_a_track_lock_leaves_the_list_and_its_ticks(studio):
+    page, dialog = studio()
+    dialog.lock_box.setChecked(False)
+    assert _find(dialog, "迪莫", "迪摩") == set(SPEAKERS)
+    dialog.preview.item(0).setCheckState(Qt.CheckState.Unchecked)
+    _lock(page, "S02")
+    assert not dialog._search_timer.isActive() and _ready(dialog)
+    assert {hit.cue_id for hit in dialog._checked_hits()} == set(SPEAKERS) - {"free"}
+    dialog._do_apply_preview()
+    _await(lambda: page.session.undo_stack.count() == 1)
+    assert {cue.id for cue in page.project.cues if cue.text == "迪莫来了"} == {"free"}
+
+
+def test_a_lock_made_while_the_option_was_off_counts_once_it_is_on_again(studio):
+    page, dialog = studio()
+    dialog.lock_box.setChecked(False)
+    assert _find(dialog, "迪莫", "迪摩") == set(SPEAKERS)
+    _lock(page, "S02")
+    dialog.lock_box.setChecked(True)
+    _await(lambda: _ready(dialog) and {hit.cue_id for hit in dialog._checked_hits()} == {"free"})
