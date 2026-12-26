@@ -55,7 +55,7 @@ fdk、Apple 的數值來自文件，這台機器沒有這兩個編碼器，未�
 | C | `product`，CPU 編碼 | `aligned-*`、`tail-*`、`captions-*`、`gap`、`razor-*` 全部通過；其餘沒有不通過 |
 | D | `product --encoder h264_nvenc`、`hevc_nvenc` | 與 C 的影格逐格相同 |
 | E | `product` 的 EDL 播放 | `aligned-*` 沒有任何錯格 |
-| F | `product --only thousand-cuts` | 影格全對、沒有漂移 |
+| F | `product --only thousand-cuts`（本機 CPU 花 21 分鐘） | 影格全對、沒有漂移 |
 
 每次修改剪輯、時間換算、播放計畫或匯出濾鏡後，至少跑 C 的 `aligned-*` 與 `offsets-*`。
 

@@ -7,7 +7,7 @@
 | 範圍 | 只新增 `research/media_timing_lab/`。沒有改動任何正式程式碼 |
 | 驗收結果 | 平台本身 0 錯誤。產品 CPU 匯出 58 個場景：9 通過、30 需要判斷、19 不通過 |
 | 優先閱讀 | 本檔 → [`REPORT.md`](REPORT.md) 的「產品發現」→ [`ACCEPTANCE.md`](ACCEPTANCE.md) → [`README.md`](README.md) → [`MODEL.md`](MODEL.md) |
-| 尚未完成 | 產品的 8 個發現都只有改法，沒有補丁 |
+| 尚未完成 | 發現 1、5、6、7 有試改補丁，不是成品；發現 2、3、4 只有改法 |
 | 需要 Windows／GPU 複驗 | **兩者都要。** 只在 Linux、CPU 上跑過；NVENC 與 GPU 匯出路徑完全沒測 |
 
 ## 先做這件事
@@ -32,7 +32,11 @@ powershell -ExecutionPolicy Bypass -File research\media_timing_lab\windows\repla
 | 6 | 慢速聲音多讀 0.1 秒真實聲音，不要先補靜音 | `exports/audio_export.py:68`、`:83` | `speed` |
 | 7 | 總格數先扣半毫秒再 `ceil` | `exports/export_filtergraph.py:244` | `aligned` |
 
+第 1、3、6、7 項的最小改法在 [`proposals/cpu-export-frame-edges.patch`](proposals/cpu-export-frame-edges.patch)，套用後 58 個場景從 9 個通過變成 46 個。它讓 `speed-0_75` 與 `start-opus-mkv` 各多錯三格，請當成起點，不要直接併入；細節見 `REPORT.md` 的「試改結果」。
+
 第 1、2、7 項是同一件事：全產品只留一個「輸出第 n 格對應哪個來源時間」的函式。分開修很容易又不一致。
+
+另外，一千兩百刀的匯出花了 21 分鐘，聲音的 1,200 路 `amix` 是最慢的一段，見 `REPORT.md` 發現 8。
 
 ## 要先由使用者決定
 
