@@ -105,7 +105,7 @@ class IntegrityGuard:
     def __exit__(self, kind, value, trace):
         after = file_hashes(REPO, self.names)
         changed = [name for name in self.names if after[name] != self.before[name]]
-        self.edited_tests = [name for name in changed if name.startswith(("tests/", "docs/", "scripts/mutation_testing/"))]
+        self.edited_tests = [name for name in changed if name.startswith(("tests/", "docs/", "scripts/mutation_testing/")) or "/tests/" in name]
         self.changed = [name for name in changed if name not in self.edited_tests]
         self.clean = not self.changed
         self.dirty_sandboxes = [str(path) for path, digest in zip(self.sandboxes, self.copies)

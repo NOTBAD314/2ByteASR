@@ -271,27 +271,38 @@ MEANING = {
 
 
 CAUSES = {
-    "environment": "這台電腦缺東西（FFmpeg、字型、Windows 功能、私有素材、網路）",
-    "outdated_fake": "測試的假物件或建構方式跟不上產品，產品改版後就壞了",
-    "wrong_result": "跑得起來，但結果和測試期待的不同：產品或測試有一方過時",
+    "environment": "這台電腦缺東西（FFmpeg、字型、Windows 功能、顯示卡、套件）",
+    "missing_material": "測試要讀的檔案沒有進版本庫，換一台電腦必定失敗",
+    "outdated": "要用的產品模組、屬性或參數已經不在，或假物件少了產品現在會讀的欄位；在任何電腦都會失敗",
+    "wrong_result": "跑得起來，但結果和測試期待的不同：產品或測試有一方過時，或結果和作業系統有關",
     "other": "其他例外，要看訊息",
 }
 _ENVIRONMENT = re.compile(
-    r"FileNotFoundError|No such file|ffmpeg|ffprobe|Unavailable|CREATE_NO_WINDOW|STARTUPINFO|WinDLL|windll|winreg|msvcrt|"
-    r"powershell|No module named|could not import|DirectX|Direct3D|font|字体|ConnectionError|ProxyError|"
-    r"Name or service|HTTPSConnection|Permission denied|libmpv|DLL|node_modules|缺少", re.I)
+    r"FFprobe missing|ffmpeg|ffprobe|filter_complex|CREATE_NO_WINDOW|STARTUPINFO|WinDLL|windll|winreg|msvcrt|DPAPI|"
+    r"powershell|\.exe'|OpenGL|DirectX|Direct3D|D3D|twobyte_gpu|libmpv|ConnectionError|ProxyError|Name or service|"
+    r"HTTPSConnection|Permission denied|缺少|缺失", re.I)
+_PACKAGE = re.compile(r"No module named '(?!twobyteasr|subtitle_core|tests|scripts)")
+_GONE = re.compile(r"(cannot import name '\w+' from|No module named|import error in) '?twobyteasr")
 _OUTDATED = re.compile(
-    r"^(AttributeError: .*(object|module) .*has no attribute|TypeError: .*(unexpected keyword|positional argument|required)|"
-    r"NameError|ImportError: cannot import name|KeyError)")
+    r"^(AttributeError: (?!'NoneType').*has no attribute|TypeError: .*(unexpected keyword|positional argument|required)|NameError)")
+_FILE = re.compile(r"No such file or directory: (?:\w*Path\()?'([^']+)'")
 
 
-def cause_of(message):
-    """一個沒有通過的測試，看訊息判斷是環境、測試過時，還是結果真的不同。只是分類，不當成證明。"""
-    first = (message or "").strip().split("\n", 1)[0]
-    if _ENVIRONMENT.search(message or ""):
+def cause_of(message, repo=None):
+    """一個沒有通過的測試，看訊息判斷是環境、素材、測試過時，還是結果真的不同。只是分類，不當成證明。"""
+    message = message or ""
+    first = message.strip().split("\n", 1)[0]
+    if _GONE.search(message):
+        return "outdated"
+    found = _FILE.search(message)
+    if found:
+        inside = re.sub(r"^.*/sandboxes/copy\d+/", "", found.group(1).replace("\\", "/"))
+        material = inside.startswith(("tests/", "assets/", "docs/", "renderer/", "third_party/", ".agents/", "native/"))
+        return "missing_material" if material and repo and not (repo / inside).exists() and "node_modules" not in inside else "environment"
+    if _ENVIRONMENT.search(message) or _PACKAGE.search(message):
         return "environment"
     if _OUTDATED.search(first):
-        return "outdated_fake"
+        return "outdated"
     if first.startswith(("AssertionError", "assert", "Failed:")):
         return "wrong_result"
     return "other"
@@ -346,7 +357,7 @@ def write(repo, names, files, impact, folder: Path):
             merged.update(counts)
             outcomes.setdefault(test, set()).add(outcome)
             if outcome != "passed":
-                messages[test] = [outcome, message]
+                messages[test] = [outcome, message, "skipped" if outcome == "skipped" else cause_of(message, repo)]
     verdicts, listing = Counter(), defaultdict(list)
     passed = {base_name(test) for test, seen in outcomes.items() if seen == {"passed"}}
     for test, found in static.items():
@@ -364,7 +375,7 @@ def write(repo, names, files, impact, folder: Path):
                                        if found["reads_source"] or found["reads_text"] and found["names_source_file"]),
         "outcomes": dict(Counter("/".join(sorted(seen)) for seen in outcomes.values())),
         "not_passing": messages,
-        "why_not_passing": dict(Counter(outcome + ":" + cause_of(message) for outcome, message in messages.values())),
+        "why_not_passing": dict(Counter(cause for _, _, cause in messages.values())),
     }
     if impact is not None:
         coverage, relation = coverage_rows(repo, impact, products)

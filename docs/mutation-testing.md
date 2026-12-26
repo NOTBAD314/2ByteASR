@@ -35,6 +35,12 @@ python -m scripts.mutation_testing replay <編號>
 2. 看得出來，就寫一個**行為測試**：從使用者的操作開始，檢查存下來的工程、輸出的檔案、畫面上的時間或音量。
 3. 在正常產品上確認新測試通過，再用 `replay <編號> --tests <新測試檔>` 確認它抓得到這個錯誤。`<編號>` 也可以是歷史事故的名稱。
 
+補測試時想知道還漏掉什麼，用 `try`。它把一個產品檔的全部錯誤對上指定的測試，列出沒抓到的，不必先有基準，也不影響已存的紀錄：
+
+```bash
+python -m scripts.mutation_testing try twobyteasr/timeline/studio_selection.py --lines 20-50 --tests tests/test_a_click_takes_the_whole_linked_clip.py
+```
+
 不要用「原始碼裡有這段文字」「某個內部函式被呼叫幾次」來殺死變異。變異只改記憶體裡的程式，不改磁碟，讀原始碼的測試本來就抓不到。也不要為了讓關卡通過而修改既有測試。
 
 ## 結果怎麼分類

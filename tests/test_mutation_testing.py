@@ -438,3 +438,33 @@ def test_help_works_without_the_test_environment():
     done = subprocess.run([sys.executable, "-m", "scripts.mutation_testing", "gate", "--help"], cwd=Path(sandbox.REPO),
                           capture_output=True, env=dict(os.environ, PYTHONUTF8="1"))
     assert done.returncode == 0 and b"--changed" in done.stdout
+
+
+# ---- 沒有通過的測試是哪一種 ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("message, cause", [
+    ("FileNotFoundError: [Errno 2] No such file or directory: '/r/sandboxes/copy1/tests/fixtures/gone.json'", "missing_material"),
+    ("FileNotFoundError: [Errno 2] No such file or directory: 'powershell.exe'", "environment"),
+    ("FileNotFoundError: FFprobe missing: /r/ffprobe.exe", "environment"),
+    ("ModuleNotFoundError: No module named 'torch'", "environment"),
+    ("ModuleNotFoundError: No module named 'twobyteasr.old_name'", "outdated"),
+    ("AttributeError: 'types.SimpleNamespace' object has no attribute 'timeout_policy'", "outdated"),
+    ("TypeError: fake() got an unexpected keyword argument 'refresh'", "outdated"),
+    ("AttributeError: 'NoneType' object has no attribute 'text'", "other"),
+    ("AssertionError: assert 1 == 2", "wrong_result"), ("ValueError: 轨道已锁定", "other")])
+def test_why_a_test_does_not_pass(message, cause):
+    from scripts.mutation_testing import audit
+    assert audit.cause_of(message, sandbox.REPO) == cause
+
+
+def test_try_lists_what_the_given_tests_miss(capsys):
+    from scripts.mutation_testing import cli
+    path = "twobyteasr/timeline/studio_selection.py"
+    lines = (sandbox.REPO / path).read_text("utf-8").splitlines()
+    line = next(number for number, text in enumerate(lines, 1) if text.lstrip().startswith("if media=='subtitle':return selection"))
+    assert cli.main(["try", path, "--lines", f"{line}-{line}", "--workers", "1", "--sandbox", "9",
+                     "--tests", "tests/test_a_click_takes_the_whole_linked_clip.py::test_clips_deleted_meanwhile_are_forgotten"]) == 0
+    shown = capsys.readouterr().out.splitlines()
+    counts = json.loads(shown[-1])
+    assert counts.get("survived", 0) == sum(row.startswith("survived ") for row in shown) > 0

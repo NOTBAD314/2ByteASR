@@ -15,7 +15,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import campaign, model, sandbox, targets
+from . import campaign, model, operators, sandbox, targets
 from .impact import ImpactMap, run_baseline
 from .pool import Pool
 
@@ -65,18 +65,33 @@ def report_guard(guard):
         say("note: tests wrote to tracked files inside the disposable copy:", *guard.dirty_sandboxes)
 
 
+def pytest_lines(box, *options):
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONUTF8="1", PYTHONPATH="")
+    done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *options], cwd=box, env=env, capture_output=True)
+    return done.stdout.decode("utf-8", "replace").splitlines()
+
+
 def expand_tests(names, box):
     """把測試檔展開成一個個測試；已經寫到測試名稱的照舊。"""
     files = [name for name in names if "::" not in name]
     found = [name for name in names if "::" in name]
     if files:
-        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONUTF8="1", PYTHONPATH="")
-        listing = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", *files],
-                                 cwd=box, env=env, capture_output=True).stdout.decode("utf-8", "replace")
-        found += [line.strip() for line in listing.splitlines() if line.startswith("tests/") and "::" in line]
+        found += [line.strip() for line in pytest_lines(box, "--collect-only", *files) if line.startswith("tests/") and "::" in line]
     if not found:
         raise SystemExit("no test found in: " + " ".join(names))
     return found
+
+
+def passing_tests(names, box):
+    """沒有任何變異時，這些測試裡有哪些通過；其餘的不能拿來判斷有沒有抓到錯誤。"""
+    lines = pytest_lines(box, "--tb=no", "-rA", *names)
+    passed = [line[len("PASSED "):] for line in lines if line.startswith("PASSED tests/")]
+    others = [line for line in lines if line.startswith(("FAILED tests/", "ERROR tests/"))]
+    for line in others:
+        say("not used, does not pass here without any change:", line.split(" - ", 1)[0])
+    if not passed:
+        raise SystemExit("none of these tests pass here: " + " ".join(names))
+    return passed
 
 
 # ---- 子命令 -----------------------------------------------------------------
@@ -268,6 +283,38 @@ def cmd_replay(args):
     return 0
 
 
+def cmd_try(args):
+    """一個產品檔的全部變異對上指定的測試。補測試時用：馬上看出這些測試還漏掉什麼；不影響已存的紀錄。"""
+    from . import report
+    context = Context(args)
+    path = args.path.replace("\\", "/")
+    mutants = operators.generate(path, (sandbox.REPO / path).read_bytes())
+    if args.lines:
+        first, last = (int(part) for part in args.lines.split("-"))
+        mutants = [mutant for mutant in mutants if first <= mutant.line <= last]
+    tests = passing_tests(args.tests, sandbox.make_sandbox(args.sandbox, context.names))
+    impact = context.impact()
+    selector = campaign.Selector(impact, args.max_seconds, args.max_tests, args.max_files)
+    selector.choose = lambda _mutant: (list(tests), False, False)
+    selector.stable = {**{name: 5.0 for name in tests}, **selector.stable}
+    target = context.work / f"try{args.sandbox}.sqlite"
+    target.unlink(missing_ok=True)
+    store = campaign.Store(target)
+    store.save_mutants([(mutant, 0.0) for mutant in mutants], {path: campaign.file_digest(path)})
+    pool = context.pool()
+    with context.guard():
+        campaign.execute(store, impact, pool, mutants, "try", selector, lambda *_: None, force=True)
+    judged, counts = report.load_judged(), {}
+    for mutant in sorted(mutants, key=lambda mutant: mutant.line):
+        status = store.result(mutant.ident)["status"]
+        status = "equivalent" if status == "survived" and mutant.ident in judged else status
+        counts[status] = counts.get(status, 0) + 1
+        if status not in ("killed", "equivalent"):
+            say(status, mutant.ident[:8], mutant.label)
+    say(json.dumps(counts))
+    return 0
+
+
 def cmd_judge(args):
     from . import report
     store = Context(args).store()
@@ -371,6 +418,11 @@ def build_parser():
     item.add_argument("idents", nargs="+", metavar="編號或名稱")
     item.add_argument("--show", action="store_true", help="只顯示差異")
     item.add_argument("--tests", action="append", help="改用指定的測試檔或測試；可重複")
+
+    item = add("try", cmd_try, "一個產品檔的全部變異對上指定的測試，列出漏掉的")
+    item.add_argument("path", metavar="產品檔")
+    item.add_argument("--tests", action="append", required=True, help="測試檔或測試；可重複")
+    item.add_argument("--lines", metavar="起-迄", help="只試這幾行")
 
     item = add("judge", cmd_judge, "記下人工判定：這個存活的變異使用者看不出差別")
     item.add_argument("idents", nargs="+", metavar="編號或名稱")

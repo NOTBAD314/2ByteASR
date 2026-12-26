@@ -52,13 +52,14 @@ def run(work, name, extra, jobs, say):
     env = dict(os.environ, TMPDIR=str(copies), CARGO_PROFILE_TEST_OPT_LEVEL="1", CARGO_PROFILE_DEV_OPT_LEVEL="1",
                CARGO_PROFILE_DEV_DEBUG="0", CARGO_PROFILE_TEST_DEBUG="0", CARGO_TERM_COLOR="never")
     env.pop("CARGO_TARGET_DIR", None)
-    before = sandbox.tree_hash(sandbox.REPO, [n for n in sandbox.tracked_files() if n.startswith(ENGINE + "/")])
+    # 執行期間新增或修改測試不影響結果：cargo-mutants 用的是開始時的那份副本。產品原始碼則不該動。
+    tracked = [n for n in sandbox.tracked_files() if n.startswith(ENGINE + "/") and "/src/" in n and "test" not in Path(n).name]
+    before = sandbox.tree_hash(sandbox.REPO, tracked)
     command = ["cargo", "mutants", "--dir", str(source), "--output", str(output), "--jobs", str(jobs), "--no-shuffle",
                "--minimum-test-timeout", "60", "--exclude", "crates/tb-py/**", "--colors", "never", *extra]
     say("+", " ".join(command))
     subprocess.run(command, env=env)
-    after = sandbox.tree_hash(sandbox.REPO, [n for n in sandbox.tracked_files() if n.startswith(ENGINE + "/")])
-    if before != after:
+    if before != sandbox.tree_hash(sandbox.REPO, tracked):
         raise RuntimeError("tracked Rust sources changed while mutants were running")
     rows = read(root)
     say(json.dumps(Counter(row["status"] for row in rows.values()), ensure_ascii=False))
