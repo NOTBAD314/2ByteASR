@@ -87,8 +87,10 @@ target/release/timeline-lab replay runs/night/failures/*.json
 ```
 
 ```bash
-target/release/timeline-lab shorten runs/night/failures/某個反例.json
+target/release/timeline-lab shorten runs/night/failures/某個反例.json --seconds 300
 ```
+
+縮短以重放時最先出現的失敗為準。若失敗取決於核心產生的隨機 ID，重放可能通過，請多試幾次。
 
 對正式核心的永久回歸測試：
 
@@ -118,7 +120,7 @@ python3 regressions/sabotage_saves.py
 
 `--out` 目錄內：`plan.json`（種子與設定）、`batches/NNNNNN.json`（每批的規模、情境、每個序列的種子、步數與指紋、每種操作計數）、`failures/*.json`（初始工程、操作序列、失敗步驟、第一個錯誤欄位、預期與實際），以及同名 `.min.json`（縮減後）。原始序列與縮減序列都會保留。
 
-沒有失敗的序列只存種子與指紋，需要時可完整重建：
+同一種失敗在一次長測裡只存前 3 個完整檔案，並縮短第 1 個；其餘的種子、失敗步驟、錯誤欄位、預期與實際都在批次檔內。任何序列，不論有沒有失敗，都能由種子完整重建：
 
 ```bash
 target/release/timeline-lab rebuild --seed 0x種子 --scale small --scenario ripple --length 150
