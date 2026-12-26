@@ -11,6 +11,14 @@
   "where": "twobyteasr/caption_style/style_field_patch.py:126 style_fields_command [assignment_removed] materialized[cache_key] = (style.id, base_id) -> pass",
   "reason": "只是同一次操作內的暫存，少了它只會重算一次"
  },
+ "4892e541094a27c1": {
+  "where": "twobyteasr/exports/export_scratch.py:41 _remove_owned [guard_disabled] not stat.S_ISDIR(info.st_mode) -> False",
+  "reason": "身分是磁碟與檔案編號，相同就不可能從資料夾變成別的東西"
+ },
+ "11f7c0027d5f3aee": {
+  "where": "twobyteasr/exports/export_scratch.py:42 _remove_owned [return_flipped] False -> True",
+  "reason": "身分是磁碟與檔案編號，相同就不可能從資料夾變成別的東西"
+ },
  "bc52b528d4cc1909": {
   "where": "twobyteasr/glossary/smart_glossary.py:59 <module> [last_item_dropped] CATEGORY_LABELS.items() -> list(CATEGORY_LABELS.items())[:-1]",
   "reason": "少了「其它」的對照時，後面的推測分類同樣得到「其它」"
@@ -26,6 +34,10 @@
  "e84bf8a595311332": {
   "where": "twobyteasr/recognition/task_journal.py:177 TaskJournal.create [dict_field_dropped] \"created_epoch\": time.time(), -> ",
   "reason": "created_epoch 只寫入、沒有任何地方讀取"
+ },
+ "362e1f9b66512e43": {
+  "where": "twobyteasr/storage/storage_reclaim.py:118 remove_leaf [guard_disabled] not safe_path(folder, roots) or dependency(folder) -> False",
+  "reason": "檔案本身已通過同一組檢查才會走到這裡，它的資料夾不會另有結果"
  },
  "20926c15bfa8a0d6": {
   "where": "twobyteasr/studio/studio_translation_edit.py:314 TranslationTextEdit.bind [operand_dropped] self.dirty or self.composing -> ((self.dirty))",
@@ -74,5 +86,9 @@
  "f824bbed441eb5a6": {
   "where": "twobyteasr/timeline/studio_selection.py:36 expand_linked_selection [filter_removed] owner not in selection.video_ids -> True",
   "reason": "先全部移除、下一行再把主人仍被選取的加回來，結果集合相同"
+ },
+ "0930332d3fe2fed5": {
+  "where": "twobyteasr/timeline/studio_timing.py:346 word_safe_position [start_end_swapped] end -> start",
+  "reason": "結尾的空白從開頭或結尾算起，去掉空白後都一樣是空的"
  }
 }
