@@ -80,7 +80,7 @@ class CooperativeFind:
         if self._search_pending:self._slice_timer.start()
 
     def _search_steps(self,project,query,action):
-        from .studio_find_replace import TextReplaceBinding, _locked_ids, _preview_colors
+        from .studio_find_replace import TextReplaceBinding, _locked_ids, _locked_tracks, _preview_colors
         work=self._search_work
         generation=self._search_generation
         mode=self.text_targets.mode_value()
@@ -112,6 +112,8 @@ class CooperativeFind:
             entries=scope_entries(self._page,self._current_scope(),entries=snapshot.entries)
             lookup=snapshot.lookup
             locked=set(_locked_ids(self._page)) | {c.id for c in read_records_only(project) if getattr(c,'locked',False)} if self.lock_box.isChecked() else set()
+            if self.lock_box.isChecked() and 'translation' in _locked_tracks(self._page):
+                entries=[entry for entry in entries if entry.target.layer!='translation']
             try:pattern=_compile_needle(query[0],case_sensitive=query[3],whole_word=query[4],regex=query[5])
             except Exception:pattern=None
         yield
