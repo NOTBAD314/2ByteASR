@@ -1,0 +1,724 @@
+{
+ "schema": "mtlab.dataset/1",
+ "made_with": "ffmpeg version 9.0.1 Copyright (c) 2000-2026 the FFmpeg developers",
+ "scenes": [
+  {
+   "id": "aligned-23_976",
+   "group": "boundary",
+   "title": "23.976 fps：切點正好在影格邊緣，專案以毫秒儲存",
+   "question": "毫秒取整後，會不會露出已刪除的一格？",
+   "clips": 24,
+   "fps": "24000/1001",
+   "frames": 116,
+   "sources": [
+    "src-23_976"
+   ]
+  },
+  {
+   "id": "aligned-24",
+   "group": "boundary",
+   "title": "24 fps：切點正好在影格邊緣，專案以毫秒儲存",
+   "question": "毫秒取整後，會不會露出已刪除的一格？",
+   "clips": 24,
+   "fps": "24",
+   "frames": 116,
+   "sources": [
+    "src-24"
+   ]
+  },
+  {
+   "id": "aligned-25",
+   "group": "boundary",
+   "title": "25 fps：切點正好在影格邊緣，專案以毫秒儲存",
+   "question": "毫秒取整後，會不會露出已刪除的一格？",
+   "clips": 24,
+   "fps": "25",
+   "frames": 121,
+   "sources": [
+    "src-25"
+   ]
+  },
+  {
+   "id": "aligned-29_97",
+   "group": "boundary",
+   "title": "29.97 fps：切點正好在影格邊緣，專案以毫秒儲存",
+   "question": "毫秒取整後，會不會露出已刪除的一格？",
+   "clips": 24,
+   "fps": "30000/1001",
+   "frames": 119,
+   "sources": [
+    "src-29_97"
+   ]
+  },
+  {
+   "id": "aligned-30",
+   "group": "boundary",
+   "title": "30 fps：切點正好在影格邊緣，專案以毫秒儲存",
+   "question": "毫秒取整後，會不會露出已刪除的一格？",
+   "clips": 24,
+   "fps": "30",
+   "frames": 119,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "aligned-50",
+   "group": "boundary",
+   "title": "50 fps：切點正好在影格邊緣，專案以毫秒儲存",
+   "question": "毫秒取整後，會不會露出已刪除的一格？",
+   "clips": 24,
+   "fps": "50",
+   "frames": 123,
+   "sources": [
+    "src-50"
+   ]
+  },
+  {
+   "id": "aligned-59_94",
+   "group": "boundary",
+   "title": "59.94 fps：切點正好在影格邊緣，專案以毫秒儲存",
+   "question": "毫秒取整後，會不會露出已刪除的一格？",
+   "clips": 24,
+   "fps": "60000/1001",
+   "frames": 119,
+   "sources": [
+    "src-59_94"
+   ]
+  },
+  {
+   "id": "aligned-60",
+   "group": "boundary",
+   "title": "60 fps：切點正好在影格邊緣，專案以毫秒儲存",
+   "question": "毫秒取整後，會不會露出已刪除的一格？",
+   "clips": 24,
+   "fps": "60",
+   "frames": 119,
+   "sources": [
+    "src-60"
+   ]
+  },
+  {
+   "id": "aligned-120",
+   "group": "boundary",
+   "title": "120 fps：切點正好在影格邊緣，專案以毫秒儲存",
+   "question": "毫秒取整後，會不會露出已刪除的一格？",
+   "clips": 24,
+   "fps": "120",
+   "frames": 116,
+   "sources": [
+    "src-120"
+   ]
+  },
+  {
+   "id": "offsets-23_976",
+   "group": "boundary",
+   "title": "23.976 fps：切點在影格邊緣前後 0～5 ms",
+   "question": "第一個與最後一個可見影格是哪一格？",
+   "clips": 22,
+   "fps": "24000/1001",
+   "frames": 110,
+   "sources": [
+    "src-23_976"
+   ]
+  },
+  {
+   "id": "offsets-24",
+   "group": "boundary",
+   "title": "24 fps：切點在影格邊緣前後 0～5 ms",
+   "question": "第一個與最後一個可見影格是哪一格？",
+   "clips": 22,
+   "fps": "24",
+   "frames": 110,
+   "sources": [
+    "src-24"
+   ]
+  },
+  {
+   "id": "offsets-25",
+   "group": "boundary",
+   "title": "25 fps：切點在影格邊緣前後 0～5 ms",
+   "question": "第一個與最後一個可見影格是哪一格？",
+   "clips": 22,
+   "fps": "25",
+   "frames": 110,
+   "sources": [
+    "src-25"
+   ]
+  },
+  {
+   "id": "offsets-29_97",
+   "group": "boundary",
+   "title": "29.97 fps：切點在影格邊緣前後 0～5 ms",
+   "question": "第一個與最後一個可見影格是哪一格？",
+   "clips": 22,
+   "fps": "30000/1001",
+   "frames": 110,
+   "sources": [
+    "src-29_97"
+   ]
+  },
+  {
+   "id": "offsets-30",
+   "group": "boundary",
+   "title": "30 fps：切點在影格邊緣前後 0～5 ms",
+   "question": "第一個與最後一個可見影格是哪一格？",
+   "clips": 22,
+   "fps": "30",
+   "frames": 110,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "offsets-50",
+   "group": "boundary",
+   "title": "50 fps：切點在影格邊緣前後 0～5 ms",
+   "question": "第一個與最後一個可見影格是哪一格？",
+   "clips": 22,
+   "fps": "50",
+   "frames": 198,
+   "sources": [
+    "src-50"
+   ]
+  },
+  {
+   "id": "offsets-59_94",
+   "group": "boundary",
+   "title": "59.94 fps：切點在影格邊緣前後 0～5 ms",
+   "question": "第一個與最後一個可見影格是哪一格？",
+   "clips": 22,
+   "fps": "60000/1001",
+   "frames": 198,
+   "sources": [
+    "src-59_94"
+   ]
+  },
+  {
+   "id": "offsets-60",
+   "group": "boundary",
+   "title": "60 fps：切點在影格邊緣前後 0～5 ms",
+   "question": "第一個與最後一個可見影格是哪一格？",
+   "clips": 22,
+   "fps": "60",
+   "frames": 198,
+   "sources": [
+    "src-60"
+   ]
+  },
+  {
+   "id": "offsets-120",
+   "group": "boundary",
+   "title": "120 fps：切點在影格邊緣前後 0～5 ms",
+   "question": "第一個與最後一個可見影格是哪一格？",
+   "clips": 22,
+   "fps": "120",
+   "frames": 198,
+   "sources": [
+    "src-120"
+   ]
+  },
+  {
+   "id": "convert-24-to-60",
+   "group": "conversion",
+   "title": "24 fps 來源放進 60 fps 專案",
+   "question": "不同幀率時每個輸出格該顯示哪一個來源格？",
+   "clips": 12,
+   "fps": "60",
+   "frames": 225,
+   "sources": [
+    "src-24"
+   ]
+  },
+  {
+   "id": "convert-60-to-24",
+   "group": "conversion",
+   "title": "60 fps 來源放進 24 fps 專案",
+   "question": "不同幀率時每個輸出格該顯示哪一個來源格？",
+   "clips": 12,
+   "fps": "24",
+   "frames": 38,
+   "sources": [
+    "src-60"
+   ]
+  },
+  {
+   "id": "convert-120-to-30",
+   "group": "conversion",
+   "title": "120 fps 來源放進 30 fps 專案",
+   "question": "不同幀率時每個輸出格該顯示哪一個來源格？",
+   "clips": 12,
+   "fps": "30",
+   "frames": 23,
+   "sources": [
+    "src-120"
+   ]
+  },
+  {
+   "id": "convert-25-to-59_94",
+   "group": "conversion",
+   "title": "25 fps 來源放進 59.94 fps 專案",
+   "question": "不同幀率時每個輸出格該顯示哪一個來源格？",
+   "clips": 12,
+   "fps": "60000/1001",
+   "frames": 216,
+   "sources": [
+    "src-25"
+   ]
+  },
+  {
+   "id": "convert-59_94-to-25",
+   "group": "conversion",
+   "title": "59.94 fps 來源放進 25 fps 專案",
+   "question": "不同幀率時每個輸出格該顯示哪一個來源格？",
+   "clips": 12,
+   "fps": "25",
+   "frames": 40,
+   "sources": [
+    "src-59_94"
+   ]
+  },
+  {
+   "id": "convert-23_976-to-30",
+   "group": "conversion",
+   "title": "23.976 fps 來源放進 30 fps 專案",
+   "question": "不同幀率時每個輸出格該顯示哪一個來源格？",
+   "clips": 12,
+   "fps": "30",
+   "frames": 113,
+   "sources": [
+    "src-23_976"
+   ]
+  },
+  {
+   "id": "convert-30-to-29_97",
+   "group": "conversion",
+   "title": "30 fps 來源放進 29.97 fps 專案",
+   "question": "不同幀率時每個輸出格該顯示哪一個來源格？",
+   "clips": 12,
+   "fps": "30000/1001",
+   "frames": 89,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "convert-30-to-120",
+   "group": "conversion",
+   "title": "30 fps 來源放進 120 fps 專案",
+   "question": "不同幀率時每個輸出格該顯示哪一個來源格？",
+   "clips": 12,
+   "fps": "120",
+   "frames": 356,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "speed-0_5",
+   "group": "speed",
+   "title": "0.5 倍速",
+   "question": "變速後每格對應的來源影格，接縫是否露出範圍外的畫面？",
+   "clips": 6,
+   "fps": "30",
+   "frames": 108,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "speed-0_75",
+   "group": "speed",
+   "title": "0.75 倍速",
+   "question": "變速後每格對應的來源影格，接縫是否露出範圍外的畫面？",
+   "clips": 6,
+   "fps": "30",
+   "frames": 104,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "speed-1_1",
+   "group": "speed",
+   "title": "1.1 倍速",
+   "question": "變速後每格對應的來源影格，接縫是否露出範圍外的畫面？",
+   "clips": 6,
+   "fps": "30",
+   "frames": 104,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "speed-1_25",
+   "group": "speed",
+   "title": "1.25 倍速",
+   "question": "變速後每格對應的來源影格，接縫是否露出範圍外的畫面？",
+   "clips": 6,
+   "fps": "30",
+   "frames": 106,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "speed-1_5",
+   "group": "speed",
+   "title": "1.5 倍速",
+   "question": "變速後每格對應的來源影格，接縫是否露出範圍外的畫面？",
+   "clips": 6,
+   "fps": "30",
+   "frames": 108,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "speed-2",
+   "group": "speed",
+   "title": "2 倍速",
+   "question": "變速後每格對應的來源影格，接縫是否露出範圍外的畫面？",
+   "clips": 6,
+   "fps": "30",
+   "frames": 108,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "speed-2_5",
+   "group": "speed",
+   "title": "2.5 倍速",
+   "question": "變速後每格對應的來源影格，接縫是否露出範圍外的畫面？",
+   "clips": 6,
+   "fps": "30",
+   "frames": 108,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "speed-3",
+   "group": "speed",
+   "title": "3 倍速",
+   "question": "變速後每格對應的來源影格，接縫是否露出範圍外的畫面？",
+   "clips": 6,
+   "fps": "30",
+   "frames": 108,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "short-1-3-frames",
+   "group": "short",
+   "title": "連續 60 段、每段 1～3 格",
+   "question": "連續極短片段有沒有少格或多格？",
+   "clips": 60,
+   "fps": "60",
+   "frames": 112,
+   "sources": [
+    "src-60"
+   ]
+  },
+  {
+   "id": "short-under-a-frame",
+   "group": "short",
+   "title": "連續 60 段、每段 4～40 ms（多數短於一格）",
+   "question": "短於一格的片段該不該出現？佔幾格？",
+   "clips": 60,
+   "fps": "30",
+   "frames": 38,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "same-source",
+   "group": "reuse",
+   "title": "同一來源重複、重疊與倒序使用",
+   "question": "同一來源反覆使用時各段互不影響嗎？",
+   "clips": 12,
+   "fps": "60",
+   "frames": 375,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "razor-only",
+   "group": "reuse",
+   "title": "只切不刪：四段首尾相連",
+   "question": "接縫前後應完全連續，不重複也不漏格",
+   "clips": 4,
+   "fps": "30000/1001",
+   "frames": 57,
+   "sources": [
+    "src-29_97"
+   ]
+  },
+  {
+   "id": "six-sources",
+   "group": "sources",
+   "title": "六種來源交錯（幀率、VFR、編碼、容器、取樣率都不同）",
+   "question": "不同來源的時間零點與取樣率是否各自正確？",
+   "clips": 40,
+   "fps": "60",
+   "frames": 549,
+   "sources": [
+    "mix-a",
+    "mix-b",
+    "mix-c",
+    "mix-d",
+    "mix-e",
+    "mix-f"
+   ]
+  },
+  {
+   "id": "ripple",
+   "group": "edits",
+   "title": "連續 24 次漣漪刪除，每次都重新映射並存回毫秒",
+   "question": "刪除的畫面與聲音完全不應再出現",
+   "clips": 21,
+   "fps": "30000/1001",
+   "frames": 171,
+   "sources": [
+    "src-59_94",
+    "src-23_976"
+   ]
+  },
+  {
+   "id": "razor-60",
+   "group": "edits",
+   "title": "同一段連切 60 刀、不刪除",
+   "question": "切而不刪，畫面與聲音應與未切時相同",
+   "clips": 61,
+   "fps": "60000/1001",
+   "frames": 210,
+   "sources": [
+    "src-59_94"
+   ]
+  },
+  {
+   "id": "speed-edits",
+   "group": "edits",
+   "title": "變速片段再做 12 次漣漪刪除",
+   "question": "變速後再剪，來源位置有沒有跑掉？",
+   "clips": 14,
+   "fps": "30",
+   "frames": 137,
+   "sources": [
+    "src-59_94",
+    "src-23_976"
+   ]
+  },
+  {
+   "id": "tail-off-frame",
+   "group": "tail",
+   "title": "結尾不在整格上（+1、+3 ms）",
+   "question": "結尾多出的 1～3 ms 該不該多一格？",
+   "clips": 2,
+   "fps": "30",
+   "frames": 34,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "tail-source-end",
+   "group": "tail",
+   "title": "剪到來源最後一格",
+   "question": "最後一格有沒有出現？有沒有黑格？",
+   "clips": 2,
+   "fps": "30",
+   "frames": 48,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "tail-audio-long",
+   "group": "tail",
+   "title": "來源音訊比影片長 0.5 秒",
+   "question": "片尾只應到片段結束，不應帶出多餘聲音",
+   "clips": 2,
+   "fps": "30",
+   "frames": 33,
+   "sources": [
+    "tail-long"
+   ]
+  },
+  {
+   "id": "tail-audio-short",
+   "group": "tail",
+   "title": "來源音訊比影片短 0.4 秒",
+   "question": "沒有來源聲音的區間應安靜，不算錯誤",
+   "clips": 2,
+   "fps": "30",
+   "frames": 39,
+   "sources": [
+    "tail-short"
+   ]
+  },
+  {
+   "id": "tail-few-ms",
+   "group": "tail",
+   "title": "片尾只有 4 ms 音訊",
+   "question": "4 ms 的聲音不應造成多一格黑畫面",
+   "clips": 2,
+   "fps": "30",
+   "frames": 34,
+   "sources": [
+    "tail-sliver"
+   ]
+  },
+  {
+   "id": "start-1_4s",
+   "group": "start",
+   "title": "影片與音訊都從 1.4 秒開始（MPEG-TS）",
+   "question": "來源時間零點是否以容器起點計算，音畫是否同步？",
+   "clips": 3,
+   "fps": "30",
+   "frames": 45,
+   "sources": [
+    "start-ts"
+   ]
+  },
+  {
+   "id": "start-audio-late",
+   "group": "start",
+   "title": "音訊晚 107 ms 開始",
+   "question": "來源時間零點是否以容器起點計算，音畫是否同步？",
+   "clips": 3,
+   "fps": "30",
+   "frames": 45,
+   "sources": [
+    "start-late"
+   ]
+  },
+  {
+   "id": "start-audio-early",
+   "group": "start",
+   "title": "音訊早 49 ms 開始",
+   "question": "來源時間零點是否以容器起點計算，音畫是否同步？",
+   "clips": 3,
+   "fps": "30",
+   "frames": 45,
+   "sources": [
+    "start-early"
+   ]
+  },
+  {
+   "id": "start-opus-mkv",
+   "group": "start",
+   "title": "MKV 內的 Opus（預跳樣本使容器時間從 −7 ms 起算）",
+   "question": "來源時間零點是否以容器起點計算，音畫是否同步？",
+   "clips": 3,
+   "fps": "30",
+   "frames": 45,
+   "sources": [
+    "start-opus"
+   ]
+  },
+  {
+   "id": "start-no-audio",
+   "group": "start",
+   "title": "沒有音軌",
+   "question": "來源時間零點是否以容器起點計算，音畫是否同步？",
+   "clips": 3,
+   "fps": "30",
+   "frames": 45,
+   "sources": [
+    "start-mute"
+   ]
+  },
+  {
+   "id": "start-two-tracks",
+   "group": "start",
+   "title": "兩條音軌，使用第二條",
+   "question": "來源時間零點是否以容器起點計算，音畫是否同步？",
+   "clips": 3,
+   "fps": "30",
+   "frames": 45,
+   "sources": [
+    "start-two"
+   ]
+  },
+  {
+   "id": "captions-23_976",
+   "group": "captions",
+   "title": "23.976 fps 字幕起訖：對齊影格、背對背、只有一格、跨接縫、結尾",
+   "question": "字幕第一格與最後一格是哪一格？",
+   "clips": 2,
+   "fps": "24000/1001",
+   "frames": 80,
+   "sources": [
+    "src-23_976"
+   ]
+  },
+  {
+   "id": "captions-30",
+   "group": "captions",
+   "title": "30 fps 字幕起訖：對齊影格、背對背、只有一格、跨接縫、結尾",
+   "question": "字幕第一格與最後一格是哪一格？",
+   "clips": 2,
+   "fps": "30",
+   "frames": 99,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "captions-59_94",
+   "group": "captions",
+   "title": "59.94 fps 字幕起訖：對齊影格、背對背、只有一格、跨接縫、結尾",
+   "question": "字幕第一格與最後一格是哪一格？",
+   "clips": 2,
+   "fps": "60000/1001",
+   "frames": 198,
+   "sources": [
+    "src-59_94"
+   ]
+  },
+  {
+   "id": "layers",
+   "group": "layers",
+   "title": "上層影片覆蓋接縫",
+   "question": "上層開始與結束的那一格是否正確？",
+   "clips": 3,
+   "fps": "60",
+   "frames": 120,
+   "sources": [
+    "src-30",
+    "src-60"
+   ]
+  },
+  {
+   "id": "gap",
+   "group": "layers",
+   "title": "時間軸上有 300 ms 空白",
+   "question": "空白應為黑畫面與安靜，且長度正確",
+   "clips": 2,
+   "fps": "30",
+   "frames": 39,
+   "sources": [
+    "src-30"
+   ]
+  },
+  {
+   "id": "thousand-cuts",
+   "group": "long",
+   "title": "1200 刀，每段約 2～4 格",
+   "question": "一千刀後有沒有累積誤差、漏格或殘音？",
+   "clips": 1200,
+   "fps": "60",
+   "frames": 3306,
+   "sources": [
+    "cut-a",
+    "cut-b",
+    "cut-c"
+   ]
+  }
+ ]
+}

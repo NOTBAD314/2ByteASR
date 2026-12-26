@@ -96,6 +96,16 @@ def mp4_time_base(rate: Fraction) -> Fraction:
     return Fraction(1, scale)
 
 
+def as_rate(value) -> Fraction:
+    """A frame rate as people and files write it: 59.94, 59.94006 and 59.94005994 all mean 60000/1001."""
+    rate = as_fraction(value)
+    for whole in (24, 30, 48, 60, 120, 240):
+        if abs(rate - Fraction(whole * 1000, 1001)) < Fraction(1, 200):
+            return Fraction(whole * 1000, 1001)
+    near = Fraction(round(rate))
+    return near if near and abs(rate - near) < Fraction(1, 10000) else rate.limit_denominator(100100)
+
+
 def show(value: Fraction, digits: int = 6) -> str:
     """Decimal text of a rational time, with '≈' when the decimals are not the whole value."""
     scaled = divide(value.numerator * 10 ** digits, value.denominator, NEAR_EVEN)

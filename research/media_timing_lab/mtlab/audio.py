@@ -28,9 +28,11 @@ class AudioTrack:
     start: Fraction = Fraction(0)     # source time of programme sample 0
     priming: int = 0
     padding: int = 0
+    tick: Fraction = Fraction(0)      # clock of the container: a position read after a seek is no finer
 
     def __post_init__(self):
         object.__setattr__(self, 'start', as_fraction(self.start))
+        object.__setattr__(self, 'tick', as_fraction(self.tick))
 
     @property
     def stop(self) -> Fraction:

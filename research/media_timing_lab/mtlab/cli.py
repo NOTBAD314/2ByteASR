@@ -9,6 +9,7 @@ from pathlib import Path
 import platform
 import shutil
 import sys
+import tempfile
 import time
 
 from . import __version__, ff
@@ -20,8 +21,24 @@ VIDEO_ENCODERS = ('libx264', 'libx265', 'libvpx-vp9', 'libsvtav1', 'mpeg4', 'mpe
                   'h264_nvenc', 'hevc_nvenc', 'av1_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf')
 
 
+def _public(value):
+    """Results get shared: file names stay, the folders of this computer and its user do not."""
+    if isinstance(value, dict):
+        return {k: _public(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_public(v) for v in value]
+    if isinstance(value, Path):
+        return value.name
+    if isinstance(value, str) and any(mark in value for mark in '/\\'):
+        if '\n' not in value and len(value) < 400 and Path(value).is_absolute():
+            return Path(value).name
+        for folder in sorted({str(LAB), str(LAB.parents[1]), str(Path.cwd()), str(Path.home()), tempfile.gettempdir()}, key=len, reverse=True):
+            value = value.replace(folder, '…').replace(folder.replace('\\', '\\\\'), '…')
+    return value
+
+
 def _save(data, path):
-    text = json.dumps(data, ensure_ascii=False, indent=1, default=str) + '\n'
+    text = json.dumps(_public(data), ensure_ascii=False, indent=1, default=str) + '\n'
     if path:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text(text, 'utf8')
@@ -127,7 +144,7 @@ def sweep(args):
     from . import sweep as work
     data = work.run(args.seconds, args.seed)
     print(json.dumps(dict(counts=data['counts'], differences=data['differences'], seconds=data['seconds']), ensure_ascii=False))
-    _save(data, args.out)
+    _save(dict(data, boundary=work.boundary_table(data['boundary'])), args.out)
     return bool(data['differences'])
 
 
@@ -168,6 +185,22 @@ def preview(args):
         print(name, json.dumps(total, ensure_ascii=False))
     _save(dict(mpv=ff.version('mpv'), table=work.table(rows), rows=rows), args.out)
     return any('error' in r for r in rows)
+
+
+def product(args):
+    from . import product as work
+    if ff.major() < 7:
+        print(f'注意：{ff.version()} 比產品隨附的版本舊很多，產品可能改走備援路徑；結果不能用來判定正式版。')
+    data = work.run(args.python, args.repo, args.work, args.media, encoder=args.encoder or 'libx264', only=args.only or '')
+    data = dict(ffmpeg=ff.version('ffmpeg'), mpv=ff.version('mpv'), **data)
+    print(json.dumps(data['table'], ensure_ascii=False))
+    for row in data['rows']:
+        if 'error' in row:
+            print(f"  {row['id']:22} 錯誤：{row['error'][:200]}")
+        elif row.get('verdict') != 'pass':
+            print(f"  {row['id']:22} {row['verdict']:7} {json.dumps(row['symptoms'], ensure_ascii=False)}")
+    _save(data, args.out)
+    return any(r.get('verdict') != 'pass' for r in data['rows'])
 
 
 def dataset(args):
@@ -218,6 +251,10 @@ def replay(args):
     step('cuts', cuts)
     step('preview', preview) if not env['mpv'].startswith('不可用') else steps.update(preview=dict(result='not_run', reason=env['mpv']))
     step('repro', repro)
+    if args.python:
+        step('product', product, python=args.python, repo=args.repo, work=out / 'product')
+    else:
+        steps['product'] = dict(result='not_run', reason='沒有用 --python 指定產品的 Python')
     for name in [n for n in VIDEO_ENCODERS if n.endswith(('_nvenc', '_qsv', '_amf', '_mf'))]:
         if env['encoders'][name] != '可用':
             steps[name] = dict(result='not_run', reason=env['encoders'][name].splitlines()[0][:200])
@@ -227,7 +264,12 @@ def replay(args):
         b = ns(out=out / f'cuts-{name}.json')
         a.encoder = b.encoder = name
         b.quick = True
-        steps[name] = dict(result='fail' if matrix(a) | cuts(b) else 'pass')
+        failed = matrix(a) | cuts(b)
+        if args.python and name.endswith('_nvenc'):
+            c = ns(out=out / f'product-{name}.json', python=args.python, repo=args.repo, work=out / f'product-{name}')
+            c.encoder = name
+            failed |= product(c)
+        steps[name] = dict(result='fail' if failed else 'pass')
     _save(dict(environment=env, steps=steps, seconds=round(time.time() - began)), out / 'summary.json')
     print('\n總結')
     for name, row in steps.items():
@@ -287,10 +329,20 @@ def main(argv=None):
     sub.add_argument('--only')
     sub = add('dataset', dataset, 'verify：在本機重建素材並核對答案；write：刻意更新答案')
     sub.add_argument('action', choices=('verify', 'write'))
+    def product_from(sub, required):
+        sub.add_argument('--python', required=required, help='能執行產品的 Python（Windows：安裝目錄或開發環境的 python.exe）')
+        sub.add_argument('--repo', default=str(LAB.parents[1]), help='產品原始碼根目錄（有 twobyteasr 資料夾）')
+
+    sub = add('product', product, '用真正的產品匯出標準場景、播放它的 EDL，再判定結果')
+    product_from(sub, True)
+    sub.add_argument('--work', default=str(LAB / 'work' / 'product'), help='專案、匯出檔與隔離設定放在哪裡')
+    sub.add_argument('--encoder', help='libx264、h264_nvenc、hevc_nvenc …')
+    sub.add_argument('--only', help='只跑名稱含此字的場景')
     sub = add('repro', repro, '最小重現案例')
     sub.add_argument('--only')
     sub = add('replay', replay, '在本機完整重播（含可用的硬體編碼器與 mpv）')
     sub.add_argument('--quick', action='store_true')
+    product_from(sub, False)
     sub.add_argument('--keep', action='store_true', help='保留產生的素材')
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):

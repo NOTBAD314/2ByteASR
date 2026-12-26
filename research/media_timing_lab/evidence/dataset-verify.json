@@ -1,0 +1,41 @@
+{
+ "same_version": {
+  "schema": "mtlab.dataset-check/1",
+  "made_with": "ffmpeg version 9.0.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "here": "ffmpeg version 9.0.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "sources": 27,
+  "source_frames": 3659,
+  "scenes": 59,
+  "scene_frames": 10313,
+  "problems": [],
+  "verdict": "pass"
+ },
+ "older_version": {
+  "schema": "mtlab.dataset-check/1",
+  "made_with": "ffmpeg version 9.0.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "here": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+  "sources": 27,
+  "source_frames": 3659,
+  "scenes": 59,
+  "scene_frames": 10313,
+  "problems": [
+   {
+    "scene": "start-audio-late",
+    "frames": 45,
+    "problems": [
+     "來源 A 音軌 0 的起點與存檔差 -0.667 ms"
+    ]
+   },
+   {
+    "scene": "start-opus-mkv",
+    "frames": 45,
+    "problems": [
+     "來源 A 的影格時間與存檔不同（最大 7.000 ms）",
+     "來源 A 音軌 0 的起點與存檔差 +7.000 ms",
+     "用本機素材重算，影格答案不同：本機 FFmpeg 產生的檔案時脈不同"
+    ]
+   }
+  ],
+  "verdict": "fail"
+ }
+}

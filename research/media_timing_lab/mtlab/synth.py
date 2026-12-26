@@ -185,7 +185,7 @@ def video_options(video: Picture) -> list:
         return ['-deadline', 'realtime', '-cpu-used', '8', '-b:v', '0', '-crf', '30', '-g', str(g),
                 '-auto-alt-ref', '1' if b else '0', '-lag-in-frames', '16' if b else '0']
     if name == 'libsvtav1':
-        return ['-preset', '12', '-crf', '35', '-g', str(g), '-svtav1-params', 'lp=1']
+        return ['-preset', '12', '-crf', '20', '-g', str(g), '-svtav1-params', 'lp=1']
     if name in ('mpeg4', 'mpeg2video'):
         return ['-q:v', '3', '-g', str(g), '-bf', str(b), '-sc_threshold', '1000000000', '-b_strategy', '0',
                 *([] if video.open_gop else ['-flags', '+cgop'])]

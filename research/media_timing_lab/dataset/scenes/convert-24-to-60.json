@@ -1,0 +1,630 @@
+{
+ "schema": "mtlab.scene/1",
+ "id": "convert-24-to-60",
+ "group": "conversion",
+ "title": "24 fps 來源放進 60 fps 專案",
+ "question": "不同幀率時每個輸出格該顯示哪一個來源格？",
+ "plan": {
+  "schema": "mtlab.plan/1",
+  "name": "convert-24-to-60",
+  "fps": "60",
+  "sample_rate": 48000,
+  "start": "0",
+  "duration": "15/4",
+  "quantum": "1/1000",
+  "clips": [
+   {
+    "source": "A",
+    "timeline": [
+     "0",
+     "1/2"
+    ],
+    "media": [
+     "11/8",
+     "15/8"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "1/2",
+     "833/1000"
+    ],
+    "media": [
+     "7/2",
+     "3833/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "833/1000",
+     "323/250"
+    ],
+    "media": [
+     "167/1000",
+     "313/500"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "323/250",
+     "427/250"
+    ],
+    "media": [
+     "1333/1000",
+     "1749/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "427/250",
+     "1833/1000"
+    ],
+    "media": [
+     "7/8",
+     "1"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "1833/1000",
+     "2"
+    ],
+    "media": [
+     "2",
+     "2167/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "2",
+     "2417/1000"
+    ],
+    "media": [
+     "1333/1000",
+     "7/4"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "2417/1000",
+     "349/125"
+    ],
+    "media": [
+     "2917/1000",
+     "823/250"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "349/125",
+     "1479/500"
+    ],
+    "media": [
+     "3083/1000",
+     "3249/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "1479/500",
+     "401/125"
+    ],
+    "media": [
+     "83/1000",
+     "333/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "401/125",
+     "1729/500"
+    ],
+    "media": [
+     "276/125",
+     "1229/500"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "1729/500",
+     "15/4"
+    ],
+    "media": [
+     "1",
+     "323/250"
+    ],
+    "rate": "1"
+   }
+  ],
+  "sound": null,
+  "cues": []
+ },
+ "sources": {
+  "A": {
+   "recipe": {
+    "id": "src-24",
+    "key": 31,
+    "container": "mp4",
+    "video": {
+     "rate": "24",
+     "vfr": "",
+     "seed": 1,
+     "seconds": "4",
+     "start": "0",
+     "codec": "libx264",
+     "gop": 250,
+     "b_frames": 3,
+     "pyramid": true,
+     "open_gop": false,
+     "colour": ""
+    },
+    "audio": [
+     {
+      "codec": "aac",
+      "rate": 48000,
+      "seconds": "4",
+      "start": "0",
+      "channels": 1,
+      "kbps": 160
+     }
+    ]
+   },
+   "video": {
+    "time_base": "1/12288",
+    "first": 0,
+    "origin": "0",
+    "runs": [
+     [
+      512,
+      96
+     ]
+    ]
+   },
+   "audio": [
+    {
+     "rate": 48000,
+     "samples": 192000,
+     "start": "0",
+     "priming": 0,
+     "padding": 0,
+     "tick": "1/48000"
+    }
+   ]
+  }
+ },
+ "answers": {
+  "rule": "snap",
+  "total_frames": 225,
+  "black_frames": "",
+  "total_samples": 180000,
+  "sample_rate": 48000,
+  "clips": [
+   {
+    "clip": 0,
+    "source": "A",
+    "project_ms": [
+     0,
+     500
+    ],
+    "source_ms": [
+     1375,
+     1875
+    ],
+    "rate": "1",
+    "output_frames": [
+     0,
+     29
+    ],
+    "first_visible": 33,
+    "last_visible": 44,
+    "source_frames": "33,33,33-34,34-35,35,35-36,36-37,37,37-38,38-39,39,39-40,40-41,41,41-42,42-43,43,43-44,44"
+   },
+   {
+    "clip": 1,
+    "source": "A",
+    "project_ms": [
+     500,
+     833
+    ],
+    "source_ms": [
+     3500,
+     3833
+    ],
+    "rate": "1",
+    "output_frames": [
+     30,
+     49
+    ],
+    "first_visible": 84,
+    "last_visible": 91,
+    "source_frames": "84,84,84-85,85-86,86,86-87,87-88,88,88-89,89-90,90,90-91,91"
+   },
+   {
+    "clip": 2,
+    "source": "A",
+    "project_ms": [
+     833,
+     1292
+    ],
+    "source_ms": [
+     167,
+     626
+    ],
+    "rate": "1",
+    "output_frames": [
+     50,
+     77
+    ],
+    "first_visible": 4,
+    "last_visible": 14,
+    "source_frames": "4,4,4-5,5-6,6,6-7,7-8,8,8-9,9-10,10,10-11,11-12,12,12-13,13-14,14,14"
+   },
+   {
+    "clip": 3,
+    "source": "A",
+    "project_ms": [
+     1292,
+     1708
+    ],
+    "source_ms": [
+     1333,
+     1749
+    ],
+    "rate": "1",
+    "output_frames": [
+     78,
+     102
+    ],
+    "first_visible": 32,
+    "last_visible": 41,
+    "source_frames": "32,32,32-33,33-34,34,34-35,35-36,36,36-37,37-38,38,38-39,39-40,40,40-41,41"
+   },
+   {
+    "clip": 4,
+    "source": "A",
+    "project_ms": [
+     1708,
+     1833
+    ],
+    "source_ms": [
+     875,
+     1000
+    ],
+    "rate": "1",
+    "output_frames": [
+     103,
+     109
+    ],
+    "first_visible": 21,
+    "last_visible": 23,
+    "source_frames": "21,21-22,22,22-23,23"
+   },
+   {
+    "clip": 5,
+    "source": "A",
+    "project_ms": [
+     1833,
+     2000
+    ],
+    "source_ms": [
+     2000,
+     2167
+    ],
+    "rate": "1",
+    "output_frames": [
+     110,
+     119
+    ],
+    "first_visible": 48,
+    "last_visible": 51,
+    "source_frames": "48,48,48-49,49-50,50,50-51,51"
+   },
+   {
+    "clip": 6,
+    "source": "A",
+    "project_ms": [
+     2000,
+     2417
+    ],
+    "source_ms": [
+     1333,
+     1750
+    ],
+    "rate": "1",
+    "output_frames": [
+     120,
+     144
+    ],
+    "first_visible": 32,
+    "last_visible": 41,
+    "source_frames": "32,32,32-33,33-34,34,34-35,35-36,36,36-37,37-38,38,38-39,39-40,40,40-41,41"
+   },
+   {
+    "clip": 7,
+    "source": "A",
+    "project_ms": [
+     2417,
+     2792
+    ],
+    "source_ms": [
+     2917,
+     3292
+    ],
+    "rate": "1",
+    "output_frames": [
+     145,
+     167
+    ],
+    "first_visible": 70,
+    "last_visible": 78,
+    "source_frames": "70,70,70-71,71-72,72,72-73,73-74,74,74-75,75-76,76,76-77,77-78,78,78"
+   },
+   {
+    "clip": 8,
+    "source": "A",
+    "project_ms": [
+     2792,
+     2958
+    ],
+    "source_ms": [
+     3083,
+     3249
+    ],
+    "rate": "1",
+    "output_frames": [
+     168,
+     177
+    ],
+    "first_visible": 74,
+    "last_visible": 77,
+    "source_frames": "74,74,74-75,75-76,76,76-77,77"
+   },
+   {
+    "clip": 9,
+    "source": "A",
+    "project_ms": [
+     2958,
+     3208
+    ],
+    "source_ms": [
+     83,
+     333
+    ],
+    "rate": "1",
+    "output_frames": [
+     178,
+     192
+    ],
+    "first_visible": 2,
+    "last_visible": 7,
+    "source_frames": "2,2-3,3,3-4,4-5,5,5-6,6-7,7,7"
+   },
+   {
+    "clip": 10,
+    "source": "A",
+    "project_ms": [
+     3208,
+     3458
+    ],
+    "source_ms": [
+     2208,
+     2458
+    ],
+    "rate": "1",
+    "output_frames": [
+     193,
+     207
+    ],
+    "first_visible": 53,
+    "last_visible": 58,
+    "source_frames": "53,53-54,54,54-55,55-56,56,56-57,57-58,58,58"
+   },
+   {
+    "clip": 11,
+    "source": "A",
+    "project_ms": [
+     3458,
+     3750
+    ],
+    "source_ms": [
+     1000,
+     1292
+    ],
+    "rate": "1",
+    "output_frames": [
+     208,
+     224
+    ],
+    "first_visible": 24,
+    "last_visible": 30,
+    "source_frames": "24,24-25,25,25-26,26-27,27,27-28,28-29,29,29-30,30"
+   }
+  ],
+  "sound": [
+   {
+    "output_samples": [
+     0,
+     24000
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "66000",
+    "last_source_sample": "90000"
+   },
+   {
+    "output_samples": [
+     24000,
+     39984
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "168000",
+    "last_source_sample": "183984"
+   },
+   {
+    "output_samples": [
+     39984,
+     62016
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "8016",
+    "last_source_sample": "30048"
+   },
+   {
+    "output_samples": [
+     62016,
+     81984
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "63984",
+    "last_source_sample": "83952"
+   },
+   {
+    "output_samples": [
+     81984,
+     87984
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "42000",
+    "last_source_sample": "48000"
+   },
+   {
+    "output_samples": [
+     87984,
+     96000
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "96000",
+    "last_source_sample": "104016"
+   },
+   {
+    "output_samples": [
+     96000,
+     116016
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "63984",
+    "last_source_sample": "84000"
+   },
+   {
+    "output_samples": [
+     116016,
+     134016
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "140016",
+    "last_source_sample": "158016"
+   },
+   {
+    "output_samples": [
+     134016,
+     141984
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "147984",
+    "last_source_sample": "155952"
+   },
+   {
+    "output_samples": [
+     141984,
+     153984
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "3984",
+    "last_source_sample": "15984"
+   },
+   {
+    "output_samples": [
+     153984,
+     165984
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "105984",
+    "last_source_sample": "117984"
+   },
+   {
+    "output_samples": [
+     165984,
+     180000
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "48000",
+    "last_source_sample": "62016"
+   }
+  ],
+  "audio_seams": [
+   0,
+   24000,
+   39984,
+   62016,
+   81984,
+   87984,
+   96000,
+   116016,
+   134016,
+   141984,
+   153984,
+   165984,
+   180000
+  ],
+  "captions": []
+ },
+ "other_rules": {
+  "start": {
+   "total_frames": 225,
+   "frames_unlike_the_answer": 6
+  },
+  "center": {
+   "total_frames": 225,
+   "frames_unlike_the_answer": 42
+  },
+  "trim": {
+   "total_frames": 225,
+   "frames_unlike_the_answer": 27
+  }
+ }
+}

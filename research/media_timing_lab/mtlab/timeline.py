@@ -127,11 +127,14 @@ class Plan:
         high = min(max(0, self.first_frame(clip.tl_out, rule)), count)
         return low, max(low, high)
 
-    def kept(self, clip: Clip, track: VideoTrack):
-        """First and last source frame that really belong to the kept range (rule ``snap``)."""
-        half = self.quantum / 2
-        low = track.held(clip.src_in + half)
-        tick = (clip.src_out - half + track.origin) / track.time_base
+    def kept(self, clip: Clip, track: VideoTrack, slack: Fraction | None = None):
+        """First and last source frame that really belong to the kept range (rule ``snap``).
+
+        ``slack``: how much of a frame must be inside before it counts, half a storage step by default.
+        """
+        slack = self.quantum / 2 if slack is None else slack
+        low = track.held(clip.src_in + slack)
+        tick = (clip.src_out - slack + track.origin) / track.time_base
         high = bisect_left(track.pts, tick) - 1
         return low, max(low, high)
 
@@ -306,14 +309,17 @@ def ripple_delete(plan: Plan, begin, end) -> Plan:
 def stored(plan: Plan, quantum=MS, rounding: str = NEAR_AWAY) -> Plan:
     """The plan as an editor that saves whole ``quantum`` steps would keep it.
 
-    Every point is rounded on its own, except that touching clips keep their shared edge.
+    Every point is rounded on its own, except that touching clips keep their shared edge and a
+    clip at normal speed lasts equally long in the project and in its source.
     """
     snap = lambda t: to_int(t / quantum, rounding) * quantum
     clips = []
     for clip in plan.clips:
         low, high = snap(clip.tl_in), snap(clip.tl_out)
         if high > low:
-            clips.append(replace(clip, tl_in=low, tl_out=high, src_in=snap(clip.src_in), src_out=snap(clip.src_out)))
+            first = snap(clip.src_in)
+            clips.append(replace(clip, tl_in=low, tl_out=high, src_in=first,
+                                 src_out=first + high - low if clip.rate == 1 else snap(clip.src_out)))
     cues = [replace(c, begin=snap(c.begin), end=snap(c.end)) for c in plan.cues]
     return replace(plan, clips=tuple(clips), cues=tuple(c for c in cues if c.end > c.begin),
                    start=snap(plan.start), duration=snap(plan.duration), quantum=as_fraction(quantum))
@@ -372,8 +378,9 @@ def load_track(data) -> VideoTrack:
 
 def dump_audio(track: AudioTrack) -> dict:
     return dict(rate=track.rate, samples=track.samples, start=_text(track.start), priming=track.priming,
-                padding=track.padding)
+                padding=track.padding, tick=_text(track.tick))
 
 
 def load_audio(data) -> AudioTrack:
-    return AudioTrack(data['rate'], data['samples'], data['start'], data.get('priming', 0), data.get('padding', 0))
+    return AudioTrack(data['rate'], data['samples'], data['start'], data.get('priming', 0), data.get('padding', 0),
+                      data.get('tick', '0'))

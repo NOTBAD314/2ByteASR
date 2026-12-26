@@ -1,0 +1,366 @@
+{
+ "schema": "mtlab.scene/1",
+ "id": "speed-1_5",
+ "group": "speed",
+ "title": "1.5 倍速",
+ "question": "變速後每格對應的來源影格，接縫是否露出範圍外的畫面？",
+ "plan": {
+  "schema": "mtlab.plan/1",
+  "name": "speed-1_5",
+  "fps": "30",
+  "sample_rate": 48000,
+  "start": "0",
+  "duration": "18/5",
+  "quantum": "1/1000",
+  "clips": [
+   {
+    "source": "A",
+    "timeline": [
+     "0",
+     "3/5"
+    ],
+    "media": [
+     "1",
+     "19/10"
+    ],
+    "rate": "3/2"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "3/5",
+     "6/5"
+    ],
+    "media": [
+     "1333/1000",
+     "2233/1000"
+    ],
+    "rate": "3/2"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "6/5",
+     "9/5"
+    ],
+    "media": [
+     "4/5",
+     "17/10"
+    ],
+    "rate": "3/2"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "9/5",
+     "12/5"
+    ],
+    "media": [
+     "3/5",
+     "3/2"
+    ],
+    "rate": "3/2"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "12/5",
+     "3"
+    ],
+    "media": [
+     "3/10",
+     "6/5"
+    ],
+    "rate": "3/2"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "3",
+     "18/5"
+    ],
+    "media": [
+     "2/5",
+     "13/10"
+    ],
+    "rate": "3/2"
+   }
+  ],
+  "sound": null,
+  "cues": []
+ },
+ "sources": {
+  "A": {
+   "recipe": {
+    "id": "src-30",
+    "key": 34,
+    "container": "mp4",
+    "video": {
+     "rate": "30",
+     "vfr": "",
+     "seed": 1,
+     "seconds": "4",
+     "start": "0",
+     "codec": "libx264",
+     "gop": 250,
+     "b_frames": 3,
+     "pyramid": true,
+     "open_gop": false,
+     "colour": ""
+    },
+    "audio": [
+     {
+      "codec": "aac",
+      "rate": 48000,
+      "seconds": "4",
+      "start": "0",
+      "channels": 1,
+      "kbps": 160
+     }
+    ]
+   },
+   "video": {
+    "time_base": "1/15360",
+    "first": 0,
+    "origin": "0",
+    "runs": [
+     [
+      512,
+      120
+     ]
+    ]
+   },
+   "audio": [
+    {
+     "rate": 48000,
+     "samples": 192000,
+     "start": "0",
+     "priming": 0,
+     "padding": 0,
+     "tick": "1/48000"
+    }
+   ]
+  }
+ },
+ "answers": {
+  "rule": "snap",
+  "total_frames": 108,
+  "black_frames": "",
+  "total_samples": 172800,
+  "sample_rate": 48000,
+  "clips": [
+   {
+    "clip": 0,
+    "source": "A",
+    "project_ms": [
+     0,
+     600
+    ],
+    "source_ms": [
+     1000,
+     1900
+    ],
+    "rate": "3/2",
+    "output_frames": [
+     0,
+     17
+    ],
+    "first_visible": 30,
+    "last_visible": 55,
+    "source_frames": "30-31,33-34,36-37,39-40,42-43,45-46,48-49,51-52,54-55"
+   },
+   {
+    "clip": 1,
+    "source": "A",
+    "project_ms": [
+     600,
+     1200
+    ],
+    "source_ms": [
+     1333,
+     2233
+    ],
+    "rate": "3/2",
+    "output_frames": [
+     18,
+     35
+    ],
+    "first_visible": 40,
+    "last_visible": 65,
+    "source_frames": "40-41,43-44,46-47,49-50,52-53,55-56,58-59,61-62,64-65"
+   },
+   {
+    "clip": 2,
+    "source": "A",
+    "project_ms": [
+     1200,
+     1800
+    ],
+    "source_ms": [
+     800,
+     1700
+    ],
+    "rate": "3/2",
+    "output_frames": [
+     36,
+     53
+    ],
+    "first_visible": 24,
+    "last_visible": 49,
+    "source_frames": "24-25,27-28,30-31,33-34,36-37,39-40,42-43,45-46,48-49"
+   },
+   {
+    "clip": 3,
+    "source": "A",
+    "project_ms": [
+     1800,
+     2400
+    ],
+    "source_ms": [
+     600,
+     1500
+    ],
+    "rate": "3/2",
+    "output_frames": [
+     54,
+     71
+    ],
+    "first_visible": 18,
+    "last_visible": 43,
+    "source_frames": "18-19,21-22,24-25,27-28,30-31,33-34,36-37,39-40,42-43"
+   },
+   {
+    "clip": 4,
+    "source": "A",
+    "project_ms": [
+     2400,
+     3000
+    ],
+    "source_ms": [
+     300,
+     1200
+    ],
+    "rate": "3/2",
+    "output_frames": [
+     72,
+     89
+    ],
+    "first_visible": 9,
+    "last_visible": 34,
+    "source_frames": "9-10,12-13,15-16,18-19,21-22,24-25,27-28,30-31,33-34"
+   },
+   {
+    "clip": 5,
+    "source": "A",
+    "project_ms": [
+     3000,
+     3600
+    ],
+    "source_ms": [
+     400,
+     1300
+    ],
+    "rate": "3/2",
+    "output_frames": [
+     90,
+     107
+    ],
+    "first_visible": 12,
+    "last_visible": 37,
+    "source_frames": "12-13,15-16,18-19,21-22,24-25,27-28,30-31,33-34,36-37"
+   }
+  ],
+  "sound": [
+   {
+    "output_samples": [
+     0,
+     28800
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "48000",
+    "last_source_sample": "91200"
+   },
+   {
+    "output_samples": [
+     28800,
+     57600
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "63984",
+    "last_source_sample": "107184"
+   },
+   {
+    "output_samples": [
+     57600,
+     86400
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "38400",
+    "last_source_sample": "81600"
+   },
+   {
+    "output_samples": [
+     86400,
+     115200
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "28800",
+    "last_source_sample": "72000"
+   },
+   {
+    "output_samples": [
+     115200,
+     144000
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "14400",
+    "last_source_sample": "57600"
+   },
+   {
+    "output_samples": [
+     144000,
+     172800
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "19200",
+    "last_source_sample": "62400"
+   }
+  ],
+  "audio_seams": [
+   0,
+   28800,
+   57600,
+   86400,
+   115200,
+   144000,
+   172800
+  ],
+  "captions": []
+ },
+ "other_rules": {
+  "start": {
+   "total_frames": 108,
+   "frames_unlike_the_answer": 9
+  },
+  "center": {
+   "total_frames": 108,
+   "frames_unlike_the_answer": 54
+  },
+  "trim": {
+   "total_frames": 108,
+   "frames_unlike_the_answer": 8
+  }
+ }
+}

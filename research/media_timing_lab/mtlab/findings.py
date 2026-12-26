@@ -54,12 +54,13 @@ class Report:
     findings: list = field(default_factory=list)
     stats: dict = field(default_factory=dict)
     notes: list = field(default_factory=list)
+    inconclusive: bool = False           # too little could be judged to call it right
 
     @property
     def verdict(self) -> str:
         if any(f.serious for f in self.findings):
             return 'fail'
-        return 'review' if any(f.cause in ('quantization', 'rule') for f in self.findings) else 'pass'
+        return 'review' if self.inconclusive or any(f.cause in ('quantization', 'rule') for f in self.findings) else 'pass'
 
     def symptoms(self) -> set:
         return {f.symptom for f in self.findings}

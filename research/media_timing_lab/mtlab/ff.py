@@ -4,6 +4,7 @@ from __future__ import annotations
 from functools import lru_cache
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -48,6 +49,17 @@ def ffmpeg(*args, data=None, timeout=300) -> bytes:
 def version(name: str = 'ffmpeg') -> str:
     flag = '--version' if name == 'mpv' else '-version'
     return run([tool(name), flag]).decode('utf8', 'replace').splitlines()[0]
+
+
+def major() -> int:
+    """FFmpeg's main version; a build from the development branch has no number and counts as new."""
+    found = re.search(r'version n?(\d+)\.', version('ffmpeg'))
+    return int(found[1]) if found else 99
+
+
+def graph_file(path) -> list:
+    """The option that reads a filter graph from a file; its old name is gone in the versions the product ships."""
+    return ['-/filter_complex' if major() >= 7 else '-filter_complex_script', path]
 
 
 @lru_cache(maxsize=None)

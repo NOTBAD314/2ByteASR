@@ -65,11 +65,15 @@ def record(plan: Plan, sources, path, guard=0) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as folder:
-        edl = write_edl(plan, sources, Path(folder) / 'plan.edl', guard)
-        run([tool('mpv'), '--no-config', '--msg-level=all=error', '--hwdec=no',
-             '--vf=lavfi=[scale=320:180:flags=neighbor,format=yuv420p]', f'--o={path}', '--of=matroska',
-             '--ovc=ffv1', '--oac=pcm_s16le', f'--audio-samplerate={plan.sample_rate}', '--orawts', edl], timeout=120)
-    return path
+        return record_edl(write_edl(plan, sources, Path(folder) / 'plan.edl', guard), path, plan.sample_rate)
+
+
+def record_edl(edl, path, sample_rate=48000) -> Path:
+    """Play any EDL, also one the product wrote, into a file."""
+    run([tool('mpv'), '--no-config', '--msg-level=all=error', '--hwdec=no',
+         '--vf=lavfi=[scale=320:180:flags=neighbor,format=yuv420p]', f'--o={path}', '--of=matroska',
+         '--ovc=ffv1', '--oac=pcm_s16le', f'--audio-samplerate={sample_rate}', '--orawts', edl], timeout=120)
+    return Path(path)
 
 
 def on_lattice(plan: Plan, path, settled=Fraction(3, 1000)) -> probe.Media:

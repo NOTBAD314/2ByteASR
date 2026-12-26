@@ -57,7 +57,11 @@ def random_plan(rng, sources, clips=6) -> Plan:
     if rng.random() < .3:                      # export only a part, from an instant between two frames
         first = plan.duration * F(rng.randint(1, 5), 10)
         plan = replace(plan, start=to_int(first / MS, NEAR_AWAY) * MS, duration=plan.duration - first)
-    return stored(plan) if rng.random() < .7 else plan
+    if rng.random() < .7:
+        plan = stored(plan)
+        if rng.random() < .3:                               # points that went through two roundings
+            plan = replace(plan, quantum=2 * MS)
+    return plan
 
 
 def model_against_oracle(seed, seconds=12.):
@@ -158,6 +162,21 @@ def boundary(rates):
             rows += [dict(source=str(source_rate), project=str(project_rate), offset_ms=float(offset), side=side,
                           rule=rule, **{k: tally[rule][k] for k in ('cases', 'deleted', 'lost', 'sliver')}) for rule in RULES]
     return rows
+
+
+def boundary_table(rows) -> dict:
+    """The boundary rows added up: by distance from the edge, and by frame rate for cuts on an edge."""
+    fields, tables = ('cases', 'deleted', 'lost', 'sliver'), {}
+    for row in rows:
+        equal = row['source'] == row['project']
+        keys = [('同幀率' if equal else '不同幀率', f"{row['offset_ms']:+.3g} ms", row['side'], row['rule'])]
+        if equal and not row['offset_ms']:
+            keys.append(('同幀率且切在邊緣', row['source'], row['side'], row['rule']))
+        for table, *key in keys:
+            total = tables.setdefault(table, {}).setdefault('|'.join(key), [0, 0, 0, 0])
+            for i, name in enumerate(fields):
+                total[i] += row[name]
+    return dict(columns=fields, key='偏移或幀率|入點或出點|規則', **tables)
 
 
 # ---------------------------------------------------------------- conversions and drift
@@ -297,6 +316,26 @@ def cue_edges(rate):
 
 # ---------------------------------------------------------------- everything
 
+def ripple_phase(args):
+    """Cut on the project's frames, delete, close up, save whole milliseconds: where is the end now?
+
+    The sum of the rounded lengths replaces the sum of the true ones. Nothing is lost or repeated,
+    but the clips behind drift against the project's frame times.
+    """
+    name, count, seed = args
+    fps, rng, worst, total = RATES[name], random.Random(seed), Fraction(0), Fraction(0)
+    laps = 20
+    for _ in range(laps):
+        off = Fraction(0)
+        for _ in range(count):
+            low = rng.randrange(0, 100000)
+            high = low + rng.randrange(2, 400)
+            off += (to_int(high / fps / MS, NEAR_AWAY) - to_int(low / fps / MS, NEAR_AWAY)) * MS - (high - low) / fps
+        worst, total = max(worst, abs(off)), total + abs(off)
+    return dict(fps=name, deletions=count, cases=laps * count, mean_ms=round(float(total / laps) * 1000, 3),
+                worst_ms=round(float(worst) * 1000, 3), worst_frames=round(float(worst * fps), 3))
+
+
 def run(seconds: float = 40., seed: int = 1) -> dict:
     """``seconds`` is the approximate total time; results depend only on seed and time spent."""
     count = pool.workers()
@@ -310,13 +349,14 @@ def run(seconds: float = 40., seed: int = 1) -> dict:
     result['chains'] = _checked(pool.run(chain, [(name, rate) for name in CHAINS for rate in RATES]))
     result['cuts'] = _checked(pool.run(thousand_cuts, [(rate, n, seed) for rate in RATES for n in (100, 1000, 5000)]))
     result['speed'] = _checked(pool.run(speed_storage, [(s, n) for s in SPEEDS for n in (10, 100, 1000)]))
+    result['ripple'] = _checked(pool.run(ripple_phase, [(r, n, seed) for r in RATES for n in (10, 100, 1000)]))
     bases = (MS, MPEG, US, F(1, 10000), F(1, 15360))
     result['containers'] = _checked(pool.run(container_clocks, [(r, b) for r in RATES for b in bases]))
     result['cues'] = [row for rows in _checked(pool.run(cue_edges, list(RATES))) for row in rows]
     result['counts'] = dict(
         時間映射=result['oracle']['mappings'] + result['edits'].get('razor_mappings', 0) + result['edits'].get('ripple_mappings', 0),
         剪輯邊界=sum(r['cases'] for r in result['boundary']), 時間換算=result['rescale']['cases'] + sum(r['cases'] for r in result['chains'] + result['containers']),
-        長剪輯=sum(r['cases'] for r in result['cuts'] + result['speed']), 字幕邊界=sum(r['cases'] for r in result['cues']))
+        長剪輯=sum(r['cases'] for r in result['cuts'] + result['speed'] + result['ripple']), 字幕邊界=sum(r['cases'] for r in result['cues']))
     result['differences'] = result['oracle'].get('differences', 0) + result['edits'].get('differences', 0) + result['rescale']['differences']
     result['seconds'], result['seed'] = round(time.monotonic() - started, 1), seed
     return result

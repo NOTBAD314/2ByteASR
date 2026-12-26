@@ -78,7 +78,7 @@ def audio_track(media: Media, item) -> AudioTrack:
     start = item.get('decoded_start')
     start = as_fraction(start) if start is not None else Fraction(item.get('start_pts') or 0) * base
     return AudioTrack(rate, int(item.get('decoded_samples') or 0), start - media.origin,
-                      int(item.get('initial_padding') or 0))
+                      int(item.get('initial_padding') or 0), tick=base)
 
 
 def headers(path) -> dict:

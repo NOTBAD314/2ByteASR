@@ -29,7 +29,7 @@ def _one(job, folder):
     got = [a if a == w else b for w, a, b in zip(want, early, late)]
     path.unlink()
     owners = [i for i, _ in plan.pictures(sources)]
-    kept = [plan.kept(c, sources[c.source].video) for c in plan.clips]
+    kept = [plan.kept(c, sources[c.source].video, plan.quantum) for c in plan.clips]
     playing = Counter()
     for owner, a, b in zip(owners, want, got):
         playing['對' if a == b else '已刪除的畫面' if not _inside(plan, sources, kept, owner, b) else '差一格以上'] += 1

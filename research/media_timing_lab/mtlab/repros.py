@@ -8,7 +8,10 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from pathlib import Path
+import re
 import subprocess
+
+import numpy as np
 
 from . import identity, mpv, probe, subtitles
 from .analyze import analyse
@@ -199,6 +202,57 @@ def round_trips_walk_backwards(folder):
         down = floor(floor(down * 1000 / fps) * fps / 1000)
         near = to_int(to_int(near * 1000 / fps, NEAR_AWAY) * MS * fps, NEAR_AWAY)
     return dict(expected=100, observed=down, with_nearest=near, reproduced=down < 100 and near == 100)
+
+
+@case('MPEG-TS 只取畫面時，畫面自己的起點被當成 0，聲畫錯開',
+      'TS 的畫面常比聲音晚一點開始。同一個檔案開成兩個輸入（一個只用畫面、一個只用聲音）時，FFmpeg 會把每個輸入的時間歸零到'
+      '「用到的串流」的起點，兩邊減掉的量不同。',
+      '讀 TS 時把畫面起點和容器起點的差加回去，或用 -copyts 後自己減去容器起點，不要依賴自動歸零。')
+def ts_picture_only_moves_zero(folder):
+    path = build(source('r-ts', 94, box='mpegts', start='1.4', audio_start='1.4', seconds='1'), folder)
+    first = {}
+    for name, streams in (('picture_and_sound', ['-map', '0:v', '-map', '0:a']), ('picture_only', ['-map', '0:v'])):
+        text = subprocess.run([tool('ffmpeg'), '-hide_banner', '-nostdin', '-i', path, *streams, '-frames:v', '1', '-vf', 'showinfo',
+                               '-f', 'null', '-'], capture_output=True, text=True, **HIDDEN).stderr
+        first[name] = float(re.search(r'n: *0 .*?pts_time:([-\d.]+)', text)[1])
+    right = float(probe.read(path, picture=False).origin)
+    right = round(1.4 - right, 6)
+    return dict(expected=right, observed=first['picture_only'], with_sound=first['picture_and_sound'],
+                reproduced=abs(first['picture_and_sound'] - right) < 1e-3 and right > .01 and abs(first['picture_only']) < 1e-6)
+
+
+@case('放慢的聲音在每段結尾變成靜音',
+      'atempo 的輸出比輸入落後一個拉伸視窗。來源只讀到出點、後面補靜音時，每段最後 15～25 ms 放出來的是補上去的靜音。',
+      '多讀 0.1 秒「出點之後的真實聲音」再拉伸，最後才裁到正確長度。')
+def atempo_ends_in_silence(folder):
+    path = build(plain('30'), folder)
+
+    def silent_tail(length, pad):
+        chain = f'[0:a]atrim=start=0.1,asetpts=PTS-STARTPTS,{pad}atempo=0.5,asetpts=N/SR/TB,atrim=duration=0.6[a]'
+        data = subprocess.run([tool('ffmpeg'), '-v', 'error', '-nostdin', '-ss', '0.9', '-t', length, '-i', path, '-filter_complex', chain,
+                               '-map', '[a]', '-ac', '1', '-ar', '48000', '-f', 'f32le', 'pipe:1'], capture_output=True, **HIDDEN).stdout
+        wave = np.frombuffer(data, np.float32)
+        loud = np.flatnonzero(np.sqrt(np.convolve(wave ** 2, np.ones(48) / 48, 'same')) > .01)
+        return round((len(wave) - 1 - int(loud[-1])) / 48, 1)
+
+    seen, right = silent_tail('0.4', 'apad=pad_dur=0.1,'), silent_tail('0.5', '')
+    return dict(expected='0 ms 靜音', observed=f'{seen} ms 靜音', with_real_sound=f'{right} ms 靜音', reproduced=seen > 5 and right < 2)
+
+
+@case('FFmpeg 6 的 overlay enable 讀錯影格編號，上層影片整段消失',
+      "FFmpeg 6.1 用「剛到的那個輸入」的編號計算 enable='gte(n,…)'；上層的編號從 0 開始，條件永遠不成立。新版只看主畫面。",
+      '驗收時用和產品隨附相同主版本的 FFmpeg；舊版的結果不能拿來判定產品對錯。')
+def overlay_enable_counts_wrong_input(folder):
+    a, b = (build(plain(r), folder) for r in ('30', '60'))
+    path = folder / 'overlay.mkv'
+    graph = ('[0:v]trim=end_frame=30,setpts=N/30/TB[a];[1:v]trim=start_frame=30:end_frame=40,setpts=(N+10)/30/TB[b];'
+             "[a][b]overlay=eof_action=pass:enable='gte(n,10)*lt(n,20)'[v]")
+    subprocess.run([tool('ffmpeg'), '-v', 'error', '-nostdin', '-y', '-i', a, '-i', b, '-filter_complex', graph, '-map', '[v]', '-c:v', 'ffv1',
+                    path], check=True, **HIDDEN)
+    pictures = probe.read(path, packets=False).pictures
+    keys = [int(k) for k in pictures.keys]
+    upper = keys.count(keys[12]) if keys[12] != keys[0] else 0
+    return dict(expected='10 格上層畫面', observed=f'{upper} 格上層畫面', reproduced=upper < 10)
 
 
 def run(folder, only: str = '') -> list:

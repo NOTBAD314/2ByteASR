@@ -124,12 +124,16 @@ def _edit(left, right, band):
 
 
 def _kept_ranges(plan, sources):
-    """``{source key: [(first frame, last frame)]}`` a viewer is meant to see, for any rule."""
+    """``{source key: [(first frame, last frame)]}`` a viewer is meant to see, for any rule.
+
+    A frame of which no more than one storage step was kept counts as deleted: rounding alone
+    can leave that much of it behind.
+    """
     out = {}
     for clip in plan.clips:
         track = sources[clip.source].video
         if track:
-            out.setdefault(sources[clip.source].key, []).append(plan.kept(clip, track))
+            out.setdefault(sources[clip.source].key, []).append(plan.kept(clip, track, plan.quantum))
     return out
 
 
@@ -309,8 +313,12 @@ def _sound(report, plan, sources, media, zero, tolerance):
         else:
             for i, error in own.items():
                 if abs(error) > limit:
-                    report.add('AUDIO_OFFSET', 'timing', segments[i][0] / rate, None, 1, f'{error / rate * 1000:+.2f} ms',
-                               f'只有第 {i} 段聲音平移')
+                    # Matroska, WebM and FLV keep whole milliseconds: a seek into them lands one off.
+                    clock = sources[segments[i][2].source].audio[segments[i][2].stream].tick
+                    coarse = clock >= Fraction(1, 2000) and abs(error) <= limit + float(clock) * rate
+                    report.add('AUDIO_OFFSET', 'container' if coarse else 'timing', segments[i][0] / rate, None, 1,
+                               f'{error / rate * 1000:+.2f} ms', f'只有第 {i} 段聲音平移'
+                               + (f'；來源容器的時間刻度是 {float(clock) * 1000:g} ms' if coarse else ''))
         if abs(drift[0]) <= tolerance.drift_ms:
             for at, error, _, _, i in inside:
                 if abs(error - own[i]) > limit:

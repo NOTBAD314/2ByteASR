@@ -1,0 +1,1070 @@
+{
+ "schema": "mtlab.scene/1",
+ "id": "offsets-24",
+ "group": "boundary",
+ "title": "24 fps：切點在影格邊緣前後 0～5 ms",
+ "question": "第一個與最後一個可見影格是哪一格？",
+ "plan": {
+  "schema": "mtlab.plan/1",
+  "name": "offsets-24",
+  "fps": "24",
+  "sample_rate": 48000,
+  "start": "0",
+  "duration": "4583/1000",
+  "quantum": "1/1000",
+  "clips": [
+   {
+    "source": "A",
+    "timeline": [
+     "0",
+     "211/1000"
+    ],
+    "media": [
+     "3/25",
+     "331/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "211/1000",
+     "213/500"
+    ],
+    "media": [
+     "227/500",
+     "669/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "213/500",
+     "79/125"
+    ],
+    "media": [
+     "789/1000",
+     "199/200"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "79/125",
+     "841/1000"
+    ],
+    "media": [
+     "1123/1000",
+     "333/250"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "841/1000",
+     "527/500"
+    ],
+    "media": [
+     "1457/1000",
+     "167/100"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "527/500",
+     "629/500"
+    ],
+    "media": [
+     "224/125",
+     "499/250"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "629/500",
+     "293/200"
+    ],
+    "media": [
+     "1063/500",
+     "2333/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "293/200",
+     "419/250"
+    ],
+    "media": [
+     "123/50",
+     "2671/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "419/250",
+     "939/500"
+    ],
+    "media": [
+     "559/200",
+     "2997/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "939/500",
+     "2083/1000"
+    ],
+    "media": [
+     "3129/1000",
+     "1667/500"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "2083/1000",
+     "573/250"
+    ],
+    "media": [
+     "3463/1000",
+     "459/125"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "573/250",
+     "2503/1000"
+    ],
+    "media": [
+     "203/1000",
+     "207/500"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "2503/1000",
+     "2717/1000"
+    ],
+    "media": [
+     "269/500",
+     "94/125"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "2717/1000",
+     "731/250"
+    ],
+    "media": [
+     "109/125",
+     "1079/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "731/250",
+     "3133/1000"
+    ],
+    "media": [
+     "603/500",
+     "283/200"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "3133/1000",
+     "669/200"
+    ],
+    "media": [
+     "1541/1000",
+     "1753/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "669/200",
+     "71/20"
+    ],
+    "media": [
+     "15/8",
+     "52/25"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "71/20",
+     "3757/1000"
+    ],
+    "media": [
+     "2209/1000",
+     "302/125"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "3757/1000",
+     "3967/1000"
+    ],
+    "media": [
+     "318/125",
+     "1377/500"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "3967/1000",
+     "417/100"
+    ],
+    "media": [
+     "1439/500",
+     "3081/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "417/100",
+     "35/8"
+    ],
+    "media": [
+     "803/250",
+     "3417/1000"
+    ],
+    "rate": "1"
+   },
+   {
+    "source": "A",
+    "timeline": [
+     "35/8",
+     "4583/1000"
+    ],
+    "media": [
+     "3547/1000",
+     "751/200"
+    ],
+    "rate": "1"
+   }
+  ],
+  "sound": null,
+  "cues": []
+ },
+ "sources": {
+  "A": {
+   "recipe": {
+    "id": "src-24",
+    "key": 31,
+    "container": "mp4",
+    "video": {
+     "rate": "24",
+     "vfr": "",
+     "seed": 1,
+     "seconds": "4",
+     "start": "0",
+     "codec": "libx264",
+     "gop": 250,
+     "b_frames": 3,
+     "pyramid": true,
+     "open_gop": false,
+     "colour": ""
+    },
+    "audio": [
+     {
+      "codec": "aac",
+      "rate": 48000,
+      "seconds": "4",
+      "start": "0",
+      "channels": 1,
+      "kbps": 160
+     }
+    ]
+   },
+   "video": {
+    "time_base": "1/12288",
+    "first": 0,
+    "origin": "0",
+    "runs": [
+     [
+      512,
+      96
+     ]
+    ]
+   },
+   "audio": [
+    {
+     "rate": 48000,
+     "samples": 192000,
+     "start": "0",
+     "priming": 0,
+     "padding": 0,
+     "tick": "1/48000"
+    }
+   ]
+  }
+ },
+ "answers": {
+  "rule": "snap",
+  "total_frames": 110,
+  "black_frames": "",
+  "total_samples": 219984,
+  "sample_rate": 48000,
+  "clips": [
+   {
+    "clip": 0,
+    "source": "A",
+    "project_ms": [
+     0,
+     211
+    ],
+    "source_ms": [
+     120,
+     331
+    ],
+    "rate": "1",
+    "output_frames": [
+     0,
+     5
+    ],
+    "first_visible": 2,
+    "last_visible": 7,
+    "source_frames": "2-7"
+   },
+   {
+    "clip": 1,
+    "source": "A",
+    "project_ms": [
+     211,
+     426
+    ],
+    "source_ms": [
+     454,
+     669
+    ],
+    "rate": "1",
+    "output_frames": [
+     6,
+     10
+    ],
+    "first_visible": 11,
+    "last_visible": 15,
+    "source_frames": "11-15"
+   },
+   {
+    "clip": 2,
+    "source": "A",
+    "project_ms": [
+     426,
+     632
+    ],
+    "source_ms": [
+     789,
+     995
+    ],
+    "rate": "1",
+    "output_frames": [
+     11,
+     15
+    ],
+    "first_visible": 19,
+    "last_visible": 23,
+    "source_frames": "19-23"
+   },
+   {
+    "clip": 3,
+    "source": "A",
+    "project_ms": [
+     632,
+     841
+    ],
+    "source_ms": [
+     1123,
+     1332
+    ],
+    "rate": "1",
+    "output_frames": [
+     16,
+     20
+    ],
+    "first_visible": 27,
+    "last_visible": 31,
+    "source_frames": "27-31"
+   },
+   {
+    "clip": 4,
+    "source": "A",
+    "project_ms": [
+     841,
+     1054
+    ],
+    "source_ms": [
+     1457,
+     1670
+    ],
+    "rate": "1",
+    "output_frames": [
+     21,
+     25
+    ],
+    "first_visible": 35,
+    "last_visible": 39,
+    "source_frames": "35-39"
+   },
+   {
+    "clip": 5,
+    "source": "A",
+    "project_ms": [
+     1054,
+     1258
+    ],
+    "source_ms": [
+     1792,
+     1996
+    ],
+    "rate": "1",
+    "output_frames": [
+     26,
+     30
+    ],
+    "first_visible": 43,
+    "last_visible": 47,
+    "source_frames": "43-47"
+   },
+   {
+    "clip": 6,
+    "source": "A",
+    "project_ms": [
+     1258,
+     1465
+    ],
+    "source_ms": [
+     2126,
+     2333
+    ],
+    "rate": "1",
+    "output_frames": [
+     31,
+     35
+    ],
+    "first_visible": 51,
+    "last_visible": 55,
+    "source_frames": "51-55"
+   },
+   {
+    "clip": 7,
+    "source": "A",
+    "project_ms": [
+     1465,
+     1676
+    ],
+    "source_ms": [
+     2460,
+     2671
+    ],
+    "rate": "1",
+    "output_frames": [
+     36,
+     40
+    ],
+    "first_visible": 59,
+    "last_visible": 63,
+    "source_frames": "59-63"
+   },
+   {
+    "clip": 8,
+    "source": "A",
+    "project_ms": [
+     1676,
+     1878
+    ],
+    "source_ms": [
+     2795,
+     2997
+    ],
+    "rate": "1",
+    "output_frames": [
+     41,
+     45
+    ],
+    "first_visible": 67,
+    "last_visible": 71,
+    "source_frames": "67-71"
+   },
+   {
+    "clip": 9,
+    "source": "A",
+    "project_ms": [
+     1878,
+     2083
+    ],
+    "source_ms": [
+     3129,
+     3334
+    ],
+    "rate": "1",
+    "output_frames": [
+     46,
+     49
+    ],
+    "first_visible": 76,
+    "last_visible": 79,
+    "source_frames": "76-79"
+   },
+   {
+    "clip": 10,
+    "source": "A",
+    "project_ms": [
+     2083,
+     2292
+    ],
+    "source_ms": [
+     3463,
+     3672
+    ],
+    "rate": "1",
+    "output_frames": [
+     50,
+     54
+    ],
+    "first_visible": 83,
+    "last_visible": 87,
+    "source_frames": "83-87"
+   },
+   {
+    "clip": 11,
+    "source": "A",
+    "project_ms": [
+     2292,
+     2503
+    ],
+    "source_ms": [
+     203,
+     414
+    ],
+    "rate": "1",
+    "output_frames": [
+     55,
+     60
+    ],
+    "first_visible": 4,
+    "last_visible": 9,
+    "source_frames": "4-9"
+   },
+   {
+    "clip": 12,
+    "source": "A",
+    "project_ms": [
+     2503,
+     2717
+    ],
+    "source_ms": [
+     538,
+     752
+    ],
+    "rate": "1",
+    "output_frames": [
+     61,
+     65
+    ],
+    "first_visible": 13,
+    "last_visible": 17,
+    "source_frames": "13-17"
+   },
+   {
+    "clip": 13,
+    "source": "A",
+    "project_ms": [
+     2717,
+     2924
+    ],
+    "source_ms": [
+     872,
+     1079
+    ],
+    "rate": "1",
+    "output_frames": [
+     66,
+     70
+    ],
+    "first_visible": 21,
+    "last_visible": 25,
+    "source_frames": "21-25"
+   },
+   {
+    "clip": 14,
+    "source": "A",
+    "project_ms": [
+     2924,
+     3133
+    ],
+    "source_ms": [
+     1206,
+     1415
+    ],
+    "rate": "1",
+    "output_frames": [
+     71,
+     75
+    ],
+    "first_visible": 29,
+    "last_visible": 33,
+    "source_frames": "29-33"
+   },
+   {
+    "clip": 15,
+    "source": "A",
+    "project_ms": [
+     3133,
+     3345
+    ],
+    "source_ms": [
+     1541,
+     1753
+    ],
+    "rate": "1",
+    "output_frames": [
+     76,
+     80
+    ],
+    "first_visible": 37,
+    "last_visible": 41,
+    "source_frames": "37-41"
+   },
+   {
+    "clip": 16,
+    "source": "A",
+    "project_ms": [
+     3345,
+     3550
+    ],
+    "source_ms": [
+     1875,
+     2080
+    ],
+    "rate": "1",
+    "output_frames": [
+     81,
+     85
+    ],
+    "first_visible": 45,
+    "last_visible": 49,
+    "source_frames": "45-49"
+   },
+   {
+    "clip": 17,
+    "source": "A",
+    "project_ms": [
+     3550,
+     3757
+    ],
+    "source_ms": [
+     2209,
+     2416
+    ],
+    "rate": "1",
+    "output_frames": [
+     86,
+     90
+    ],
+    "first_visible": 53,
+    "last_visible": 57,
+    "source_frames": "53-57"
+   },
+   {
+    "clip": 18,
+    "source": "A",
+    "project_ms": [
+     3757,
+     3967
+    ],
+    "source_ms": [
+     2544,
+     2754
+    ],
+    "rate": "1",
+    "output_frames": [
+     91,
+     95
+    ],
+    "first_visible": 61,
+    "last_visible": 65,
+    "source_frames": "61-65"
+   },
+   {
+    "clip": 19,
+    "source": "A",
+    "project_ms": [
+     3967,
+     4170
+    ],
+    "source_ms": [
+     2878,
+     3081
+    ],
+    "rate": "1",
+    "output_frames": [
+     96,
+     100
+    ],
+    "first_visible": 69,
+    "last_visible": 73,
+    "source_frames": "69-73"
+   },
+   {
+    "clip": 20,
+    "source": "A",
+    "project_ms": [
+     4170,
+     4375
+    ],
+    "source_ms": [
+     3212,
+     3417
+    ],
+    "rate": "1",
+    "output_frames": [
+     101,
+     104
+    ],
+    "first_visible": 78,
+    "last_visible": 81,
+    "source_frames": "78-81"
+   },
+   {
+    "clip": 21,
+    "source": "A",
+    "project_ms": [
+     4375,
+     4583
+    ],
+    "source_ms": [
+     3547,
+     3755
+    ],
+    "rate": "1",
+    "output_frames": [
+     105,
+     109
+    ],
+    "first_visible": 85,
+    "last_visible": 89,
+    "source_frames": "85-89"
+   }
+  ],
+  "sound": [
+   {
+    "output_samples": [
+     0,
+     10128
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "5760",
+    "last_source_sample": "15888"
+   },
+   {
+    "output_samples": [
+     10128,
+     20448
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "21792",
+    "last_source_sample": "32112"
+   },
+   {
+    "output_samples": [
+     20448,
+     30336
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "37872",
+    "last_source_sample": "47760"
+   },
+   {
+    "output_samples": [
+     30336,
+     40368
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "53904",
+    "last_source_sample": "63936"
+   },
+   {
+    "output_samples": [
+     40368,
+     50592
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "69936",
+    "last_source_sample": "80160"
+   },
+   {
+    "output_samples": [
+     50592,
+     60384
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "86016",
+    "last_source_sample": "95808"
+   },
+   {
+    "output_samples": [
+     60384,
+     70320
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "102048",
+    "last_source_sample": "111984"
+   },
+   {
+    "output_samples": [
+     70320,
+     80448
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "118080",
+    "last_source_sample": "128208"
+   },
+   {
+    "output_samples": [
+     80448,
+     90144
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "134160",
+    "last_source_sample": "143856"
+   },
+   {
+    "output_samples": [
+     90144,
+     99984
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "150192",
+    "last_source_sample": "160032"
+   },
+   {
+    "output_samples": [
+     99984,
+     110016
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "166224",
+    "last_source_sample": "176256"
+   },
+   {
+    "output_samples": [
+     110016,
+     120144
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "9744",
+    "last_source_sample": "19872"
+   },
+   {
+    "output_samples": [
+     120144,
+     130416
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "25824",
+    "last_source_sample": "36096"
+   },
+   {
+    "output_samples": [
+     130416,
+     140352
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "41856",
+    "last_source_sample": "51792"
+   },
+   {
+    "output_samples": [
+     140352,
+     150384
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "57888",
+    "last_source_sample": "67920"
+   },
+   {
+    "output_samples": [
+     150384,
+     160560
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "73968",
+    "last_source_sample": "84144"
+   },
+   {
+    "output_samples": [
+     160560,
+     170400
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "90000",
+    "last_source_sample": "99840"
+   },
+   {
+    "output_samples": [
+     170400,
+     180336
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "106032",
+    "last_source_sample": "115968"
+   },
+   {
+    "output_samples": [
+     180336,
+     190416
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "122112",
+    "last_source_sample": "132192"
+   },
+   {
+    "output_samples": [
+     190416,
+     200160
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "138144",
+    "last_source_sample": "147888"
+   },
+   {
+    "output_samples": [
+     200160,
+     210000
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "154176",
+    "last_source_sample": "164016"
+   },
+   {
+    "output_samples": [
+     210000,
+     219984
+    ],
+    "source": "A",
+    "stream": 0,
+    "sample_rate": 48000,
+    "first_source_sample": "170256",
+    "last_source_sample": "180240"
+   }
+  ],
+  "audio_seams": [
+   0,
+   10128,
+   20448,
+   30336,
+   40368,
+   50592,
+   60384,
+   70320,
+   80448,
+   90144,
+   99984,
+   110016,
+   120144,
+   130416,
+   140352,
+   150384,
+   160560,
+   170400,
+   180336,
+   190416,
+   200160,
+   210000,
+   219984
+  ],
+  "captions": []
+ },
+ "other_rules": {
+  "start": {
+   "total_frames": 110,
+   "frames_unlike_the_answer": 1
+  },
+  "center": {
+   "total_frames": 110,
+   "frames_unlike_the_answer": 92
+  },
+  "trim": {
+   "total_frames": 110,
+   "frames_unlike_the_answer": 23
+  }
+ }
+}

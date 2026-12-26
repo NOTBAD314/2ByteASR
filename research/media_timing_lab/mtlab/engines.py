@@ -18,7 +18,7 @@ import tempfile
 import numpy as np
 
 from . import identity, probe, sound
-from .ff import HIDDEN, ffmpeg, tool
+from .ff import ffmpeg, graph_file, HIDDEN, tool
 from .synth import Picture, Recipe, Sound, build, encode
 from .timebase import mp4_time_base
 from .timeline import GAP, SNAP, Plan, Source
@@ -190,7 +190,7 @@ def filtergraph(plan: Plan, sources, path, output: Output = Output(), *, roundin
     with tempfile.TemporaryDirectory(dir=Path(path).parent) as folder:
         script = Path(folder) / 'graph.txt'
         script.write_text(';\n'.join(chains), 'utf8')
-        ffmpeg(*inputs, '-filter_complex_script', script, *maps, *_finish(plan, output), path)
+        ffmpeg(*inputs, *graph_file(script), *maps, *_finish(plan, output), path)
     return Path(path)
 
 
