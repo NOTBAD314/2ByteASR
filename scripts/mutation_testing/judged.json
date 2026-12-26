@@ -3,6 +3,10 @@
   "where": "twobyteasr/caption_style/caption_layer_transform.py:191 LayerEditCommand [integer_plus_one] 0x221B -> 8732",
   "reason": "復原指令的內部編號；合併前另外檢查類別，編號多 1 不影響行為"
  },
+ "2443eada4444a45a": {
+  "where": "twobyteasr/caption_style/caption_layer_transform.py:194 LayerEditCommand.mergeWith [guard_disabled] not isinstance(other, LayerEditCommand) or not getattr(self,'merge_to… -> False",
+  "reason": "這個指令關閉了合併，Qt 不會呼叫合併，識別碼不影響結果"
+ },
  "1adca112f20ad0c2": {
   "where": "twobyteasr/playback/audio_graph.py:38 _stream_start_ms [operand_dropped] getattr(asset, 'audio_metadata', None) or {} -> ((getattr(asset, 'audio_metadata', None)))",
   "reason": "少了 or {} 時 None.get 引發的 AttributeError 由同一個 except 接住，結果一樣是 0"
@@ -19,6 +23,10 @@
   "where": "twobyteasr/studio/studio_translation_edit.py:314 TranslationTextEdit.bind [operand_dropped] self.dirty or self.composing -> ((self.dirty))",
   "reason": "輸入法組字時 Qt 也會發出 textChanged，dirty 已是真，composing 這一項不影響結果"
  },
+ "0c2504b383e737c3": {
+  "where": "twobyteasr/subtitle_rules/subtitle_translation.py:2358 translate [operand_dropped] hit and validate_translation(result.sources[cue_id], hit, target, sou… -> ((validate_translation(result.sources[cue_id], hit, target, source_la…",
+  "reason": "空字串本來就通不過後面的驗證，結果相同"
+ },
  "83b13e59dfaeda9e": {
   "where": "twobyteasr/timeline/parenting.py:652 baked_in_space.moved [boundary] >= -> >",
   "reason": "矩陣第 12 個元素是平移量，算方向與縮放時不會用到"
@@ -26,6 +34,10 @@
  "17f42ee1b48d62f3": {
   "where": "twobyteasr/timeline/parenting.py:652 baked_in_space.moved [index_shifted] enumerate(movement[:15]) -> enumerate(movement[:15], 1)",
   "reason": "矩陣只取方向與縮放；第 11 個元素本來就是 0，多清掉它結果相同"
+ },
+ "0c6d7628e893aee2": {
+  "where": "twobyteasr/timeline/studio_clip_edit.py:1062 clip_edit_command [guard_disabled] audio is not None and audio.locked -> False",
+  "reason": "後面逐軌檢查還會再擋一次鎖定的音軌，而且空隙後一定有片段，結果相同"
  },
  "00a96eb698728ba7": {
   "where": "twobyteasr/timeline/studio_clip_edit.py:399 _prepare_ripple_ranges [call_removed] _editable(project, track_id, clip_ids=None if video_ids is None else … -> pass",
