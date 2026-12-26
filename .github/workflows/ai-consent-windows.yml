@@ -1,0 +1,233 @@
+# TEMPORARY: runs the AI cost consent and the tests around it once on Windows. Removed after it has run.
+# No key and no real AI service: the replies are prewritten and come from the runner itself.
+name: ai-consent-windows
+on:
+  push:
+    branches: [claude/dreamy-bohr-9jijl7]
+    paths: [.github/workflows/ai-consent-windows.yml]
+permissions:
+  contents: read
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: consent, offscreen, PYTHONUTF8 on
+            platform: offscreen
+            utf8: "1"
+            files: tests/test_ai_reading.py tests/test_rough_cut_guard.py tests/test_ai_rough_cut.py tests/test_rough_cut_timeline.py tests/test_roughcut_windows.py tests/test_clip_assistant_tabs.py tests/test_feedback_usage_ledger.py tests/test_api_usage_dialog.py
+          - name: consent, offscreen, Windows default encoding
+            platform: offscreen
+            utf8: "0"
+            files: tests/test_ai_reading.py tests/test_rough_cut_guard.py
+          - name: consent, real Windows windows
+            platform: windows
+            utf8: "1"
+            files: tests/test_ai_reading.py tests/test_rough_cut_guard.py
+            pictures: true
+          - name: understanding, chapter wizard, translations
+            platform: offscreen
+            utf8: "1"
+            files: tests/test_understanding_*.py tests/test_chapter_wizard.py tests/test_chapter_wizard_content.py tests/test_i18n_catalogs.py
+          - name: files around it, compared with main, 1
+            platform: offscreen
+            utf8: "1"
+            compare: true
+            files: tests/test_agent_cli_providers.py tests/test_api_progress_token_usage.py tests/test_audit_provider_scope.py tests/test_bunny_round4.py tests/test_bunny_round4_host.py tests/test_cloud_reasoning_adapter.py tests/test_codex_cli_provider.py tests/test_design_responses.py tests/test_dual_track_provider_recovery.py tests/test_firered_llm_empty_window.py tests/test_firered_llm_worker.py tests/test_long_provider_turns.py tests/test_nex_multimodal.py tests/test_p24c_provider_registry.py tests/test_p5_llm_pipeline.py tests/test_p63_theme_highlight_providers.py tests/test_p74_provider_discovery.py
+          - name: files around it, compared with main, 2
+            platform: offscreen
+            utf8: "1"
+            compare: true
+            files: tests/test_p8c_r2_state_audio_provider.py tests/test_p8c_r3_provider_profiles.py tests/test_perf_provider_fixture.py tests/test_provider_design_v2.py tests/test_provider_input_budget.py tests/test_provider_operation_callbacks.py tests/test_provider_quota_scope.py tests/test_provider_response_framing.py tests/test_provider_sentence_boundaries.py tests/test_provider_shard_context.py tests/test_provider_transport_unification.py tests/test_release_blocker_profile_llm.py tests/test_round33_api_usage_chain.py tests/test_six_usage_fixes.py tests/test_stage9_provider_snapshot.py tests/test_term_usage.py tests/test_theme_metadata_contract.py tests/test_studio_architecture.py tests/test_package_layout.py tests/test_bunny_assistant.py
+    env:
+      QT_QPA_PLATFORM: ${{ matrix.platform }}
+      PYTHONUTF8: ${{ matrix.utf8 }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.10"
+      - name: Install what these tests need, in the versions of ci.yml
+        run: |
+          python -m pip install -q -U pip
+          python -m pip install -q pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2 psutil==7.2.2 Pillow==12.3.0 av==17.1.0 jsonschema==4.26.0 opencv-python-headless==4.11.0.86 websockets==16.1.1 mcp==2.3.0 pycaw==20251023 comtypes==1.4.16 PyYAML==6.0.3
+      - name: FFmpeg as the Windows release ships it
+        run: |
+          $ErrorActionPreference = "Stop"
+          $build = "ffmpeg-n9.0.2-17-g2a571b6068-win64-gpl-9.0"
+          $zip = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
+          curl.exe -fsSL --retry 5 --retry-all-errors -o $zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-30-13-08/$build.zip"
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne "a0e45723c72141975f51d8666302e614711745f3102b704ca3f82c897a58d278") { throw "FFmpeg checksum" }
+          Expand-Archive $zip $env:RUNNER_TEMP
+          New-Item -ItemType Directory -Force tools/ffmpeg/bin | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/$build/bin/ffmpeg.exe", "$env:RUNNER_TEMP/$build/bin/ffprobe.exe" tools/ffmpeg/bin
+      - name: Tests
+        if: ${{ !matrix.compare }}
+        run: |
+          $files = "${{ matrix.files }}".Split(" ") | ForEach-Object { (Get-Item $_).FullName }
+          python -m pytest -q -rs --durations=5 $files
+          "CODE tests $LASTEXITCODE"
+          exit $LASTEXITCODE
+      - name: Tests here and on main
+        if: ${{ matrix.compare }}
+        run: |
+          git worktree add -q ../base origin/main
+          New-Item -ItemType Directory -Force ../base/tools/ffmpeg/bin | Out-Null
+          Copy-Item tools/ffmpeg/bin/*.exe ../base/tools/ffmpeg/bin
+          $new = 0; $ran = 0
+          $pick = { param($lines) $lines | Where-Object { $_ -match '^(FAILED|ERROR) ' } | ForEach-Object { ($_ -split ' - ')[0] } | Sort-Object -Unique }
+          foreach ($file in "${{ matrix.files }}".Split(" ")) {
+            $a = python -m pytest -q -p no:cacheprovider $file 2>&1 | ForEach-Object { "$_" }; $ca = $LASTEXITCODE
+            Push-Location ../base
+            $b = python -m pytest -q -p no:cacheprovider $file 2>&1 | ForEach-Object { "$_" }; $cb = $LASTEXITCODE
+            Pop-Location
+            $here = @(& $pick $a); $base = @(& $pick $b)
+            if ($a -match ' passed') { $ran++ }
+            "FILE $file here $ca $(@($a -match ' passed| failed| error')[-1]) | main $cb $(@($b -match ' passed| failed| error')[-1])"
+            foreach ($x in $here) { if ($x -notin $base) { $new++; "ONLY HERE $x"; $a | Select-Object -Last 60 | ForEach-Object { "  > $_" } } }
+            if ($ca -ne $cb) { "OTHER CODE $file $ca $cb"; $new++ }
+          }
+          "files that ran $ran, new failures $new"
+          if ($ran -eq 0) { throw "no tests ran" }
+          exit $new
+      - name: The Studio page, the question and the reading
+        if: ${{ !cancelled() && matrix.pictures }}
+        run: |
+          @'
+          # the real Studio page, the AI reading and a server on this computer with prewritten replies
+          import sys,os,tempfile,json,threading,time,base64
+          from pathlib import Path
+          out,name,lang,theme,mode,W=sys.argv[1:7]
+          root=Path(tempfile.mkdtemp()); os.environ.update({'2BYTEASR_USER_DATA_ROOT':str(root),'TWOBYTEASR_USAGE_DB':str(root/'usage.sqlite3'),'HOME':str(root),'USERPROFILE':str(root),
+            'TWOBYTEASR_DIAGNOSTIC_NO_PLAYER':'1'})
+          def say(*a): print('##',out,*a,flush=True)
+          def picture(name,widget):
+              from PySide6.QtCore import QBuffer
+              b=QBuffer(); b.open(QBuffer.OpenModeFlag.WriteOnly); im=widget.grab().toImage(); im.convertToFormat(im.Format.Format_RGB888).save(b,'JPG',85)
+              text=base64.b64encode(bytes(b.data())).decode()
+              for at in range(0,len(text),4000): print(f'PIC {name} {text[at:at+4000]}')
+              sys.stdout.flush()
+          for k in ('HTTPS_PROXY','HTTP_PROXY','https_proxy','http_proxy'): os.environ.pop(k,None)
+          sys.path.insert(0,'.')
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          from tests.understanding_samples import FOLDER, stream
+          from twobyteasr.media.understanding import llm, strategies
+          import twobyteasr.i18n as i18n
+          i18n._CURRENT_LANGUAGE_CACHE=lang
+          fixed=llm.FixedReplies(FOLDER/'held_out'/'replies.json'); bodies=[]
+          import socket; real=socket.socket.connect
+          def only_here(self,address):
+              if self.family!=getattr(socket,'AF_UNIX',None) and address[0] not in('127.0.0.1','::1'): print('!! refused',address,flush=True); raise OSError('not here')
+              return real(self,address)
+          real_name=socket.getaddrinfo
+          def names(host,*a,**k):
+              if host not in(None,'','127.0.0.1','::1','localhost'): print('!! refused',host,flush=True); raise socket.gaierror('not here')
+              return real_name(host,*a,**k)
+          socket.socket.connect=only_here; socket.socket.connect_ex=only_here; socket.getaddrinfo=names
+          class H(BaseHTTPRequestHandler):
+              def do_POST(self):
+                  body=json.loads(self.rfile.read(int(self.headers['Content-Length']))); bodies.append(body); say('REQUEST',len(bodies),body.get('max_tokens'),len(str(body['messages'])),repr(body['messages'][-1]['content'][:40])); user=body['messages'][-1]['content']
+                  reply=None
+                  for stage in [f'window-{i}' for i in range(1,40)]+['goals']:
+                      req=llm.Request(stage,strategies._RULES,user,strategies.LINKS if stage=='goals' else strategies.WINDOW)
+                      if req.key in fixed.replies: reply=fixed.replies[req.key]
+                  time.sleep(.4)
+                  text=json.dumps(reply if reply is not None else {'chapters':[],'steps':[]},ensure_ascii=False)
+                  data=json.dumps({'id':'x','model':body['model'],'choices':[{'index':0,'finish_reason':'stop','message':{'role':'assistant','content':text}}],
+                    'usage':{'prompt_tokens':3100,'completion_tokens':600,'total_tokens':3700}}).encode()
+                  self.send_response(200); self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data)
+              def log_message(self,*a): pass
+          http=ThreadingHTTPServer(('127.0.0.1',0),H); threading.Thread(target=http.serve_forever,daemon=True).start()
+          from twobyteasr.providers import llm_config
+          base=f'http://127.0.0.1:{http.server_port}/v1'
+          if mode=='price': settings={'models':{llm_config.ACTIVE_SERVICE_KEY:'deepseek','polish_provider':'deepseek','polish_api_key':'not-a-key','provider_profiles':{'deepseek':{'api_key':'not-a-key'}}}}
+          else: settings={'models':{llm_config.ACTIVE_SERVICE_KEY:'custom','polish_provider':'custom','polish_base_url':base,'polish_model':'offline-fixture','provider_profiles':{'custom':{'base_url':base,'model':'offline-fixture'}}}}
+          from PySide6.QtCore import QTimer
+          from PySide6.QtWidgets import QApplication
+          app=QApplication([])
+          from twobyteasr.providers import provider_service as ps
+          import traceback
+          from twobyteasr.providers import llm_adapter as la
+          from twobyteasr.design.theme_manager import apply_application_theme
+          apply_application_theme(app,theme)
+          from twobyteasr.design import dialog_dress
+          dialog_dress.install(app)
+          from twobyteasr.studio.studio_ui import SubtitleStudioPage
+          from twobyteasr.studio.studio_video_canvas import MpvCanvas
+          from twobyteasr.projects.studio_project import StudioCue,StudioMedia,SubtitleProject
+          from twobyteasr.projects.studio_project_controller import save_project
+          MpvCanvas.load=lambda *a,**k:None
+          s=stream(name).source; d=Path(tempfile.mkdtemp())
+          p=SubtitleProject(media=StudioMedia(str(d/(s.title+'.mp4')),duration_ms=s.duration_ms),cues=[StudioCue(c.id,c.start_ms,c.end_ms,c.text,c.speaker or '') for c in s.cues]); p.validate()
+          path=save_project(p,d/'x.2byteproj')
+          page=SubtitleStudioPage(); page._generate_waveform=lambda *a,**k:None; page.runtime_settings=settings
+          page.resize(int(W),900); page.show()
+          from twobyteasr.studio.ai_rough_cut import merge_suggested_marks
+          from twobyteasr.studio.studio_rough_cut_marks import edit_marks
+          def until(done,then,tries=300):
+              if done(): QTimer.singleShot(150,then)
+              elif tries: QTimer.singleShot(100,lambda:until(done,then,tries-1))
+              else: say('TIMEOUT'); page.close_page(); page.close(); app.quit()
+          state=[]
+          def ready():
+              if state: return
+              state.append(1)
+              page._open_clip_assistant(); page.highlight_panel.set_tool('rough')
+              cues=page.project.cues; goal=set(json.loads(os.environ.get('CUT','[]')))
+              cuts={c.id:'口癖水话' for i,c in enumerate(cues) if i+1 in goal or len(c.text)<=5}
+              edit_marks(page,page.project,merge_suggested_marks,cuts)
+              r=page.highlight_panel.rough_cut_bar.reminders
+              until(lambda:r.ask.isVisible(),before)
+          def before():
+              say('platform',app.platformName(),'ratio',page.devicePixelRatio(),'screen',app.primaryScreen().availableGeometry().getRect(),'page',page.width(),page.height())
+              bar=page.highlight_panel.rough_cut_bar; r=bar.reminders
+              say('before',r.note.text(),len(r.rows),'|',r.ask.text())
+              bar.body_scroll.ensureWidgetVisible(r.ask,0,20); picture(out+'-1',page.highlight_panel)
+              r.ask.click(); say('status',r.status.text()); until(lambda:r.consent is not None,asked)
+          def asked():
+              r=page.highlight_panel.rough_cut_bar.reminders; c=r.consent
+              say('dialog',c.width(),c.height(),'modal',c.isModal(),'default',c.cancel_button.isDefault(),'focus',app.focusWidget() is c.cancel_button,'sent',len(bodies),'|',r.status.text())
+              say('content',c.content.height(),c.content.layout().totalHeightForWidth(c.content.width()),'port',c.scroll.viewport().height(),[(w.height(),w.heightForWidth(w.width()),w.width()) for w in (c.table.itemAtPosition(r,1).widget() for r in range(c.table.rowCount()))],'dressed',dialog_dress.dressed(c))
+              picture(out+'-2',c)
+              c.show_words.click(); app.processEvents(); picture(out+'-3',c); say('open',c.width(),c.height(),len(c.words.toPlainText()))
+              c.show_words.click(); app.processEvents(); say('closed',c.width(),c.height())
+              if mode=='price':
+                  c.cancel_button.click(); say(r.status.text(),'sent',len(bodies)); page.close_page(); page.close(); app.quit(); return
+              c.agree_button.click(); QTimer.singleShot(900,running)
+          def running():
+              r=page.highlight_panel.rough_cut_bar.reminders; say('running',r.status.text(),r.ask.text(),r.ask.isEnabled())
+              picture(out+'-4',page.highlight_panel)
+              if mode=='stop': r.ask.click(); say(r.status.text(),r.ask.isEnabled())
+              until(lambda:not r._sending,after)
+          def after():
+              bar=page.highlight_panel.rough_cut_bar; r=bar.reminders
+              say('after',r.note.text(),len(r.rows),'|',r.status.text(),'| ask',r.ask.isVisible(),r.ask.text(),'sent',len(bodies))
+              for row in r.rows: say(' ',row.kind,row.lines)
+              bar.body_scroll.ensureWidgetVisible(r.status,0,20); app.processEvents(); picture(out+'-5',page.highlight_panel)
+              page.close_page(); page.close(); app.quit()
+          page.open_project(path,on_ready=lambda:QTimer.singleShot(300,ready))
+          QTimer.singleShot(80000,lambda:(say('timeout'),page.close_page(),page.close(),app.quit()))
+          app.exec()
+          say('loop ended')
+          '@ | Set-Content -Encoding utf8 win_ai.py
+          @'
+          import sys
+          if __name__=='__main__': exec(compile(open('win_ai.py',encoding='utf-8-sig').read(),'win_ai.py','exec'))
+          '@ | Set-Content -Encoding utf8 win_ai_run.py
+          $bad = 0
+          foreach ($a in "zh c-creature zh-CN warm run 1500", "dark c-creature zh-CN grape stop 1280", "price c-creature zh-CN warm price 1280", "en c-creature en grape price 1280", "ja c-creature ja warm run 1280") {
+            $env:CUT = "[39,85,228]"
+            python -X faulthandler win_ai_run.py $a.Split(" ")
+            "CODE $a $LASTEXITCODE"
+            if ($LASTEXITCODE -ne 0) { $bad++ }
+          }
+          exit $bad
