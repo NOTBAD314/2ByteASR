@@ -33,7 +33,7 @@ powershell -ExecutionPolicy Bypass -File research\media_timing_lab\windows\repla
 | 6 | 慢速聲音多讀 0.1 秒真實聲音，不要先補靜音 | `exports/audio_export.py:68`、`:83` | `speed` |
 | 7 | 總格數先扣半毫秒再 `ceil` | `exports/export_filtergraph.py:244` | `aligned` |
 
-第 1、3、6、7 項的補丁在 [`proposals/cpu-export-snap.patch`](proposals/cpu-export-snap.patch)，照 `snap` 寫成，套用後 58 個場景從 9 個通過變成 55 個。只在 Linux、CPU 上驗證過；套用後請在 Windows 重跑，並補上分段平行匯出。剩下的項目見 `REPORT.md` 的「試改結果」。
+第 1、3、6、7 項的補丁在 [`proposals/cpu-export-snap.patch`](proposals/cpu-export-snap.patch)，照 `snap` 寫成，套用後 58 個場景從 9 個通過變成 55 個，一千兩百刀從 1,272 格錯變成 0。只在 Linux、CPU 上驗證過；套用後請在 Windows 重跑，並補上分段平行匯出。剩下的項目見 `REPORT.md` 的「試改結果」。
 
 第 1、2、7 項是同一件事：全產品只留一個「輸出第 n 格對應哪個來源時間」的函式。分開修很容易又不一致。
 
