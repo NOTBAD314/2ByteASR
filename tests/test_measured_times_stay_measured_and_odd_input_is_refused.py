@@ -113,15 +113,14 @@ def test_an_export_from_the_middle_keeps_the_sound_to_the_end(monkeypatch, start
 
 
 @needs_ffmpeg
-def test_the_sound_of_a_cut_export_is_as_long_as_the_cut(tmp_path):
+def test_the_sound_of_a_cut_export_is_as_long_as_the_cut(film):  # noqa: F811  (六秒、有聲音的影片)
     from twobyteasr.exports import video_export
-    source = film(tmp_path / "a.mp4", "color=red:s=64x36:r=25:d=6", "sine=frequency=440:duration=6")
     from shutil import which
     ffmpeg = which("ffmpeg")
-    job = SimpleNamespace(settings=SimpleNamespace(audio_codec="aac"), video_graph=dict(duration_ms=6000), media_path=str(source), start_seconds=2., duration_seconds=None,
+    job = SimpleNamespace(settings=SimpleNamespace(audio_codec="aac"), video_graph=dict(duration_ms=6000), media_path=str(film), start_seconds=2., duration_seconds=None,
                           edit_segments=[])
     arguments = video_export._audio_arguments(ffmpeg, job)
-    raw = subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=black:s=16x16:d=.1", *arguments, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+    raw = subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=black:s=16x16:d=0.1", *arguments, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
                          capture_output=True, check=True).stdout
     assert abs(len(raw) / 2 / 8000 - 4) < .1
 
