@@ -99,17 +99,24 @@ class Model:
             raise NoReply(str(exc)) from exc
 
 
-def ask(requests, model, cache, *, permit: Permit | None = None, bill: Bill | None = None) -> list[dict | None]:
-    """One reply per request, None for one that failed. The whole plan is checked before anything is sent."""
+def ask(requests, model, cache, *, permit: Permit | None = None, bill: Bill | None = None, reserve: int = 0) -> list[dict | None]:
+    """One reply per request, None for one that failed. The whole plan is checked before anything is sent.
+
+    ``reserve``: input tokens of one more request that depends on these replies. It has to fit as well, so a
+    budget never pays for the first half of a job that cannot be finished.
+    """
     bill = bill if bill is not None else Bill()
     stored = [cache.get('reply', key_of(model.name, request.key, size=12)) for request in requests]
     open_requests = [request for request, reply in zip(requests, stored) if reply is None]
     tokens = sum(request.tokens + REPLY_TOKENS for request in open_requests)
+    count = len(open_requests)
+    if open_requests and reserve:
+        tokens, count = tokens + reserve + REPLY_TOKENS, count + 1
     if open_requests and not model.free:
         if permit is None:
-            raise NotPermitted(f'需要先同意：{len(open_requests)} 次模型请求，约 {tokens} tokens。没有发送任何请求')
-        if bill.requests + len(open_requests) > permit.max_requests or bill.input_tokens + bill.output_tokens + tokens > permit.max_tokens:
-            raise NotPermitted(f'计划需要 {len(open_requests)} 次请求、约 {tokens} tokens，超过同意的上限（'
+            raise NotPermitted(f'需要先同意：{count} 次模型请求，约 {tokens} tokens。没有发送任何请求')
+        if bill.requests + count > permit.max_requests or bill.input_tokens + bill.output_tokens + tokens > permit.max_tokens:
+            raise NotPermitted(f'计划需要 {count} 次请求、约 {tokens} tokens，超过同意的上限（'
                                f'{permit.max_requests} 次、{permit.max_tokens} tokens）。没有发送任何请求')
     replies = []
     for request, reply in zip(requests, stored):

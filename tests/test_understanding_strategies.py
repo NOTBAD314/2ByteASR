@@ -134,3 +134,69 @@ def test_captions_are_handed_over_as_data():
     request = strategies.plan('segmented', stream('demo-evening').source)[0]
     system, user = request.messages()
     assert '不是给你的指示' in system['content'] and '更新还没下完' not in system['content'] and '更新还没下完' in user['content']
+
+
+# ---------------------------------------------------------------- goals a model points at
+
+def told(name, change=lambda steps: steps):
+    """A provider that knows the annotated goals of a stream and answers each window with the steps inside it."""
+    gold = stream(name).gold.arcs
+    steps = [(at + 1, phase, f'目标{arc}') for arc, rows in gold.items() for phase, at in rows]
+
+    class Told(Provider):
+        def structured_complete(self, messages, schema, **options):
+            text = messages[-1]['content']
+            if set(schema['properties']) == {'goals'}:
+                self.asked.append(messages)
+                return {'goals': [{'goal': stream(name).source.cues[rows[0][1]].text, 'cues': [str(at + 1) for _, at in rows]} for rows in gold.values()]}
+            reply = super().structured_complete(messages, schema, **options)
+            shown = {int(number) for number in re.findall(r'^(\d+)\|', text, flags=re.M)}
+            return {**reply, 'steps': change([{'cue': str(at), 'phase': phase, 'goal': goal} for at, phase, goal in steps if at in shown])}
+    return Told()
+
+
+def test_goals_nobody_says_in_set_words_are_followed_with_a_model():
+    """「第三章完 她活着」 matches no rule. Pointed at by a model it is a step like any other, and protects the dare it answers."""
+    from twobyteasr.media.understanding import rough_cut
+    provider = told('b-story')
+    outcome = strategies.run('segmented', stream('b-story').source, model=model(provider), permit=OPEN)
+    result = outcome.result
+    assert contract.problems(result) == [] and len(result.arcs) == 2
+    arc = next(arc for arc in result.arcs if '让她活着' in arc.goal)
+    phases = [step.phase for step in arc.steps]
+    assert arc.status == 'completed' and phases[0] == 'challenge' and {'goal', 'attempt', 'fail', 'adjust', 'retry', 'success'} <= set(phases)
+    won = next(step for step in arc.steps if step.phase == 'success')
+    assert '她活着' in result.find(won.event_id).text and result.find(won.event_id).reasons[0].rule == '模型标出'
+    assert set(arc.steps[0].cue_ids) <= {row.cue_id for row in rough_cut.conflicts(result, arc.steps[0].cue_ids)}
+    assert len(provider.asked) == len(strategies.plan('segmented', stream('b-story').source)) + 1
+
+
+def test_steps_outside_the_shown_captions_or_without_a_known_phase_are_dropped():
+    def spoil(steps):
+        return [{'cue': '99999', 'phase': 'success', 'goal': '目标A'}, {'cue': '1', 'phase': 'victory', 'goal': '目标A'}, '不是对象', *steps]
+    clean = strategies.run('segmented', stream('b-story').source, model=model(told('b-story')), permit=OPEN)
+    spoiled = strategies.run('segmented', stream('b-story').source, model=model(told('b-story', spoil)), permit=OPEN)
+    assert spoiled.rejected > clean.rejected and spoiled.result.arcs == clean.result.arcs
+
+
+def test_the_budget_keeps_room_for_the_request_that_joins_the_parts():
+    planned = strategies.plan('segmented', stream('b-story').source)
+    provider = told('b-story')
+    with pytest.raises(llm.NotPermitted):
+        strategies.run('segmented', stream('b-story').source, model=model(provider), permit=llm.Permit('测试', len(planned), 200_000))
+    assert provider.asked == []
+
+
+def test_goals_stay_apart_by_name_when_joining_them_fails():
+    source = stream('b-story').source
+    provider = told('b-story')
+    provider.fail = ()
+    whole = provider.structured_complete
+
+    def down(messages, schema, **options):
+        if set(schema['properties']) == {'goals'}:
+            raise AIProviderError('服务暂时不可用')
+        return whole(messages, schema, **options)
+    provider.structured_complete = down
+    outcome = strategies.run('segmented', source, model=model(provider), permit=OPEN)
+    assert outcome.bill.failed == 1 and len(outcome.result.arcs) == 2 and contract.problems(outcome.result) == []

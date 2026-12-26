@@ -17,7 +17,7 @@ from .contract import CONTRACT, DETAILS, VERSION, Arc, ContractError, Line, Ment
 from .features import read_all
 from .lexicon import ROLE_CATEGORIES, TermIndex, known_game, shipped_terms
 from .rules_zh import GENRES
-from .structure import Boundary, Reading, Weights, boundaries, read, turns
+from .structure import WELL_READ, Boundary, Reading, Weights, boundaries, coverage, read, turns
 from .titles import Wording
 
 
@@ -28,7 +28,8 @@ class Prepared:
     scores: list[Boundary]
     cuts: dict[str, list[int]]      # level -> caption indexes where a part starts
     arcs: list[Arc]
-    links: list[Relation]
+    story: list[Relation]           # inside and between those goals
+    links: list[Relation]           # everything else
     wording: Wording
     cache: Cache
 
@@ -60,17 +61,21 @@ def prepare(source: Source, *, weights: Weights | None = None, vectors=None, cac
     cache = cache or Cache()
     reading = read(source, read_all(source.cues, TermIndex(source.terms), key_of(*source.terms, size=8), cache))
     scores = boundaries(reading, weights or Weights(), vectors)
-    arcs, links = relations.arcs(reading)
-    links = _once([*links, *relations.callbacks(reading), *relations.repeats(reading), *relations.answers(reading)])
-    return Prepared(reading, scores, chapters.cuts(source, scores), arcs, links, Wording(reading, arcs, links), cache)
+    arcs, story = relations.arcs(reading)
+    links = [*relations.callbacks(reading), *relations.repeats(reading), *relations.answers(reading)]
+    return Prepared(reading, scores, chapters.cuts(source, scores), arcs, story, links, Wording(reading, arcs, _once([*story, *links])), cache)
 
 
-def finish(work: Prepared, *, strategy='lexical', starts=None, words=None, warnings=()) -> Understanding:
-    """``starts``: standard chapters begin at these captions instead. ``words``: see ``chapters.build``."""
+def finish(work: Prepared, *, strategy='lexical', starts=None, words=None, goals=None, warnings=()) -> Understanding:
+    """``starts``: standard chapters begin at these captions instead. ``words``: see ``chapters.build``.
+    ``goals``: ``(goal, [(phase, caption index)])`` found by somebody who read the captions; they replace the local ones."""
     reading, source = work.reading, work.reading.source
+    if goals:
+        work.arcs, work.story = relations.told(reading, goals)
+        work.wording = Wording(reading, work.arcs, _once([*work.story, *work.links]))
     cuts = work.cuts if starts is None else chapters.recut(source, work.scores, work.cuts, starts)
     topics, back = relations.topics(reading, cuts['topic'], work.scores)
-    links = _once([*work.links, *back])
+    links = _once([*work.story, *work.links, *back])
     levels = {detail: chapters.build(reading, detail, cuts[detail], work.scores, topics, work.arcs, links, work.wording, work.cache,
                                      words if detail == 'standard' else None) for detail in DETAILS}
     work.cache.save()
@@ -126,6 +131,8 @@ def _warnings(reading):
     chinese = sum(1 for cue in source.cues if any('\u4e00' <= char <= '\u9fff' for char in cue.text))
     if chinese < len(source.cues) * .5:
         rows.append('多数字幕不是中文：只有停顿和用词参与分段，事件、目标和内容类型不可靠')
+    if coverage(reading.feats) < WELL_READ and chinese >= len(source.cues) * .5:
+        rows.append('规则只看懂少数字幕的内容：目标、失败和成功多半会漏，内容类型主要靠游戏类型推断；需要这些时请用模型策略')
     if not source.terms:
         rows.append('没有游戏术语：认不出角色、技能和装备的名称，标题会更笼统')
     if not any(cue.speaker for cue in source.cues):

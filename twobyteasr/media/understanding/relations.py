@@ -184,6 +184,7 @@ def arcs(reading: Reading) -> tuple[list[Arc], list[Relation]]:
 
 
 _SAME = {'retry': 'attempt'}
+TOLD = .7                       # confidence of a step a model pointed at
 _ORDER = {'challenge': 0, 'goal': 1, 'review': 2, 'match_end': 3, 'fail': 3, 'success': 4, 'adjust': 5, 'retry': 6, 'attempt': 7, 'match_start': 7}
 
 
@@ -275,6 +276,39 @@ def _finish(goals, reading):
                                        [*child.steps[-1].cue_ids, *later.cue_ids]))
     rows.sort(key=lambda arc: (arc.start_ms, arc.id))
     return rows, links
+
+
+def told(reading: Reading, goals) -> tuple[list[Arc], list[Relation]]:
+    """Goals from ``(goal, [(phase, caption index)])``: the same data ``arcs`` finds, each step an event of its caption."""
+    known = {(event.kind, cue_id): event for event in reading.events for cue_id in event.cue_ids}
+    rows, links = [], []
+    for text, marks in goals:
+        steps, tried = [], False
+        for at, phase in sorted({(at, phase) for phase, at in marks}, key=lambda row: (row[0], list(PHASES).index(row[1]))):
+            phase = 'attempt' if phase == 'retry' and not tried else phase
+            tried = tried or phase == 'attempt'
+            cue = reading.source.cues[at]
+            event = known.get((phase, cue.id))
+            if event is None:
+                event = known[phase, cue.id] = Event(f'ev-{phase}-{key_of(cue.id)}', phase, cue.start_ms, cue.end_ms, [cue.id], cue.text, TOLD,
+                                                     [name for *_, name, _c in reading.feats[at].mentions], '', [], [Reason('模型标出', TOLD, cue.id, text[:20])])
+                reading.events.append(event)
+            if all(step.event_id != event.id for step in steps):
+                steps.append(ArcStep(phase, event.id, list(event.cue_ids), event.start_ms, event.end_ms, event.confidence, '模型归在这个目标下'))
+        phases = Counter(step.phase for step in steps)
+        if len(steps) < 2 or len(phases) < 2:
+            continue
+        end = next((step.phase for step in reversed(steps) if step.phase in ('success', 'abandon')), '')
+        names = list(dict.fromkeys(name for step in steps if step.phase in ('challenge', 'goal') or step is steps[0] for cue_id in step.cue_ids
+                                   for *_, name, category in reading.feats[reading.position[cue_id]].mentions if category != 'person'))
+        said = [name for name in dict.fromkeys(name for row in reading.feats for *_, name, _c in row.mentions) if fold(name) in fold(text)]
+        arc = Arc(f'arc-{key_of(steps[0].event_id, text)}', text, domain_of([text]) or 'other', {'success': 'completed', 'abandon': 'abandoned'}.get(end, 'open'),
+                  steps[0].start_ms, max(step.end_ms for step in steps), said or names, steps,
+                  max(phases['attempt'] + phases['retry'], phases['fail'] + phases['success']), bool(phases['goal'] + phases['challenge']))
+        rows.append(arc)
+        links.extend(_story_links(arc))
+    reading.events.sort(key=lambda row: (row.start_ms, row.kind, row.id))
+    return sorted(rows, key=lambda arc: (arc.start_ms, arc.id)), links
 
 
 def names_in(reading, steps):

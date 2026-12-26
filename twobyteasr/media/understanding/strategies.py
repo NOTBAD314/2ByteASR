@@ -13,8 +13,9 @@ hybrid          a model groups the local parts, from a digest   the model
 
 Whatever a model says is checked before it counts: a chapter must start at one of the captions it was
 offered, a title must pass ``empty_title`` and use words from the chapter, a summary must name captions of
-the chapter. What fails is replaced by the local result, never patched. Events, goals, jokes and relations
-always come from the local engine, because they have to point at captions.
+the chapter. What fails is replaced by the local result, never patched. A model also names the steps of the
+goals, because the ways people say that they lost or won are more than any list of rules; each step has to
+point at a caption it was shown. Jokes, questions, rounds and relations come from the local engine.
 """
 from __future__ import annotations
 
@@ -22,10 +23,10 @@ from dataclasses import dataclass, field
 
 from . import chapters
 from .cache import Cache
-from .contract import CONTENT_TYPES, Sentence, Source, Understanding
+from .contract import CONTENT_TYPES, PHASES, Sentence, Source, Understanding
 from .engine import Prepared, finish, prepare
 from .lexicon import fold, words as split_words
-from .llm import Bill, Request, ask
+from .llm import Bill, NotPermitted, Request, ask
 from .structure import Weights
 from .titles import TITLE_LIMIT, empty_title, spoken
 from .vectors import caption_vectors
@@ -40,13 +41,30 @@ _TYPES = '、'.join(f'{key}={label}' for key, label in CONTENT_TYPES.items())
 _CHAPTER = {'type': 'object', 'additionalProperties': False, 'required': ['start', 'title', 'summary', 'type', 'evidence'], 'properties': {
     'start': {'type': 'string', 'description': '第一句字幕或第一部分的编号'}, 'title': {'type': 'string'}, 'summary': {'type': 'string', 'description': '一到两句'},
     'type': {'type': 'string', 'enum': list(CONTENT_TYPES)}, 'evidence': {'type': 'array', 'items': {'type': 'string'}, 'description': '支持简介的字幕编号'}}}
-CHAPTERS = {'type': 'object', 'additionalProperties': False, 'required': ['chapters'],
-            'properties': {'chapters': {'type': 'array', 'items': _CHAPTER}}}
-SUMMARIES = {'type': 'object', 'additionalProperties': False, 'required': ['parts'], 'properties': {'parts': {'type': 'array', 'items': {
-    'type': 'object', 'additionalProperties': False, 'required': ['part', 'summary', 'evidence'], 'properties': {
-        'part': {'type': 'string'}, 'summary': {'type': 'string', 'description': '这一部分讲了什么，一句，写明名称和结果'},
-        'evidence': {'type': 'array', 'items': {'type': 'string'}}}}}}}
+_STEP = {'type': 'object', 'additionalProperties': False, 'required': ['cue', 'phase'], 'properties': {
+    'cue': {'type': 'string', 'description': '字幕编号'}, 'phase': {'type': 'string', 'enum': list(PHASES)}}}
+_FOUND_STEP = {**_STEP, 'required': ['cue', 'phase', 'goal'], 'properties': {**_STEP['properties'], 'goal': {'type': 'string', 'description': '属于哪个目标，几个字'}}}
+_LINKED = {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False, 'required': ['goal', 'cues'], 'properties': {
+    'goal': {'type': 'string', 'description': '一句话写明目标'}, 'cues': {'type': 'array', 'items': {'type': 'string'}, 'description': '属于它的步骤的字幕编号'}}}}
+
+
+def _object(**properties):
+    return {'type': 'object', 'additionalProperties': False, 'required': list(properties), 'properties': properties}
+
+
+_ALL_CHAPTERS = {'type': 'array', 'items': _CHAPTER}
+WINDOW = _object(chapters=_ALL_CHAPTERS, steps={'type': 'array', 'items': _FOUND_STEP})
+LINKS = _object(goals=_LINKED)
+GROUPS = _object(chapters=_ALL_CHAPTERS, goals=_LINKED)
+DIGEST = _object(chapters=_ALL_CHAPTERS, goals={'type': 'array', 'items': _object(goal={'type': 'string'}, steps={'type': 'array', 'items': _STEP})})
+SUMMARIES = _object(parts={'type': 'array', 'items': _object(
+    part={'type': 'string'}, summary={'type': 'string', 'description': '这一部分讲了什么，一句，写明名称和结果'},
+    evidence={'type': 'array', 'items': {'type': 'string'}, 'description': '字幕编号'})}, steps={'type': 'array', 'items': _FOUND_STEP})
+_GOALS = ('目标是主播这一场要做成的事，例如打过某个首领、升到某个段位、抽到某个角色、解开某个谜题、一个赌约。步骤只标关键的那一句：'
+          'challenge=有人提议或打赌，goal=说出目标，attempt=第一次开始，fail=一次失败，adjust=改变打法或计划，retry=再次开始，'
+          'success=做成了，abandon=放弃，review=事后回顾。没有就留空。')
 WINDOW_MS, OVERLAP_MS = 480_000, 60_000        # the windows the highlight summary of this application uses
+LINK_TOKENS = 3_000             # room kept for the request that joins what the parts found
 PART_CHARS = 5_000
 
 
@@ -74,15 +92,20 @@ def run(name: str, source: Source, *, cache: Cache | None = None, vectors=None, 
     if model is None:
         raise ValueError('这个策略需要模型或固定回应')
     outcome = Outcome(name, None)
-    rows = {'hierarchical': _hierarchical, 'segmented': _segmented, 'hybrid': _hybrid}[name](work, model, cache, permit, outcome)
+    rows, goals = {'hierarchical': _hierarchical, 'segmented': _segmented, 'hybrid': _hybrid}[name](work, model, cache, permit, outcome)
     starts, words = _checked(work, rows, outcome)
+    goals = _goals(work, goals, outcome)
+    kinds = work.reading.kinds              # what the model read is better than what the rules guess, on every level
+    for (at, row, _), end in zip(ordered := sorted(rows, key=lambda item: item[0]), [*(item[0] for item in ordered[1:]), len(kinds)]):
+        if row['type']:
+            kinds[at:end] = [row['type']] * (end - at)
     warnings = []
     if not model.free:
         warnings.append(f'章节由模型 {model.name} 整理，由 {permit.granted_by} 同意' if permit else f'章节由模型 {model.name} 整理（回应来自缓存）')
     if outcome.bill.failed:
         warnings.append(f'{outcome.bill.failed} 次模型请求没有可用回应，相应部分用本地结果')
     # Without a single usable chapter the local ones stand; a half answered video keeps local cuts in the gaps.
-    outcome.result = finish(work, strategy=name, starts=starts or None, words=words, warnings=warnings)
+    outcome.result = finish(work, strategy=name, starts=starts or None, words=words, goals=goals, warnings=warnings)
     return outcome
 
 
@@ -117,24 +140,25 @@ def _part_requests(work: Prepared) -> list[Request]:
             chars = 0
         groups[-1].append(text)
         chars += len(text)
-    head = f'影片：{work.reading.source.title or "未命名"}\n每个部分写一句话摘要，写明名称、目标和结果。每行开头是字幕编号。\n\n'
+    head = f'影片：{work.reading.source.title or "未命名"}\n每个部分写一句话摘要，写明名称、目标和结果。每行开头是字幕编号。\n再列出目标的步骤。{_GOALS}\n\n'
     return [Request('parts', _RULES, head + '\n\n'.join(group), SUMMARIES) for group in groups]
 
 
 def _hierarchical(work, model, cache, permit, outcome):
     parts = {f'P{number}': span for number, span in enumerate(_parts(work), 1)}
-    said, evidence = {}, {}
-    for reply in ask(_part_requests(work), model, cache, permit=permit, bill=outcome.bill):
+    said, evidence, steps = {}, {}, []
+    for reply in ask(_part_requests(work), model, cache, permit=permit, bill=outcome.bill, reserve=LINK_TOKENS):
+        steps += _steps((reply or {}).get('steps'), 0, len(work.reading.source.cues), outcome)
         for row in (reply or {}).get('parts') or ():
             if isinstance(row, dict) and row.get('part') in parts and str(row.get('summary') or '').strip():
                 said[row['part']] = str(row['summary']).strip()
                 evidence[row['part']] = row.get('evidence') or []
     if not said:
-        return []
+        return [], _by_text(steps)
     lines = [f'{name}|{_clock(work.reading.source.cues[first].start_ms)}|{said.get(name, "（没有摘要）")}' for name, (first, _) in parts.items()]
     user = (f'影片：{work.reading.source.title or "未命名"}\n下面是依次的部分和摘要。把讲同一件事的相邻部分合成一章，按顺序列出每一章：start 填该章第一个部分的编号，'
-            f'evidence 填支持简介的部分编号。类型：{_TYPES}\n\n' + '\n'.join(lines))
-    reply = ask([Request('group', _RULES, user, CHAPTERS)], model, cache, permit=permit, bill=outcome.bill)[0]
+            f'evidence 填支持简介的部分编号。类型：{_TYPES}\n\n' + '\n'.join(lines) + (f'\n\n{_JOIN}\n{_step_lines(work, steps)}' if steps else ''))
+    reply = _follow_up(Request('group', _RULES, user, GROUPS), model, cache, permit, outcome)
     rows = []
     for row in _rows(reply):
         if row['start'] in parts:
@@ -142,7 +166,7 @@ def _hierarchical(work, model, cache, permit, outcome):
             rows.append((parts[row['start']][0], row, _numbers(cited)))
         else:
             outcome.rejected += 1
-    return rows
+    return rows, _joined(reply, steps)
 
 
 # ---------------------------------------------------------------- segmented: windows of captions
@@ -154,18 +178,20 @@ def _window_requests(work: Prepared) -> list[Request]:
         inside = [at for at, cue in enumerate(cues) if start <= cue.start_ms < start + WINDOW_MS]
         if inside:
             head = f'影片：{work.reading.source.title or "未命名"}，{_clock(start)} 起的一段。每行开头是字幕编号。'
-            user = (f'{head}\n找出这一段里开始的章节，按顺序列出：start 和 evidence 填字幕编号。这一段开头如果接着前面的内容，也从第一句列一章。类型：{_TYPES}\n\n'
+            user = (f'{head}\n找出这一段里开始的章节，按顺序列出：start 和 evidence 填字幕编号。这一段开头如果接着前面的内容，也从第一句列一章。类型：{_TYPES}\n再列出这一段里目标的步骤。{_GOALS}\n\n'
                     + _lines(work, inside[0], inside[-1] + 1))
-            rows.append(Request(f'window-{len(rows) + 1}', _RULES, user, CHAPTERS))
+            rows.append(Request(f'window-{len(rows) + 1}', _RULES, user, WINDOW))
         start += WINDOW_MS - OVERLAP_MS
     return rows
 
 
 def _segmented(work, model, cache, permit, outcome):
     cues = work.reading.source.cues
-    rows, windows = [], _window_requests(work)
-    for request, reply in zip(windows, ask(windows, model, cache, permit=permit, bill=outcome.bill)):
-        first = int(request.user.split('\n\n', 1)[1].split('|', 1)[0]) - 1
+    rows, steps, windows = [], [], _window_requests(work)
+    for request, reply in zip(windows, ask(windows, model, cache, permit=permit, bill=outcome.bill, reserve=LINK_TOKENS)):
+        shown = request.user.split('\n\n', 1)[1].split('\n')
+        first = int(shown[0].split('|', 1)[0]) - 1
+        steps += _steps((reply or {}).get('steps'), first, first + len(shown), outcome)
         for number, row in enumerate(_rows(reply)):
             at = _numbers([row['start']])
             if not at or not first <= at[0] < len(cues):
@@ -176,7 +202,11 @@ def _segmented(work, model, cache, permit, outcome):
             if rows and (number == 0 and at - first < 3 or cues[at].start_ms - cues[rows[-1][0]].start_ms < 45_000):
                 continue
             rows.append((at, row, _numbers(row['evidence'])))
-    return rows
+    steps = list({(at, phase): (at, phase, goal) for at, phase, goal in reversed(steps)}.values())[::-1]      # windows overlap
+    if len({goal for *_, goal in steps}) < 2:
+        return rows, _by_text(steps)
+    user = f'影片：{work.reading.source.title or "未命名"}\n{_JOIN}\n\n{_step_lines(work, steps)}'
+    return rows, _joined(_follow_up(Request('goals', _RULES, user, LINKS), model, cache, permit, outcome), steps)
 
 
 # ---------------------------------------------------------------- hybrid: a digest of what the local engine found
@@ -186,23 +216,90 @@ def _digest_request(work: Prepared) -> Request:
     lines = []
     for number, (first, last) in enumerate(_parts(work), 1):
         title = next(text for text, _, _ in wording.titles(first, last, work.reading.kinds[(first + last) // 2]))
-        quotes = '；'.join(f'{at + 1}「{spoken(cues[at].text, 26)}」' for at in wording.telling(first, last, 3))
+        quotes = '；'.join(f'{at + 1}「{spoken(cues[at].text, 26)}」' for at in wording.telling(first, last, 5))
         lines.append(f'P{number}|{_clock(cues[first].start_ms)}|{title}|{quotes}')
     goals = [f'- {arc.goal}：' + '，'.join(f'{_clock(step.start_ms)} {step.phase}' for step in arc.steps[:12]) for arc in work.arcs]
     user = (f'影片：{work.reading.source.title or "未命名"}\n下面是依次的部分：编号|时间|本地标题|有代表性的字幕（前面是字幕编号）。'
             '把讲同一件事的相邻部分合成一章，按顺序列出每一章：start 填该章第一个部分的编号，evidence 填字幕编号。'
-            f'类型：{_TYPES}\n' + ('全片的目标：\n' + '\n'.join(goals) + '\n' if goals else '') + '\n' + '\n'.join(lines))
-    return Request('digest', _RULES, user, CHAPTERS)
+            f'类型：{_TYPES}\n再列出贯穿全片的目标和它们的步骤，只用上面有编号的字幕。{_GOALS}\n' + ('本地规则找到的目标，可能有漏有错：\n' + '\n'.join(goals) + '\n' if goals else '') + '\n' + '\n'.join(lines))
+    return Request('digest', _RULES, user, DIGEST)
 
 
 def _hybrid(work, model, cache, permit, outcome):
     parts = {f'P{number}': first for number, (first, _) in enumerate(_parts(work), 1)}
-    rows = []
-    for row in _rows(ask([_digest_request(work)], model, cache, permit=permit, bill=outcome.bill)[0]):
+    rows, goals = [], []
+    reply = ask([_digest_request(work)], model, cache, permit=permit, bill=outcome.bill)[0]
+    for row in _rows(reply):
         if row['start'] in parts:
             rows.append((parts[row['start']], row, _numbers(row['evidence'])))
         else:
             outcome.rejected += 1
+    for goal in (reply or {}).get('goals') or ():
+        if isinstance(goal, dict):
+            marks = _steps(goal.get('steps'), 0, len(work.reading.source.cues), outcome)
+            goals.append((str(goal.get('goal') or '').strip(), [(phase, at) for at, phase, _ in marks]))
+    return rows, goals
+
+
+# ---------------------------------------------------------------- goals: steps found in parts, joined afterwards
+
+_JOIN = ('下面是在各段里找到的目标步骤：字幕编号|时间|阶段|所属目标|字幕。同一个目标在不同段里的写法可能不同。'
+         '把属于同一个目标的归在一起，每个目标写一句话，cues 填它的字幕编号；与任何目标无关的步骤不要列。')
+
+
+def _follow_up(request, model, cache, permit, outcome):
+    try:
+        return ask([request], model, cache, permit=permit, bill=outcome.bill)[0]
+    except NotPermitted:            # longer than the room kept for it: do without rather than go over
+        outcome.bill.failed += 1
+        return None
+
+
+def _step_lines(work, steps):
+    cues = work.reading.source.cues
+    return '\n'.join(f'{at + 1}|{_clock(cues[at].start_ms)}|{phase}|{goal}|{cues[at].text}' for at, phase, goal in steps)
+
+
+def _steps(rows, first, last, outcome):
+    """(caption index, phase, goal) of the steps that point at a caption the model was shown."""
+    found = []
+    for row in rows or ():
+        at = _numbers([row['cue']]) if isinstance(row, dict) and isinstance(row.get('cue'), (str, int)) else []
+        if at and first <= at[0] < last and row.get('phase') in PHASES:
+            found.append((at[0], row['phase'], str(row.get('goal') or '').strip()))
+        else:
+            outcome.rejected += 1
+    return sorted(found)
+
+
+def _by_text(steps):
+    rows = {}
+    for at, phase, goal in steps:
+        rows.setdefault(goal, []).append((phase, at))
+    return list(rows.items())
+
+
+def _joined(reply, steps):
+    """The steps under the goals a second look put them; without one, under the words the first look used."""
+    of_cue = {}
+    for at, phase, _ in steps:
+        of_cue.setdefault(at, []).append(phase)
+    goals = [(str(row.get('goal') or '').strip(), [(phase, at) for at in _numbers(row.get('cues') or ()) for phase in of_cue.get(at, ())])
+             for row in (reply or {}).get('goals') or () if isinstance(row, dict)]
+    return goals or _by_text(steps)
+
+
+def _goals(work, goals, outcome):
+    """Goals written with words of their own captions; one that is not keeps its steps under the first of them."""
+    feats, rows = work.reading.feats, []
+    for text, marks in goals:
+        if not marks:
+            continue
+        said = ''.join(feats[at].folded for _, at in marks)
+        if not any(word in said for word in split_words(fold(text))):
+            outcome.rejected += 1
+            text = work.reading.source.cues[min(at for _, at in marks)].text
+        rows.append((text[:40], marks))
     return rows
 
 

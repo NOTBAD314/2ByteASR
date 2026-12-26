@@ -391,6 +391,20 @@ def _depths(cues, rows, combine, similarity):
     return depths
 
 
+NEAR_NAME, BACKGROUND, WELL_READ = 4, .2, .2
+
+
+def coverage(feats) -> float:
+    """The share of captions in which the rules recognize play. Under ``WELL_READ`` this streamer talks past them."""
+    return sum(sum(value for kind, value in row.activity.items() if kind not in ('chat', 'qa', 'waiting')) >= .5 for row in feats) / max(1, len(feats))
+
+
+def _ladder(genre, feats) -> bool:
+    """Matches that count for a rank. A team game may also be played for fun or for loot."""
+    said = sum(1 for row in feats if any(kind == 'ranked' and name in ('段位', '胜负星', '段位名') for kind, name, _ in row.activity_rules))
+    return GENRES[genre].round_kind == 'match' and said >= 3
+
+
 def subjects(cues, feats, found, rounds, position, genre, switch: float = 2.0) -> list[str]:
     """The content type at every caption, as the cheapest explanation of all evidence (Viterbi).
 
@@ -398,7 +412,11 @@ def subjects(cues, feats, found, rounds, position, genre, switch: float = 2.0) -
     costs nothing and changing costs ``switch``, so the type only moves when enough evidence nearby agrees.
     """
     kinds = list(CONTENT_TYPES)
-    match = GENRES[genre].round_kind == 'match'
+    match = _ladder(genre, feats)
+    main = GENRES[genre].main
+    main = 'ranked' if match and main == 'battle' else main
+    named = [any(category != 'person' for *_, category in row.mentions) for row in feats]
+    about_game = [any(named[max(0, at - NEAR_NAME):at + NEAR_NAME + 1]) for at in range(len(feats))] if coverage(feats) < WELL_READ else [False] * len(feats)
     playing = {at for row in rounds if row.kind != 'gacha' for at in range(position[row.first_cue], position[row.last_cue] + 1)}
     happened = defaultdict(list)
     for event in found:
@@ -417,7 +435,9 @@ def subjects(cues, feats, found, rounds, position, genre, switch: float = 2.0) -
             gain['battle'] += .35       # inside a round, or too busy to talk
         if match:                       # in a team game the fighting is the match
             gain['ranked'] += gain.pop('battle', 0.0)
-        if not row.mentions and at not in playing and not silent and sum(gain.values()) < .3:
+        if about_game[at]:              # its names keep coming up: this is the game, whatever words are used
+            gain[main] += BACKGROUND
+        elif not row.mentions and at not in playing and not silent and sum(gain.values()) < .3:
             gain['chat'] += .2          # talking without a break about nothing in the game
         top = max(kinds, key=lambda name: best[name])
         came, now = {}, {}
@@ -522,7 +542,7 @@ def content_type(reading: Reading, first, last, inside, *, speakers=1, quiet=0.0
     for row in feats:
         for kind, name, weight in row.activity_rules:
             counts[kind, name, weight] += 1
-    match = GENRES[reading.genre].round_kind == 'match'
+    match = _ladder(reading.genre, reading.feats)
     for (kind, name, weight), number in counts.items():
         kind = 'ranked' if match and kind == 'battle' else kind
         value = weight * math.sqrt(number)       # the tenth 「技能」 says less than the first

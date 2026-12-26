@@ -104,7 +104,7 @@ def _protect(args):
 
 def _evaluate(args):
     keys = ('cuts_f1', 'cuts_pk', 'type_accuracy', 'titles_named', 'titles_empty', 'arc_step_f1')
-    for folder in args.folders or (SAMPLES / 'dev', SAMPLES / 'held_out'):
+    for folder in args.folders or [SAMPLES / name for name in ('dev', 'first_held_out', 'held_out')]:
         streams = corpus.read_folder(folder)
         if not streams:
             raise ContractError(f'{folder} 里没有 .stream.txt')
@@ -120,7 +120,7 @@ def _evaluate(args):
 
 
 def _demo(args):
-    inputs = args.inputs or [path for name in ('demo', 'dev', 'held_out') for path in sorted((SAMPLES / name).glob('*.stream.txt'))]
+    inputs = args.inputs or [path for name in ('demo', 'dev', 'first_held_out', 'held_out') for path in sorted((SAMPLES / name).glob('*.stream.txt'))]
     if not inputs:
         raise ContractError('没有找到示范字幕，请指定字幕文件')
     note = '' if args.inputs else '示范资料是为测试写的合成字幕，不是真实直播；角色和游戏都是虚构的。'
@@ -168,7 +168,7 @@ def main(argv=None) -> int:
     row = command('protect', _protect, '列出粗剪时应该保护的时间段')
     row.add_argument('input')
     row = command('evaluate', _evaluate, '用标注过的资料评估本地策略', detail=True, cache=False)
-    row.add_argument('folders', nargs='*', help='含 .stream.txt 的文件夹；省略时用随附的 dev 和 held_out')
+    row.add_argument('folders', nargs='*', help='含 .stream.txt 的文件夹；省略时用随附的三组')
     row.add_argument('--strategies', nargs='+', choices=('rules', 'lexical'), default=['rules', 'lexical'])
     row.add_argument('--json', action='store_true', help='同时输出每部影片的全部数字')
     row = command('demo', _demo, '产生离线的章节导航网页')

@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import pytest
 
-from tests.understanding_samples import ALL, DEV, analysed, stream
+from tests.understanding_samples import ALL, DEV, FIRST_HELD_OUT, analysed, stream
 from twobyteasr.media.understanding import contract, engine, evaluation, titles, versions
 from twobyteasr.media.understanding.cache import Cache
 from twobyteasr.media.understanding.contract import CONTENT_TYPES, Cue, Source, Term
@@ -179,3 +179,21 @@ def test_word_times_are_used_only_when_measured():
     first, second = engine.analyze(source).mentions
     assert (first.start_ms, first.end_ms, first.timing) == (400, 900, 'measured')
     assert (second.start_ms, second.end_ms, second.timing) == (3_000, 5_000, 'cue')
+
+
+# ---------------------------------------------------------------- streams that talk past the rules
+
+def test_the_game_is_the_background_when_the_words_say_nothing():
+    """Measured .66 on the second set, .29 before the kind of game counted."""
+    got = evaluation.average([evaluation.evaluate(analysed(name), stream(name)) for name in FIRST_HELD_OUT])
+    assert got['type_accuracy'] >= .55 and got['cuts_f1'] >= .55
+
+
+def test_a_stream_the_rules_do_not_understand_says_so():
+    assert any('规则只看懂少数字幕' in line for line in analysed('b-story').warnings)
+    assert not any('规则只看懂少数字幕' in line for line in analysed('a-souls').warnings)
+
+
+def test_what_would_follow_a_success_is_not_the_success():
+    result = engine.analyze(lines('今天抽卡 目标是抽到夏洛', '抽到了今天就带她去打本', '十连 走起', '全是蓝的', terms=[('夏洛', 'character')], genre='gacha_rpg'))
+    assert not [event for event in result.events if event.kind == 'success' or event.result == 'hit']
