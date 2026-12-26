@@ -122,8 +122,6 @@ def test_a_file_that_cannot_be_played_says_so_and_others_still_work(cache, tmp_p
 
 
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="已知缺陷：來源波形的快取檔壞掉後不會重新計算；空檔案還會讓畫波形的執行緒死掉")
 @pytest.mark.parametrize("damage", [b"", b"\x93NUMPY\x01", None], ids=["empty", "cut in the header", "cut in the middle"])
 def test_a_damaged_saved_waveform_is_made_again(cache, tmp_path, damage):
     """程式在寫入途中被關掉，會留下不完整的快取檔。"""
