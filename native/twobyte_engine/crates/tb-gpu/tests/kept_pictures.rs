@@ -60,6 +60,9 @@ fn sending_the_same_picture_again_costs_nothing_and_a_changed_one_replaces_it() 
         assert_eq!(pool.stats().used_bytes, u64::from(size.0 * size.1 * 4), "the replaced picture is not counted any more");
     }
     assert!(!pool.contains("video", 1) && pool.contains("video", 2));
+    send(&ctx, &mut pool, "caption", 3, (2, 2), BGRA);
+    assert!(pool.remove("video") && !pool.remove("video"));
+    assert_eq!((pool.stats().textures, pool.stats().used_bytes), (1, 16), "what was dropped frees its memory");
 }
 
 #[test]
