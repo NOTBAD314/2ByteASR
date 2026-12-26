@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from tests.understanding_samples import analysed, stream
+from tests.understanding_samples import FOLDER, HELD_OUT, analysed, stream
 from twobyteasr.media.understanding import contract, llm, strategies
 from twobyteasr.media.understanding.cache import Cache
 from twobyteasr.providers.ai_providers import AIProviderError
@@ -200,3 +200,46 @@ def test_goals_stay_apart_by_name_when_joining_them_fails():
     provider.structured_complete = down
     outcome = strategies.run('segmented', source, model=model(provider), permit=OPEN)
     assert outcome.bill.failed == 1 and len(outcome.result.arcs) == 2 and contract.problems(outcome.result) == []
+
+
+# ---------------------------------------------------------------- the fixed replies that come with the held-out set
+
+@pytest.mark.parametrize('name', strategies.MODEL)
+def test_every_request_for_the_held_out_set_has_its_fixed_reply(name):
+    """A changed prompt changes the keys. Then the replies are for other questions and have to be written again."""
+    replies = llm.FixedReplies(FOLDER / 'held_out' / 'replies.json')
+    for project in HELD_OUT:
+        outcome = strategies.run(name, stream(project).source, model=replies)
+        assert outcome.bill.failed == 0 and outcome.bill.requests and contract.problems(outcome.result) == []
+
+
+def test_a_model_follows_goals_told_in_words_the_rules_do_not_know():
+    """The comparison in the module notes: .83 of the goal steps with fixed replies."""
+    from twobyteasr.media.understanding import evaluation
+    replies = llm.FixedReplies(FOLDER / 'held_out' / 'replies.json')
+    got = evaluation.average([evaluation.evaluate(strategies.run('segmented', stream(project).source, model=replies).result, stream(project))
+                              for project in HELD_OUT])
+    assert got['arc_step_f1'] > .7 and got['cuts_f1'] > .8
+
+
+def test_a_deleted_caption_asks_again_only_about_its_own_part():
+    """Every later caption gets another number. The words shown are the same, so their replies still count."""
+    from dataclasses import replace
+    source, cache, provider = stream('b-story').source, Cache(), told('b-story')
+    strategies.run('segmented', source, model=model(provider), permit=OPEN, cache=cache)
+    before = len(provider.asked)
+    gone = next(at for at, cue in enumerate(source.cues) if cue.start_ms > 90_000)        # shown in one window only
+    shorter = replace(source, cues=source.cues[:gone] + source.cues[gone + 1:])
+
+    class Shifted(type(provider)):
+        """Finds nothing, so whatever the result still knows comes from the kept replies."""
+        def structured_complete(self, messages, schema, **options):
+            self.asked.append(messages)
+            return {'chapters': [], 'steps': []} if 'chapters' in schema['properties'] else {'goals': []}
+    again = Shifted()
+    outcome = strategies.run('segmented', shorter, model=model(again), permit=OPEN, cache=cache)
+    windows = [asked for asked in again.asked if '起的一段' in asked[-1]['content']]
+    assert before > 6 and len(windows) == 1 and len(again.asked) <= 2
+    assert outcome.bill.from_cache >= before - 2 and contract.problems(outcome.result) == []
+    won = next(event for event in outcome.result.events if event.kind == 'success' and event.reasons[0].rule == '模型标出')
+    assert '响了' in won.text or '活着' in won.text, '沿用的回应要指向原来那一句'

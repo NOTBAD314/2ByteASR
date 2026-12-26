@@ -9,7 +9,7 @@
 | `dev/` | `a-creature`、`a-moba`、`a-souls` | 调整规则时看这里 |
 | `first_held_out/` | `b-gacha`、`b-shooter`、`b-story` | 第一组保留集。规则 `zh-1` 提交冻结之后计分一次；结果用来改了规则 `zh-2`，所以它现在也算开发资料 |
 | `held_out/` | `c-creature`、`c-shooter`、`c-story` | 现在的保留集。规则 `zh-2` 提交冻结之后才计分 |
-| `held_out/replies.json` | 三种模型策略的固定回应 | 离线比较策略 |
+| `held_out/replies.json` | 三种模型策略对 `c-*` 的 33 个固定回应 | 离线比较策略：`python -m twobyteasr.media.understanding evaluate --strategies segmented` |
 
 除了 `demo/`，每一部都由互不相通的 AI 代理按下面的格式说明写成，写的时候看不到引擎的规则。
 看过 `held_out/` 的结果再改规则，它就不再是保留集；那时请换新的资料，并在模块说明里写明。

@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 import sys
 
-from . import corpus, engine, evaluation, exports, library, navigator, rough_cut, sources, strategies, versions
+from . import corpus, engine, evaluation, exports, library, llm, navigator, rough_cut, sources, strategies, versions
 from .cache import Cache
 from .contract import CONTENT_TYPES, CONTRACT, DETAILS, EVENT_KINDS, ContractError, Understanding, problems, schema
 
@@ -109,14 +109,26 @@ def _evaluate(args):
         if not streams:
             raise ContractError(f'{folder} 里没有 .stream.txt')
         print(f'{Path(folder).name}（{len(streams)} 部）\n策略\t' + '\t'.join(keys))
+        rows = []
         for name in args.strategies:
-            rows = [evaluation.evaluate(strategies.run(name, stream.source).result, stream, args.detail) for stream in streams]
+            fixed = None
+            if name in strategies.MODEL:
+                if not (path := Path(folder) / 'replies.json').is_file():
+                    print(f'{name}\t没有固定回应，略过')
+                    continue
+                fixed = llm.FixedReplies(path)
+            outcomes = [strategies.run(name, stream.source, model=fixed) for stream in streams]
+            rows = [evaluation.evaluate(outcome.result, stream, args.detail) for outcome, stream in zip(outcomes, streams)]
             numbers = evaluation.average(rows)
             print(name + '\t' + '\t'.join('-' if numbers[key] is None else f'{numbers[key]:.3f}' for key in keys))
             if args.json:
                 print(json.dumps({stream.source.project_id: row for stream, row in zip(streams, rows)}, ensure_ascii=False))
+            if missing := sum(outcome.bill.failed for outcome in outcomes):
+                print(f'注意：{name} 有 {missing} 个请求没有固定回应，提示词可能改过', file=sys.stderr)
+        if not rows:
+            continue
         even = [evaluation.evenly(stream, row['chapters']) for stream, row in zip(streams, rows)]
-        print('均分\t' + '\t'.join(f'{sum(row[key] for row in even) / len(even):.3f}' for key in ('f1', 'pk')) + '\t（章节数相同、长度相等）')
+        print('均分\t' + '\t'.join(f'{sum(row[key] for row in even) / len(even):.3f}' for key in ('f1', 'pk')) + '\t（章节数与最后一个策略相同、长度相等）')
 
 
 def _demo(args):
@@ -167,9 +179,10 @@ def main(argv=None) -> int:
     row.add_argument('new')
     row = command('protect', _protect, '列出粗剪时应该保护的时间段')
     row.add_argument('input')
-    row = command('evaluate', _evaluate, '用标注过的资料评估本地策略', detail=True, cache=False)
+    row = command('evaluate', _evaluate, '用标注过的资料评估策略', detail=True, cache=False)
     row.add_argument('folders', nargs='*', help='含 .stream.txt 的文件夹；省略时用随附的三组')
-    row.add_argument('--strategies', nargs='+', choices=('rules', 'lexical'), default=['rules', 'lexical'])
+    row.add_argument('--strategies', nargs='+', choices=('rules', 'lexical', *strategies.MODEL), default=['rules', 'lexical'],
+                     help='模型策略只用文件夹里 replies.json 的固定回应，不会连网')
     row.add_argument('--json', action='store_true', help='同时输出每部影片的全部数字')
     row = command('demo', _demo, '产生离线的章节导航网页')
     row.add_argument('inputs', nargs='*', help='字幕或结果文件；省略时用随附的示范资料')

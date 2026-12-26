@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+import re
 
 from .contract import key_of
 
@@ -42,10 +43,19 @@ class Request:
     system: str
     user: str
     schema: dict = field(hash=False)
+    first: int = 0                  # captions before the first one shown; its lines are numbered from first + 1
 
     @property
     def key(self) -> str:
-        return key_of(self.stage, self.system, self.user, json.dumps(self.schema, sort_keys=True, ensure_ascii=False), size=12)
+        return self._key(self.user)
+
+    @property
+    def place_key(self) -> str:
+        """The same captions further up or down the video: deleting a line early on must not pay for the rest again."""
+        return self._key(_NUMBERED.sub(lambda match: f'{int(match[1]) - self.first}|', self.user)) if self.first else self.key
+
+    def _key(self, user):
+        return key_of(self.stage, self.system, user, json.dumps(self.schema, sort_keys=True, ensure_ascii=False), size=12)
 
     @property
     def tokens(self) -> int:
@@ -99,6 +109,24 @@ class Model:
             raise NoReply(str(exc)) from exc
 
 
+_NUMBERED = re.compile(r'^(\d+)\|', re.M)
+
+
+def _moved(reply, by: int):
+    """A reply with every caption number in it changed by ``by``."""
+    def number(value):
+        text = str(value)
+        return str(int(text) + by) if text.isascii() and text.isdigit() else value
+    if not by:
+        return reply
+    if isinstance(reply, list):
+        return [_moved(row, by) for row in reply]
+    if isinstance(reply, dict):
+        return {name: number(value) if name in ('start', 'cue') else [number(row) for row in value] if name in ('evidence', 'cues') and isinstance(value, list)
+                else _moved(value, by) for name, value in reply.items()}
+    return reply
+
+
 def ask(requests, model, cache, *, permit: Permit | None = None, bill: Bill | None = None, reserve: int = 0) -> list[dict | None]:
     """One reply per request, None for one that failed. The whole plan is checked before anything is sent.
 
@@ -106,7 +134,7 @@ def ask(requests, model, cache, *, permit: Permit | None = None, bill: Bill | No
     budget never pays for the first half of a job that cannot be finished.
     """
     bill = bill if bill is not None else Bill()
-    stored = [cache.get('reply', key_of(model.name, request.key, size=12)) for request in requests]
+    stored = [_moved(cache.get('reply', key_of(model.name, request.place_key, size=12)), request.first) for request in requests]
     open_requests = [request for request, reply in zip(requests, stored) if reply is None]
     tokens = sum(request.tokens + REPLY_TOKENS for request in open_requests)
     count = len(open_requests)
@@ -133,6 +161,6 @@ def ask(requests, model, cache, *, permit: Permit | None = None, bill: Bill | No
                 bill.failed += 1
             else:
                 bill.output_tokens += len(json.dumps(reply, ensure_ascii=False))
-                cache.put('reply', key_of(model.name, request.key, size=12), reply)
+                cache.put('reply', key_of(model.name, request.place_key, size=12), _moved(reply, -request.first))
         replies.append(reply)
     return replies
