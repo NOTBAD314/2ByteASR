@@ -72,9 +72,14 @@ def limit_child():
         resource.setrlimit(resource.RLIMIT_DATA, (CHILD_MEMORY, CHILD_MEMORY))
     except (ValueError, OSError):
         pass
+    die_with_parent()
+
+
+def die_with_parent():
+    """上層被中止時不留孤兒。Windows 由主程式的 Job／taskkill 負責。"""
     if sys.platform.startswith("linux"):
         import ctypes
-        ctypes.CDLL(None).prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG：上層被中止時不留孤兒
+        ctypes.CDLL(None).prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
 
 
 # ---- 變異 -------------------------------------------------------------------
@@ -184,13 +189,15 @@ def coverage_summary(coverage, repo):
 
 # ---- fork 執行 ----------------------------------------------------------------
 
-def wait_child(pid, read_fd, timeout):
-    """讀完子程序輸出；逾時就把整個 process group 殺掉。回傳 (bytes, status 或 None)。"""
+def wait_child(pid, read_fd, timeout, stall=None):
+    """讀完子程序輸出；逾時、或 `stall` 秒沒有任何進展，就把整個 process group 殺掉。回傳 (bytes, status 或 None)。"""
     import select
+    stall = stall or timeout
     chunks, deadline = [], time.monotonic() + timeout
+    moved = time.monotonic()
     timed_out = False
     while True:
-        remaining = deadline - time.monotonic()
+        remaining = min(deadline, moved + stall) - time.monotonic()
         if remaining <= 0:
             timed_out = True
             break
@@ -200,6 +207,7 @@ def wait_child(pid, read_fd, timeout):
             if not block:
                 break
             chunks.append(block)
+            moved = time.monotonic()
         else:
             done, status = os.waitpid(pid, os.WNOHANG)
             if done:  # 子程序已結束，但它開的孫程序還握著管線
@@ -224,7 +232,7 @@ def kill_group(pid):
         pass
 
 
-def fork_call(function, timeout):
+def fork_call(function, timeout, stall=None):
     """在 fork 出來的程序執行 function(emit)，回傳 (事件串列, 結束狀態)。"""
     sys.stdout.flush()
     read_fd, write_fd = os.pipe()
@@ -247,7 +255,7 @@ def fork_call(function, timeout):
                 pass
             os._exit(code)
     os.close(write_fd)
-    output, status = wait_child(pid, read_fd, timeout)
+    output, status = wait_child(pid, read_fd, timeout, stall)
     events = []
     for line in output.splitlines():
         try:
@@ -317,7 +325,7 @@ class ForkRuntime:
     def __init__(self, repo: Path):
         self.repo = repo
 
-    def run_items(self, names, items, session, mutant, stop, timeout, root):
+    def run_items(self, names, items, session, mutant, stop, timeout, root, stall):
         def child(emit):
             from plugin import Recorder
             recorder = Recorder(stop_at_failure=stop, on_result=lambda name, row: emit(event="test", test=name, **row))
@@ -340,7 +348,7 @@ class ForkRuntime:
                 if session.shouldstop:
                     break
             emit(event="finished")
-        return fork_call(child, timeout)
+        return fork_call(child, timeout, stall)
 
     def serve(self, job, items, session, emit):
         """變異逐一執行；殺手測試之後在未變異狀態重跑兩次，不穩定的剔除並重做受影響的變異。"""
@@ -358,9 +366,12 @@ class ForkRuntime:
                 return {"status": "no_tests"}
             liked = [name for name in favourites.get(mutant["qualname"], ()) if name in names]
             names = liked + [name for name in names if name not in liked]
-            limit = max(job.get("floor", 12.0), 5 * sum(seconds[name] for name in names) + job.get("floor", 10.0))
+            floor = job.get("floor", 12.0)
+            limit = 5 * sum(seconds[name] for name in names) + floor
+            # 每跑完一個測試就有一筆輸出；卡在其中一個（例如無窮迴圈）不必等到總上限。
+            stall = 5 * max(seconds[name] for name in names) + floor
             began = time.perf_counter()
-            events, status = self.run_items(names, items, session, mutant, True, limit, root)
+            events, status = self.run_items(names, items, session, mutant, True, limit, root, stall)
             snapshot.restore()
             row = judge(events, status, len(names))
             row["seconds"] = round(time.perf_counter() - began, 3)
@@ -400,7 +411,8 @@ class ForkRuntime:
             if not names:
                 break
             limit = max(60.0, 6 * sum(seconds[name] for name in names) + 60)
-            events, _status = self.run_items(names, items, session, None, False, limit, root)
+            stall = max(60.0, 6 * max(seconds[name] for name in names) + 60)
+            events, _status = self.run_items(names, items, session, None, False, limit, root, stall)
             snapshot.restore()
             passed = {event["test"] for event in events if event.get("event") == "test" and event["outcome"] == "passed"}
             unstable.update(set(names) - passed)
@@ -577,6 +589,7 @@ def main():
                 traceback.print_exc()
                 os._exit(PLATFORM_FAILURE)
             os._exit(0)
+    die_with_parent()
     forking = CAN_FORK and "--spawn" not in arguments
     out = os.fdopen(os.dup(1), "wb", buffering=0)
     # pytest 與產品輸出不得混進事件管線。

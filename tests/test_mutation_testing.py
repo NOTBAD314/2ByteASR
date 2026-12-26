@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -139,6 +140,52 @@ def test_every_outcome_gets_its_own_name(mini, kind, spawn):
         if how:
             assert event["kind"] == how, (row["id"], event)
     assert (mini / PATH).read_bytes() == PRODUCT.encode("utf-8")
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="熱替換需要 fork")
+def test_one_stuck_test_is_noticed_without_waiting_for_the_time_of_all(mini):
+    """選了上百個測試時，卡在其中一個不必等所有測試的時間加總。"""
+    row = mutant("endless loop", "i += 1", "i += 0", "test_loop", "test_cap", "test_low", "test_add")
+    job = {"job": 1, "kind": "hot", "files": ["tests/test_calc.py"], "timeout": 300, "floor": 2.0, "mutants": [row],
+           "tests": {name: 1.0 for name in row["tests"]}}
+    results, began = {}, time.monotonic()
+    Pool([mini], 1).run([job], lambda _job, event: results.__setitem__(event.get("id"), event))
+    assert results["endless loop"]["status"] == "timeout" and results["endless loop"]["seconds"] < 12, "總上限是 22 秒"
+    assert time.monotonic() - began < 60
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="只有 Linux 由核心代為收尾")
+def test_workers_go_away_when_the_command_is_killed(mini, tmp_path):
+    code = ("import sys, time; from pathlib import Path; sys.path.insert(0, sys.argv[1])\n"
+            "from scripts.mutation_testing.pool import Pool\n"
+            "job = {'job': 1, 'kind': 'hot', 'files': ['tests/test_calc.py'], 'tests': {'tests/test_calc.py::test_loop': 60.0},\n"
+            "       'timeout': 300, 'mutants': [%r]}\n"
+            "Pool([Path(sys.argv[2])], 1).run([job], lambda _job, event: print('event', flush=True))\n"
+            % mutant("endless loop", "i += 1", "i += 0", "test_loop"))
+    parent = subprocess.Popen([sys.executable, "-c", code, str(Path(__file__).resolve().parents[1]), str(mini)],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def workers():
+        found = []
+        for entry in Path("/proc").iterdir():
+            try:
+                if entry.name.isdigit() and str(mini) in (entry / "cmdline").read_text("utf-8", "replace") and int(entry.name) != parent.pid:
+                    found.append(int(entry.name))
+            except OSError:
+                pass
+        return found
+
+    def until(condition, seconds=60):
+        end = time.monotonic() + seconds
+        while not condition() and time.monotonic() < end:
+            time.sleep(.2)
+        return condition()
+    try:
+        assert until(lambda: len(workers()) >= 3), "工作程序、測試服務與正在跑的變異"
+    finally:
+        parent.kill()
+        parent.wait(10)
+    assert until(lambda: not workers(), 15), workers()
 
 
 def test_a_failing_worker_is_never_a_kill(mini, monkeypatch):

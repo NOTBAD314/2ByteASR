@@ -83,15 +83,20 @@ def expand_tests(names, box):
 
 
 def passing_tests(names, box):
-    """沒有任何變異時，這些測試裡有哪些通過；其餘的不能拿來判斷有沒有抓到錯誤。"""
-    lines = pytest_lines(box, "--tb=no", "-rA", *names)
+    """沒有任何變異時通過的測試與各花幾秒；其餘的不能拿來判斷有沒有抓到錯誤。"""
+    lines = pytest_lines(box, "--tb=no", "-rA", "--durations=0", "--durations-min=0", *names)
     passed = [line[len("PASSED "):] for line in lines if line.startswith("PASSED tests/")]
     others = [line for line in lines if line.startswith(("FAILED tests/", "ERROR tests/"))]
     for line in others:
         say("not used, does not pass here without any change:", line.split(" - ", 1)[0])
     if not passed:
         raise SystemExit("none of these tests pass here: " + " ".join(names))
-    return passed
+    seconds = dict.fromkeys(passed, 0.01)
+    for line in lines:
+        part = line.split(None, 2)
+        if len(part) == 3 and part[1] in ("setup", "call", "teardown") and part[2] in seconds:
+            seconds[part[2]] += float(part[0].rstrip("s"))
+    return seconds
 
 
 # ---- 子命令 -----------------------------------------------------------------
@@ -296,7 +301,7 @@ def cmd_try(args):
     impact = context.impact()
     selector = campaign.Selector(impact, args.max_seconds, args.max_tests, args.max_files)
     selector.choose = lambda _mutant: (list(tests), False, False)
-    selector.stable = {**{name: 5.0 for name in tests}, **selector.stable}
+    selector.stable = {**selector.stable, **tests}
     target = context.work / f"try{args.sandbox}.sqlite"
     target.unlink(missing_ok=True)
     store = campaign.Store(target)
