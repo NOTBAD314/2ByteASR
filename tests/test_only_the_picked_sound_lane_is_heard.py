@@ -32,11 +32,11 @@ LANES = {
     "song": (song_lane, [("song.wav", 12000, 20000, 0, 8000, 0., 1., 0)]),
 }
 LISTENING = {
-    "as it is": lambda p: None,
-    "every lane muted": lambda p: [setattr(track, "muted", True) for track in (*p.audio_tracks, *p.video_tracks)],
-    "every other lane solo": lambda p: [setattr(track, "soloed", True) for track in (*p.audio_tracks, *p.video_tracks)],
-    "solo kept in the project": lambda p: p.studio_state.update(audio_solo_track_ids=[track.id for track in p.audio_tracks]),
-    "only the main one is played": lambda p: p.studio_state.update(audio_master_mode="track", audio_master_track_id=p.video_tracks[0].id),
+    "as it is": lambda p, picked: None,
+    "every lane muted": lambda p, picked: [setattr(track, "muted", True) for track in (*p.audio_tracks, *p.video_tracks)],
+    "every other lane solo": lambda p, picked: [setattr(track, "soloed", track.id != picked) for track in (*p.audio_tracks, *p.video_tracks)],
+    "solo kept in the project": lambda p, picked: p.studio_state.update(audio_solo_track_ids=[track.id for track in p.audio_tracks if track.id != picked]),
+    "only the main one is played": lambda p, picked: p.studio_state.update(audio_master_mode="track", audio_master_track_id=p.video_tracks[0].id),
 }
 
 
@@ -44,7 +44,7 @@ LISTENING = {
 @pytest.mark.parametrize("name", LANES)
 def test_exactly_the_picked_lane_is_heard(project, name, listening):
     lane, expected = LANES[name]
-    LISTENING[listening](project)
+    LISTENING[listening](project, lane(project).id)
     before = copy.deepcopy(project.to_dict())
     assert merged(heard(project, lane(project).id)) == expected
     assert project.to_dict() == before, "只是聽一下，不改工程"
@@ -79,8 +79,8 @@ def test_a_second_language_in_the_same_file_is_heard_on_its_own(tmp_path):
     p.validate()
     first, other = p.audio_tracks[0], next(lane for lane in p.audio_tracks if lane.stream_ordinal == 1)
     for listening in LISTENING.values():
-        listening(p)
         for lane, stream in ((first, 0), (other, 1)):
+            listening(p, lane.id)
             assert merged(heard(p, lane.id)) == [("two.mkv", 0, 30000, 0, 30000, 0., 1., stream)]
     again = load_project(save_project(p, tmp_path / "p.2byteproj"))
     assert {lane for lane, _ in audio_lane_ids(again)} == {lane for lane, _ in audio_lane_ids(p)}
