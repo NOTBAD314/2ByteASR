@@ -722,6 +722,8 @@ def read_back(project, sidecar) -> dict:
                     item['speed'] = clip.playback_rate
                 if clip.transform.opacity < .999:
                     item['opacity'] = round(clip.transform.opacity, 3)
+                if clip.transform.fit_mode != 'cover':              # 'cover' is what a sheet without fit means
+                    item['fit'] = clip.transform.fit_mode
                 if audio != 'off' and gain is not None and gain not in (0., cs.DUCK_DB):
                     item['gain'] = gain
                 items.append(item)
@@ -746,7 +748,11 @@ def read_back(project, sidecar) -> dict:
             if layer.get('kind') == 'title' and content.get('doc'):
                 layer.update(_title_read(content, layer))
             asset = assets.get(clip.asset_id)
-            if layer.get('kind') == 'image' and asset is not None:
+            # An image whose file is still missing is on the timeline as a card: it stays as written, so that it is
+            # still asked for and shows once the file is there. A card a person gave a file reads as that file.
+            waiting = (record.get('kind') == 'placeholder' and asset is not None
+                       and asset.video_metadata.get('generator'))
+            if layer.get('kind') == 'image' and asset is not None and not waiting:
                 layer['media'] = _key_for(asset.canonical_source, media)
                 layer['pos'] = [round(clip.transform.position_x, 4), round(clip.transform.position_y, 4)]
                 layer['scale'] = round(clip.transform.scale_x, 4)
