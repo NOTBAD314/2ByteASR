@@ -70,9 +70,17 @@ def forward_selection(project, start_ms, *, lane=None, locked_speakers=()):
     return expand_linked_selection(project,result) if lane is None else result
 
 
+def _held(project, locked_speakers):
+    """Tells the captions that moving or removing the selection leaves alone: their track or they themselves are locked."""
+    from ..studio.studio_text_tools import cue_locked
+    locked = frozenset(str(item) for item in project.studio_state.get('locked_cue_ids') or ())
+    return lambda cue: cue.speaker_id in locked_speakers or cue_locked(cue, locked)
+
+
 def move_selection_command(project, selection, delta_ms, *, page=None, locked_speakers=()):
     from .studio_clip_edit import _working_copy, _finalize_edit, video_track_locked
     from .studio_caption_timeline import ensure_independent_captions, shift_caption
+    held = _held(project, locked_speakers)
     selection = expand_linked_selection(project,selection)
     from .studio_caption_timeline import independent_captions
     if independent_captions(project) and not selection.video_ids and not selection.audio_ids:
@@ -85,7 +93,7 @@ def move_selection_command(project, selection, delta_ms, *, page=None, locked_sp
         for cid in selection.cue_ids:
             try: row=read_cue_by_id(project,cid)
             except KeyError: continue
-            if row.speaker_id not in locked_speakers: targets.append(row)
+            if not held(row): targets.append(row)
         if not targets:
             raise ValueError('没有可移动的未锁定片段')
         delta = max(-min(c.start_ms for c in targets), int(delta_ms))
@@ -111,7 +119,7 @@ def move_selection_command(project, selection, delta_ms, *, page=None, locked_sp
     ensure_independent_captions(working)
     intervals = [(c.timeline_in_ms,c.timeline_out_ms) for t in working.video_tracks for c in t.clips if c.id in selection.video_ids]
     intervals += [(c.timeline_in_ms,c.timeline_out_ms) for t in working.audio_tracks for c in t.clips if c.id in selection.audio_ids]
-    intervals += [(c.start_ms,c.end_ms) for c in working.cues if c.id in selection.cue_ids and c.speaker_id not in locked_speakers]
+    intervals += [(c.start_ms,c.end_ms) for c in working.cues if c.id in selection.cue_ids and not held(c)]
     if not intervals:
         raise ValueError('没有可移动的未锁定片段')
     delta = max(-min(a for a,b in intervals),int(delta_ms))
@@ -130,18 +138,19 @@ def move_selection_command(project, selection, delta_ms, *, page=None, locked_sp
                 clip.timeline_in_ms += delta
                 clip.timeline_out_ms += delta
     for cue in working.cues:
-        if cue.id in selection.cue_ids and cue.speaker_id not in locked_speakers:
+        if cue.id in selection.cue_ids and not held(cue):
             shift_caption(working,cue,delta)
     return _finalize_edit(project,working,'移动选中片段',page=page,locked_speakers=locked_speakers)
 
 
 def delete_selection_command(project, selection, *, page=None, locked_speakers=()):
     from .studio_clip_edit import _working_copy, _finalize_edit, video_track_locked
+    held = _held(project, locked_speakers)
     selection=expand_linked_selection(project,selection)
     if not selection.video_ids and not selection.audio_ids:
         from .studio_commands import delete_cues_command
         targets = {c.id for c in project.cues if c.id in selection.cue_ids
-                   and c.speaker_id not in locked_speakers}
+                   and not held(c)}
         if not targets:
             raise ValueError('没有可删除的未锁定字幕')
         return delete_cues_command(project, targets, getattr(page, '_changed', None))
@@ -154,7 +163,7 @@ def delete_selection_command(project, selection, *, page=None, locked_speakers=(
     for track in working.audio_tracks:
         if not track.locked:
             track.clips=[c for c in track.clips if c.id not in selection.audio_ids]
-    working.cues=[c for c in working.cues if c.id not in selection.cue_ids or c.speaker_id in locked_speakers]
+    working.cues=[c for c in working.cues if c.id not in selection.cue_ids or held(c)]
     return _finalize_edit(project,working,'删除选中片段',page=page,locked_speakers=locked_speakers)
 
 

@@ -9940,6 +9940,7 @@
   "还没有设置文字 AI 的 API Key：在「设置 → AI 服务」里填写（字幕校对 / 润色用的那个），填好回来再点。不用 AI 也行：本机分析、时间轴标记、主轨切点、均分、手动。": "Pas encore de clé API pour l’IA texte : saisissez-la dans « Paramètres → Service IA » (celle de la relecture / du polissage), puis revenez et recliquez. Sans IA : analyse sur ce PC, marqueurs, coupes de la piste principale, répartition égale, manuel.",
   "字幕已锁定，请先解锁": "Le sous-titre est verrouillé. Déverrouillez-le d’abord.",
   "译文轨已锁定，合并会改到译文，请先解锁": "La piste de traduction est verrouillée et la fusion modifierait des traductions. Déverrouillez-la d’abord.",
+  "跳过锁定的字幕 {count} 条": "{count} sous-titres verrouillés laissés tels quels",
   "；跳过锁定的字幕 {count} 条": " ; {count} sous-titres verrouillés laissés tels quels",
   "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Il reste {count} « {word} » dans des sous-titres verrouillés ; rien n'y a été modifié."
 }

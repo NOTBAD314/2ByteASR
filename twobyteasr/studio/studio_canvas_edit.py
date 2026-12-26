@@ -480,8 +480,7 @@ class StudioCanvasEditMixin(CaptionEditorMixin):
         self._review_edit_lock = None
         previous_row = self.cue_model.row_for_cue_id(cue_id) if cue_id else -1
         target = self._cue_lookup.get(cue_id) if self.project else None
-        changed_text = bool(target and target.speaker_id not in self.timeline.locked_speakers
-                            and value != target.text)
+        changed_text = bool(target and value != target.text and not self.cue_controller.keeps_locked(target))
         if card_editor:
             self._set_subtitle_editor_visible(False)
         if changed_text:

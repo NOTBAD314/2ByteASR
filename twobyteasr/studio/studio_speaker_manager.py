@@ -2434,11 +2434,18 @@ class SpeakerManagerDialog(QDialog):
         cue_ids = self.page.selected_cue_ids()
         if not cue_ids or self._speaker(key) is None:
             return
+        cue_ids, locked = self.page.cue_controller.split_locked(cue_ids)
+        if not cue_ids:
+            self.page.cue_controller.say_locked(locked)
+            self._set_status(self.page.save_state.text())
+            return
         try:
             self._push(AssignSpeakerCommand(project, cue_ids, key, self.page._speaker_structure_changed))
         except ValueError as exc:
             self._set_status(str(exc))
         self.refresh(key)
+        if locked:
+            self._set_status(tr("跳过锁定的字幕 {count} 条", count=len(locked)))
 
     def _keep_only(self, key: str) -> None:
         project = self.page.project

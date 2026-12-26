@@ -62,6 +62,11 @@ def clear_translation(page):
     ids = selected_ids(page)
     if not ids:
         return False
+    from .studio_text_tools import locked_reason, split_locked
+    ids, locked = split_locked(page.project, ids, page.timeline, translation=True)
+    if not ids:
+        page.save_state.setText(locked_reason(page.project, locked, page.timeline, translation=True))
+        return False
     from ..subtitle_rules.subtitle_translation import manual_batch_state, _migrated_container
     from .studio_bilingual import ApplyTranslationSnapshotCommand
     target = page.timeline.subtitle_target_language or container_target(page.project)
@@ -89,6 +94,8 @@ def clear_translation(page):
     page.undo_stack.push(command)
     if not outcome['applied']:
         page.save_state.setText(str(outcome['error'] or tr('译文删除未提交')))
+    elif locked:
+        page.save_state.setText(tr('跳过锁定的字幕 {count} 条', count=len(locked)))
     return outcome['applied']
 
 

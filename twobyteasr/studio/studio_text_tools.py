@@ -78,6 +78,35 @@ def locked_caption_ids(project, timeline=None) -> frozenset[str]:
     return frozenset(locked)
 
 
+def caption_locked(project, cue: StudioCue, timeline=None) -> bool:
+    """The answer of :func:`locked_caption_ids` for one caption, without reading the others."""
+    return (cue.speaker_id in locked_tracks(project, timeline)
+            or cue_locked(cue, (project.studio_state or {}).get("locked_cue_ids")))
+
+
+def split_locked(project, cue_ids, timeline=None, *, lookup=None, translation: bool = False):
+    """The ids that may be edited, in the given order, and the locked captions among them; reads only these."""
+    from ..projects.document_read import read_lookup
+    lookup = read_lookup(project) if lookup is None else lookup
+    tracks = locked_tracks(project, timeline)
+    own = frozenset(str(item) for item in (project.studio_state or {}).get("locked_cue_ids") or ())
+    locked = {}
+    for cue_id in cue_ids:
+        cue = lookup.get(cue_id)
+        if cue is not None and (translation and "translation" in tracks or cue.speaker_id in tracks or cue_locked(cue, own)):
+            locked[cue_id] = cue
+    return [cue_id for cue_id in cue_ids if cue_id not in locked], list(locked.values())
+
+
+def locked_reason(project, cues: Iterable[StudioCue], timeline=None, *, translation: bool = False) -> str:
+    """What the page says when an edit of these locked captions is refused: which lock to open."""
+    from ..i18n import tr
+    tracks = locked_tracks(project, timeline)
+    if translation and "translation" in tracks or any(cue.speaker_id in tracks for cue in cues):
+        return tr("轨道已锁定，请先解锁")
+    return tr("字幕已锁定，请先解锁")
+
+
 def locked_translations(project, cues: Iterable[StudioCue], timeline=None) -> bool:
     """Whether the translation track is locked and has text for one of these; a merge would change it."""
     texts = project.generation_metadata.get("translations") or {}
