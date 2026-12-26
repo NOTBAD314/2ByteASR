@@ -25,8 +25,9 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QFrame, QGr
 from ..i18n import bind_text, tr
 from ..playback import chapter_bar_looks as looks
 from ..playback import chapter_progress_bar as bar
+from .background_job import BackgroundJob
 from .chapter_plan_ai import clock
-from .chapter_wizard import AiJob, FramePreview, error_text, open_ai_settings, small_button, text_ai_missing
+from .chapter_wizard import FramePreview, error_text, open_ai_settings, small_button, text_ai_missing
 
 QUICK_PLAYHEADS = (('发光圆点', 'dot'), ('竖线', 'line'), ('胶囊', 'capsule'), ('三角', 'triangle'), ('文字', 'text'),
                    ('兔白', 'bunny'), ('自己的图…', 'image'), ('不显示', 'none'))
@@ -574,7 +575,7 @@ class LookStep(QWidget):
             return found, 'picture' in reference
 
         self._began, self._stage = time.monotonic(), ('thinking', 0)
-        self._job = AiJob(self, work, self._finished, on_progress=self._progress, name='chapter-wizard-ai-looks')
+        self._job = BackgroundJob(self, work, self._finished, on_progress=self._progress, name='chapter-wizard-ai-looks')
         bind_text(self.ai_button, '取消')
         self._clock.start()
         self._show_progress()

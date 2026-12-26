@@ -45,19 +45,36 @@ def test_e_uses_explicit_layer_and_submission_is_bound(tmp_path,monkeypatch,laye
     assert (p.project.cues[0].text if layer=='original' else translation_view(p.project)['a']['text'])=='edited'
     p.close_page();p.deleteLater();app.processEvents()
 
-def test_group_eye_never_hides_members_and_locate_exposes_actual_row(tmp_path,monkeypatch):
+def test_group_eye_hides_the_whole_group_and_keeps_each_members_own_eye(tmp_path,monkeypatch):
     cues=[StudioCue('a',0,5000,'A',speaker_id='S00'),StudioCue('b',0,5000,'B',speaker_id='S01'),StudioCue('c',0,5000,'C',speaker_id='S02')]
     app,p=_page(tmp_path,monkeypatch,cues)
-    from twobyteasr.recognition.speaker_roles import decide
+    from twobyteasr.caption_style.subtitle_visibility import layer_visible
+    from twobyteasr.recognition.speaker_roles import GROUP_KEY, decide
     p.project.speakers=[StudioSpeaker('S00'),StudioSpeaker('S01'),StudioSpeaker('S02')]
     p.project.studio_state['speaker_roles']=decide(p.project,manual={'S00':'main','S01':'secondary','S02':'secondary'},expanded=False)
     p.timeline.set_project(p.project)
     from twobyteasr.studio.studio_timeline import button_rect
-    row=next(rect for kind,key,rect in p.timeline._row_layout()[3] if kind=='group')
+    def click_eye():
+        row=next(rect for kind,key,rect in p.timeline._row_layout()[3] if kind=='group_header' and key==GROUP_KEY)
+        p.timeline._group_header_clicked(button_rect('subtitle','visibility',row).center(),row)
+    def shown():
+        return {cue.id for cue in p.project.cues if layer_visible(p.project,cue)}
     before=set(p.timeline.hidden_speakers)
-    p.timeline._group_header_clicked(button_rect('subtitle','visibility',row).center(),row)
-    assert p.timeline.hidden_speakers==before and p.timeline._group_expanded
-    p.timeline.set_group_expanded(False)
+    assert shown()=={'a','b','c'}
+    click_eye()
+    assert shown()=={'a'} and not p.timeline._group_expanded
+    # Only the group's own gate closes; no member's eye is rewritten.
+    assert p.timeline.hidden_speakers==before|{GROUP_KEY}
+    assert not {'S01','S02'} & set(p.project.studio_state['subtitle_track_visibility'])
+    p.undo_stack.undo()
+    assert shown()=={'a','b','c'} and p.timeline.hidden_speakers==before
+    p.undo_stack.redo()
+    click_eye()
+    assert shown()=={'a','b','c'} and p.timeline.hidden_speakers==before
+    # Locating a member leaves a collapsed group alone; expanded, every member has its own row.
+    p.timeline.reveal_cue('b')
+    assert not p.timeline._group_expanded
+    p.timeline.set_group_expanded(True)
     p.timeline.reveal_cue('b')
     assert p.timeline._group_expanded
     assert p.timeline._track_layout()[0]['S01']!=p.timeline._track_layout()[0]['S02']

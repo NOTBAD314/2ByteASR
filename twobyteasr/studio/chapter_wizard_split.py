@@ -1,26 +1,32 @@
 """Step ① of the 章节向导: 分章 (2026-12-10, user chose draft 2).
 
-Left: where the chapters come from (AI 读字幕分章 by default, the timeline markers, the main
-track's cuts, cut evenly, by hand), 兔白's line saying what happened, and the 「分章稿」
+Left: where the chapters come from (AI 读字幕分章 by default, 本机分析 without AI, the timeline markers, the
+main track's cuts, cut evenly, by hand), 兔白's line saying what happened, and the 「分章稿」
 (``chapter_manuscript``). Right: the picture at the playhead with the bar, the chapters over the whole
 film (drag a boundary), the numbers, the too-short / too-long notes, and what to do without captions.
 
 AI 分章 runs ``chapter_plan_ai.plan_chapters`` on a thread with the text AI of 「字幕校对 / 润色」;
 nothing is sent before 「开始 AI 分章」 is clicked. Without captions or without a key the line says so
 and offers the other ways (and the button to the AI settings).
+
+本机分析 (2026-12-26) reads the captions on this computer (``chapter_content``; about a second for eight hours)
+and also lists the film's key moments on the right (``chapter_wizard_moments``) to jump to.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
+                               QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
 from ..i18n import bind_text, tr
 from ..playback import chapter_progress_bar as bar
+from . import chapter_content as content
 from . import chapter_plan_ai as plan
-from .chapter_wizard import AiJob, FramePreview, error_text, open_ai_settings, small_button, text_ai_missing
+from .background_job import BackgroundJob
+from .chapter_wizard import FramePreview, error_text, open_ai_settings, small_button, text_ai_missing
 
-SOURCES = (('ai', '✨ AI 读字幕分章'), ('markers', '时间轴标记'), ('cuts', '主轨切点'), ('even', '均分'), ('manual', '手动'))
+SOURCES = (('ai', '✨ AI 读字幕分章'), ('content', '本机分析'), ('markers', '时间轴标记'), ('cuts', '主轨切点'), ('even', '均分'),
+           ('manual', '手动'))
 NOTES_SHOWN = 3
 
 
@@ -35,6 +41,7 @@ class SplitStep(QWidget):
         from ..design.bunny_mascot import bunny_face_pixmap
         from .chapter_bar_ui import ChapterStrip
         from .chapter_manuscript import ManuscriptView
+        from .chapter_wizard_moments import MomentList
         self.wizard, self.controller = wizard, wizard.controller
         self.make_provider = _provider          # tests and the real-window check put a fake model here
         self.mode = 'ai' if wizard.cues else 'markers'
@@ -43,17 +50,19 @@ class SplitStep(QWidget):
         self.result = None
         self._missing = False                   # no text-AI key (read once per refresh)
         self.kept: set[str] = set()             # chapters whose note was answered 「保留」
-        self._job = None                        # the AI run (AiJob) while it runs
+        self._job = None                        # the AI run (BackgroundJob) while it runs
         self.progress = (0, 0)                  # (chunk, chunks) of the AI run
+        self.content = None                     # what 本机分析 found in the wizard's captions (they do not change)
+        self._content_job = None
         row = QHBoxLayout(self)
         row.setContentsMargins(20, 16, 20, 16)
         row.setSpacing(18)
 
         left = QVBoxLayout()
         left.setSpacing(10)
-        top = QHBoxLayout()
+        top = self.top_line = QHBoxLayout()     # the options go under the tabs in a narrow window (``_fit_top``)
         top.setSpacing(10)
-        sources = QFrame()
+        sources = self.sources = QFrame()
         sources.setObjectName('cwSources')
         line = QHBoxLayout(sources)
         line.setContentsMargins(4, 4, 4, 4)
@@ -71,24 +80,32 @@ class SplitStep(QWidget):
             self.source_group.addButton(button)
             line.addWidget(button)
             self.source_buttons[key] = button
-        top.addWidget(sources)
-        top.addStretch(1)
+        top.addWidget(sources, 0, Qt.AlignmentFlag.AlignLeft)
+        self.options = QWidget()
+        options = QHBoxLayout(self.options)
+        options.setContentsMargins(0, 0, 0, 0)
+        options.setSpacing(10)
+        top.addWidget(self.options, 0, Qt.AlignmentFlag.AlignRight)
         caption = QLabel()
         caption.setObjectName('cwMuted')
         bind_text(caption, '章节数')
-        top.addWidget(caption)
+        options.addWidget(caption)
         self.target = QComboBox()
         self.target.setObjectName('chapter_wizard_target')
-        top.addWidget(self.target)
+        options.addWidget(self.target)
+        self.level = QComboBox()
+        self.level.setObjectName('chapter_wizard_content_level')
+        self.level.activated.connect(lambda _index: self.make_content())
+        options.addWidget(self.level)
         caption = QLabel()
         caption.setObjectName('cwMuted')
         bind_text(caption, '标题')
-        top.addWidget(caption)
+        options.addWidget(caption)
         self.style = QComboBox()
         self.style.setObjectName('chapter_wizard_title_style')
         for key, label, _limit in plan.STYLES:
             self.style.addItem(tr(label), key)
-        top.addWidget(self.style)
+        options.addWidget(self.style)
         left.addLayout(top)
 
         bunny = QFrame()
@@ -176,6 +193,12 @@ class SplitStep(QWidget):
             if index < 4:
                 ticks.addStretch(1)
         right.addLayout(ticks)
+        lower = QVBoxLayout()                   # scrolls in a short window: the picture stays above it
+        lower.setContentsMargins(0, 0, 0, 0)
+        lower.setSpacing(8)
+        self.moments = MomentList()
+        self.moments.seek.connect(self.wizard.seek)
+        lower.addWidget(self.moments, 1)
         numbers = QFrame()
         numbers.setObjectName('cwCard')
         grid = QHBoxLayout(numbers)
@@ -192,17 +215,26 @@ class SplitStep(QWidget):
                 column.addWidget(label)
             grid.addLayout(column, 1)
             self.numbers.append((value, caption))
-        right.addWidget(numbers)
+        lower.addWidget(numbers)
         self.notes_box = QVBoxLayout()
         self.notes_box.setSpacing(6)
-        right.addLayout(self.notes_box)
+        lower.addLayout(self.notes_box)
         self.no_captions = QLabel()
         self.no_captions.setObjectName('cwMuted')
         self.no_captions.setWordWrap(True)
         bind_text(self.no_captions, '没有字幕？用上面的「时间轴标记」（在时间轴上按 M 打的点）或「主轨切点」，或者「均分」；'
                                     '也可以「手动」：播放头放到位置，点「在播放头分章」。')
-        right.addWidget(self.no_captions)
-        right.addStretch(1)
+        lower.addWidget(self.no_captions)
+        lower.addStretch(0)
+        below = QWidget()
+        below.setLayout(lower)
+        scroll = QScrollArea()
+        scroll.setObjectName('cwScroll')
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(below)
+        right.addWidget(scroll, 1)
         holder = QWidget()
         holder.setLayout(right)
         holder.setMinimumWidth(420)
@@ -211,6 +243,16 @@ class SplitStep(QWidget):
         self.source_buttons[self.mode].setChecked(True)
 
     # ---- options
+    def _fit_top(self):
+        wide = self.sources.sizeHint().width() + self.top_line.spacing() + self.options.sizeHint().width()
+        direction = QHBoxLayout.Direction.LeftToRight if wide <= self.manuscript.width() else QHBoxLayout.Direction.TopToBottom
+        if self.top_line.direction() != direction:
+            self.top_line.setDirection(direction)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_top()
+
     def _fill_target(self):
         low, high = plan.auto_range(self.controller.duration_ms())
         self.target.clear()
@@ -251,6 +293,9 @@ class SplitStep(QWidget):
         elif mode == 'even':
             self.make_even()
             return
+        elif mode == 'content':
+            self.make_content()
+            return
         self.refresh()
 
     def make_even(self):
@@ -263,13 +308,72 @@ class SplitStep(QWidget):
                             if self.wizard.cues else tr('均分成 {count} 章。「采用」才写进工程。', count=len(rows)))
         self.refresh()
 
+    # ---- 本机分析
+    def make_content(self):
+        """The chapters of the chosen level as a preview; the first time the captions are read for it."""
+        if self.content is None:
+            self._read_content()
+        else:
+            rows = content.chapters_of(self.content, self.level.currentData(), self.controller.duration_ms())
+            if len(rows) < 2:
+                self.wizard.set_pending_chapters(None, '')
+                self.message = tr('没有找到能分章的地方。换「细分」，或者用别的办法分。')
+            else:
+                self.wizard.set_pending_chapters(rows, '按内容分章', source='content')
+                self.message = self._content_line(len(rows))
+        self.refresh()
+
+    def _content_line(self, count):
+        if not content.in_chinese(self.content):
+            return tr('字幕多数不是中文：只按停顿和用词分成 {count} 章，标题要自己写。「采用」才写进工程。', count=count)
+        text = tr('读了 {lines} 句字幕，分成 {count} 章，找到 {moments} 个重点。这是按规则判断的，先在稿子里核对，「采用」才写进工程。',
+                  lines=len(self.content.cues), count=count, moments=len(self.moments.rows))
+        if content.poorly_read(self.content):
+            text += ' ' + tr('多数句子规则看不懂，重点会有遗漏。')
+        elif content.without_names(self.content):
+            text += ' ' + tr('这个工程没有选词库，认不出角色和装备的名字，标题会笼统一些。')
+        return text
+
+    def _read_content(self):
+        if self._content_job is not None or not self.wizard.cues:
+            return
+        try:
+            source = content.source_of(self.wizard.project, self.wizard.cues)
+        except Exception as exc:  # noqa: BLE001 - said in the window; the other sources still work
+            self.message = tr('没有分析成：{error}', error=error_text(exc))
+            return
+        self._content_job = BackgroundJob(self, lambda _cancelled, _report: content.analyze(source), self._content_read,
+                                  name='chapter-wizard-content')
+
+    def _content_read(self, kind, value):
+        self._content_job = None
+        if kind == 'cancelled':
+            return                              # the wizard is closing
+        if kind == 'failed':
+            self.message = tr('没有分析成：{error}', error=error_text(value))
+        else:
+            self.content = value
+            self.moments.set_moments(content.moments(value) if content.in_chinese(value) else ())
+            self._fill_level()
+            if self.mode == 'content':          # another source clicked meanwhile keeps its preview
+                self.make_content()
+                return
+        self.refresh()
+
+    def _fill_level(self):
+        duration = self.controller.duration_ms()
+        self.level.clear()
+        for key, label in content.LEVELS:
+            self.level.addItem(tr('{name}（{count} 章）', name=tr(label), count=len(content.chapters_of(self.content, key, duration))), key)
+        self.level.setCurrentIndex(self.level.findData(content.first_level(self.content)))
+
     def act(self):
         if self.mode == 'ai':
             if self._job is None and text_ai_missing():
                 open_ai_settings(self.wizard.page, self.refresh)
             else:
                 self.run_ai()
-        elif self.mode == 'markers' or self.mode == 'cuts':
+        elif self.mode in ('content', 'markers', 'cuts'):
             self.choose(self.mode)
         elif self.mode == 'even':
             self.make_even()
@@ -310,7 +414,7 @@ class SplitStep(QWidget):
                                       progress=lambda index, count: report((index, count)), cancel_check=cancelled)
 
         self.progress = (0, 0)
-        self._job = AiJob(self, work, self._finished, on_progress=self._progressed, name='chapter-wizard-ai-plan')
+        self._job = BackgroundJob(self, work, self._finished, on_progress=self._progressed, name='chapter-wizard-ai-plan')
         self.refresh()
 
     def _progressed(self, value):
@@ -337,8 +441,9 @@ class SplitStep(QWidget):
         self.refresh()
 
     def closing(self):
-        if self._job is not None:
-            self._job.cancel()
+        for job in (self._job, self._content_job):
+            if job is not None:
+                job.cancel()
 
     # ---- edits from the right column
     def _strip_dragged(self, rows):
@@ -390,10 +495,13 @@ class SplitStep(QWidget):
 
     def _line(self) -> str:
         wizard = self.wizard
+        if self.mode == 'content' and self._content_job is not None:
+            return tr('正在这台电脑上读字幕…')
         if self.mode != 'ai':
             if self.message:
                 return self.message
-            return {'markers': tr('每个时间轴标记开始一章，标记名作标题。'),
+            return {'content': tr('在这台电脑上按规则读字幕，分章并列出重点；不用 AI，不联网。'),
+                    'markers': tr('每个时间轴标记开始一章，标记名作标题。'),
                     'cuts': tr('主轨每一段剪辑作一章。'),
                     'even': tr('把全片分成几章一样长的。'),
                     'manual': tr('在稿子里两句之间点一下就分出一章；没有字幕时把播放头放到位置，点「在播放头分章」。')}[self.mode]
@@ -413,7 +521,7 @@ class SplitStep(QWidget):
             return text
         if self._missing:
             return tr('还没有设置文字 AI 的 API Key：在「设置 → AI 服务」里填写（字幕校对 / 润色用的那个），填好回来再点。'
-                      '不用 AI 也行：时间轴标记、主轨切点、均分、手动。')
+                      '不用 AI 也行：本机分析、时间轴标记、主轨切点、均分、手动。')
         if self.message:
             return self.message
         return tr('AI 读全片 {count} 句字幕，按话题分章，起标题和一句话摘要；结果先在稿子里预览。', count=len(wizard.cues))
@@ -429,14 +537,19 @@ class SplitStep(QWidget):
         cuts, _cut_rows = self._cuts()
         bind_text(self.source_buttons['markers'], '时间轴标记 {count} 个', count=len(markers))
         bind_text(self.source_buttons['cuts'], '主轨切点 {count} 处', count=len(cuts))
-        self.source_buttons['ai'].setEnabled(bool(wizard.cues))
+        for key in ('ai', 'content'):
+            self.source_buttons[key].setEnabled(bool(wizard.cues))
         self.status.setText(self._line())
         ai = self.mode == 'ai'
         self.extra.setVisible(ai and bool(wizard.cues) and self._job is None)
         self.count.setVisible(self.mode == 'even')
+        found = self.mode == 'content' and self.content is not None
+        self.target.setVisible(not found)
+        self.level.setVisible(found)
         self.target.setEnabled(ai)
         self.style.setEnabled(ai)
         if ai:
+            self.action.setEnabled(True)
             if not wizard.cues:
                 self.action.setVisible(False)
             else:
@@ -451,7 +564,8 @@ class SplitStep(QWidget):
                     bind_text(self.action, '开始 AI 分章')
         else:
             self.action.setVisible(True)
-            bind_text(self.action, {'markers': '从标记生成', 'cuts': '按切点生成', 'even': '均分',
+            self.action.setEnabled(self.mode != 'content' or self._content_job is None)
+            bind_text(self.action, {'content': '按内容分章', 'markers': '从标记生成', 'cuts': '按切点生成', 'even': '均分',
                                     'manual': '在播放头分章'}[self.mode])
         self.adopt_button.setVisible(pending)
         self.drop_button.setVisible(pending)
@@ -472,8 +586,11 @@ class SplitStep(QWidget):
                 (plan.clock(stats['shortest_ms']), tr('最短（{name}）', name=stats['shortest']) if rows else tr('最短')))):
             value.setText(number)
             caption.setText(words)
+        self._fit_top()
         self._show_notes(rows)
-        self.no_captions.setVisible(True)
+        self.moments.setVisible(found and bool(self.moments.rows))
+        self.moments.set_time(wizard.time_ms)
+        self.no_captions.setVisible(not found)
         self.preview.update()
 
     def _show_notes(self, rows):
