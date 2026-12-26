@@ -1,0 +1,112 @@
+# TEMPORARY: do the focus tests fail on Windows because window animations are on? Removed after it has run.
+name: animations-focus-check
+on:
+  push:
+    branches: [claude/dreamy-goldberg-rdq82s]
+    paths: [.github/workflows/animations-focus-check.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    name: animations ${{ matrix.animations }}, ${{ matrix.code }}, try ${{ matrix.try }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        animations: ["on", "off"]
+        # this branch; and the code that the last full run of PR 38 tested
+        code: [this-branch, pr-38]
+        try: [1, 2]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ matrix.code == 'pr-38' && '8f5285f2a652018cda0e92b6461b86fc4cda6a8b' || github.sha }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.10"
+      - name: Install packages
+        run: |
+          python -m pip install -q -U pip
+          python -m pip install pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2 psutil==7.2.2 Pillow==12.3.0 av==17.1.0 jsonschema==4.26.0 opencv-python-headless==4.11.0.86 websockets==16.1.1 mcp==2.3.0 oss2==2.19.1 pylatexenc==2.11 pycaw==20251023 comtypes==1.4.16 PyYAML==6.0.3 soundfile==0.14.0 scipy==1.15.3
+      - name: Install FFmpeg
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Get-Pinned($Url, $Path, $Sha256) {
+            curl.exe -fsSL --retry 5 --retry-all-errors -o $Path $Url
+            if ($LASTEXITCODE -ne 0) { throw "Download failed: $Url" }
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash
+            if ($actual -ne $Sha256) { throw "SHA-256 of $Url is $actual, expected $Sha256" }
+          }
+          New-Item -ItemType Directory -Force tools/ffmpeg/bin, tools/node | Out-Null
+          $build = "ffmpeg-n9.0.2-17-g2a571b6068-win64-gpl-9.0"
+          $zip = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
+          Get-Pinned "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-30-13-08/$build.zip" $zip "a0e45723c72141975f51d8666302e614711745f3102b704ca3f82c897a58d278"
+          Expand-Archive $zip $env:RUNNER_TEMP
+          Copy-Item "$env:RUNNER_TEMP/$build/bin/ffmpeg.exe", "$env:RUNNER_TEMP/$build/bin/ffprobe.exe" tools/ffmpeg/bin
+          (Resolve-Path tools/ffmpeg/bin).Path >> $env:GITHUB_PATH
+          Get-Pinned "https://nodejs.org/dist/v24.13.0/win-x64/node.exe" tools/node/node.exe "d14ba95cdce1ef7dc9ad3ac74949ca5db38b27378ee30f30a23cf26f9e875a11"
+      - name: Install mpv
+        run: |
+          ./scripts/collect_tools.ps1 -MpvOnly
+          $env:PATH += ";$PWD/tools/vulkan-loader"
+          tools/mpv/mpv.com --version
+          if ($LASTEXITCODE -ne 0) { throw "mpv does not start" }
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: native-engine
+          path: native/twobyte_engine/artifacts
+          run-id: 51964005058
+          github-token: ${{ github.token }}
+      - name: Turn on window animations, as on a desktop Windows
+        if: matrix.animations == 'on'
+        run: |
+          Add-Type -Namespace Win32 -Name User -MemberDefinition @'
+          [DllImport("user32.dll", SetLastError = true)]
+          public static extern bool SystemParametersInfoW(uint action, uint param, IntPtr value, uint flags);
+          [DllImport("user32.dll", SetLastError = true)]
+          public static extern bool SystemParametersInfoW(uint action, uint param, out int value, uint flags);
+          '@
+          # SPI_SETCLIENTAREAANIMATION, kept for the processes of the next steps; then SPI_GETCLIENTAREAANIMATION.
+          $set = [Win32.User]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 3)
+          $on = 0
+          $read = [Win32.User]::SystemParametersInfoW(0x1042, 0, [ref]$on, 0)
+          if (-not ($set -and $read -and $on)) { throw "Window animations are still off" }
+      - name: Run the tests
+        env:
+          PYTHONUTF8: "1"
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          foreach ($t in "test_caption_doubleclick_entry test_text_canvas_editor test_caption_float_workflow test_shape_canvas_tools test_cue_list_inline_edit test_view_held_after_edit_20261210 test_user_feedback_editor test_add_mode_end_mark test_source_monitor_layout_20261210".Split(" ")) {
+            python scripts/isolated_pytest.py "tests/$t.py" --tb=short > "$t.log" 2>&1
+            "RESULT $t exit $LASTEXITCODE"
+            Select-String -Path "$t.log" -Pattern "^(FAILED|ERROR)|passed|failed" | ForEach-Object { "RESULT    " + $_.Line }
+          }
+          exit 0
+      - name: Say which window has the focus, and what took it
+        if: matrix.try == 1
+        env:
+          PYTHONUTF8: "1"
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          New-Item -ItemType Directory -Force probe | Out-Null
+          @'
+          import time, traceback
+          from PySide6.QtWidgets import QApplication
+          seen = []
+          def changed(window):
+              tops = [f"{type(w).__name__}:{w.objectName()}" for w in QApplication.topLevelWidgets() if w.isVisible()]
+              where = [f"{f.filename.replace(chr(92), '/').rsplit('/', 1)[-1]}:{f.lineno} {f.name}" for f in traceback.extract_stack()[:-1] if "twobyteasr" in f.filename][-5:]
+              print("FOCUS", round(time.monotonic(), 3), window.objectName() if window else None, "| visible:", tops, "|", where, flush=True)
+          def pytest_runtest_setup(item):
+              app = QApplication.instance() or QApplication([])
+              if not seen:
+                  seen.append(app); app.focusWindowChanged.connect(changed)
+          '@ | Set-Content probe/focusprobe.py
+          $env:PYTHONPATH = "$PWD/probe"
+          python scripts/isolated_pytest.py -p focusprobe -s --tb=line tests/test_cue_list_inline_edit.py 2>&1 | Select-String -Pattern "FOCUS|FAILED|passed|failed" | Select-Object -Last 120 | ForEach-Object { $_.Line }
+          exit 0
