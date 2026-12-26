@@ -12,11 +12,14 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - &checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - &python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.10"
-      - name: Install lightweight test deps
+      - &packages
+        name: Install lightweight test deps
         run: |
           python -m pip install -U pip
           python -m pip install pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2 psutil==7.2.2 Pillow==12.3.0 av==17.1.0 jsonschema==4.26.0 opencv-python-headless==4.11.0.86 websockets==16.1.1 mcp==2.3.0 oss2==2.19.1 pylatexenc==2.11 pycaw==20251023 comtypes==1.4.16 PyYAML==6.0.3 torch==2.11.0 torchaudio==2.11.0 transformers==4.57.6 sentencepiece==0.2.2 soundfile==0.14.0 kaldiio==2.18.1 kaldi_native_fbank==1.22.3 scipy==1.15.3 nagisa==0.2.11 dyNET38==2.2 PyInstaller==6.22.2
@@ -32,16 +35,152 @@ jobs:
             python scripts/isolated_pytest.py "tests/$test.py"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-      - name: Unit tests (no GPU)
-        if: ${{ !cancelled() }}
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          $env:PYTHONUTF8 = "1"
-          $env:DASHSCOPE_API_KEY = "sk-ci-dummy"
-          python -m pytest -q tests
       - name: Release hygiene (offline)
         if: ${{ !cancelled() }}
         run: |
           $env:PYTHONUTF8 = "1"
           python scripts/check_release_hygiene.py
+
+  # The compositing engine twobyte_gpu, built once for all the unit test jobs.
+  native-engine:
+    name: Native engine
+    # On other branches the pull request already runs the suite; a manual run covers the rest.
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    concurrency:
+      group: native-engine-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - *checkout
+      - *python
+      # The Rust version whose license texts are in licenses/, and the maturin of macos-experimental.yml.
+      # The runner may have no usable graphics adapter, so opening one is not part of the build's own check.
+      - name: Build the engine
+        run: |
+          $env:RUSTUP_TOOLCHAIN = (Get-Content licenses/native-engine-crates.json -Raw | ConvertFrom-Json).rust_std.version
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --only-binary=:all: maturin==1.16.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 scripts/build_native_engine.py --without-adapter
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-engine
+          path: native/twobyte_engine/artifacts
+          if-no-files-found: error
+          retention-days: 14
+
+  # Every test file in a process of its own, so one that cannot be imported,
+  # crashes Python or hangs costs only its own result.
+  unit-tests:
+    name: Unit tests (no GPU) ${{ matrix.shard }}/10
+    needs: native-engine
+    runs-on: windows-latest
+    timeout-minutes: 180
+    # A newer commit on a pull request replaces the run of the older one.
+    concurrency:
+      group: unit-tests-${{ github.event.pull_request.number || github.run_id }}-${{ matrix.shard }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - *checkout
+      - *python
+      - *packages
+      # The FFmpeg, Node and browser builds that the Windows release ships (licenses/COMPONENTS.md), where the app looks for them.
+      - name: Install FFmpeg, Node and the renderer with its browser
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Get-Pinned($Url, $Path, $Sha256) {
+            curl.exe -fsSL --retry 5 --retry-all-errors -o $Path $Url
+            if ($LASTEXITCODE -ne 0) { throw "Download failed: $Url" }
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash
+            if ($actual -ne $Sha256) { throw "SHA-256 of $Url is $actual, expected $Sha256" }
+          }
+          New-Item -ItemType Directory -Force tools/ffmpeg/bin, tools/node | Out-Null
+          $build = "ffmpeg-n9.0.2-17-g2a571b6068-win64-gpl-9.0"
+          $zip = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
+          Get-Pinned "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-30-13-08/$build.zip" $zip "a0e45723c72141975f51d8666302e614711745f3102b704ca3f82c897a58d278"
+          Expand-Archive $zip $env:RUNNER_TEMP
+          Copy-Item "$env:RUNNER_TEMP/$build/bin/ffmpeg.exe", "$env:RUNNER_TEMP/$build/bin/ffprobe.exe" tools/ffmpeg/bin
+          (Resolve-Path tools/ffmpeg/bin).Path >> $env:GITHUB_PATH
+          Get-Pinned "https://nodejs.org/dist/v24.13.0/win-x64/node.exe" tools/node/node.exe "d14ba95cdce1ef7dc9ad3ac74949ca5db38b27378ee30f30a23cf26f9e875a11"
+          Set-Location renderer
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The Chrome Headless Shell version that the locked Remotion names, which is also the shipped one.
+          npx --no-install remotion browser ensure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe)) { throw "The renderer's browser is missing" }
+      # The mpv that the release ships, and the Vulkan loader it cannot start without.
+      - name: Install mpv
+        run: |
+          ./scripts/collect_tools.ps1 -MpvOnly
+          $env:PATH += ";$PWD/tools/vulkan-loader"
+          tools/mpv/mpv.com --version
+          if ($LASTEXITCODE -ne 0) { throw "mpv does not start" }
+      # Windows Server, and so the runner, starts with window animations off; Windows 10 and 11 have them on.
+      # With them off the app shows its reduced-motion version, and the tests of the moving one fail.
+      - name: Turn on window animations, as on a desktop Windows
+        run: |
+          Add-Type -Namespace Win32 -Name User -MemberDefinition @'
+          [DllImport("user32.dll", SetLastError = true)]
+          public static extern bool SystemParametersInfoW(uint action, uint param, IntPtr value, uint flags);
+          [DllImport("user32.dll", SetLastError = true)]
+          public static extern bool SystemParametersInfoW(uint action, uint param, out int value, uint flags);
+          '@
+          # SPI_SETCLIENTAREAANIMATION, kept for the processes of the next steps; then SPI_GETCLIENTAREAANIMATION.
+          $set = [Win32.User]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 3)
+          $on = 0
+          $read = [Win32.User]::SystemParametersInfoW(0x1042, 0, [ref]$on, 0)
+          if (-not ($set -and $read -and $on)) { throw "Window animations are still off" }
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: native-engine
+          path: native/twobyte_engine/artifacts
+      - name: Unit tests (no GPU)
+        env:
+          PYTHONUTF8: "1"
+          # Name each test in the logs, and show where one is stuck.
+          PYTEST_ADDOPTS: -vv -o faulthandler_timeout=300
+        run: python scripts/run_test_suite.py --shard ${{ matrix.shard }}/10 --timeout 600 --skip-hygiene --output tmp/ci
+      - name: List the failures
+        if: ${{ !cancelled() }}
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python scripts/report_test_suite.py tmp/ci
+          exit 0
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: unit-tests-${{ matrix.shard }}
+          path: |
+            tmp/ci/result.json
+            tmp/ci/*/junit.xml
+            tmp/ci/*/output.log
+          retention-days: 14
+
+  unit-tests-result:
+    name: Unit tests (no GPU), all results
+    needs: unit-tests
+    if: ${{ !cancelled() && needs.unit-tests.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: unit-tests-*
+          path: results
+      - name: Add up the shards
+        run: python3 scripts/report_test_suite.py results --expect 10
