@@ -648,6 +648,11 @@ def layout(sheet, cues, *, durations, narration_end_ms) -> Layout:
     return Layout(spans, placements, end, warnings, missing)
 
 
+def unopened_card(key) -> str:
+    """What the card says that stands in for a picture item whose file cannot be opened."""
+    return f'待替换：素材 {key} 打不开'
+
+
 def _picture(shot, start, stop, durations, fps, warnings):
     """Lay the shot's picture items end to end from ``start``; the last one fills up to ``stop``."""
     span = stop - start
@@ -672,7 +677,7 @@ def _picture(shot, start, stop, durations, fps, warnings):
             warnings.append(f'镜头 {shot["id"]} 画面 {index + 1} 的素材「{item["media"]}」打不开，换成占位卡')
             finish = stop if last else min(stop, snap(cursor + (item.get('dur') or 3000), fps))
             result.append(Placement(shot['id'], 'picture', index, cursor, finish, None,
-                                    item={'placeholder': f'待替换：素材 {item["media"]} 打不开'}))
+                                    item={'placeholder': unopened_card(item['media'])}))
             cursor = finish
             continue
         if item.get('dur'):

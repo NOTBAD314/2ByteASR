@@ -705,12 +705,24 @@ def read_back(project, sidecar) -> dict:
                 shot['at'] = {'time': cs.format_time(pictures[0][2].timeline_in_ms)}
         if found[shot_id]['picture'] or any(r['role'] == 'picture' for r in compiled.values() if r['shot'] == shot_id):
             items = []
+            written = shot.get('picture') or []
             for record, _track, clip in pictures:
                 asset = assets.get(clip.asset_id)
                 if record.get('kind') == 'placeholder' and asset is not None and asset.video_metadata.get('generator'):
                     layer = clip.effects.get('contentLayer') or {}
-                    items.append({'placeholder': (layer.get('doc') or {}).get('text') or asset.display_name,
-                                  'dur': _seconds(clip.timeline_out_ms - clip.timeline_in_ms)})
+                    text = (layer.get('doc') or {}).get('text') or asset.display_name
+                    length = clip.timeline_out_ms - clip.timeline_in_ms
+                    asked = written[record['index']] if record['index'] < len(written) else {}
+                    # A picture whose file is still missing stays as written, like an image layer below, unless a
+                    # person gave the card another length or other words.
+                    if asked.get('media') and text == cs.unopened_card(str(asked['media']).strip()):
+                        item = dict(asked)
+                        if length != record['end'] - record['start']:
+                            item.pop('out', None)
+                            item['dur'] = _seconds(length)
+                        items.append(item)
+                        continue
+                    items.append({'placeholder': text, 'dur': _seconds(length)})
                     continue
                 if asset is None:
                     continue
@@ -722,6 +734,8 @@ def read_back(project, sidecar) -> dict:
                     item['speed'] = clip.playback_rate
                 if clip.transform.opacity < .999:
                     item['opacity'] = round(clip.transform.opacity, 3)
+                if clip.transform.fit_mode != 'cover':              # 'cover' is what a sheet without fit means
+                    item['fit'] = clip.transform.fit_mode
                 if audio != 'off' and gain is not None and gain not in (0., cs.DUCK_DB):
                     item['gain'] = gain
                 items.append(item)
@@ -746,7 +760,11 @@ def read_back(project, sidecar) -> dict:
             if layer.get('kind') == 'title' and content.get('doc'):
                 layer.update(_title_read(content, layer))
             asset = assets.get(clip.asset_id)
-            if layer.get('kind') == 'image' and asset is not None:
+            # An image whose file is still missing is on the timeline as a card: it stays as written, so that it is
+            # still asked for and shows once the file is there. A card a person gave a file reads as that file.
+            waiting = (record.get('kind') == 'placeholder' and asset is not None
+                       and asset.video_metadata.get('generator'))
+            if layer.get('kind') == 'image' and asset is not None and not waiting:
                 layer['media'] = _key_for(asset.canonical_source, media)
                 layer['pos'] = [round(clip.transform.position_x, 4), round(clip.transform.position_y, 4)]
                 layer['scale'] = round(clip.transform.scale_x, 4)
