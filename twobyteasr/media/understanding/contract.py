@@ -248,6 +248,21 @@ class Arc:
     attempts: int = 0
     stated: bool = True             # False: nobody said the goal, repeated attempts imply it
 
+    @property
+    def ending(self) -> ArcStep | None:
+        """The step that says how it came out, None while that is open.
+
+        The last ``success`` or ``abandon``. But giving up what is left right after it was reached, 「这个先不要了」,
+        takes nothing back: only after another try does an ``abandon`` count more than the success before it.
+        """
+        end, tried = None, False
+        for step in self.steps:
+            if step.phase in ('attempt', 'retry', 'fail'):
+                tried = True
+            elif step.phase == 'success' or step.phase == 'abandon' and (end is None or end.phase == 'abandon' or tried):
+                end, tried = step, False
+        return end
+
 
 @dataclass
 class Relation:

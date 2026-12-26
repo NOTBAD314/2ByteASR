@@ -181,7 +181,7 @@ def _broken(result, cut, order):
         needs.setdefault(row.event_id, []).append(row)
     for arc in result.arcs:
         said = [step for step in arc.steps if step.phase in ('goal', 'challenge')]
-        end = next((step for step in reversed(arc.steps) if step.phase in ('success', 'abandon')), None)
+        end = arc.ending
         if not said or end is None or said[0].event_id == end.event_id:
             continue
         if all(cut.issuperset(step.cue_ids) for step in arc.steps):

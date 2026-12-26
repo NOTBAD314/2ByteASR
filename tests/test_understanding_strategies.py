@@ -202,6 +202,55 @@ def test_goals_stay_apart_by_name_when_joining_them_fails():
     assert outcome.bill.failed == 1 and len(outcome.result.arcs) == 2 and contract.problems(outcome.result) == []
 
 
+@pytest.mark.parametrize('after, status, came_out', [
+    ((), 'completed', 0),
+    (('abandon',), 'completed', 0),                         # reached, and what is left can wait
+    (('abandon', 'abandon'), 'completed', 0),
+    (('retry', 'abandon'), 'abandoned', 2),                 # went on and gave up
+    (('fail', 'abandon'), 'abandoned', 2),
+    (('retry', 'success', 'abandon'), 'completed', 2),
+    (('abandon', 'retry', 'success'), 'completed', 3),
+])
+def test_giving_up_what_is_left_does_not_undo_a_success(after, status, came_out):
+    """Seen with a real model: the goal was reached, 「剩下的先不要」 followed, and all of it counted as given up.
+
+    ``after``: what the model says of the captions behind the success. ``came_out``: how far behind it the ending is.
+    """
+    from twobyteasr.media.understanding import rough_cut
+    source, rows = stream('b-story').source, stream('b-story').gold.arcs['A']
+    won = next(at for phase, at in rows if phase == 'success')
+    assert not {at for arc in stream('b-story').gold.arcs.values() for _, at in arc} & set(range(won + 1, won + 4))
+    said = [{'cue': str(won + 2 + number), 'phase': phase, 'goal': '目标A'} for number, phase in enumerate(after)]
+    first = str(rows[0][1] + 1)
+
+    def change(steps):
+        steps = [{**step, 'phase': 'goal'} if step['cue'] == first else step for step in steps]
+        return [*steps, *said] if any(step['cue'] == str(won + 1) for step in steps) else steps
+    provider = told('b-story', change)
+    whole = provider.structured_complete
+
+    def joined(messages, schema, **options):
+        reply = whole(messages, schema, **options)
+        for goal in reply.get('goals', ()):
+            if str(won + 1) in goal['cues']:
+                goal['cues'] += [step['cue'] for step in said]
+        return reply
+    provider.structured_complete = joined
+    result = strategies.run('segmented', source, model=model(provider), permit=OPEN).result
+    ids = result.cue_ids
+    arc = next(arc for arc in result.arcs if any(ids[won] in step.cue_ids for step in arc.steps))
+    assert [step.phase for step in arc.steps if ids.index(step.cue_ids[0]) > won and step.phase != 'review'] == list(after)
+    assert arc.status == status and arc.ending.cue_ids == [ids[won + came_out]] and contract.problems(result) == []
+
+    assert [rel.target for rel in result.relations if rel.kind == 'resolves' and rel.source == arc.steps[0].event_id] == [arc.ending.event_id]
+
+    # The rough cut names that caption, and a goal that was reached is not cut without a word.
+    ending = rough_cut.reminders(result, [ids[won + came_out]])
+    assert [(row.kind, row.cue_ids) for row in ending if row.goal == arc.goal] == [('result', [ids[won + came_out]])]
+    whole_story = [row.kind for row in rough_cut.reminders(result, [cue_id for step in arc.steps for cue_id in step.cue_ids]) if row.goal == arc.goal]
+    assert whole_story == (['story'] if status == 'completed' else [])
+
+
 # ---------------------------------------------------------------- the fixed replies that come with the held-out set
 
 @pytest.mark.parametrize('name', strategies.MODEL)
