@@ -92,13 +92,15 @@ def callee(node):
     return ""
 
 
+def is_diagnostic(node):
+    """寫進記錄、計時或診斷計數的東西；改了它使用者看不出差別。"""
+    while isinstance(node, (ast.Attribute, ast.Subscript)):
+        node = node.value
+    return isinstance(node, ast.Name) and bool(re.match(r"^_?(log(ger|ging)?|trace|telemetry)$", node.id, re.I))
+
+
 def is_arid_call(node):
-    if ARID_CALLS.search(callee(node)):
-        return True
-    root = node.func
-    while isinstance(root, ast.Attribute):
-        root = root.value
-    return isinstance(root, ast.Name) and bool(re.match(r"^_?log(ger|ging)?$", root.id, re.I))
+    return bool(ARID_CALLS.search(callee(node))) or is_diagnostic(node.func)
 
 
 def guard_category(names, default="condition_inverted"):
@@ -246,6 +248,8 @@ class Generator(ast.NodeVisitor):
 
     def visit_Assign(self, node):
         target = node.targets[0]
+        if not isinstance(target, ast.Name) and is_diagnostic(target):
+            return
         if len(node.targets) == 1 and isinstance(target, (ast.Attribute, ast.Subscript)) and self.functions:
             names = identifiers(target)
             in_init = self.scope and self.scope[-1][0] == "__init__"
@@ -266,6 +270,8 @@ class Generator(ast.NodeVisitor):
             self.visit(node.value)
 
     def visit_AugAssign(self, node):
+        if not isinstance(node.target, ast.Name) and is_diagnostic(node.target):
+            return
         swap = {ast.Add: "-=", ast.Sub: "+=", ast.Mult: "/=", ast.Div: "*="}.get(type(node.op))
         text_like = isinstance(node.value, (ast.JoinedStr, ast.List, ast.Tuple, ast.ListComp)) or (
             isinstance(node.value, ast.Constant) and isinstance(node.value.value, (str, bytes)))

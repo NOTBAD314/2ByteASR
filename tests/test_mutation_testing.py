@@ -193,6 +193,17 @@ def test_a_mutant_keeps_its_id_when_lines_move():
     assert all(b.line == a.line - 3 for a, b in zip(after, before))
 
 
+def test_diagnostics_are_not_worth_a_mutant():
+    source = b"""def save(trace, telemetry, box):
+    trace.counters['hits'] = 1
+    trace.counters['hits'] += 1
+    telemetry.record('saved', box.size + 1)
+    box.saved = True
+"""
+    found = [item for item in operators.generate("twobyteasr/x.py", source) if item.operator != "function_returns_none"]
+    assert [item.line for item in found] == [5]
+
+
 def test_an_edit_refuses_text_it_does_not_recognise():
     with pytest.raises(ValueError):
         model.apply_edits(b"alpha beta", [model.Edit("x.py", 0, 5, "gamma", "delta")])
