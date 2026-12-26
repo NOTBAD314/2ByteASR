@@ -78,6 +78,12 @@ def locked_caption_ids(project, timeline=None) -> frozenset[str]:
     return frozenset(locked)
 
 
+def locked_translations(project, cues: Iterable[StudioCue], timeline=None) -> bool:
+    """Whether the translation track is locked and has text for one of these; a merge would change it."""
+    texts = project.generation_metadata.get("translations") or {}
+    return "translation" in locked_tracks(project, timeline) and any(texts.get(cue.id) for cue in cues)
+
+
 def _playhead_ms(page) -> int:
     for attr in ("_playhead_ms", "playhead_ms"):
         value = getattr(page, attr, None)
