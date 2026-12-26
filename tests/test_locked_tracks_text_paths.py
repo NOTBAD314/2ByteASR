@@ -268,6 +268,188 @@ def test_a_caption_that_is_gone_is_not_called_locked(proofread):
     assert "锁定" not in page.status_label.text()
 
 
+# 校对页: the user's own edits ---------------------------------------------------
+
+LAYERS = pytest.mark.parametrize("layer", ["original", "translation"])
+
+
+def _key(page, cue_id, layer="original"):
+    return next(row["cue_id"] for row in page._rows
+                if row["target"].cue_id == cue_id and row["target"].layer == layer)
+
+
+def _texts(project):
+    return [cue.text for cue in project.cues], {key: row["text"] for key, row in records_of(project).items()}
+
+
+def _replace_box(page, old="迪莫", new="迪摩", scope="project"):
+    page.replace_scope.setCurrentIndex(page.replace_scope.findData(scope))
+    page.search.setText(old)
+    page.replace_input.setText(new)
+    page._apply_filter()
+
+
+@LAYERS
+@CASES
+def test_a_locked_caption_does_not_open_for_typing(proofread, layer, locks, editable):
+    page, _project_ = proofread(locks)
+    for cue_id in SPEAKERS:
+        key = _key(page, cue_id, layer)
+        for start in (lambda: page.list.edit_requested.emit(key), lambda: page._manual_group(key, 0)):
+            page._set_status("")
+            start()
+            assert bool(page.list.editing()) is (cue_id in editable)
+            assert ("已锁定，请先解锁" in page.status_label.text()) is (cue_id not in editable)
+            page.list.cancel_edit()
+
+
+@LAYERS
+def test_typing_does_not_land_once_the_track_is_locked(proofread, layer):
+    page, project = proofread(NO_TRACK_LOCKED)
+    before = _texts(project)
+    page.list.edit_requested.emit(_key(page, "track_a", layer))
+    page.list.editor.setText("改到一半")
+    project.studio_state["locked_speakers"] = ["S02"]
+    page.list.commit_pending_edit()
+    assert _texts(project) == before and "已锁定，请先解锁" in page.status_label.text()
+    project.studio_state["locked_speakers"] = []
+    page._edit_committed(_key(page, "track_a", layer), "改完了")
+    assert _texts(project) != before
+
+
+def test_restoring_a_caption_waits_for_its_lock(proofread):
+    page, project = proofread(NO_TRACK_LOCKED)
+    key = _key(page, "track_a")
+    page._edit_committed(key, "手改")
+    project.studio_state["locked_speakers"] = ["S02"]
+    page._revert(key)
+    assert project.cues[2].text == "手改" and "已锁定，请先解锁" in page.status_label.text()
+    project.studio_state["locked_speakers"] = []
+    page._revert(key)
+    assert project.cues[2].text == "迪莫来了"
+
+
+@pytest.mark.parametrize("scope", ["list", "project"])
+@CASES
+def test_replace_all_leaves_locked_captions_and_counts_them(proofread, scope, locks, editable):
+    page, project = proofread(locks)
+    kept = len(set(SPEAKERS) - editable)
+    note = f"锁定的字幕里 {kept} 处不改"
+    _replace_box(page, scope=scope)
+    assert f"将替换 {len(editable)} 处" in page.replace_count.text() and note in page.replace_count.text()
+    assert "即全部字幕里的" not in page.replace_count.text()
+    assert page.replace_counts("迪莫") == (len(editable), len(editable))
+    page._replace_enter()
+    assert _changed(project) == (editable, set()) and note in page.status_label.text()
+    _replace_box(page, "Dimo", "Dymo", scope)
+    page._replace_enter()
+    assert _changed(project) == (editable, editable)
+    page._replace_enter()                                   # only the locked ones are left
+    assert _changed(project) == (editable, editable) and not page.replace_go.isEnabled()
+
+
+def test_replace_all_without_locks_reads_as_before(proofread):
+    page, project = proofread({"locked_cue_ids": [], "locked_speakers": []})
+    _replace_box(page)
+    assert "即全部字幕里的" in page.replace_count.text() and "锁定" not in page.replace_count.text()
+    page._replace_enter()
+    assert _changed(project) == (set(SPEAKERS), set()) and "锁定" not in page.status_label.text()
+
+
+@CASES
+def test_replacing_one_by_one_steps_over_locked_captions(proofread, locks, editable):
+    page, project = proofread(locks)
+    _replace_box(page)
+    for _ in range(3 * len(SPEAKERS)):
+        page._replace_current()
+        framed = page.list.find.get("current")
+        assert framed is None or page._by_id[framed[0]]["target"].cue_id in editable
+    assert _changed(project) == (editable, set())
+    assert "已锁定，请先解锁" in page.status_label.text()      # nothing else is left to replace
+    page._set_current_hit((_key(page, "locked_cue"), 0))    # framed with 下一处
+    page._replace_current()
+    assert _changed(project) == (editable, set())
+
+
+def test_hits_excluded_by_hand_are_not_called_locked(proofread):
+    page, project = proofread({"locked_cue_ids": ["locked_cue"], "locked_speakers": []})
+    project.cues[1].text = "别的字"
+    page._sync_from_project()
+    _replace_box(page)
+    for cue_id in ("free", "track_a", "track_b"):
+        page._toggle_hit(_key(page, cue_id), 0)
+    page._set_status("")
+    page._replace_current()
+    assert _changed(project) == (set(), set()) and "锁定" not in page.status_label.text()
+
+
+@CASES
+def test_the_list_shows_which_hits_stay(proofread, locks, editable):
+    page, project = proofread(locks)
+    _replace_box(page)
+
+    def shown():
+        return {row["target"].cue_id: page.list._marks(row)[0]["below"] for row in page._rows
+                if row["target"].layer == "original"}
+    assert shown() == {key: "迪摩" if key in editable else "不替换" for key in SPEAKERS}
+    page.list.hit_toggled.emit(_key(page, "locked_cue"), 0)
+    assert not page._excluded and "已锁定，请先解锁" in page.status_label.text()
+    key = page.list._row_key(page._by_id[_key(page, "free")])
+    project.studio_state["locked_speakers"] = ["S01"]       # locked in Studio, then back to this page
+    page._sync_from_project()
+    assert shown()["free"] == "不替换" and page.list._row_key(page._by_id[_key(page, "free")]) != key
+
+
+@CASES
+def test_replacing_a_word_in_the_whole_project(proofread, locks, editable):
+    page, project = proofread(locks)
+    kept = len(set(SPEAKERS) - editable)
+    assert page.replace_everywhere("迪莫", "迪摩") == len(editable)
+    assert _changed(project) == (editable, set()) and f"锁定的字幕里 {kept} 处不改" in page.status_label.text()
+    assert page.replace_everywhere("迪莫", "迪摩") == 0
+    assert f"锁定的字幕里还有 {kept} 处「迪莫」" in page.status_label.text()
+
+
+def _variants(page, monkeypatch):
+    from twobyteasr.studio import variant_evidence_ui
+    from twobyteasr.subtitle_rules import variant_unifier
+    seen = {}
+    monkeypatch.setattr(variant_evidence_ui, "VariantEvidenceDialog",
+                        lambda groups, **calls: seen.update(calls) or SimpleNamespace(
+                            setAttribute=lambda *_: None, setWindowModality=lambda *_: None, open=lambda: None))
+    page._open_variant_review()
+    hits = tuple(variant_unifier.Hit(row["cue_id"], "迪莫", 0, row["base"], 0, 0) for row in page._rows
+                 if row["target"].layer == "original")
+    return lambda: seen["apply"](variant_unifier.Group(("迪莫", "迪摩"), hits, (), ()), "迪摩")
+
+
+@CASES
+def test_unifying_variants_leaves_locked_captions(proofread, monkeypatch, locks, editable):
+    page, project = proofread(locks)
+    message = _variants(page, monkeypatch)()
+    assert _changed(project) == (editable, set())
+    assert f"已统一 {len(editable)} 句，锁定的 {len(SPEAKERS) - len(editable)} 句没有改" in message
+
+
+def test_unifying_only_locked_captions_is_refused(proofread, monkeypatch):
+    page, project = proofread({"locked_cue_ids": ["locked_cue"], "locked_speakers": ["S01", "S02"]})
+    with pytest.raises(ValueError, match="都已锁定"):
+        _variants(page, monkeypatch)()
+    assert _changed(project) == (set(), set())
+
+
+def test_a_locked_translation_lane_still_lets_the_originals_be_typed_and_replaced(proofread):
+    page, project = proofread({**NO_TRACK_LOCKED, "locked_speakers": ["translation"]})
+    page._edit(_key(page, "free", "translation"))
+    assert not page.list.editing()
+    page._edit(_key(page, "free"))
+    assert page.list.editing()
+    page.list.cancel_edit()
+    page.replace_everywhere("Dimo", "Dymo")
+    page.replace_everywhere("迪莫", "迪摩")
+    assert _changed(project) == ({"free", "track_a", "track_b"}, set())
+
+
 # 重试未完成的阶段 -------------------------------------------------------------
 
 @CASES

@@ -9940,5 +9940,8 @@
   "还没有设置文字 AI 的 API Key：在「设置 → AI 服务」里填写（字幕校对 / 润色用的那个），填好回来再点。不用 AI 也行：本机分析、时间轴标记、主轨切点、均分、手动。": "Noch kein API-Schlüssel für die Text-KI: unter „Einstellungen → KI-Dienst“ eintragen (der für Untertitel-Korrektur / Feinschliff), dann zurückkommen und erneut klicken. Ohne KI: Analyse auf diesem PC, Timeline-Marker, Schnitte der Hauptspur, gleichmäßig, manuell.",
   "锁定的字幕里还有 {count} 处「{word}」，没有改。": "In gesperrten Untertiteln steht „{word}“ noch {count}-mal; dort wurde nichts geändert.",
   "；锁定的 {count} 条文本没有改": "; gesperrte Texte unverändert: {count}",
-  "这条字幕或它的轨道已锁定，请先解锁": "Dieser Untertitel oder seine Spur ist gesperrt. Bitte zuerst entsperren."
+  "这条字幕或它的轨道已锁定，请先解锁": "Dieser Untertitel oder seine Spur ist gesperrt. Bitte zuerst entsperren.",
+  " · 锁定的字幕里 {count} 处不改": " · {count} in gesperrten Untertiteln bleiben unverändert",
+  "这些字幕都已锁定，没有修改；请先解锁": "Alle diese Untertitel sind gesperrt; es wurde nichts geändert. Bitte zuerst entsperren.",
+  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Vereinheitlichte Zeilen: {count}; gesperrte unverändert: {kept}. In einem Schritt rückgängig zu machen."
 }

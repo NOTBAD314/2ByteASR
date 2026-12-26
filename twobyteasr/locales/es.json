@@ -9940,5 +9940,8 @@
   "还没有设置文字 AI 的 API Key：在「设置 → AI 服务」里填写（字幕校对 / 润色用的那个），填好回来再点。不用 AI 也行：本机分析、时间轴标记、主轨切点、均分、手动。": "Aún no hay clave API de la IA de texto: introdúcela en «Ajustes → Servicio de IA» (la de revisión / pulido de subtítulos), vuelve y haz clic otra vez. Sin IA: análisis en este PC, marcadores, cortes de la pista principal, división uniforme, manual.",
   "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Quedan {count} «{word}» en subtítulos bloqueados; no se han cambiado.",
   "；锁定的 {count} 条文本没有改": "; textos bloqueados sin cambios: {count}",
-  "这条字幕或它的轨道已锁定，请先解锁": "Este subtítulo o su pista está bloqueado; desbloquéalo primero."
+  "这条字幕或它的轨道已锁定，请先解锁": "Este subtítulo o su pista está bloqueado; desbloquéalo primero.",
+  " · 锁定的字幕里 {count} 处不改": " · {count} en subtítulos bloqueados no cambian",
+  "这些字幕都已锁定，没有修改；请先解锁": "Todos estos subtítulos están bloqueados; no se ha cambiado nada. Desbloquéalos primero.",
+  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Líneas unificadas: {count}; bloqueadas sin cambios: {kept}. Se deshace en un solo paso."
 }
