@@ -280,12 +280,21 @@ class _GlossaryReviewThread(QThread):
 
 
 def _locked_ids(page) -> list[str]:
+    """Captions 「不修改锁定字幕」 protects: locked one by one, or sitting on a locked track."""
     project = page.session.project if page is not None else None
     if project is None:
         return []
     state = getattr(project, "studio_state", {}) or {}
-    raw = state.get("locked_cue_ids") if isinstance(state, dict) else []
-    return [str(item) for item in (raw or [])]
+    if not isinstance(state, dict):
+        return []
+    locked = [str(item) for item in (state.get("locked_cue_ids") or [])]
+    from ..timeline.studio_caption_timeline import locked_caption_speakers
+    tracks = locked_caption_speakers(project, page if hasattr(page, "timeline") else None)
+    if tracks:
+        # Read, never borrowed: see text_search_snapshot.text_key.
+        from ..projects.document_read import read_records_only
+        locked.extend(str(cue.id) for cue in read_records_only(project) if cue.speaker_id in tracks)
+    return locked
 
 
 def _scope_cue_ids(page, scope: str) -> list[str]:
@@ -1250,6 +1259,9 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self.project_entity_box.setEnabled(self.text_targets.mode_value()=='original')
         self._update_target_summary()
         self.finished.connect(self._restore_focus)
+        track_lock_changed = getattr(getattr(self._page, 'timeline', None), 'subtitle_lock_changed', None)
+        if track_lock_changed is not None:
+            track_lock_changed.connect(self._track_lock_changed)
         if not defer_project:
             getattr(self._page.session.undo_stack, 'captionsIndexChanged', self._page.session.undo_stack.indexChanged).connect(self._external_text_change)
             self._stack_connected = True
@@ -1800,6 +1812,13 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         # The first show connects this signal. Register the slot before
         # prewarming so the connection cannot invalidate Qt's polish state.
         if self.isVisible() and not self._applying:
+            self._queue_live_search()
+
+    @Slot()
+    def _track_lock_changed(self):
+        # The timeline stays usable beside this panel: matches listed before a track
+        # was locked must not be offered, or replaced, afterwards.
+        if self.isVisible() and self.lock_box.isChecked():
             self._queue_live_search()
 
     def done(self, result):
