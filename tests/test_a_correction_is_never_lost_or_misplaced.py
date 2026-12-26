@@ -18,6 +18,7 @@ from twobyteasr.recognition.cue_forced_alignment import second_opinion
 from twobyteasr.recognition.cue_word_alignment import align_text_to_tokens
 from twobyteasr.recognition.service import CancelledError
 from twobyteasr.recognition.transcript_data import SpeechSegment, SubtitleCue
+from twobyteasr.subtitle_rules import subtitle_translation
 from twobyteasr.timeline.frame_hold import _open_captions
 from twobyteasr.timeline.studio_commands import BatchReplaceTextCommand, set_cues_timing_offset_command
 
@@ -64,8 +65,9 @@ def test_a_held_picture_moves_every_later_word(corrected):
     assert after == [(text, a + 2000 * (a >= at), b + 2000 * (b > at)) for text, a, b in absolute]
 
 
-def test_a_kept_translation_that_is_not_usable_is_asked_for_again():
+def test_a_kept_translation_that_is_not_usable_is_asked_for_again(monkeypatch):
     """快取檔裡的內容壞掉（例如譯文就是原文），不可以直接拿來當譯文。"""
+    monkeypatch.setattr(subtitle_translation, "_now", lambda: "2026-01-01T00:00:00+00:00")      # 每筆都記著存入的時間，跨過整秒就會不一樣
     project, cache = make_project(), {}
     run(project, FakeProvider(), cache=cache)
     good = json.dumps(cache, sort_keys=True)
