@@ -18,6 +18,8 @@ def _common(plan, sources, extra=()):
     for source in sources.values():
         if source.video:
             values += [source.video.time_base, source.video.origin]
+            if source.video.rate:
+                values += [1 / source.video.rate, source.video.time_base / 2]
     scale = 1
     for value in list(values) + list(extra):
         scale = lcm(scale, value.denominator)
@@ -53,6 +55,9 @@ def pictures(plan, sources, rule):
             position = origin + index * advance
             if rule == 'center':
                 position += whole(clip.rate / (2 * plan.fps))
+            final = track.end * unit - whole(track.origin)
+            if rule == 'snap' and track.rate and unit * 1000 == scale:
+                edges, final = _real(edges, final, whole(1 / track.rate), unit)
             if rule == 'snap':
                 begin = whole(clip.tl_in * clip.rate)
                 m = 0                                   # the project frame this clip's start was rounded from
@@ -61,8 +66,7 @@ def pictures(plan, sources, rule):
                         begin = m * advance
                     m += 1
                 entry, ahead = whole(clip.src_in), half_quantum
-                close = [edge for edge in edges + [track.end * unit - whole(track.origin)]
-                         if abs(edge - entry) <= half_quantum]
+                close = [edge for edge in edges + [final] if abs(edge - entry) <= half_quantum]
                 if close:
                     entry, ahead = min(close, key=lambda edge: (abs(edge - whole(clip.src_in)), -edge)), 0
                 position = entry + whole(plan.start * clip.rate) + index * advance - begin + ahead
@@ -80,6 +84,25 @@ def pictures(plan, sources, rule):
                 frame = max(frame, later[0] if later else len(edges) - 1)
         out.append((owner, frame))
         index += 1
+
+
+def _real(edges, final, step, unit):
+    """Undo the rounding to whole milliseconds: the even run nearest the stored start that explains every edge."""
+    lowest, highest = None, None
+    for k, edge in enumerate(edges):
+        reach = edge - k * step
+        lowest = reach - unit // 2 if lowest is None or reach - unit // 2 > lowest else lowest
+        highest = reach + unit // 2 if highest is None or reach + unit // 2 < highest else highest
+    if lowest > highest:
+        return edges, final
+    begin = edges[0]
+    if begin < lowest:
+        begin = lowest
+    if begin > highest:
+        begin = highest
+    real = [begin + k * step for k in range(len(edges))]
+    stop = begin + len(edges) * step
+    return real, stop if abs(stop - final) <= unit else final
 
 
 def _shown(edges, position):

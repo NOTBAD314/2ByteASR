@@ -33,7 +33,7 @@ powershell -ExecutionPolicy Bypass -File research\media_timing_lab\windows\repla
 | 6 | 慢速聲音多讀 0.1 秒真實聲音，不要先補靜音 | `exports/audio_export.py:68`、`:83` | `speed` |
 | 7 | 總格數先扣半毫秒再 `ceil` | `exports/export_filtergraph.py:244` | `aligned` |
 
-第 1、3、6、7 項的補丁在 [`proposals/cpu-export-snap.patch`](proposals/cpu-export-snap.patch)，照 `snap` 寫成，套用後 58 個場景從 9 個通過變成 55 個，一千兩百刀從 1,272 格錯變成 0。只在 Linux、CPU 上驗證過；套用後請在 Windows 重跑，並補上分段平行匯出。剩下的項目見 `REPORT.md` 的「試改結果」。
+第 1、3、6、7 項的補丁在 [`proposals/cpu-export-snap.patch`](proposals/cpu-export-snap.patch)，照 `snap` 寫成，套用後 58 個場景從 9 個通過變成 56 個，一千兩百刀從 1,272 格錯變成 0。只在 Linux、CPU 上驗證過；套用後請在 Windows 重跑，並補上分段平行匯出。剩下的項目見 `REPORT.md` 的「試改結果」。
 
 第 1、2、7 項是同一件事：全產品只留一個「輸出第 n 格對應哪個來源時間」的函式。分開修很容易又不一致。
 
@@ -41,7 +41,6 @@ powershell -ExecutionPolicy Bypass -File research\media_timing_lab\windows\repla
 
 ## 要先由使用者決定
 
-- **MKV、WebM、FLV 的參考答案**：這些格式的影格時間只到毫秒，`start-opus-mkv` 的答案因此要求畫面重複（第 0、1、1、3、4、4 格）。建議改成容許半個容器刻度，答案就會是第 0、1、2、3、4、5 格。這會更動標準資料集，所以沒有自行修改。
 - **預覽能否接受切在影格中段時約 5% 的格數不同**。mpv EDL 無法完全表達這種切點；要做到零差異，需要自己取格播放。
 
 ## 不要直接搬進產品

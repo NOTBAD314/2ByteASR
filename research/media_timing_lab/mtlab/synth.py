@@ -5,7 +5,7 @@ any presentation time with nanosecond resolution; no filter ever computes a time
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from fractions import Fraction
 import json
 from pathlib import Path
@@ -123,7 +123,8 @@ class Recipe:
         origin = min(starts)
         track = None
         if self.video:
-            track = from_times(edges, self.container_base()).rebased(origin)
+            track = replace(from_times(edges, self.container_base()), origin=origin,
+                            rate=None if self.video.vfr else as_fraction(self.video.rate))
         sounds = tuple(AudioTrack(a.rate, floor(as_fraction(a.seconds) * a.rate), a.first_time() - origin)
                        for a in self.audio)
         return Source(track, sounds, str(path), self.key)

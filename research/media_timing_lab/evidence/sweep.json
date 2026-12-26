@@ -1,6 +1,6 @@
 {
- "oracle": {"plans": 6157, "cuts": 23111, "mappings": 923757, "examples": []},
- "edits": {"razor_mappings": 288318, "ripple_mappings": 189662, "examples": []},
+ "oracle": {"plans": 6276, "cuts": 23507, "mappings": 937407, "examples": []},
+ "edits": {"razor_mappings": 281533, "ripple_mappings": 184985, "examples": []},
  "boundary": {
   "columns": ["cases", "deleted", "lost", "sliver"],
   "key": "偏移或幀率|入點或出點|規則",
@@ -375,8 +375,8 @@
   {"rate": "120", "group": "任意毫秒的字幕", "format": "ASS", "rounding": "floor", "rule": "start", "cases": 1500, "early": 871, "late": 0},
   {"rate": "120", "group": "任意毫秒的字幕", "format": "ASS", "rounding": "floor", "rule": "snap", "cases": 1500, "early": 871, "late": 0}
  ],
- "counts": {"時間映射": 1401737, "剪輯邊界": 147744, "時間換算": 712500, "長剪輯": 485400, "字幕邊界": 215928},
+ "counts": {"時間映射": 1403925, "剪輯邊界": 147744, "時間換算": 712500, "長剪輯": 485400, "字幕邊界": 215928},
  "differences": 0,
- "seconds": 32.0,
+ "seconds": 39.1,
  "seed": 1
 }

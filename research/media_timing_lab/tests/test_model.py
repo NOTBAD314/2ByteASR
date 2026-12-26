@@ -1,4 +1,5 @@
 """The model against numbers worked out by hand, not against its own output."""
+from dataclasses import replace
 from fractions import Fraction as F
 
 import pytest
@@ -6,7 +7,7 @@ import pytest
 from mtlab import oracle
 from mtlab.audio import AudioTrack
 from mtlab.domains import Domain, DomainError, Instant
-from mtlab.timebase import FLOOR, MPEG, MS, NEAR_AWAY, as_rate, rescale
+from mtlab.timebase import FLOOR, MPEG, MS, NEAR_AWAY, RATES, as_rate, rescale
 from mtlab.timeline import CENTER, GAP, RULES, SNAP, START, TRIM, Cue, Plan, Source, ripple_delete, sequence, stored
 from mtlab.video import cfr, coded_order, decode_times, from_times
 
@@ -115,3 +116,41 @@ def test_two_separate_implementations_agree(rule, fps):
     sources = {'A': Source(cfr(NTSC, 150, base=F(1, 30000)), (SOUND,), key=1), 'B': Source(cfr(50, 200), (SOUND,), key=2)}
     plan = stored(sequence([('A', '0.4171', '1.0009'), ('B', '0.703', '1.555', F(5, 4)), ('A', '2.0', '2.0501')], fps))
     assert plan.pictures(sources, rule) == oracle.pictures(plan, sources, rule)
+
+
+@pytest.mark.parametrize('rate', list(RATES))
+def test_a_millisecond_container_shows_every_picture_once(rate):
+    """Matroska and FLV round each picture to 1 ms; a cut on a frame edge must still run 0, 1, 2, 3 …"""
+    fps = RATES[rate]
+    source = Source(cfr(fps, 200, base=F(1, 1000)))
+    for first in range(0, 60, 7):
+        plan = stored(sequence([('A', first / fps, (first + 40) / fps)], fps))
+        assert numbers(plan, {'A': source}, SNAP)[:39] == list(range(first, first + 39)), (rate, first)
+
+
+def test_only_a_millisecond_clock_gets_that_allowance():
+    """AVI counts whole frames and MP4 fine ticks: neither rounds, so neither may show a picture early."""
+    late = F(4, 10) / 1000                                    # a picture that starts 0.4 ms after the instant looked at
+    for base in (F(1, 25), F(1, 90000)):
+        source = Source(cfr(25, 50, base=base))
+        plan = sequence([('A', F(1, 25), F(10, 25))], 1 / (F(1, 25) - late))
+        assert numbers(plan, {'A': source}, SNAP)[:2] == [1, 1]
+
+
+@pytest.mark.parametrize('rate', list(RATES))
+def test_matroska_and_mp4_of_the_same_pictures_have_the_same_answer(rate):
+    fps, checked = RATES[rate], 0
+    exact, whole_ms = (Source(cfr(fps, 200, base=base)) for base in (None, F(1, 1000)))
+    for output in (fps, F(30), NTSC, F(60)):
+        for at in range(3, 700, 41):                          # cuts anywhere, also between two frames
+            for speed in (1, F(3, 4), 2):
+                plan = stored(sequence([('A', F(at, 1000), F(at + 503, 1000), speed), ('A', F(at + 211, 1000), F(at + 600, 1000))], output))
+                assert numbers(plan, {'A': whole_ms}, SNAP) == numbers(plan, {'A': exact}, SNAP), (rate, output, at, speed)
+                checked += 1
+    assert checked == 204
+
+
+def test_stored_times_stand_where_the_declared_rate_does_not_explain_them():
+    uneven = from_times([F(0), F(33, 1000), F(90, 1000), F(100, 1000), F(150, 1000)], F(1, 1000))
+    assert replace(uneven, rate=F(30)).true().pts == uneven.pts
+    assert uneven.true() is uneven

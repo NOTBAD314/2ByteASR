@@ -7,8 +7,10 @@ start (the earliest stream), the convention of ``ffmpeg -ss`` and of mpv.
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
+from functools import lru_cache
+from math import lcm
 import random
 
 from .timebase import NEAR_AWAY, as_fraction, ceil, floor, rescale, to_int
@@ -24,6 +26,7 @@ class VideoTrack:
     pts: tuple
     end: int
     origin: Fraction = Fraction(0)
+    rate: Fraction | None = None         # the constant rate the file declares, if it does
 
     def __post_init__(self):
         object.__setattr__(self, 'origin', as_fraction(self.origin))
@@ -83,19 +86,44 @@ class VideoTrack:
         return right if edges[right] - tick <= tick - edges[right - 1] else right - 1
 
     def rebased(self, origin) -> 'VideoTrack':
-        return VideoTrack(self.time_base, self.pts, self.end, origin)
+        return replace(self, origin=origin)
 
     def in_base(self, base: Fraction, rounding: str = NEAR_AWAY) -> 'VideoTrack':
         """The same pictures after a container stored their PTS in another time base."""
         move = lambda tick: rescale(tick, self.time_base, base, rounding)
-        return VideoTrack(base, tuple(move(t) for t in self.pts), move(self.end), self.origin)
+        return replace(self, time_base=base, pts=tuple(move(t) for t in self.pts), end=move(self.end))
+
+    def true(self) -> 'VideoTrack':
+        """The times the pictures had before a container rounded them to whole milliseconds.
+
+        Matroska, WebM and FLV keep only those, so at 30 fps the distances read 33, 34, 33 ms and a cut
+        would repeat one picture and lose the next. The declared rate gives the real times back, but only
+        if rounding them reproduces every stored one; otherwise (variable rate) the stored times stand.
+        """
+        return _unrounded(self) if self.rate and self.time_base == Fraction(1, 1000) else self
+
+
+@lru_cache(maxsize=64)
+def _unrounded(track: VideoTrack) -> VideoTrack:
+    step, half = 1000 / track.rate, Fraction(1, 2)
+    offsets = [tick - i * step for i, tick in enumerate(track.pts)]
+    low, high = max(offsets) - half, min(offsets) + half
+    if low > high:
+        return track
+    first = min(max(Fraction(track.pts[0]), low), high)
+    fine = 1000 * lcm(first.denominator, step.denominator)
+    ticks = [int((first + i * step) * fine / 1000) for i in range(len(track.pts) + 1)]
+    end = ticks.pop()
+    if abs(Fraction(end * 1000, fine) - track.end) > 1:                 # the last picture is held longer or shorter
+        end = track.end * fine // 1000
+    return replace(track, time_base=Fraction(1, fine), pts=tuple(ticks), end=end)
 
 
 def cfr(rate, count: int, *, base: Fraction | None = None, start=0) -> VideoTrack:
     """Constant rate. ``start`` is the first PTS in seconds; the exact base is 1/numerator."""
     rate, start = as_fraction(rate), as_fraction(start)
     exact = [start + Fraction(i) / rate for i in range(count + 1)]
-    return from_times(exact, base or Fraction(1, rate.numerator))
+    return replace(from_times(exact, base or Fraction(1, rate.numerator)), rate=rate)
 
 
 def from_times(times, base: Fraction, rounding: str = NEAR_AWAY) -> VideoTrack:

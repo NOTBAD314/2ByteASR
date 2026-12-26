@@ -149,6 +149,7 @@ class Plan:
             first = track.first_from(begin)
             first = len(track) - 1 if first is None else first
             return lambda index: max(track.held(clip.to_source(self.frame_time(index))), first)
+        track = track.true()
         # A stored point within half a step of an edge is that edge. Where only the project point
         # could be recognised, the source point may still be half a step early: look that far ahead.
         half = self.quantum / 2
@@ -364,7 +365,8 @@ def dump_track(track: VideoTrack) -> dict:
             runs[-1][1] += 1
         else:
             runs.append([b - a, 1])
-    return dict(time_base=_text(track.time_base), first=track.pts[0], origin=_text(track.origin), runs=runs)
+    out = dict(time_base=_text(track.time_base), first=track.pts[0], origin=_text(track.origin), runs=runs)
+    return dict(out, rate=_text(track.rate)) if track.true() is not track else out      # needed to undo the rounding
 
 
 def load_track(data) -> VideoTrack:
@@ -373,7 +375,8 @@ def load_track(data) -> VideoTrack:
         for _ in range(count):
             pts.append(now)
             now += step
-    return VideoTrack(as_fraction(data['time_base']), tuple(pts), now, data.get('origin', '0'))
+    return VideoTrack(as_fraction(data['time_base']), tuple(pts), now, data.get('origin', '0'),
+                      as_fraction(data['rate']) if data.get('rate') else None)
 
 
 def dump_audio(track: AudioTrack) -> dict:

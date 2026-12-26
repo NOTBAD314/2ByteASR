@@ -16,7 +16,7 @@ import numpy as np
 from . import identity
 from .audio import AudioTrack
 from .ff import HIDDEN, ToolError, ffmpeg, run, tool
-from .timebase import as_fraction
+from .timebase import as_fraction, as_rate
 from .timeline import Source
 from .video import VideoTrack
 
@@ -59,7 +59,8 @@ class Media:
         """The file as a source for the reference model, from its real timestamps."""
         track = None
         if self.pictures is not None and len(self.pictures):
-            track = _track(self.pictures, self.origin)
+            told = (self.stream('video') or {}).get('r_frame_rate', '0/0')
+            track = _track(self.pictures, self.origin, None if told.startswith('0/') or told.endswith('/0') else as_rate(told))
         sounds = []
         for item in self.streams:
             if item['codec_type'] == 'audio':
@@ -67,10 +68,10 @@ class Media:
         return Source(track, tuple(sounds), self.path, key)
 
 
-def _track(pictures: Pictures, origin: Fraction) -> VideoTrack:
+def _track(pictures: Pictures, origin: Fraction, rate=None) -> VideoTrack:
     pts = sorted(pictures.pts)
     last = pictures.durations[pictures.pts.index(pts[-1])] or (pts[-1] - pts[-2] if len(pts) > 1 else 1)
-    return VideoTrack(pictures.time_base, tuple(pts), pts[-1] + max(1, last), origin)
+    return VideoTrack(pictures.time_base, tuple(pts), pts[-1] + max(1, last), origin, rate)
 
 
 def audio_track(media: Media, item) -> AudioTrack:
