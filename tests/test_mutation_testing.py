@@ -244,7 +244,7 @@ def _baseline(tmp_path):
     def record(file, round_name, outcomes, path="twobyteasr/a.py"):
         tests = {f"{file}::{name}": {"outcome": outcome, "seconds": 0.1, "counts": {}} for name, outcome in outcomes.items()}
         session = {"exit": 0, "seconds": 1, "collect_errors": [], "tests": tests,
-                   "coverage": {path: {"3": [name for name in tests]}}}
+                   "coverage": {path: {"lines": {"3": [name for name in tests]}}}}
         impact.record(round_name, {"file": file, "session": session if outcomes else None, "status": 0}, "lines")
     return impact, record
 
@@ -304,6 +304,40 @@ def test_outside_connections_are_refused_and_named(monkeypatch):
         own.shutdown()
         own.server_close()
         proxy.close()
+
+
+def test_counting_checks_does_not_look_at_the_compared_objects(tmp_path):
+    """有些產品物件被完整讀取後就換一條路走；平台只能數斷言，不能把比較的物件轉成文字。"""
+    import subprocess
+    import sys
+    (tmp_path / "test_watched.py").write_text("""
+class Shy:
+    looked = 0
+    def __repr__(self):
+        Shy.looked += 1
+        return "shy"
+
+def test_a():
+    shy = Shy()
+    assert shy == shy
+    assert shy is not None, "message"
+    assert Shy.looked == 0
+""", "utf-8")
+    code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import pytest; from plugin import Recorder; from worker import pytest_arguments;"
+            "recorder = Recorder(); pytest.main(pytest_arguments(['test_watched.py']), plugins=[recorder]);"
+            "print('RESULT' + json.dumps(recorder.tests))")
+    folder = str(sandbox.REPO / "scripts" / "mutation_testing")
+    out = subprocess.run([sys.executable, "-c", code, folder], cwd=tmp_path, capture_output=True, text=True, timeout=60).stdout
+    row = json.loads(out.split("RESULT", 1)[1])["test_watched.py::test_a"]
+    assert (row["outcome"], row["counts"]) == ("passed", {"assert": 3})
+
+
+def test_a_worker_never_starts_with_other_platform_code(tmp_path, monkeypatch):
+    from scripts.mutation_testing import pool
+    worker = pool.Worker(tmp_path, 0, "python-must-not-start", False)
+    monkeypatch.setattr(pool, "platform_code", lambda: {"worker.py": b"edited meanwhile"})
+    with pytest.raises(RuntimeError, match="changed while it was running"):
+        worker.start()
 
 
 def test_a_folder_without_the_marker_is_left_alone(tmp_path, monkeypatch):

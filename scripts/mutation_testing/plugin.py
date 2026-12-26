@@ -11,6 +11,34 @@ import time
 import pytest
 
 
+COUNTER = "@mutation_testing_assert"
+
+
+def count_assert_statements(count):
+    """測試裡每個 ``assert`` 執行前先呼叫 ``count``。
+
+    不用 pytest 的 ``pytest_assertion_pass``：它會把比較的物件都轉成文字，而有些產品物件
+    被完整讀取後就換一條路走，等於觀察改變了行為。
+    """
+    import ast
+    import builtins
+    from _pytest.assertion import rewrite
+    setattr(builtins, COUNTER, count)
+    if getattr(rewrite.AssertionRewriter.visit_Assert, "_mutation_counted", False):
+        return
+    original = rewrite.AssertionRewriter.visit_Assert
+
+    def visit_Assert(self, node):
+        call = ast.Expr(ast.Call(ast.Name(COUNTER, ast.Load()), [], []))
+        for part in ast.walk(call):
+            if isinstance(part, (ast.expr, ast.stmt)):
+                ast.copy_location(part, node)
+        return [call, *original(self, node)]
+    visit_Assert._mutation_counted = True
+    rewrite.AssertionRewriter.visit_Assert = visit_Assert
+    rewrite.PYC_TAIL = "-mutation" + rewrite.PYC_TAIL  # 不和一般 pytest 共用改寫後的快取
+
+
 class Recorder:
     """收集每個測試的結果。``counts`` 是實際執行過的斷言數，不是原始碼裡寫了幾個。"""
 
@@ -56,9 +84,7 @@ class Recorder:
                     setattr(mock.NonCallableMock, name, counted(method, "mock_assert"))
         if not hasattr(pytest.raises, "_mutation_counted"):
             pytest.raises = counted(pytest.raises, "raises")
-
-    def pytest_assertion_pass(self, item, lineno, orig, expl):
-        self._count("assert")
+        count_assert_statements(lambda: recorder._count("assert"))
 
     # ---- 收集 -----------------------------------------------------------
     def pytest_collectreport(self, report):

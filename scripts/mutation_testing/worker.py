@@ -60,8 +60,7 @@ def prepare_environment(root: Path):
 
 
 def pytest_arguments(files):
-    return ["-q", "--no-header", "-p", "no:cacheprovider", "-o", "enable_assertion_pass_hook=true",
-            "-W", "ignore", "--tb=short", *files]
+    return ["-q", "--no-header", "-p", "no:cacheprovider", "-W", "ignore", "--tb=short", *files]
 
 
 def limit_child():
@@ -148,7 +147,7 @@ def run_session(job, emit, repo: Path):
             omit=[str(repo / "twobyteasr" / "acceptance" / "*"), str(repo / "tests" / "*"), str(repo / "scripts" / "*")],
             messages=False)
         coverage.start()
-    recorder = Recorder(coverage if job.get("coverage") == "lines" else None,
+    recorder = Recorder(coverage,
                         stop_at_failure=bool(job.get("stop")), only=job.get("only"),
                         on_result=(lambda name, row: emit(event="test", test=name, **row)) if job.get("stream") else None)
     if job.get("only"):
@@ -164,12 +163,12 @@ def run_session(job, emit, repo: Path):
               "seconds": round(time.perf_counter() - began, 3)}
     if coverage is not None:
         coverage.stop()
-        result["coverage"] = coverage_summary(coverage, repo, job["coverage"])
+        result["coverage"] = coverage_summary(coverage, repo)
     emit(**result)
 
 
-def coverage_summary(coverage, repo, mode):
-    """lines: {檔: {行: [測試]}}；branch: {檔: {statements, missing, arcs...}}。"""
+def coverage_summary(coverage, repo):
+    """{檔: {"lines": {行: [測試]}, "arcs": [[從, 到]]}}；只有 branch 模式才有 arcs。"""
     data = coverage.get_data()
     summary = {}
     for name in data.measured_files():
@@ -177,10 +176,9 @@ def coverage_summary(coverage, repo, mode):
             relative = Path(name).relative_to(repo).as_posix()
         except ValueError:
             continue
-        if mode == "lines":
-            summary[relative] = {str(line): contexts for line, contexts in data.contexts_by_lineno(name).items()}
-        else:
-            summary[relative] = sorted([list(arc) for arc in data.arcs(name) or ()])
+        summary[relative] = {"lines": {str(line): contexts for line, contexts in data.contexts_by_lineno(name).items()}}
+        if data.has_arcs():
+            summary[relative]["arcs"] = sorted(list(arc) for arc in data.arcs(name) or ())
     return summary
 
 

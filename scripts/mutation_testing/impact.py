@@ -48,13 +48,15 @@ class ImpactMap:
             self.db.executemany("INSERT OR REPLACE INTO tests VALUES(?,?,?,?,?,?,?)", [
                 (name, round_name, file, row["outcome"], row["seconds"], json.dumps(row["counts"]), row.get("message", ""))
                 for name, row in session["tests"].items()])
-            table = "lines" if mode == "lines" else "arcs"
+            if mode:  # 同一個測試檔重新量過，舊的就全部作廢
+                self.db.execute("DELETE FROM lines WHERE file=?", (file,))
             for path, data in (session.get("coverage") or {}).items():
-                if mode == "lines":
-                    names = sorted({name for contexts in data.values() for name in contexts})
-                    number = {name: index for index, name in enumerate(names)}
-                    data = {"tests": names, "lines": {line: [number[n] for n in contexts] for line, contexts in data.items()}}
-                self.db.execute(f"INSERT OR REPLACE INTO {table} VALUES(?,?,?)", (path, file, pack(data)))
+                names = sorted({name for contexts in data["lines"].values() for name in contexts})
+                number = {name: index for index, name in enumerate(names)}
+                lines = {"tests": names, "lines": {line: [number[n] for n in contexts] for line, contexts in data["lines"].items()}}
+                self.db.execute("INSERT OR REPLACE INTO lines VALUES(?,?,?)", (path, file, pack(lines)))
+                if "arcs" in data:
+                    self.db.execute("INSERT OR REPLACE INTO arcs VALUES(?,?,?)", (path, file, pack(data["arcs"])))
         self.db.commit()
 
     def done(self, round_name):

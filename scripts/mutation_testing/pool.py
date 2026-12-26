@@ -14,13 +14,21 @@ from .offline import OfflineProxy
 HERE = Path(__file__).resolve().parent
 
 
+def platform_code():
+    """工作者會載入的平台程式碼；新舊混用會寫出兩種格式的紀錄。"""
+    return {path.name: path.read_bytes() for path in sorted(HERE.glob("*.py"))}
+
+
 class Worker:
     def __init__(self, sandbox: Path, index: int, python: str, spawn: bool):
         self.sandbox, self.index, self.python, self.spawn = sandbox, index, python, spawn
         self.process = None
         self.offline = None
+        self.code = platform_code()
 
     def start(self):
+        if platform_code() != self.code:
+            raise RuntimeError("the mutation testing code changed while it was running; start the command again")
         env = dict(os.environ)
         for name in list(env):
             if name.endswith(("_API_KEY", "_ACCESS_TOKEN", "_REFRESH_TOKEN", "_AUTH_TOKEN")) or name.upper() == "PSMODULEPATH":
