@@ -1,0 +1,33 @@
+{
+ "id": 12,
+ "title": "check_runtime() 在介面環境檢查 qwen-asr，誤報缺少依賴",
+ "url": "https://github.com/NOTBAD314/2ByteASR/issues/12",
+ "kind": "maintainer-report",
+ "reported": "2026-11-06",
+ "closed": "2026-11-06",
+ "found_in": "0.9.4",
+ "user_action": "以原始碼方式執行，選本機 Qwen 辨識",
+ "expected": "用模型自己的執行環境檢查",
+ "actual": "要求在介面環境安裝 qwen-asr，且建議的指令裝不到",
+ "modules": [
+  "auto_asr.py",
+  "subtitle_core.py",
+  "twobyteasr/recognition"
+ ],
+ "minimal": "介面環境沒有 qwen-asr，模型環境有",
+ "fixes": [
+  {
+   "version": "0.9.6",
+   "ref": "v0.9.6",
+   "what": "改由模型自己的 Python 檢查（經 PR #19、#20）"
+  }
+ ],
+ "existing_tests": [
+  "tests/test_issue_environment_delivery.py"
+ ],
+ "original_material": "Issue 內文已寫明最小重現。",
+ "review": "同一個測試檔裡的 presence probe 案例在本容器失敗，原因是 uv 的獨立 Python 不能建立巢狀虛擬環境，不是產品缺陷。",
+ "follow_ups": [
+  "維護者表示當天早上已修好，會再發修復版"
+ ]
+}

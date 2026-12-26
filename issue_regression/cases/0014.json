@@ -1,0 +1,23 @@
+{
+ "issue": 14,
+ "cases": [
+  {"id": "14-sil", "check": "sources.usable", "role": "original", "origin": "issue-text", "why": "Issue 裡給出的佔位符", "input": {"text": "<sil>"}, "expect": {"usable": false}},
+  {"id": "14-unk", "check": "sources.usable", "role": "original", "origin": "issue-text", "why": "Issue 裡給出的佔位符", "input": {"text": "<unk>"}, "expect": {"usable": false}},
+  {"id": "14-upper", "check": "sources.usable", "role": "boundary", "origin": "synthetic", "why": "大寫", "input": {"text": "<SIL>"}, "expect": {"usable": false}},
+  {"id": "14-spaces", "check": "sources.usable", "role": "boundary", "origin": "synthetic", "why": "兩邊有空格", "input": {"text": " <sil> "}, "expect": {"usable": false}},
+  {"id": "14-blank", "check": "sources.usable", "role": "boundary", "origin": "synthetic", "why": "<blank>", "input": {"text": "<blank>"}, "expect": {"usable": false}},
+  {"id": "14-double", "check": "sources.usable", "role": "boundary", "origin": "synthetic", "why": "連續兩個佔位符", "input": {"text": "<sil><sil>"}, "expect": {"usable": false}},
+  {"id": "14-pair", "check": "sources.usable", "role": "boundary", "origin": "synthetic", "why": "兩種佔位符連在一起", "input": {"text": "<sil> <unk>"}, "expect": {"usable": false}},
+  {"id": "14-with-period", "check": "sources.usable", "role": "boundary", "origin": "synthetic", "why": "後面補了句號", "input": {"text": "<sil>。"}, "expect": {"usable": false}},
+  {"id": "14-pad", "check": "sources.usable", "role": "similar", "origin": "synthetic", "why": "其他模型的佔位符 <pad>", "input": {"text": "<pad>"}, "expect": {"usable": false}},
+  {"id": "14-nospeech", "check": "sources.usable", "role": "similar", "origin": "synthetic", "why": "Whisper 類模型的「無語音」標記", "input": {"text": "<|nospeech|>"}, "expect": {"usable": false}},
+  {"id": "14-blank-audio", "check": "sources.usable", "role": "similar", "origin": "synthetic", "why": "whisper.cpp 的「無語音」標記", "input": {"text": "[BLANK_AUDIO]"}, "expect": {"usable": false}},
+  {"id": "14-word", "check": "sources.usable", "role": "guard", "origin": "synthetic", "why": "短應答不能被當成佔位符", "input": {"text": "啊"}, "expect": {"usable": true}},
+  {"id": "14-english", "check": "sources.usable", "role": "guard", "origin": "synthetic", "why": "普通單詞 silence 不是佔位符", "input": {"text": "silence"}, "expect": {"usable": true}},
+  {"id": "14-math", "check": "sources.usable", "role": "guard", "origin": "synthetic", "why": "帶「<」的正常內容", "input": {"text": "x < y"}, "expect": {"usable": true}},
+  {"id": "14-whole-pipeline", "check": "pytest", "role": "entry", "origin": "synthetic", "why": "佔位符在斷句、時間修正、存檔、匯出整條路徑上都不能變成字幕", "input": {"file": "tests/test_issue_placeholder_sources.py"}, "expect": {}},
+  {"id": "14-group-long-silence", "check": "sources.group_locally", "role": "original", "origin": "issue-text", "why": "12.9 秒靜默不能變成字幕，也不能被硬切；時間取自 Issue 內文", "input": {"rows": [[203, 204, "啊"], [205.06, 217.965, "<sil>"], [219, 221, "继续正常讲话"]], "language": "zh"}, "expect": {"lines": ["啊", "继续正常讲话"], "stopped": ""}},
+  {"id": "14-group-double", "check": "sources.group_locally", "role": "boundary", "origin": "synthetic", "why": "連續兩個佔位符走完整條本地斷句", "input": {"rows": [[203, 204, "啊"], [205.06, 217.965, "<sil><sil>"], [219, 221, "继续正常讲话"]], "language": "zh"}, "expect": {"lines": ["啊", "继续正常讲话"], "stopped": ""}},
+  {"id": "14-group-plain", "check": "sources.group_locally", "role": "guard", "origin": "synthetic", "why": "沒有佔位符時照常斷句", "input": {"rows": [[0, 1, "啊"], [2, 4, "继续正常讲话"]], "language": "zh"}, "expect": {"lines": ["啊", "继续正常讲话"], "stopped": ""}}
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "id": 24,
+ "title": "存在部分 UI 問題如無法返回進度頁、回報頁無法操作",
+ "url": "https://github.com/NOTBAD314/2ByteASR/issues/24",
+ "kind": "user-report",
+ "reported": "2026-11-28",
+ "closed": "2026-12-02",
+ "found_in": "1.2.0（回報者未寫）",
+ "user_action": "辨識中進入工作台，再回主頁；另外從設定打開回報頁",
+ "expected": "能回到進度頁並取消；回報頁能輸入",
+ "actual": "找不到回進度頁的入口；回報頁無法操作",
+ "modules": [
+  "twobyteasr/app/ui.py",
+  "twobyteasr/app/ui_recognition.py",
+  "twobyteasr/app/settings_lifecycle.py",
+  "twobyteasr/diagnostics/support_dialog.py"
+ ],
+ "minimal": "執行中的工作 → 工作台 → 主頁；設定 → 匯出診斷包",
+ "fixes": [
+  {
+   "version": "1.2.1",
+   "ref": "v1.2.1",
+   "what": "主頁與歷史頁加入執行中工作的入口；回報頁改掛在設定視窗下"
+  }
+ ],
+ "existing_tests": [
+  "tests/test_recognition_progress_and_recovery.py",
+  "tests/test_feedback_settings_lifecycle.py"
+ ],
+ "original_material": "原始截圖在 GitHub 附件，本次工作階段無權下載；使用者的工程檔也沒有公開。",
+ "review": "既有的 live_job 與回報頁測試在 1.3.3 會失敗，原因是完成狀態與匯出改在背景執行，測試讀得太早。改成等待狀態的新測試全部通過，不是復發。",
+ "follow_ups": []
+}

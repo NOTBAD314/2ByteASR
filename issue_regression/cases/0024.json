@@ -1,0 +1,7 @@
+{
+ "issue": 24,
+ "cases": [
+  {"id": "24-find-progress-again", "check": "pytest", "role": "boundary", "origin": "synthetic", "why": "辨識中去工作台再回首頁，要找得到進度、能取消，結束狀態正確（取消、失敗、成功）", "input": {"file": "tests/test_issue_regression_screens.py", "select": "issue24_a_running_job"}, "expect": {}},
+  {"id": "24-report-page", "check": "pytest", "role": "entry", "origin": "synthetic", "why": "從設定打開回報頁要能輸入、能匯出，設定內容不丟", "input": {"file": "tests/test_issue_regression_screens.py", "select": "issue24_the_report_page"}, "expect": {}}
+ ]
+}

@@ -1,0 +1,29 @@
+{
+ "id": 22,
+ "title": "在審核介面按 E 改字後，按 Shift+C 分割字幕會有 bug",
+ "url": "https://github.com/NOTBAD314/2ByteASR/issues/22",
+ "kind": "user-report",
+ "reported": "2026-11-26",
+ "closed": "2026-12-02",
+ "found_in": "1.1.5–1.2.0（回報者未寫）",
+ "user_action": "審核模式選一條，按 E，再按 Shift+C 分割",
+ "expected": "每一段留在清單，上下鍵依序走",
+ "actual": "分割後的字幕從左側清單消失，上下鍵亂跳",
+ "modules": [
+  "twobyteasr/studio/studio_review_ui.py",
+  "twobyteasr/studio/studio_cue_controller.py"
+ ],
+ "minimal": "3 條字幕，選中間一條分割",
+ "fixes": [
+  {
+   "version": "1.2.1",
+   "ref": "v1.2.1",
+   "what": "分割後的段落留在審核順序內"
+  }
+ ],
+ "existing_tests": [
+  "tests/test_editor_review_interaction.py"
+ ],
+ "original_material": "使用者附了診斷包，本次無權下載。",
+ "review": "1.2.3 起審核標記改在背景更新。既有測試 test_review_split_recomputes… 立刻讀取，所以失敗；等待後標記會出現，不是復發。"
+}

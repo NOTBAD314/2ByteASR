@@ -1,0 +1,15 @@
+{
+ "issue": 13,
+ "cases": [
+  {"id": "13-sil-after-word", "check": "sources.restore", "role": "original", "origin": "issue-text", "why": "Issue 裡給出的最小重現：「<」被放進上一條", "input": {"texts": ["啊", "<sil>"]}, "expect": {"texts": ["啊", "<sil>"]}},
+  {"id": "13-three", "check": "sources.restore", "role": "boundary", "origin": "synthetic", "why": "前後都有佔位符", "input": {"texts": ["<sil>", "啊", "<unk>"]}, "expect": {"texts": ["<sil>", "啊", "<unk>"]}},
+  {"id": "13-middle", "check": "sources.restore", "role": "boundary", "origin": "synthetic", "why": "佔位符夾在中間", "input": {"texts": ["好的", "<sil>", "我们走"]}, "expect": {"texts": ["好的", "<sil>", "我们走"]}},
+  {"id": "13-markup", "check": "sources.restore", "role": "boundary", "origin": "synthetic", "why": "句中的尖括號", "input": {"texts": ["看<b>这里</b>", "好的"]}, "expect": {"texts": ["看<b>这里</b>", "好的"]}},
+  {"id": "13-book-title", "check": "sources.restore", "role": "similar", "origin": "synthetic", "why": "書名號和引號開頭", "input": {"texts": ["《三体》很好看", "「真的」"]}, "expect": {"texts": ["《三体》很好看", "「真的」"]}},
+  {"id": "13-parentheses", "check": "sources.restore", "role": "similar", "origin": "synthetic", "why": "圓括號開頭", "input": {"texts": ["(笑)", "好的(掌声)"]}, "expect": {"texts": ["(笑)", "好的(掌声)"]}},
+  {"id": "13-english", "check": "sources.restore", "role": "language", "origin": "synthetic", "why": "英語與括號", "input": {"texts": ["Hello <sil>", "(world!)"]}, "expect": {"texts": ["Hello <sil>", "(world!)"]}},
+  {"id": "13-japanese", "check": "sources.restore", "role": "language", "origin": "synthetic", "why": "日語與全形括號", "input": {"texts": ["そうだね", "<sil>", "（笑）"]}, "expect": {"texts": ["そうだね", "<sil>", "（笑）"]}},
+  {"id": "13-plain", "check": "sources.restore", "role": "guard", "origin": "synthetic", "why": "沒有符號時不改變", "input": {"texts": ["好的", "我们走"]}, "expect": {"texts": ["好的", "我们走"]}},
+  {"id": "13-group-sil", "check": "sources.group_locally", "role": "original", "origin": "issue-text", "why": "Issue 的最小重現走完整條本地斷句：整條素材不能因此失敗", "input": {"rows": [[0, 2, "啊"], [3, 5, "<sil>"]], "language": "zh"}, "expect": {"lines": ["啊"], "stopped": ""}}
+ ]
+}

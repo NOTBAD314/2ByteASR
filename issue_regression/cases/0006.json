@@ -1,0 +1,13 @@
+{
+ "issue": 6,
+ "cases": [
+  {"id": "6-basic", "check": "script.convert", "role": "boundary", "origin": "synthetic", "why": "選繁體卻輸出簡體", "input": {"text": "我们今天说简体", "script": "zh-Hant"}, "expect": {"text": "我們今天說簡體"}},
+  {"id": "6-one-to-many-hair", "check": "script.convert", "role": "boundary", "origin": "synthetic", "why": "一簡對多繁：發", "input": {"text": "头发发现", "script": "zh-Hant"}, "expect": {"text": "頭髮發現"}},
+  {"id": "6-one-to-many-dry", "check": "script.convert", "role": "boundary", "origin": "synthetic", "why": "一簡對多繁：幹", "input": {"text": "饼干干净", "script": "zh-Hant"}, "expect": {"text": "餅乾乾淨"}},
+  {"id": "6-one-to-many-back", "check": "script.convert", "role": "boundary", "origin": "synthetic", "why": "一簡對多繁：後", "input": {"text": "皇后以后", "script": "zh-Hant"}, "expect": {"text": "皇后以後"}},
+  {"id": "6-one-to-many-inside", "check": "script.convert", "role": "boundary", "origin": "synthetic", "why": "一簡對多繁：裡", "input": {"text": "公里里面", "script": "zh-Hant"}, "expect": {"text": "公里裡面"}},
+  {"id": "6-already", "check": "script.convert", "role": "guard", "origin": "synthetic", "why": "本來就是繁體", "input": {"text": "我們今天說繁體", "script": "zh-Hant"}, "expect": {"text": "我們今天說繁體"}},
+  {"id": "6-simplified", "check": "script.convert", "role": "guard", "origin": "synthetic", "why": "選簡體時不變", "input": {"text": "我们今天", "script": "zh-Hans"}, "expect": {"text": "我们今天"}},
+  {"id": "6-mixed", "check": "script.convert", "role": "language", "origin": "synthetic", "why": "中英混排", "input": {"text": "GG，这局赢了", "script": "zh-Hant"}, "expect": {"text": "GG，這局贏了"}}
+ ]
+}

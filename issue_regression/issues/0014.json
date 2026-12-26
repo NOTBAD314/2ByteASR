@@ -1,0 +1,30 @@
+{
+ "id": 14,
+ "title": "<sil>/<unk> 佔位行被當作字幕輸出，長靜默被硬切",
+ "url": "https://github.com/NOTBAD314/2ByteASR/issues/14",
+ "kind": "maintainer-report",
+ "reported": "2026-11-06",
+ "closed": "2026-11-06",
+ "found_in": "0.9.4",
+ "user_action": "素材中有長靜默",
+ "expected": "靜默不產生字幕",
+ "actual": "出現 `<sil>` 字幕，長靜默被切成 `<s / i / l>`",
+ "modules": [
+  "twobyteasr/recognition/caption_arbitration.py",
+  "twobyteasr/subtitle_rules/cue_cleanup.py",
+  "twobyteasr/subtitle_rules/timing.py"
+ ],
+ "minimal": "來源只有 `<sil>` 一列，長 12.9 秒",
+ "fixes": [
+  {
+   "version": "0.9.6",
+   "ref": "v0.9.6",
+   "what": "斷句前先排除佔位來源（經 PR #19）"
+  }
+ ],
+ "existing_tests": [
+  "tests/test_issue_placeholder_sources.py"
+ ],
+ "original_material": "Issue 內文已寫明最小重現，案例直接採用。",
+ "review": "0.9.0 已能認出 `<sil>`，但只用在主要辨識結果；本地斷句是另一個入口，到 0.9.6 才擋下。目前只認得單獨出現的一個佔位符。兩個連在一起、後面補了句號、或其他模型的標記仍會變成字幕；這些變體沒有使用者回報過，優先度低。"
+}

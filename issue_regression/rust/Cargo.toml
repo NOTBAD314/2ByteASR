@@ -1,0 +1,12 @@
+# Runs the same case files as the Python tests. It is a crate of its own: the GPU engine in
+# native/ neither uses it nor is changed by it.
+[package]
+name = "issue_regression"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+serde_json = "1"
+
+[workspace]

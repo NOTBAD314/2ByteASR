@@ -1,0 +1,31 @@
+{
+ "id": 4,
+ "title": "未來是否有支援數學公式字幕的計畫",
+ "url": "https://github.com/NOTBAD314/2ByteASR/issues/4",
+ "kind": "feature-request",
+ "reported": "2026-10-14",
+ "closed": "2026-10-17",
+ "found_in": "0.7.x（功能尚未存在）",
+ "user_action": "處理數學科普影片，希望字幕能顯示數學公式",
+ "expected": "字幕中可以寫公式並正確顯示",
+ "actual": "當時沒有這個功能",
+ "modules": [
+  "twobyteasr/subtitle_rules/math_text.py",
+  "twobyteasr/studio/studio_punctuation.py"
+ ],
+ "minimal": "字幕文字 `$x^2$`，打開「數學公式」",
+ "fixes": [
+  {
+   "version": "0.7.5",
+   "ref": "v0.7.5",
+   "what": "新增 `$…$` 數學公式（換成 Unicode 顯示）"
+  }
+ ],
+ "existing_tests": [],
+ "original_material": "參考圖片無法下載；不影響重現。",
+ "review": "功能需求，不是缺陷。這裡只固定基本寫法，並確認 `$5`、`$10` 這類金額不會被當成公式。",
+ "follow_ups": [
+  "確認是指 LaTeX；維護者說明排版限制",
+  "功能加入後告知用 `$…$` 書寫"
+ ]
+}

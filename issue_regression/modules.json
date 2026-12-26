@@ -1,0 +1,150 @@
+{
+ "about": "新 Issue 的文字 → 可能的模組、該補的測試、相關舊問題、要問的事、修好後要驗證的變體。keywords 不分大小寫。",
+ "areas": [
+  {
+   "key": "translation-number", "title": "翻譯：數字檢查",
+   "keywords": ["数字", "數字", "number", "number_mismatch", "金额", "金額", "百分", "折扣", "日期", "时间翻译", "没法翻译", "沒法翻譯", "无法翻译", "無法翻譯"],
+   "modules": ["twobyteasr/subtitle_rules/translation_fidelity.py", "twobyteasr/subtitle_rules/subtitle_translation.py", "twobyteasr/subtitle_rules/hymt_translation.py"],
+   "tests": ["tests/test_issue_regression_cases.py -k 28", "tests/test_translation_quantity_equivalence.py", "tests/test_subtitle_translation.py"],
+   "checks": ["translation.validate", "translation.run"], "issues": [28, 26],
+   "ask": ["那一句原文的文字（複製文字即可，不需要影片）", "原文語言與譯文語言", "翻譯視窗顯示的失敗原因", "使用的翻譯模型名稱"],
+   "variants": ["全形／半形數字", "漢字數字與阿拉伯數字互換", "萬、億與千分位、小數", "時間：30 分寫成「半」、12／24 小時制", "分數、百分比、折扣", "序數（第一、1st、first）", "貨幣單位", "日、英、韓、中各一句", "真的譯錯數字時仍要擋下", "一般模型與 Hy-MT 兩種問答格式", "整批翻譯與「重翻此句」"]
+  },
+  {
+   "key": "translation-failure", "title": "翻譯：失敗、定位、重試",
+   "keywords": ["翻译失败", "翻譯失敗", "定位", "重翻", "失败的字幕", "失敗的字幕", "译文", "譯文", "translation failed", "retry"],
+   "modules": ["twobyteasr/studio/studio_translation_dialog.py", "twobyteasr/studio/translation_actions.py", "twobyteasr/subtitle_rules/subtitle_translation.py"],
+   "tests": ["tests/test_issue_regression_cases.py -k 26", "tests/test_translation_failed_locate.py"],
+   "checks": ["translation.locate", "translation.retranslate_one"], "issues": [26, 28],
+   "ask": ["失敗前這幾條有沒有舊譯文", "用「翻譯」視窗還是「重翻此句」", "翻譯視窗的計數（失敗／需更新／待處理）"],
+   "variants": ["第一次就失敗", "舊譯文還在、重翻失敗", "失敗後改了原文", "存檔重開", "只有一條失敗", "切換目標語言"]
+  },
+  {
+   "key": "find-replace", "title": "批次取代與搜尋",
+   "keywords": ["替换", "替換", "取代", "查找", "搜索", "搜尋", "find", "replace"],
+   "modules": ["twobyteasr/studio/studio_text_tools.py", "twobyteasr/studio/studio_find_replace.py"],
+   "tests": ["tests/test_issue_regression_cases.py -k 27-find", "tests/test_issue27_comma_continuation.py", "tests/test_batch_replace_dialog.py"],
+   "checks": ["text.find"], "issues": [27],
+   "ask": ["搜尋欄輸入的字元（請複製貼上，全形半形很重要）", "一條找不到的字幕文字", "有沒有開正則或整詞"],
+   "variants": ["全形與半形", "日文「、」「､」", "兩邊是數字", "千分位與小數點不能被改", "自動加上的標點", "復原、重做、存檔重開"]
+  },
+  {
+   "key": "punctuation", "title": "標點樣式與斷句",
+   "keywords": ["标点", "標點", "逗号", "逗號", "句号", "句號", "断句", "斷句", "添加符号", "添加符號", "punctuation"],
+   "modules": ["twobyteasr/subtitle_rules/punctuation_style.py", "twobyteasr/studio/studio_punctuation.py", "twobyteasr/projects/studio_project.py", "twobyteasr/subtitle_rules/output.py", "twobyteasr/subtitle_rules/grouping.py"],
+   "tests": ["tests/test_issue_regression_cases.py -k 27", "tests/test_add_mode_end_mark.py"],
+   "checks": ["punctuation.project", "punctuation.outputs", "punctuation.workbench", "punctuation.edit"], "issues": [27],
+   "ask": ["連續兩三條字幕的文字和時間", "標點是辨識前選的，還是在工作台改的", "在哪裡看到（工作台、SRT、影片）"],
+   "variants": ["三個入口都測", "中、日、英未說完的句子", "換人說話", "停頓較長的兩句", "合併與分割之後", "繁體與簡體"]
+  },
+  {
+   "key": "review-edit", "title": "審核模式、改字、分割與合併",
+   "keywords": ["审核", "審核", "分割", "合并", "合併", "改字", "shift+c", "快捷键", "快速鍵", "上下键", "上下鍵", "review", "split"],
+   "modules": ["twobyteasr/studio/studio_review_ui.py", "twobyteasr/studio/studio_cue_controller.py", "twobyteasr/timeline/studio_commands.py"],
+   "tests": ["tests/test_issue_regression_screens.py -k issue22", "tests/test_editor_review_interaction.py"],
+   "checks": ["pytest"], "issues": [22, 27],
+   "ask": ["按鍵順序", "左側清單當時的篩選", "分割前那一條的文字"],
+   "variants": ["第一條、中間、最後一條", "連續分割三次", "有搜尋或篩選時", "復原、重做", "雙語字幕", "emoji 與組合字"]
+  },
+  {
+   "key": "timeline-playback", "title": "時間軸、逐幀與播放",
+   "keywords": ["时间轴", "時間軸", "逐帧", "逐幀", "方向键", "方向鍵", "播放", "卡顿", "卡頓", "timeline", "playback", "frame"],
+   "modules": ["twobyteasr/playback", "twobyteasr/studio/studio_playback_flow.py", "twobyteasr/studio/studio_video_canvas.py"],
+   "tests": ["tests/test_issue_frame_step.py"],
+   "checks": ["pytest"], "issues": [11, 10],
+   "ask": ["影片幀率與長度", "暫停還是播放中", "是否有剪接"],
+   "variants": ["單按與長按", "切點前後", "變速片段", "30 與 60 fps", "只有音訊"]
+  },
+  {
+   "key": "canvas", "title": "畫面上的字幕位置",
+   "keywords": ["拖动", "拖動", "在画面", "在畫面", "字幕位置", "canvas", "drag"],
+   "modules": ["twobyteasr/studio/canvas_caption_press.py", "twobyteasr/studio/studio_position_overlay.py"],
+   "tests": ["tests/test_canvas_caption_press.py"],
+   "checks": ["pytest"], "issues": [21],
+   "ask": ["原文、譯文還是雙語圖層", "圖層有沒有鎖定", "螢幕縮放比例"],
+   "variants": ["原文／譯文圖層", "鎖定與隱藏", "100%、150%、200% 縮放", "全螢幕"]
+  },
+  {
+   "key": "recognition-progress", "title": "辨識進度、取消與歷史",
+   "keywords": ["进度", "進度", "取消", "进度页", "進度頁", "识别中", "辨識中", "progress", "cancel"],
+   "modules": ["twobyteasr/app/ui.py", "twobyteasr/app/ui_recognition.py", "twobyteasr/app/pipeline_worker.py"],
+   "tests": ["tests/test_issue_regression_screens.py -k issue24", "tests/test_recognition_progress_and_recovery.py"],
+   "checks": ["pytest"], "issues": [24],
+   "ask": ["從哪一頁切到哪一頁", "辨識停在第幾步", "有沒有同時排多個檔案"],
+   "variants": ["成功、失敗、取消", "主頁與歷史頁兩個入口", "多個檔案", "辨識中開工作台"]
+  },
+  {
+   "key": "report-page", "title": "回報頁與診斷包",
+   "keywords": ["回报", "回報", "诊断", "診斷", "report", "diagnostic"],
+   "modules": ["twobyteasr/diagnostics/support_dialog.py", "twobyteasr/app/settings_lifecycle.py"],
+   "tests": ["tests/test_issue_regression_screens.py -k report_page", "tests/test_feedback_settings_lifecycle.py"],
+   "checks": ["pytest"], "issues": [24],
+   "ask": ["從哪裡打開回報頁", "是不能輸入、不能關閉，還是不能匯出"],
+   "variants": ["從設定、工作台、主頁打開", "重複點開", "Esc 與關閉鈕", "匯出中關閉"]
+  },
+  {
+   "key": "asr-placeholder", "title": "辨識結果中的佔位符與靜默",
+   "keywords": ["<sil>", "<unk>", "占位", "佔位", "静默", "靜默", "protected_boundary", "本地断句", "本地斷句", "silence"],
+   "modules": ["twobyteasr/recognition/caption_arbitration.py", "twobyteasr/subtitle_rules/cue_cleanup.py", "twobyteasr/providers/asr_provider_snapshot.py", "twobyteasr/subtitle_rules/timing.py"],
+   "tests": ["tests/test_issue_regression_cases.py -k \"13 or 14\"", "tests/test_issue_placeholder_sources.py"],
+   "checks": ["sources.restore", "sources.usable"], "issues": [13, 14],
+   "ask": ["辨識模型名稱", "出問題的字幕文字", "有沒有使用 AI 斷句"],
+   "variants": ["單獨、連續、帶標點的佔位符", "佔位符在開頭、中間、結尾", "書名號與括號開頭", "靜默超過長度上限", "有 AI 斷句與沒有"]
+  },
+  {
+   "key": "install", "title": "安裝、套件與執行環境",
+   "keywords": ["No module named", "ModuleNotFoundError", "requirements", "pip install", "缺少运行依赖", "缺少執行依賴", "安装", "安裝", "源码", "原始碼", "FileNotFoundError"],
+   "modules": ["requirements-main.txt", "auto_asr.py", "twobyteasr/environment_probe.py", "scripts/release_public_tree.py"],
+   "tests": ["tests/test_issue_regression_cases.py -k 15", "tests/test_issue_environment_delivery.py"],
+   "checks": ["requirements.declares", "source.has_file"], "issues": [12, 15],
+   "ask": ["安裝包還是原始碼", "完整錯誤的最後三行", "選用的辨識模型"],
+   "variants": ["乾淨環境", "只裝 requirements-main.txt", "模型環境損壞", "路徑含空格與中文"]
+  },
+  {
+   "key": "chinese-script", "title": "簡繁轉換",
+   "keywords": ["繁体", "繁體", "简体", "簡體", "zh-Hant", "traditional"],
+   "modules": ["twobyteasr/subtitle_rules/chinese_script.py"],
+   "tests": ["tests/test_issue_regression_cases.py -k 6-", "tests/test_studio_chinese_script.py"],
+   "checks": ["script.convert"], "issues": [6],
+   "ask": ["輸出設定選了哪個語言", "轉錯的字與所在的句子"],
+   "variants": ["一簡對多繁（发、干、后、里）", "本來就是繁體", "中英混排", "SRT、工作台、燒錄三個出口"]
+  },
+  {
+   "key": "math", "title": "數學公式字幕",
+   "keywords": ["数学", "數學", "公式", "latex", "math"],
+   "modules": ["twobyteasr/subtitle_rules/math_text.py", "twobyteasr/studio/studio_punctuation.py"],
+   "tests": ["tests/test_issue_regression_cases.py -k 4-"],
+   "checks": ["math.caption"], "issues": [4],
+   "ask": ["公式的原文（`$…$` 之間）", "在哪裡看到錯誤"],
+   "variants": ["上標、下標、分數、希臘字母", "金額 `$5`", "翻譯時公式不變"]
+  },
+  {
+   "key": "export", "title": "影片與字幕匯出",
+   "keywords": ["导出", "匯出", "輸出影片", "黑屏", "黑畫面", "烧录", "燒錄", "压制", "壓製", "编码", "編碼", "码率", "export", "render", "encode"],
+   "modules": ["twobyteasr/exports", "twobyteasr/rendering"],
+   "tests": ["tests/test_export_configuration.py", "tests/test_exact_export_clocks.py", "tests/test_composed_export_frame_count.py"],
+   "checks": ["pytest"], "issues": [],
+   "ask": ["輸出設定（解析度、編碼、是否硬體加速）", "原影片的解析度、幀率與編碼", "匯出完成頁或失敗頁顯示的文字"],
+   "variants": ["軟體編碼與硬體編碼", "只匯出一段範圍", "變動幀率的來源", "有剪輯與沒有剪輯", "取消後重新匯出"]
+  },
+  {
+   "key": "project", "title": "工程儲存、開啟與還原",
+   "keywords": ["工程", "保存", "存档", "存檔", "打不开", "打不開", "自动保存", "自動儲存", "恢复", "還原", "project file", "autosave"],
+   "modules": ["twobyteasr/projects/studio_project.py"],
+   "tests": ["tests/test_data_root_recovery.py", "tests/test_discard_close_recovery.py"],
+   "checks": ["pytest"], "issues": [],
+   "ask": ["工程由哪個版本建立", "開啟時顯示的文字", "影片有沒有搬動或改名"],
+   "variants": ["舊版本建立的工程", "影片不在原位置", "儲存後立刻關閉", "儲存失敗時舊檔仍在"]
+  },
+  {
+   "key": "download", "title": "模型下載",
+   "keywords": ["下载", "下載", "download", "huggingface", "modelscope", "镜像", "鏡像"],
+   "modules": ["twobyteasr/download_sources.py", "twobyteasr/repository_download.py", "twobyteasr/local_models"],
+   "tests": ["tests/test_download_sources.py", "tests/test_feedback_download_resume.py", "tests/test_download_file_fast.py"],
+   "checks": ["pytest"], "issues": [],
+   "ask": ["哪個模型、哪個下載來源", "停在多少百分比、顯示什麼文字", "是否使用代理"],
+   "variants": ["中斷後續傳", "切換來源", "磁碟空間不足", "檔案損壞"]
+  }
+ ],
+ "always_ask": ["版本號（設定頁或視窗標題）", "作業系統", "操作步驟，由上一個正常的畫面開始", "預期看到什麼、實際看到什麼"]
+}

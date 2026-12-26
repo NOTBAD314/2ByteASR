@@ -1,0 +1,19 @@
+{
+ "id": 10,
+ "title": "使用鍵盤左右方向鍵播放時，時間軸不會隨著幀移動",
+ "url": "https://github.com/NOTBAD314/2ByteASR/issues/10",
+ "kind": "duplicate",
+ "reported": "2026-11-05",
+ "closed": "2026-11-05",
+ "found_in": "0.9.3",
+ "user_action": "見 #11",
+ "expected": "見 #11",
+ "actual": "見 #11",
+ "modules": [],
+ "minimal": "見 #11",
+ "fixes": [],
+ "existing_tests": [],
+ "original_material": "內容空白。",
+ "review": "與 #11 標題相同，一分鐘後由回報者自行關閉。",
+ "duplicate_of": 11
+}

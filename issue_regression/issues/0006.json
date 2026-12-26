@@ -1,0 +1,31 @@
+{
+ "id": 6,
+ "title": "想詢問有支持生成繁體字幕嗎",
+ "url": "https://github.com/NOTBAD314/2ByteASR/issues/6",
+ "kind": "feature-request",
+ "reported": "2026-10-18",
+ "closed": "2026-10-19",
+ "found_in": "0.8.1 以前",
+ "user_action": "輸出語言選「繁體中文」",
+ "expected": "字幕是繁體",
+ "actual": "字幕仍是簡體",
+ "modules": [
+  "twobyteasr/subtitle_rules/chinese_script.py"
+ ],
+ "minimal": "`我们今天说简体` 以 zh-Hant 輸出",
+ "fixes": [
+  {
+   "version": "0.8.2",
+   "ref": "v0.8.2",
+   "what": "加入本機簡繁轉換"
+  }
+ ],
+ "existing_tests": [
+  "tests/test_studio_chinese_script.py"
+ ],
+ "original_material": "只有文字描述，已足夠重現。",
+ "review": "當時確實沒有支援。轉換表的一簡對多繁（发、干、后、里）最容易出錯，已加入固定案例。",
+ "follow_ups": [
+  "維護者確認當時不支援，並預告加入"
+ ]
+}

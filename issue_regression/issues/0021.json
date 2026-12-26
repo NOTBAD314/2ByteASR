@@ -1,0 +1,29 @@
+{
+ "id": 21,
+ "title": "[1.01]字幕工作台：無法在畫面中拖動字幕",
+ "url": "https://github.com/NOTBAD314/2ByteASR/issues/21",
+ "kind": "user-report",
+ "reported": "2026-11-13",
+ "closed": "2026-11-16",
+ "found_in": "1.0.1",
+ "user_action": "在工作台畫面上按住字幕拖動",
+ "expected": "字幕跟著移動",
+ "actual": "拖不動",
+ "modules": [
+  "twobyteasr/studio/canvas_caption_press.py",
+  "twobyteasr/studio/studio_position_overlay.py"
+ ],
+ "minimal": "畫面上有一條可見字幕，按住並移動",
+ "fixes": [
+  {
+   "version": "1.1.0",
+   "ref": "v1.1.0",
+   "what": "新增畫面字幕按壓處理"
+  }
+ ],
+ "existing_tests": [
+  "tests/test_canvas_caption_press.py"
+ ],
+ "original_material": "使用者附了診斷包，本次無權下載。",
+ "review": "既有測試用假的播放器，尚未在 Windows 真實視窗上拖動驗證。"
+}

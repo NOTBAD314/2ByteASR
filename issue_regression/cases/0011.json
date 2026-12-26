@@ -1,0 +1,6 @@
+{
+ "issue": 11,
+ "cases": [
+  {"id": "11-frame-step", "check": "pytest", "role": "boundary", "origin": "synthetic", "why": "左右方向鍵逐幀時時間軸要跟著走，長按要連續逐幀", "input": {"file": "tests/test_issue_frame_step.py"}, "expect": {}}
+ ]
+}

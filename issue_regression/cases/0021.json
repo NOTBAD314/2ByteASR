@@ -1,0 +1,6 @@
+{
+ "issue": 21,
+ "cases": [
+  {"id": "21-press-caption", "check": "pytest", "role": "boundary", "origin": "synthetic", "why": "在畫面上按住字幕要能選取並拖動", "input": {"file": "tests/test_canvas_caption_press.py", "needs": "twobyteasr/studio/canvas_caption_press.py", "absent": "fail"}, "expect": {}}
+ ]
+}

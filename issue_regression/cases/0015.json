@@ -1,0 +1,11 @@
+{
+ "issue": 15,
+ "cases": [
+  {"id": "15-pillow", "check": "requirements.declares", "role": "original", "origin": "issue-text", "why": "Issue 指出缺少的依賴", "input": {"file": "requirements-main.txt", "package": "Pillow"}, "expect": {"declared": true}},
+  {"id": "15-numpy", "check": "requirements.declares", "role": "similar", "origin": "synthetic", "why": "同類：直接 import 的包", "input": {"file": "requirements-main.txt", "package": "numpy"}, "expect": {"declared": true}},
+  {"id": "15-pyside", "check": "requirements.declares", "role": "similar", "origin": "synthetic", "why": "同類：直接 import 的包", "input": {"file": "requirements-main.txt", "package": "PySide6"}, "expect": {"declared": true}},
+  {"id": "15-requests", "check": "requirements.declares", "role": "similar", "origin": "synthetic", "why": "同類：直接 import 的包", "input": {"file": "requirements-main.txt", "package": "requests"}, "expect": {"declared": true}},
+  {"id": "15-file-brushes", "check": "source.has_file", "role": "similar", "origin": "synthetic", "why": "公開原始碼漏了這個檔案，工作台打不開（1.3.0、1.3.1）", "input": {"file": "assets/brushes/index.json", "read_by": "twobyteasr/playback/paint_store.py"}, "expect": {"present": true}},
+  {"id": "15-file-mascot", "check": "source.has_file", "role": "similar", "origin": "synthetic", "why": "同一次漏掉的 44 個執行時檔案之一", "input": {"file": "assets/mascot/bunny/sounds.pcm.zip", "read_by": "twobyteasr/app/mascot_audio.py"}, "expect": {"present": true}}
+ ]
+}

@@ -1,0 +1,10 @@
+{
+ "issue": 4,
+ "cases": [
+  {"id": "4-square", "check": "math.caption", "role": "boundary", "origin": "synthetic", "why": "上標", "input": {"text": "$x^2$"}, "expect": {"text": "x²"}},
+  {"id": "4-fraction", "check": "math.caption", "role": "boundary", "origin": "synthetic", "why": "分數", "input": {"text": "$\\frac{1}{2}$"}, "expect": {"text": "1/2"}},
+  {"id": "4-greek", "check": "math.caption", "role": "boundary", "origin": "synthetic", "why": "希臘字母", "input": {"text": "$\\alpha+\\beta$"}, "expect": {"text": "α+β"}},
+  {"id": "4-money", "check": "math.caption", "role": "guard", "origin": "synthetic", "why": "兩個美元符號不是公式", "input": {"text": "卖 $5 和 $10"}, "expect": {"text": "卖 $5 和 $10"}},
+  {"id": "4-plain", "check": "math.caption", "role": "guard", "origin": "synthetic", "why": "普通文字不變", "input": {"text": "没有公式"}, "expect": {"text": "没有公式"}}
+ ]
+}

@@ -1,0 +1,7 @@
+{
+ "issue": 22,
+ "cases": [
+  {"id": "22-split-listed", "check": "pytest", "role": "boundary", "origin": "synthetic", "why": "審核模式按 E 再按 Shift+C 分割：每一段都留在左側清單，上下鍵依序走", "input": {"file": "tests/test_editor_review_interaction.py", "select": "review_caret_split_keeps"}, "expect": {}},
+  {"id": "22-split-review-mark", "check": "pytest", "role": "language", "origin": "synthetic", "why": "分割出的新一段要有自己的審核標記（中文、日文、emoji）", "input": {"file": "tests/test_issue_regression_screens.py", "select": "issue22"}, "expect": {}}
+ ]
+}

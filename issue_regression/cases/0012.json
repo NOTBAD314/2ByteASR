@@ -1,0 +1,6 @@
+{
+ "issue": 12,
+ "cases": [
+  {"id": "12-gui-runtime", "check": "pytest", "role": "boundary", "origin": "synthetic", "why": "介面環境不該要求辨識模型的套件；真正壞掉的模型環境要由它自己的程序回報", "input": {"file": "tests/test_issue_environment_delivery.py", "select": "gui_does_not_require or broken_worker_import"}, "expect": {}}
+ ]
+}

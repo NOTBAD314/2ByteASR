@@ -1,0 +1,31 @@
+{
+ "id": 11,
+ "title": "使用鍵盤左右方向鍵播放時，時間軸不會隨著幀移動；長按無法連續逐幀播放",
+ "url": "https://github.com/NOTBAD314/2ByteASR/issues/11",
+ "kind": "user-report",
+ "reported": "2026-11-05",
+ "closed": "2026-11-06",
+ "found_in": "0.9.3–0.9.4",
+ "user_action": "工作台暫停時按左右方向鍵逐幀，或長按",
+ "expected": "時間軸跟著走，長按連續逐幀",
+ "actual": "時間軸不動；長按只走一幀",
+ "modules": [
+  "twobyteasr/playback/playback_clock.py",
+  "twobyteasr/playback/studio_mpv.py",
+  "twobyteasr/studio/studio_video_canvas.py",
+  "twobyteasr/studio/studio_playback_flow.py"
+ ],
+ "minimal": "暫停在任一幀，連按或長按方向鍵",
+ "fixes": [
+  {
+   "version": "0.9.6",
+   "ref": "v0.9.6",
+   "what": "方向鍵逐幀與時間軸同步（經 PR #20）"
+  }
+ ],
+ "existing_tests": [
+  "tests/test_issue_frame_step.py"
+ ],
+ "original_material": "只有標題，沒有工程或影片。",
+ "review": "0.9.5 的說明寫明安裝包不含此修正，所以實際修好的發行版是 0.9.6。"
+}

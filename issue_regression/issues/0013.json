@@ -1,0 +1,30 @@
+{
+ "id": 13,
+ "title": "本地斷句把 <sil> 的尖括號併入上一條字幕，整條素材失敗",
+ "url": "https://github.com/NOTBAD314/2ByteASR/issues/13",
+ "kind": "maintainer-report",
+ "reported": "2026-11-06",
+ "closed": "2026-11-06",
+ "found_in": "0.9.4",
+ "user_action": "不填 API Key，用本地斷句",
+ "expected": "每條字幕保留自己的原文",
+ "actual": "`<` 跑到上一條，來源檢查失敗，整條素材沒有輸出",
+ "modules": [
+  "twobyteasr/providers/asr_provider_snapshot.py",
+  "twobyteasr/subtitle_rules/grouping.py",
+  "twobyteasr/subtitle_rules/grouping_contract.py"
+ ],
+ "minimal": "來源文字 `[\"啊\", \"<sil>\"]`",
+ "fixes": [
+  {
+   "version": "0.9.6",
+   "ref": "v0.9.6",
+   "what": "依來源列還原文字，不再只數正文字數（經 PR #19）"
+  }
+ ],
+ "existing_tests": [
+  "tests/test_issue_placeholder_sources.py"
+ ],
+ "original_material": "Issue 內文已寫明最小重現，案例直接採用。",
+ "review": "書名號、圓括號開頭也會觸發同一個錯，都已加入。"
+}

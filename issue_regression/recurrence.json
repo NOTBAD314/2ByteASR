@@ -1,0 +1,88 @@
+{
+ "about": "同一類問題被回報或修正兩次以上。來源只列 Issue 編號、發行說明，或測試檔裡註明日期的使用者回報。",
+ "areas": [
+  {
+   "key": "numbers", "title": "數字：斷句、校對、翻譯檢查",
+   "reports": [
+    {"when": "0.7.4", "source": "docs/releases/0.7.4.md", "what": "含數字的影片在最後一步失敗（很多使用者回報）；日語校對把 `一万` 改成 `10000`"},
+    {"when": "0.7.5", "source": "docs/releases/0.7.5.md", "what": "副詞「十分」被改成「10分」"},
+    {"when": "0.8.3", "source": "docs/releases/0.8.3.md", "what": "單獨的「两」被當成 2，整份字幕最後失敗"},
+    {"when": "0.9.0", "source": "evidence/replay.json", "what": "加入翻譯數字檢查，同時開始誤擋正確譯文"},
+    {"when": "2026-12-17", "source": "#28", "what": "「好像還是」沒法翻譯含數字的原文"},
+    {"when": "1.3.2", "source": "evidence/replay.json", "what": "放寬等值寫法，但中譯英與「百元店」變成新的誤擋"}],
+   "why": "每次只補當下看到的寫法。檢查一律「不確定就擋」，而且擋下後使用者沒有辦法接受譯文。",
+   "guard": "改規則前先跑 `run --issue 28`；guard 案例確保真的錯數仍被擋下。", "cases": ["28-*"]
+  },
+  {
+   "key": "punctuation", "title": "標點與斷行：每一條被當成完整句子",
+   "reports": [
+    {"when": "2026-10-21", "source": "tests/test_japanese_two_line_cues.py", "what": "一句日語在行長上限被切開，最後幾個字獨立一行"},
+    {"when": "2026-11-22", "source": "tests/test_grouping_phrase_splits.py", "what": "AI 斷句修正行長時把片語切開"},
+    {"when": "2026-12-13", "source": "tests/test_add_mode_end_mark.py", "what": "畫面有自動句號，編輯處看不到也刪不掉"},
+    {"when": "2026-12-13", "source": "#27", "what": "每一條字幕後面都加句號；逗號無法批次取代"},
+    {"when": "1.3.2", "source": "evidence/replay.json", "what": "只修了少數句型和辨識前這個入口；合併後少句號、「3，5，7」搜尋不到是新問題"}],
+   "why": "同一個設定有三個入口（辨識前的工程、寫出的檔案、工作台開關），判斷只加在其中兩個；中斷標記在合併、分割後沒有重算。",
+   "guard": "同一組字幕要同時跑 27-project-*、27-outputs-*、27-workbench-*。", "cases": ["27-*"]
+  },
+  {
+   "key": "translation-failure", "title": "翻譯失敗後找不到、看不懂原因",
+   "reports": [
+    {"when": "2026-10-27", "source": "tests/test_translation_failed_locate.py", "what": "1,561 條字幕只顯示「失敗 1」，找不到是哪一條"},
+    {"when": "2026-12-12", "source": "#26", "what": "舊譯文還在時，定位按鈕消失"},
+    {"when": "2026-12-20", "source": "tests/test_local_text_service.py", "what": "自架模型 866 條全部失敗，真正原因被蓋住"}],
+   "why": "失敗記在不同欄位：從未翻好的記 error，保留舊譯文的記 last_error，「重翻此句」完全不記。",
+   "guard": "新增翻譯入口時，加一個失敗案例並檢查翻譯視窗找得到它。", "cases": ["26-*"]
+  },
+  {
+   "key": "review-keys", "title": "審核與鍵盤編輯：選取跳走、焦點不對",
+   "reports": [
+    {"when": "2026-11-10", "source": "tests/test_caption_caret_split.py", "what": "Shift+C 的切點不在游標處"},
+    {"when": "2026-11-18", "source": "tests/test_e_follows_playhead_over_selection.py", "what": "按 E 打開舊的選取，不是播放處的字幕"},
+    {"when": "2026-11-19", "source": "tests/test_proofread_edit_hold.py", "what": "改完字幕就從清單跳走"},
+    {"when": "2026-11-20", "source": "tests/test_caption_float_workflow.py", "what": "按 E 後要再點一下才能打字"},
+    {"when": "2026-11-26", "source": "#22", "what": "分割後新的一段從審核清單消失，上下鍵亂跳"}],
+   "why": "清單篩選、選取、播放位置與審核標記各自更新；分割或編輯改變字幕編號時沒有一起移動。",
+   "guard": "任何會增減字幕的操作，都要在審核模式再測一次清單與上下鍵。", "cases": ["22-*"]
+  },
+  {
+   "key": "source-missing", "title": "公開原始碼漏掉套件或檔案",
+   "reports": [
+    {"when": "2026-11-06", "source": "#15", "what": "requirements-main.txt 漏列 Pillow"},
+    {"when": "2026-11-06", "source": "#12", "what": "在錯的環境檢查 qwen-asr，並建議無效的安裝指令"},
+    {"when": "1.2.1–1.3.1", "source": "scripts/release_public_tree.py", "what": "44 個執行時素材檔沒有進公開原始碼，工作台從原始碼打不開"}],
+   "why": "發行範圍用白名單，新檔案或新套件要有人記得加入。",
+   "guard": "發行前在乾淨環境執行 `run --issue 15`，並從原始碼開一次工作台。", "cases": ["15-*", "12-*"]
+  },
+  {
+   "key": "open-project", "title": "打開工程失敗或逾時",
+   "reports": [
+    {"when": "2026-10-21", "source": "tests/test_open_readiness_stall.py", "what": "30 秒限制從點擊開始算，大工程被判逾時"},
+    {"when": "2026-11-20", "source": "tests/test_recognition_result_identity.py", "what": "辨識完打不開，提示摘要不一致"},
+    {"when": "2026-12-08", "source": "tests/test_open_reuse_20261208.py", "what": "用過的工作台再開工程，已刪除的元件被使用"},
+    {"when": "2026-12-13", "source": "tests/test_native_loading_cover.py", "what": "每次啟動都顯示「没能打开工程库」"},
+    {"when": "2026-12-18", "source": "tests/test_library_reopen_20261218.py", "what": "取消開啟後工程庫不能點"}],
+   "why": "開啟流程跨多個執行緒與視窗，取消、重開、慢速三種情況很少一起測。",
+   "guard": "沒有公開 Issue，所以這裡沒有案例。修改開啟流程時，請跑左列五個測試檔。", "cases": []
+  },
+  {
+   "key": "cut-playback", "title": "剪接處與疊加畫面的播放",
+   "reports": [
+    {"when": "2026-11-27", "source": "tests/test_contiguous_cut_playback_20261127.py", "what": "每個切點停約一秒"},
+    {"when": "2026-11-27", "source": "tests/test_cut_jump_playback_20261127.py", "what": "刪除區間後的切點仍然停頓"},
+    {"when": "2026-12-09", "source": "tests/test_mpv_keyframe_motion.py", "what": "關鍵影格播放時一卡一卡"},
+    {"when": "2026-12-09", "source": "tests/test_overlay_picture_playback.py", "what": "上層 PNG 播放時不顯示，暫停才出現"},
+    {"when": "2026-12-10", "source": "tests/test_parent3d_gap_playback.py", "what": "底層影片隱藏時 3D 圖片不動"}],
+   "why": "播放與暫停由兩套繪製路徑負責，常常只修其中一套。",
+   "guard": "沒有公開 Issue。修改播放時，同一畫面要比較播放中與暫停後。", "cases": []
+  },
+  {
+   "key": "stale-tests", "title": "工作改到背景後，舊測試讀得太早",
+   "reports": [
+    {"when": "1.2.3", "source": "tests/test_editor_review_interaction.py", "what": "審核標記改為稍後更新，test_review_split_recomputes… 立刻讀取而失敗"},
+    {"when": "1.2.3", "source": "tests/test_recognition_progress_and_recovery.py", "what": "完成狀態由背景載入後才設定，live_job[success] 讀到空字串"},
+    {"when": "1.3.2", "source": "tests/test_feedback_settings_lifecycle.py", "what": "匯出改為稍後開始，測試立刻開檔而失敗"}],
+   "why": "測試檢查某一瞬間的值，不是使用者等到的結果。失敗久了，真的復發也看不出來。",
+   "guard": "視窗測試一律等待狀態出現，參考 tests/test_issue_regression_screens.py 的 eventually()。", "cases": ["22-*", "24-*"]
+  }
+ ]
+}
