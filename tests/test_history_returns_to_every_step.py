@@ -176,8 +176,10 @@ SHIFTED = pytest.mark.xfail(strict=True, reason=(
 
 
 @BOTH
-@pytest.mark.parametrize("name", [pytest.param(name, marks=SHIFTED) if name != "cut" else name for name in STEPS])
-def test_other_captions_keep_their_times_when_history_moves(tmp_path, name, managed):
+@pytest.mark.parametrize("name", list(STEPS))
+def test_other_captions_keep_their_times_when_history_moves(tmp_path, name, managed, request):
+    if not managed and name != "cut":
+        request.applymarker(SHIFTED)
     there_and_back(*prepared(tmp_path, managed, overlaps=True), name, first_undo=False)
 
 

@@ -3,7 +3,8 @@
 A short overlap between two speakers gives way to the incoming caption
 (``subtitle_rules/display_timing.py``). The rule looks at recognition evidence
 and at neighbouring captions only, so a managed edit runs the same function over
-the captions around it instead of reading the whole document.
+the captions around it (``replan_editorial_handoffs`` says which) instead of
+reading the whole document.
 """
 from __future__ import annotations
 
@@ -15,14 +16,7 @@ from .studio_caption_timeline import KEY
 from ..projects.document_read import read_fields, read_value
 from ..projects.save_ownership import access
 
-_NEAR = 200     # reconcile_editorial_handoffs looks this far past the edited captions
-
-
-def _window(tree, spans):
-    """Captions the rule may read for these intervals, with the ones they hand over to."""
-    low = min(a for a, _ in spans) - _NEAR
-    high = max(b for _, b in spans) + _NEAR
-    return tree.query_range(max(0, low), high)
+_NEAR = 200     # a caption gives way by at most this much
 
 
 def _giving_way(tree, key):
@@ -36,45 +30,57 @@ def _giving_way(tree, key):
 def changes_near(project, root, keys, previous=(), before=None):
     """``{caption id: (end, transform)}`` the rule wants at ``root`` after ``keys`` were edited.
 
-    ``before`` is the revision the edit started from: a trimmed caption may have
-    moved away from the one that gave way to it."""
+    ``previous`` holds rows as they were: what they moved or went away from is looked
+    at again too. ``before`` is the revision the edit started from: a trimmed caption
+    may have moved away from the one that gave way to it."""
     tree = root.tree
     edited = [row for key in keys if (row := tree.get_by_id(key)) is not None]
     spans = [(row.start_ms, row.end_ms) for row in (*edited, *previous)]
     if not spans:
         return {}
-    ids = {row.id for row in edited}
-    for key in ids:
+    for key in {row.id for row in edited}:
         for other in {*_giving_way(tree, key), *(_giving_way(before.tree, key) if before else ())}:
             if (row := tree.get_by_id(other)) is not None:
                 spans.append((row.start_ms, row.end_ms))
-    rows = [editable(row) for row in _window(tree, spans)]
-    latest = -1
-    for row in sorted(rows, key=lambda item: item.start_ms):
-        if row.start_ms < latest or row.transform.get('display_handoff', {}).get('version') == 'editorial-handoff-v1':
-            break
-        latest = max(latest, row.end_ms)
-    else:
-        return {}
     if (read_value(project, 'generation_metadata', 'display_overlap_audit', {}) or {}).get('status') == 'user_undone':
         return {}
-    receipts, overrides = {}, {}
-    for row in rows:
-        receipt, override = root.row_state(row.id)
-        if receipt is not None:
-            receipts[row.id] = receipt
-        if override is not None:
-            overrides[row.id] = override
-    with access(project):
-        view = copy(project)
-        state = ChainMap({KEY: {'version': 1, 'instances': receipts}, 'term_word_overrides': overrides},
-                         read_fields(project, 'studio_state'))
-    for name in ('_caption_revision', '_studio_state_runtime'):
-        vars(view).pop(name, None)
-    view.cues, view.studio_state, view.generation_metadata = rows, state, {}
-    view.asr_evidence = root.evidence
-    from ..subtitle_rules.display_timing import reconcile_editorial_handoffs
-    return reconcile_editorial_handoffs(view, ids, {row.id: editable(row) for row in previous}, apply=False)
+    from ..subtitle_rules.display_timing import evidence_of, replan_editorial_handoffs
+
+    def pick(spans):
+        found = {row.id: row for low, high in spans for row in tree.query_range(low, high)}
+        return [editable(row) for row in found.values()]
+
+    def receipt_of(key):
+        return root.row_state(key)[0]
+
+    def view_of(rows):
+        receipts, overrides = {}, {}
+        for row in rows:
+            receipt, override = root.row_state(row.id)
+            if receipt is not None:
+                receipts[row.id] = receipt
+            if override is not None:
+                overrides[row.id] = override
+        with access(project):
+            view = copy(project)
+            state = ChainMap({KEY: {'version': 1, 'instances': receipts}, 'term_word_overrides': overrides},
+                             read_fields(project, 'studio_state'))
+        for name in ('_caption_revision', '_studio_state_runtime'):
+            vars(view).pop(name, None)
+        view.studio_state, view.generation_metadata = state, {}
+        view.asr_evidence = evidence_of(rows, receipts.get, root.evidence)
+        return view
+
+    return replan_editorial_handoffs(spans, pick, receipt_of, view_of)
+
+
+def carries_further(project, before, after, keys):
+    """Whether the rule wants another end for any caption once ``keys`` go from ``before`` to ``after``.
+
+    Only the full transaction writes those ends, so the short path asks this first and
+    is not taken for an edit that the ordinary one would carry further."""
+    return bool(changes_near(project, after, keys,
+                             previous=[row for key in keys if (row := before.tree.get_by_id(key)) is not None]))
 
 
 def after_cut(project, before, root, locked):
