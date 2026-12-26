@@ -298,13 +298,14 @@ def told(reading: Reading, goals) -> tuple[list[Arc], list[Relation]]:
         phases = Counter(step.phase for step in steps)
         if len(steps) < 2 or len(phases) < 2:
             continue
-        end = next((step.phase for step in reversed(steps) if step.phase in ('success', 'abandon')), '')
         names = list(dict.fromkeys(name for step in steps if step.phase in ('challenge', 'goal') or step is steps[0] for cue_id in step.cue_ids
                                    for *_, name, category in reading.feats[reading.position[cue_id]].mentions if category != 'person'))
         said = [name for name in dict.fromkeys(name for row in reading.feats for *_, name, _c in row.mentions) if fold(name) in fold(text)]
-        arc = Arc(f'arc-{key_of(steps[0].event_id, text)}', text, domain_of([text]) or 'other', {'success': 'completed', 'abandon': 'abandoned'}.get(end, 'open'),
+        arc = Arc(f'arc-{key_of(steps[0].event_id, text)}', text, domain_of([text]) or 'other', 'open',
                   steps[0].start_ms, max(step.end_ms for step in steps), said or names, steps,
                   max(phases['attempt'] + phases['retry'], phases['fail'] + phases['success']), bool(phases['goal'] + phases['challenge']))
+        if arc.ending:
+            arc.status = {'success': 'completed', 'abandon': 'abandoned'}[arc.ending.phase]
         rows.append(arc)
         links.extend(_story_links(arc))
     reading.events.sort(key=lambda row: (row.start_ms, row.kind, row.id))
@@ -331,7 +332,7 @@ def _story_links(arc):
         links.append(_relation(kind, pair[0].event_id, pair[1].event_id, min(before.confidence, step.confidence),
                                f'{PHASES[before.phase]} → {PHASES[step.phase]}', [*before.cue_ids, *step.cue_ids]))
     said = next((step for step in arc.steps if step.phase in ('goal', 'challenge')), None)
-    end = next((step for step in reversed(arc.steps) if step.phase in ('success', 'abandon')), None)
+    end = arc.ending
     if said and end and said.event_id != end.event_id:
         links.append(_relation('resolves', said.event_id, end.event_id, .8, f'目标{"完成" if end.phase == "success" else "放弃"}', [*said.cue_ids, *end.cue_ids]))
         links.append(_relation('prerequisite', said.event_id, end.event_id, .8, '不知道目标就看不懂结果', [*said.cue_ids, *end.cue_ids]))
