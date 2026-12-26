@@ -122,6 +122,9 @@ def prepare(project, action, ids, inserted, changed):
                                          for key,value in (command._caption_after or {}).items()})
     after.dirty_ranges = tuple((r.start_ms,r.end_ms) for r in (*old,*children))
     after.splice_ids = frozenset([r.id for r in old]+[r.id for r in children])
+    from .managed_handoffs import carries_further
+    if carries_further(project, root, after, after.splice_ids):
+        return None
     runtime = state_for(project)
     selected = command._selection_after or runtime.selected_cue_id
     if selected and after.tree.get_by_id(selected) is None:
@@ -170,13 +173,9 @@ def prepare_intervals(project,values,name,changed=None):
     for key,(start,end,speaker) in values.items():
         row=root.tree.get_by_id(key)
         if row is None or end-start<50 or start<0:return None
-        for left,right in ((row.start_ms,row.end_ms),(start,end)):
-            # Neighbours with an authored editorial tail may also have to
-            # change. Let their reconciliation transaction capture that edit.
-            if any(r.id!=key and (r.start_ms < right and r.end_ms > left or
-                    editable(r).transform.get('display_handoff',{}).get('successor_id')==key)
-                    for r in root.tree.query_range(max(0,left-200),right+200)):
-                return None
+        if any(r.id!=key for left,right in ((row.start_ms,row.end_ms),(start,end))
+               for r in root.tree.query_range(left,right)):
+            return None
         cue=editable(row);cue.start_ms, cue.end_ms=int(start),int(end)
         cue.speaker_id=speaker or row.speaker_id
         cue.validate()
@@ -192,4 +191,7 @@ def prepare_intervals(project,values,name,changed=None):
     after.boundaries=MappingProxyType(boundaries)
     after.dirty_ranges=tuple(intervals)
     after.splice_ids=frozenset(values)
+    from .managed_handoffs import carries_further
+    if carries_further(project,root,after,after.splice_ids):
+        return None
     return ManagedIntervals(project,root,after.seal(),after.splice_ids,name,state_for(project).selected_cue_id,changed)

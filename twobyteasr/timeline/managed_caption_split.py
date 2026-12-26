@@ -123,5 +123,7 @@ def prepare_split(project,identity,point,left_text,right_text,changed):
     result.boundaries=MappingProxyType({key:marshal.dumps((r,override if key==identity else None),2)
                                        for key,r in (work._caption_after or {}).items()})
     result.statuses=MappingProxyType({})
+    from .managed_handoffs import carries_further
+    if carries_further(project,before,result,result.split_ids):return None
     result.metadata_patch=SplitTranslations(before,result.tree,row,left,right,marshal.dumps(work._translation_states[1],2),stamp)
     return CaptionSplitCommand(project,before,result.seal(),(left.id,right.id),changed)
