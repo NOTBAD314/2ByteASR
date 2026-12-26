@@ -76,20 +76,21 @@ def from_json(payload, project_id: str = '') -> Source:
                         genre=str(payload.get('genre') or ''), clock=str(payload.get('clock') or 'timeline'))
 
 
-def from_project(project, *, game: str = '', terms=(), signals=(), words: bool = True) -> Source:
+def from_project(project, *, game: str = '', terms=(), signals=(), words: bool = True, cues=None) -> Source:
     """The captions of an open Studio project as they stand on its timeline. The project is not changed.
 
     Call it on the thread that owns the project; the returned ``Source`` is frozen and safe to hand to a
     worker. Word times are taken only when the project has measured ones, and only for captions that contain
     one of ``terms``: nothing else in the result uses them, and aligning thousands of captions is slow.
+    ``cues``: the project's timeline captions, from a caller that already has them.
     """
     from ...timeline.studio_edit_sequence import projected_cues, timeline_duration_ms
     names = {speaker.id: speaker.name for speaker in project.speakers}
     measured = _measured_words(project, terms) if words and terms else lambda cue: ()
-    cues = [Cue(str(cue.id), int(cue.start_ms), int(cue.end_ms), str(cue.text),
+    rows = [Cue(str(cue.id), int(cue.start_ms), int(cue.end_ms), str(cue.text),
                 str(names.get(cue.speaker_id) or cue.speaker_id or ''), measured(cue))
-            for cue in projected_cues(project, domain='timeline') if int(cue.end_ms) > int(cue.start_ms)]
-    return Source.build(project.project_id, cues, duration_ms=int(timeline_duration_ms(project) or 0),
+            for cue in (projected_cues(project, domain='timeline') if cues is None else cues) if int(cue.end_ms) > int(cue.start_ms)]
+    return Source.build(project.project_id, rows, duration_ms=int(timeline_duration_ms(project) or 0),
                         title=Path(project.media.path).stem if project.media.path else '', game=game,
                         terms=terms, signals=signals)
 
