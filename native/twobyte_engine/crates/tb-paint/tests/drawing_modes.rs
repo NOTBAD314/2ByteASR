@@ -73,6 +73,20 @@ fn recolouring_paints_only_where_something_is_and_keeps_its_shape() {
 }
 
 #[test]
+fn recolouring_with_build_up_never_paints_outside_either() {
+    let below = line(60, json!({"opacity": 0.6}));
+    let recolour = line(60, json!({"blend": "lock_alpha", "buildup": true, "opacity": 0.5, "color": "#2060ff", "size": 40.0}));
+    let plain = draw(&painter(), &[("below", below.clone())]);
+    let changed = draw(&painter(), &[("below", below), ("over", recolour.clone())]);
+    for (before, after) in plain.iter().zip(&changed) {
+        assert!((i32::from(before[3]) - i32::from(after[3])).abs() <= 1, "{before:?} became {after:?}");
+    }
+    let (before, after) = (at(&plain, 60, 60), at(&changed, 60, 60));
+    assert!(before[0] > before[2] && after[2] > after[0], "{before:?} became {after:?}");
+    assert!(draw(&painter(), &[("alone", recolour)]).iter().all(|pixel| pixel[3] == 0));
+}
+
+#[test]
 fn recolouring_mixes_by_its_opacity_whatever_is_below() {
     for (below, over) in [(1.0, 1.0), (1.0, 0.5), (0.6, 0.5), (0.3, 1.0), (0.5, 0.25)] {
         let under = line(60, json!({"opacity": below, "color": "#804020"}));
