@@ -64,8 +64,8 @@ jobs:
       - *checkout
       - *python
       - *packages
-      # The FFmpeg and Node builds that the Windows release ships (licenses/COMPONENTS.md), where the app looks for them.
-      - name: Install FFmpeg, Node and the renderer packages
+      # The FFmpeg, Node and browser builds that the Windows release ships (licenses/COMPONENTS.md), where the app looks for them.
+      - name: Install FFmpeg, Node and the renderer with its browser
         run: |
           $ErrorActionPreference = "Stop"
           function Get-Pinned($Url, $Path, $Sha256) {
@@ -82,8 +82,13 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP/$build/bin/ffmpeg.exe", "$env:RUNNER_TEMP/$build/bin/ffprobe.exe" tools/ffmpeg/bin
           (Resolve-Path tools/ffmpeg/bin).Path >> $env:GITHUB_PATH
           Get-Pinned "https://nodejs.org/dist/v24.13.0/win-x64/node.exe" tools/node/node.exe "d14ba95cdce1ef7dc9ad3ac74949ca5db38b27378ee30f30a23cf26f9e875a11"
-          npm ci --prefix renderer --no-audit --no-fund
+          Set-Location renderer
+          npm ci --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The Chrome Headless Shell version that the locked Remotion names, which is also the shipped one.
+          npx --no-install remotion browser ensure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe)) { throw "The renderer's browser is missing" }
       - name: Unit tests (no GPU)
         env:
           PYTHONUTF8: "1"
