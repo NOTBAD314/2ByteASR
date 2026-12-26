@@ -1051,6 +1051,12 @@ class _StandalonePage:
     def _changed(self, *_args, **_kwargs):
         return None
 
+    def __del__(self):
+        # The undo commands hold this page and the stack owns them: collected as a
+        # cycle, Python and then the stack deleted the same command (exit 139).
+        from ..design.widget_teardown import delete_tree_before_collection
+        delete_tree_before_collection(self.session.undo_stack)
+
 
 def _time_label(ms):
     seconds, millis = divmod(max(0, int(ms)), 1000)
