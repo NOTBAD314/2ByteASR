@@ -125,3 +125,86 @@ def test_only_python_owned_widgets_are_deleted_by_the_finalizer():
     popup = standalone._popup
     delete_tree_before_collection(standalone)
     assert not shiboken6.isValid(standalone) and not shiboken6.isValid(popup)
+
+
+# 2026-12-26: the proofreading page's private undo stack. Its commands call back into its owner, so only
+# the collector frees them. A command cleared before the stack was deleted by Python and again by the stack.
+PROOFREAD = """
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from twobyteasr.glossary.glossary_proofread import GlossaryProofreadPage, _StandalonePage
+from twobyteasr.projects.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, save_project
+from twobyteasr.studio.subtitle_text_targets import text_entries
+from twobyteasr.studio.text_edit_submission import submit_text_changes
+
+
+def project(name="a"):
+    return SubtitleProject(
+        media=StudioMedia(name + ".mp4", duration_ms=60_000), speakers=[StudioSpeaker("S01", "A")],
+        cues=[StudioCue(f"c{i}", i * 3000, i * 3000 + 1500, "text", speaker_id="S01", original_text="text")
+              for i in range(3)], generation_metadata={"language": {"code": "zh"}})
+
+
+def standalone(edits):
+    page = _StandalonePage(project())
+    gc.collect(0)  # an ordinary young pass: the stack now sits in gen1, its commands will be in gen0
+    for number in range(edits):
+        entries = {entry.key: entry for entry in text_entries(page.session.project, mode="original")}
+        submit_text_changes(page, {"c0": f"edit {number}"}, {"c0": entries["c0"]}, label="x", operation="edit")
+    assert page.session.undo_stack.count() == edits
+    return page
+
+
+gc.collect()
+gc.disable()
+"""
+
+
+def test_a_private_undo_stack_survives_the_collector():
+    _run_child(PROOFREAD + textwrap.dedent("""
+        for edits in (0, 1, 2, 3):
+            page, gone = standalone(edits), []
+            page.session.undo_stack.destroyed.connect(lambda *_: gone.append(True))
+            del page
+            gc.collect()
+            assert gone == [True]
+    """))
+
+
+def test_proofreading_another_project_survives_the_collector():
+    _run_child(PROOFREAD + textwrap.dedent("""
+        folder = Path(tempfile.mkdtemp())
+        paths = [save_project(project(name), folder / f"{name}.2byteproj") for name in "ab"]
+        page = GlossaryProofreadPage(SimpleNamespace(studio_page=None))
+        for number in range(4):
+            assert page.open_task(paths[number % 2]) is not False
+            gc.collect(0)
+            for row in (0, 1):
+                page._edit_committed(page._rows[row]["cue_id"], f"edit {number}")
+            assert page._standalone.session.undo_stack.count() == 2
+            page._undo()
+            assert page._rows[1]["base"] != f"edit {number}" and page._rows[0]["base"] == f"edit {number}"
+            assert page.open_task(paths[(number + 1) % 2]) is not False
+            gc.collect()
+            app.processEvents()
+        page.shutdown()
+        page.close()
+    """))
+
+
+def test_a_private_undo_stack_collected_on_a_worker_thread_dies_on_the_gui_thread():
+    output = _run_child(PROOFREAD + textwrap.dedent("""
+        page, deleted_on = standalone(2), []
+        page.session.undo_stack.destroyed.connect(lambda *_: deleted_on.append(threading.current_thread().name))
+        del page
+        collector = threading.Thread(target=gc.collect, name="collector")
+        collector.start()
+        collector.join()
+        print("after worker", deleted_on, flush=True)
+        app.processEvents()
+        gc.collect()
+        print("after events", deleted_on, flush=True)
+    """))
+    assert "after worker []" in output
+    assert "after events ['MainThread']" in output

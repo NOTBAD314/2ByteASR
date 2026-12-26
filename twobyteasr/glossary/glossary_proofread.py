@@ -54,6 +54,7 @@ from ..design.theme_manager import theme_key
 from ..design.themed_icons import paint_cached_icon
 from ..design.ui_theme import blend_hex as _blend_hex, theme_definition
 from ..design.ui_widgets import SwitchControl
+from ..design.widget_teardown import delete_tree_before_collection
 from ..app.lazy_pages import existing_page
 from .proofread_policy import issue_enabled, pending_issue, repetition_cleanup, whole_repetition
 from .proofread_term_list import TermList
@@ -1039,13 +1040,21 @@ class _SaveThread(QThread):
             self.done.emit(self.error)
 
 
+class _PrivateUndoStack(QUndoStack):
+    """An undo stack without a Qt parent. Its commands call back into the page that holds it, so only
+    the cycle collector frees them; a command cleared before the stack would be deleted by Python and
+    then again by the stack. The stack deletes its commands itself first (design/widget_teardown.py)."""
+
+    __del__ = delete_tree_before_collection
+
+
 class _StandalonePage:
     """The minimal Studio-page surface a text command needs, for a project
     that Studio does not have open (one undo step on a private stack, then an
     atomic save)."""
 
     def __init__(self, project):
-        self.session = SimpleNamespace(project=project, undo_stack=QUndoStack())
+        self.session = SimpleNamespace(project=project, undo_stack=_PrivateUndoStack())
         self.cue_controller = None
 
     def _changed(self, *_args, **_kwargs):
