@@ -3877,12 +3877,14 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
 
     def _batch_eligible_ids(self):
         project, _ = self._live_project()
-        from ..studio.studio_text_tools import cue_locked
-        locked = set((getattr(project, "studio_state", {}) or {}).get("locked_cue_ids", ()))
+        from ..studio.studio_text_tools import cue_locked, locked_caption_ids, locked_tracks
+        locked = locked_caption_ids(project)
+        translations_locked = "translation" in locked_tracks(project)
         cues = {c.id: c for c in getattr(project, "cues", ())}
         return {self._rows[n]["cue_id"] for n in self.list.visible if (self._unresolved(self._rows[n])
                 or self._rows[n].get('review_retained') and not self._rows[n].get('review_dismissed'))
-                and self._rows[n]['target'].cue_id in cues and not cue_locked(cues[self._rows[n]['target'].cue_id], locked)}
+                and self._rows[n]['target'].cue_id in cues and not cue_locked(cues[self._rows[n]['target'].cue_id], locked)
+                and not (translations_locked and self._rows[n]['target'].storage == 'translation')}
 
     def _batch_update(self):
         count = sum(len(self._unresolved(self._by_id[c])) for c in self._batch_selected if c in self._by_id)

@@ -55,9 +55,11 @@ def _settings(project,report,options,stage):
 def execute_unit(project,report,options,unit,token):
     from ..recognition.processing_recovery import digest
     result=copy.deepcopy(unit);stage=unit['stage'];token.raise_if_cancelled()
-    locked=set(project.studio_state.get('locked_cue_ids',()))
-    if any(c.id in locked or getattr(c,'locked',False) for c in project.cues if c.id in unit.get('cue_ids',())):
-        return {**result,'status':'blocked','retryable':False,'reason':'失败范围有锁定字幕，请解锁后重试；原文保留'}
+    from ..studio.studio_text_tools import cue_locked,locked_caption_ids,locked_tracks
+    locked=locked_caption_ids(project)
+    if (any(cue_locked(c,locked) for c in project.cues if c.id in unit.get('cue_ids',()))
+            or stage=='translation' and 'translation' in locked_tracks(project)):
+        return {**result,'status':'blocked','retryable':False,'reason':'失败范围有锁定字幕，请解锁字幕或它的轨道后重试；原文保留'}
     if not input_matches(project,unit['input']):raise ValueError('重试输入已改变')
     configured,settings,provider=_settings(project,report,options,stage)
     result.update(status='running',provider=provider.public_identity(),attempts=int(unit.get('attempts',0))+1)

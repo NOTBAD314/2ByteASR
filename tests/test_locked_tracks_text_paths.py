@@ -1,0 +1,259 @@
+"""2026-12-26 Term suggestions, proofreading's bulk actions and failed-stage retries leave locked tracks alone.
+
+They read only the captions locked one by one. Every project here has both kinds of lock.
+"""
+from __future__ import annotations
+
+import json
+import os
+from types import SimpleNamespace
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from twobyteasr.app import completion_retry, stage_retry
+from twobyteasr.glossary.glossary_proofread import GlossaryProofreadPage, _issue, _StandalonePage
+from twobyteasr.glossary.studio_glossary_service import preview_glossary_correction
+from twobyteasr.glossary.terminology import GlossarySnapshot, snapshot_from_pairs
+from twobyteasr.projects.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, save_project
+from twobyteasr.recognition.processing_recovery import capture_unit
+from twobyteasr.studio import studio_text_tools
+from twobyteasr.studio.studio_find_replace import GlossaryReviewDialog
+from twobyteasr.studio.studio_ui import SubtitleStudioPage
+from twobyteasr.studio.subtitle_text_targets import review_project, text_entries
+from twobyteasr.subtitle_rules.subtitle_translation import records_of, set_manual
+
+APP = QApplication.instance() or QApplication([])
+SPEAKERS = {"free": "S01", "locked_cue": "S01", "track_a": "S02", "track_b": "S02"}
+BOTH_LOCKS = {"locked_cue_ids": ["locked_cue"], "locked_speakers": ["S02"]}
+NO_TRACK_LOCKED = {"locked_cue_ids": ["locked_cue"], "locked_speakers": []}
+CASES = pytest.mark.parametrize("locks, editable", [(BOTH_LOCKS, {"free"}),
+                                                    (NO_TRACK_LOCKED, {"free", "track_a", "track_b"})])
+
+
+def _project(locks, text="迪莫来了", *, language="zh", translation="Dimo 来了", media="video.mp4"):
+    project = SubtitleProject(
+        media=StudioMedia(media, duration_ms=60_000),
+        speakers=[StudioSpeaker("S01", "甲"), StudioSpeaker("S02", "乙")],
+        cues=[StudioCue(key, i * 3000, i * 3000 + 1500, text, speaker_id=who, original_text=text)
+              for i, (key, who) in enumerate(SPEAKERS.items())],
+        studio_state=dict(locks), generation_metadata={"language": {"code": language}})
+    project.validate()
+    for key in SPEAKERS:
+        set_manual(project, key, translation)
+    return project
+
+
+@pytest.fixture(autouse=True)
+def one_id_set(monkeypatch):
+    """A locked track can hold thousands of ids: no path may turn them into a set for every caption."""
+    real = studio_text_tools.cue_locked
+
+    def checked(cue, locked_ids=None):
+        assert isinstance(locked_ids, frozenset)
+        return real(cue, locked_ids)
+    monkeypatch.setattr(studio_text_tools, "cue_locked", checked)
+
+
+# 应用术语库 -----------------------------------------------------------------
+
+def _preview(project, mode, snapshot=GlossarySnapshot(), **options):
+    entries = text_entries(project, mode=mode)
+    return preview_glossary_correction(review_project(project, entries), [entry.key for entry in entries],
+                                       snapshot, {}, write_diagnostic=False, **options)
+
+
+def _cues(result):
+    return {hit.cue_id for hit in result.hits}
+
+
+@CASES
+def test_local_term_preview(locks, editable):
+    result = _preview(_project(locks), "original", snapshot_from_pairs([("迪莫", "迪摩")]), use_ai=False)
+    assert _cues(result) == editable
+    assert result.receipt["checked_cues"] == len(editable)
+
+
+@CASES
+def test_ai_term_preview_sends_no_locked_caption(monkeypatch, locks, editable):
+    import twobyteasr.providers.asr_provider_snapshot as provider
+    import twobyteasr.subtitle_rules.polishing as polish
+    monkeypatch.setattr(provider, "resolve_provider_snapshot", lambda *_a, **_k: SimpleNamespace(
+        public_identity=lambda: {}, timeout_policy=SimpleNamespace(total=120)))
+    sent = []
+
+    def answer(rows, *_args, **_kwargs):
+        sent.extend(round(row.start * 1000) for row in rows)
+        return polish.PolishBatchResult({row.segment_id: "迪摩来了" for row in rows})
+    monkeypatch.setattr(polish, "call_correction_api", answer)
+    project = _project(locks)
+    assert _cues(_preview(project, "original", snapshot_from_pairs([("迪摩", "迪摩")]))) == editable
+    assert {cue.id for cue in project.cues if cue.start_ms in sent} == editable
+
+
+@pytest.fixture
+def language_ai(monkeypatch):
+    """The AI review of other languages and of translations; collects the captions it was sent."""
+    sent = []
+
+    def complete(messages, **_kwargs):
+        rows = json.loads(messages[1]["content"])["targets"]
+        sent.extend(row["cue_id"] for row in rows)
+        return json.dumps({"changes": [dict(target_id=row["target_id"], original=row["target_text"],
+            replacement=row["target_text"].replace("Dimo", "Dymo"), reason="名字") for row in rows]})
+    monkeypatch.setattr("twobyteasr.providers.ai_providers.provider_for_stage",
+                        lambda *_a, **_k: SimpleNamespace(complete=complete))
+    monkeypatch.setattr("twobyteasr.providers.subtitle_request_policy.provider_policy", lambda *_a: dict(
+        max_output_tokens=100, enable_thinking=False, thinking_protocol=""))
+    return sent
+
+
+@CASES
+@pytest.mark.parametrize("mode", ["original", "translation"])
+def test_language_review_sends_no_locked_caption_or_its_translation(language_ai, mode, locks, editable):
+    project = _project(locks, "Dimo is here", language="en")
+    # The review copy calls a translation by its own key, so its owner's lock has to be looked up.
+    assert ({entry.key for entry in text_entries(project, mode=mode)} == set(SPEAKERS)) is (mode == "original")
+    result = _preview(project, mode)
+    assert set(language_ai) == editable and _cues(result) == editable
+    assert not result.receipt["request_errors"]
+
+
+def test_a_locked_translation_lane_stops_only_the_translations_in_it(language_ai):
+    project = _project({**NO_TRACK_LOCKED, "locked_speakers": ["translation"]}, "Dimo is here", language="en")
+    assert _cues(_preview(project, "translation")) == set() and not language_ai
+    assert _cues(_preview(project, "original")) == {"free", "track_a", "track_b"}
+    # An imported translation track has a lock of its own.
+    project.generation_metadata["subtitle_imports"] = {
+        "version": 1, "tracks": {"S02": {"role": "translation", "language": "en"}}, "cues": {}}
+    assert _cues(_preview(project, "translation")) == {"track_a", "track_b"}
+
+
+def test_the_dialog_in_the_studio_offers_no_locked_caption(tmp_path, monkeypatch):
+    page = SubtitleStudioPage()
+    page.open_project(save_project(_project(BOTH_LOCKS, media=str(tmp_path / "video.mp4")), tmp_path / "studio.2byteproj"))
+    APP.processEvents()
+    dialog = GlossaryReviewDialog(page, page)
+    snapshot = snapshot_from_pairs([("迪莫", "迪摩")])
+    monkeypatch.setattr(dialog, "_read_selected_snapshot", lambda: ((), snapshot))
+    try:
+        dialog._do_preview()
+        assert {hit.cue_id for hit in dialog._preview_hits} == {"free"}
+    finally:
+        dialog.close()
+        page.close_page()
+        page.deleteLater()
+        APP.processEvents()
+
+
+# 校对页的批量操作 -------------------------------------------------------------
+
+@pytest.fixture
+def proofread(tmp_path, monkeypatch):
+    pages = []
+
+    def open_(locks):
+        project = _project(locks)
+        page = GlossaryProofreadPage(SimpleNamespace(studio_page=None))
+        pages.append(page)
+        for name in ("_run", "_persist_soon", "_schedule_local_checks"):
+            monkeypatch.setattr(page, name, lambda *_a, **_k: None)
+        page._project, page._project_path = project, str(tmp_path / "copy.2byteproj")
+        page._standalone = _StandalonePage(project)
+        page._bind_stack(page._standalone.session.undo_stack)
+        page._snapshot = GlossarySnapshot()
+        page._build_rows(project, start_checks=False)
+        page.text_targets.mode.setCurrentIndex(page.text_targets.mode.findData("both"))
+        for row in page._rows:
+            old, new = ("迪莫", "迪摩") if row["target"].layer == "original" else ("Dimo", "Dymo")
+            row["issues"] = [_issue("term", (0, len(old)), old, new, checked=False)]
+        page._apply_filter()
+        return page, project
+
+    yield open_
+    from twobyteasr.design.widget_teardown import delete_tree_before_collection
+    for page in pages:
+        page._save_timer.stop()
+        page._rematch_timer.stop()
+        page.shutdown()
+        page.close()
+        delete_tree_before_collection(page)
+
+
+def _chosen(page):
+    return {(page._by_id[key]["target"].cue_id, page._by_id[key]["target"].layer) for key in page._batch_selected}
+
+
+def _changed(project):
+    return ({cue.id for cue in project.cues if cue.text == "迪摩来了"},
+            {key for key, row in records_of(project).items() if row["text"] == "Dymo 来了"})
+
+
+@CASES
+def test_proofreading_in_bulk_changes_no_locked_caption_or_its_translation(proofread, locks, editable):
+    page, project = proofread(locks)
+    page._batch_select_all()
+    assert _chosen(page) == {(key, layer) for key in editable for layer in ("original", "translation")}
+    page._batch_selected = set(page._by_id)                 # chosen before the track was locked
+    page._batch_adopt()
+    assert _changed(project) == (editable, editable)
+
+
+def test_a_locked_translation_lane_leaves_the_originals_in_the_bulk_choice(proofread):
+    page, project = proofread({**NO_TRACK_LOCKED, "locked_speakers": ["translation"]})
+    page._batch_select_all()
+    page._batch_adopt()
+    assert _changed(project) == ({"free", "track_a", "track_b"}, set())
+
+
+# 重试未完成的阶段 -------------------------------------------------------------
+
+@CASES
+def test_retry_proposals_leave_a_note_instead_of_a_change_for_locked_captions(locks, editable):
+    project = _project(locks)
+    for number, cue in enumerate(project.cues):
+        cue.evidence_refs = [f"segment:{number}"]
+        project.asr_evidence[f"segment:{number}"] = dict(text=cue.text, start_ms=cue.start_ms, end_ms=cue.end_ms)
+    hits, pending = completion_retry._project_proposals(project, dict.fromkeys(range(len(SPEAKERS)), "迪摩来了"), "polish")
+    assert {hit.cue_id for hit in hits} == editable
+    assert {list(SPEAKERS)[row["processing_id"]] for row in pending} == set(SPEAKERS) - editable
+
+
+class _WentOn(Exception):
+    pass
+
+
+@pytest.fixture
+def retry(monkeypatch):
+    def went_on(*_args):
+        raise _WentOn
+    monkeypatch.setattr(stage_retry, "_settings", went_on)  # the first step after the lock check
+
+    def run(project, stage, *cue_ids):
+        unit = dict(stage=stage, cue_ids=list(cue_ids), capture_by_id=True)
+        unit["input"] = capture_unit(project, unit)
+        try:
+            return stage_retry.execute_unit(project, {}, None, unit, SimpleNamespace(raise_if_cancelled=lambda: None))
+        except _WentOn:
+            return "went on"
+    return run
+
+
+@pytest.mark.parametrize("stage", ["polish", "grouping", "translation"])
+@CASES
+def test_a_stage_is_not_retried_over_a_locked_caption(retry, stage, locks, editable):
+    project = _project(locks)
+    for cue_ids in (*((key,) for key in SPEAKERS), ("free", "track_a")):
+        result = retry(project, stage, *cue_ids)
+        if set(cue_ids) <= editable:
+            assert result == "went on"
+        else:
+            assert (result["status"], result["retryable"]) == ("blocked", False) and "解锁" in result["reason"]
+
+
+def test_a_locked_translation_lane_stops_only_the_translation_retry(retry):
+    project = _project({**NO_TRACK_LOCKED, "locked_speakers": ["translation"]})
+    assert retry(project, "translation", "free")["status"] == "blocked"
+    assert retry(project, "polish", "free") == retry(project, "grouping", "free") == "went on"
