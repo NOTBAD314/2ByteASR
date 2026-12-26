@@ -75,7 +75,7 @@ def test_a_series_that_was_deleted_is_said_plainly(tmp_path):
     assert store.graduated_candidates("gone") == [] and store.set_rule_graduated("gone", "rule", True) is False
 
 
-def test_a_hidden_waveform_takes_no_clicks_even_with_the_spectrum_shown():
+def test_a_hidden_waveform_takes_no_clicks_even_with_the_spectrum_shown(app):  # noqa: F811
     """只看頻譜、把波形收起來時，那一條還在畫面上，但「精確打軸」不能把點它當成改時間。"""
     from tests.test_waveform_clicks_set_the_right_times import Desk
     desk = Desk()
