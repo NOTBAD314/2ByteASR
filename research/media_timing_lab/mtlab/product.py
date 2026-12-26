@@ -36,7 +36,7 @@ def job_for(scene, sources, folder, encoder, audio, want) -> dict:
         media[name] = dict(path=str(Path(source.path).resolve()), duration_ms=floor(end * 1000), streams=len(source.audio),
                            fps=float(Fraction(scene.recipes[name].video.rate)))
     whole = lambda *times: [int(t * 1000) for t in times]
-    return dict(id=scene.id, folder=str(Path(folder) / scene.id), media=media, size=SIZE, font_size=22, margin_v=6,
+    return dict(id=scene.id, folder=str(Path(folder) / scene.id), media=media, size=SIZE, font_size=70, margin_v=40,
                 fps=float(scene.plan.fps), encoder=encoder, audio=audio, want=want,
                 codec=next(k for k, words in dict(h264=('264', 'h264'), hevc=('265', 'hevc'), av1=('av1',)).items()
                            if any(w in encoder for w in words)),
@@ -56,7 +56,7 @@ def _judge(row, media):
     out['project_reads_back'] = [(c.tl_in, c.tl_out, c.src_in, c.src_out, c.rate) for c in saved.clips] == \
         [(c.tl_in, c.tl_out, c.src_in, c.src_out, c.rate) for c in sorted(plan.clips, key=lambda c: (c.layer, c.tl_in))]
     if row.get('export'):
-        report = analyse(plan, sources, row['export'])
+        report = analyse(plan, sources, row['export'], captions=bool(plan.cues))
         out |= dict(verdict=report.verdict, symptoms=dict(Counter(f.symptom for f in report.findings)),
                     causes=dict(Counter(f.cause for f in report.findings)), stats=report.stats, notes=report.notes,
                     findings=[f.line() for f in report.findings[:12]])

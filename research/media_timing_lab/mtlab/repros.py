@@ -222,7 +222,7 @@ def ts_picture_only_moves_zero(folder):
 
 
 @case('放慢的聲音在每段結尾變成靜音',
-      'atempo 的輸出比輸入落後一個拉伸視窗。來源只讀到出點、後面補靜音時，每段最後 15～25 ms 放出來的是補上去的靜音。',
+      'atempo 的輸出比輸入落後一個拉伸視窗。來源只讀到出點、後面補靜音時，每段最後約 15～21 ms 放出來的是補上去的靜音。',
       '多讀 0.1 秒「出點之後的真實聲音」再拉伸，最後才裁到正確長度。')
 def atempo_ends_in_silence(folder):
     path = build(plain('30'), folder)
@@ -253,6 +253,28 @@ def overlay_enable_counts_wrong_input(folder):
     keys = [int(k) for k in pictures.keys]
     upper = keys.count(keys[12]) if keys[12] != keys[0] else 0
     return dict(expected='10 格上層畫面', observed=f'{upper} 格上層畫面', reproduced=upper < 10)
+
+
+@case('燒錄字幕晚一格：專案時間四捨五入，字幕濾鏡卻把影格時間向下取整',
+      'FFmpeg 的 ass 濾鏡把影格時間換成整數毫秒時直接捨去小數。30 fps 第 14 格是 466.667 ms，專案存成 467 ms，濾鏡卻拿 466 ms '
+      '去查字幕，要到第 15 格才出現；只有一格長的字幕可能整句消失。',
+      '燒字幕前把影格時間加 0.5 ms，濾鏡的捨去就等於四捨五入，之後再換回原本的時間。')
+def burnt_caption_one_frame_late(folder):
+    event = 'Dialogue: 0,0:00:00.46,0:00:00.90,Default,,0,0,0,,{\\fade(255,0,255,7,7,307,307)\\an7\\pos(0,0)\\p1}m 0 0 l 90 0 90 90 0 90\n'
+    (folder / 'burn.ass').write_text('[Script Info]\nScriptType: v4.00+\nPlayResX: 160\nPlayResY: 90\n\n[V4+ Styles]\n'
+        'Format: Name, Fontname, Fontsize, PrimaryColour, BorderStyle, Outline, Shadow, Alignment, Encoding\n'
+        'Style: Default,Arial,20,&H00FFFFFF,1,0,0,7,1\n\n[Events]\n'
+        'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n' + event, 'utf8')
+
+    def visible(shift):
+        data = subprocess.run([tool('ffmpeg'), '-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'color=black:s=160x90:r=30:d=1.2', '-vf',
+                               f'settb=AVTB,setpts=round((N/30+{shift})*1000000),ass=burn.ass,format=gray', '-fps_mode', 'passthrough',
+                               '-f', 'rawvideo', 'pipe:1'], capture_output=True, cwd=folder, **HIDDEN).stdout
+        lit = np.flatnonzero(np.frombuffer(data, np.uint8).reshape(-1, 90 * 160).mean(1) > 60)
+        return [int(lit[0]), int(lit[-1])] if len(lit) else []
+
+    now, right = visible(0), visible(.0005)
+    return dict(expected=[14, 22], observed=now, with_half_ms=right, reproduced=now != [14, 22] and right == [14, 22])
 
 
 def run(folder, only: str = '') -> list:

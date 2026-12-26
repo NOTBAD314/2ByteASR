@@ -123,3 +123,11 @@ def test_mpv_plays_a_guarded_edl(two, media):
     cut = stored(sequence([('A', F(10, 30), F(20, 30)), ('A', F(40, 30), F(50, 30))], 30))
     path = mpv.record(cut, two, media / 'edl.mkv', guard=F(1, 500))
     assert [int(f) for f in mpv.on_lattice(cut, path).pictures.frames] == [*range(10, 20), *range(40, 50)]
+
+
+def test_captions_that_cannot_be_seen_are_never_called_right(two, plan, media):
+    path = reference(replace(plan, cues=()), two, media / 'no-captions.mp4')
+    unasked = analyse(plan, two, path)                       # nobody said whether captions were burnt in
+    assert unasked.verdict == 'review' and unasked.inconclusive, unasked.text()
+    asked = analyse(plan, two, path, captions=True)
+    assert asked.verdict == 'fail' and 'CUE_MISSING' in asked.symptoms(), asked.text()

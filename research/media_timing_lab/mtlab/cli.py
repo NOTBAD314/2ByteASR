@@ -13,6 +13,7 @@ import tempfile
 import time
 
 from . import __version__, ff
+from .jsontext import dump
 from .timebase import as_fraction
 from .timeline import RULES, SNAP
 
@@ -38,7 +39,7 @@ def _public(value):
 
 
 def _save(data, path):
-    text = json.dumps(_public(data), ensure_ascii=False, indent=1, default=str) + '\n'
+    text = dump(_public(data))
     if path:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text(text, 'utf8')

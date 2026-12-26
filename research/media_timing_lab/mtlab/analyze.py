@@ -43,6 +43,7 @@ def analyse(plan: Plan, sources, export, *, rule: str = SNAP, rect=None, toleran
             _captions(report, plan, media, rule)
         elif plan.cues and captions is None and not subtitle_files:
             report.notes.append('畫面上沒有偵測到燒錄字幕，未檢查字幕時間')
+            report.inconclusive = True
     elif plan.clips:
         report.notes.append('匯出檔沒有影片')
     if media.stream('audio') and any(sources[c.source].audio for c in plan.sound_clips):

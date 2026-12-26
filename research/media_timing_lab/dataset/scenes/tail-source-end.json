@@ -12,87 +12,12 @@
   "start": "0",
   "duration": "8/5",
   "quantum": "1/1000",
-  "clips": [
-   {
-    "source": "A",
-    "timeline": [
-     "0",
-     "3/5"
-    ],
-    "media": [
-     "1/2",
-     "11/10"
-    ],
-    "rate": "1"
-   },
-   {
-    "source": "A",
-    "timeline": [
-     "3/5",
-     "8/5"
-    ],
-    "media": [
-     "3",
-     "4"
-    ],
-    "rate": "1"
-   }
-  ],
+  "clips": [{"source": "A", "timeline": ["0", "3/5"], "media": ["1/2", "11/10"], "rate": "1"}, {"source": "A", "timeline": ["3/5", "8/5"], "media": ["3", "4"], "rate": "1"}],
   "sound": null,
   "cues": []
  },
  "sources": {
-  "A": {
-   "recipe": {
-    "id": "src-30",
-    "key": 34,
-    "container": "mp4",
-    "video": {
-     "rate": "30",
-     "vfr": "",
-     "seed": 1,
-     "seconds": "4",
-     "start": "0",
-     "codec": "libx264",
-     "gop": 250,
-     "b_frames": 3,
-     "pyramid": true,
-     "open_gop": false,
-     "colour": ""
-    },
-    "audio": [
-     {
-      "codec": "aac",
-      "rate": 48000,
-      "seconds": "4",
-      "start": "0",
-      "channels": 1,
-      "kbps": 160
-     }
-    ]
-   },
-   "video": {
-    "time_base": "1/15360",
-    "first": 0,
-    "origin": "0",
-    "runs": [
-     [
-      512,
-      120
-     ]
-    ]
-   },
-   "audio": [
-    {
-     "rate": 48000,
-     "samples": 192000,
-     "start": "0",
-     "priming": 0,
-     "padding": 0,
-     "tick": "1/48000"
-    }
-   ]
-  }
+  "A": {"recipe": {"id": "src-30", "key": 34, "container": "mp4", "video": {"rate": "30", "vfr": "", "seed": 1, "seconds": "4", "start": "0", "codec": "libx264", "gop": 250, "b_frames": 3, "pyramid": true, "open_gop": false, "colour": ""}, "audio": [{"codec": "aac", "rate": 48000, "seconds": "4", "start": "0", "channels": 1, "kbps": 160}]}, "video": {"time_base": "1/15360", "first": 0, "origin": "0", "runs": [[512, 120]]}, "audio": [{"rate": 48000, "samples": 192000, "start": "0", "priming": 0, "padding": 0, "tick": "1/48000"}]}
  },
  "answers": {
   "rule": "snap",
@@ -100,91 +25,14 @@
   "black_frames": "",
   "total_samples": 76800,
   "sample_rate": 48000,
-  "clips": [
-   {
-    "clip": 0,
-    "source": "A",
-    "project_ms": [
-     0,
-     600
-    ],
-    "source_ms": [
-     500,
-     1100
-    ],
-    "rate": "1",
-    "output_frames": [
-     0,
-     17
-    ],
-    "first_visible": 15,
-    "last_visible": 32,
-    "source_frames": "15-32"
-   },
-   {
-    "clip": 1,
-    "source": "A",
-    "project_ms": [
-     600,
-     1600
-    ],
-    "source_ms": [
-     3000,
-     4000
-    ],
-    "rate": "1",
-    "output_frames": [
-     18,
-     47
-    ],
-    "first_visible": 90,
-    "last_visible": 119,
-    "source_frames": "90-119"
-   }
-  ],
-  "sound": [
-   {
-    "output_samples": [
-     0,
-     28800
-    ],
-    "source": "A",
-    "stream": 0,
-    "sample_rate": 48000,
-    "first_source_sample": "24000",
-    "last_source_sample": "52800"
-   },
-   {
-    "output_samples": [
-     28800,
-     76800
-    ],
-    "source": "A",
-    "stream": 0,
-    "sample_rate": 48000,
-    "first_source_sample": "144000",
-    "last_source_sample": "192000"
-   }
-  ],
-  "audio_seams": [
-   0,
-   28800,
-   76800
-  ],
+  "clips": [{"clip": 0, "source": "A", "project_ms": [0, 600], "source_ms": [500, 1100], "rate": "1", "output_frames": [0, 17], "first_visible": 15, "last_visible": 32, "source_frames": "15-32"}, {"clip": 1, "source": "A", "project_ms": [600, 1600], "source_ms": [3000, 4000], "rate": "1", "output_frames": [18, 47], "first_visible": 90, "last_visible": 119, "source_frames": "90-119"}],
+  "sound": [{"output_samples": [0, 28800], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "24000", "last_source_sample": "52800"}, {"output_samples": [28800, 76800], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "144000", "last_source_sample": "192000"}],
+  "audio_seams": [0, 28800, 76800],
   "captions": []
  },
  "other_rules": {
-  "start": {
-   "total_frames": 48,
-   "frames_unlike_the_answer": 0
-  },
-  "center": {
-   "total_frames": 48,
-   "frames_unlike_the_answer": 0
-  },
-  "trim": {
-   "total_frames": 48,
-   "frames_unlike_the_answer": 0
-  }
+  "start": {"total_frames": 48, "frames_unlike_the_answer": 0},
+  "center": {"total_frames": 48, "frames_unlike_the_answer": 0},
+  "trim": {"total_frames": 48, "frames_unlike_the_answer": 0}
  }
 }

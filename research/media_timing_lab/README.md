@@ -49,8 +49,8 @@ python -m mtlab explain --scene aligned-30 --frame 6
 | `sweep` | 只計算不編碼：兩套實作互相核對、切點、換算、漂移 | 1 分 |
 | `selfcheck` | 故意弄壞檔案，確認抓得到也不誤報 | 25 秒 |
 | `matrix` | 實際編解碼組合 | 1 分 |
-| `cuts` | 四種剪法實際匯出標準場景 | 1.5 分；含一千兩百刀約 5 分 |
-| `preview` | 用真正的 mpv 播放與跳轉 EDL | 3 分 |
+| `cuts` | 四種剪法實際匯出標準場景 | 3 分；加 `--quick` 略過一千兩百刀，1.5 分 |
+| `preview` | 用真正的 mpv 播放與跳轉 EDL | 1 分 |
 | `product` | 用真正的產品匯出並播放它的 EDL | 1 分 |
 | `dataset verify` | 重建素材，核對存檔的答案 | 30 秒 |
 | `repro` | 最小重現案例 | 20 秒 |

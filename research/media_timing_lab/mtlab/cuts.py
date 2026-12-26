@@ -53,7 +53,7 @@ def _one(job, folder, encoder=None):
         plan = replace(plan, cues=())
     ENGINES[engine](plan, sources, path, output)
     rendered = time.time()
-    report = analyse(plan, sources, path)
+    report = analyse(plan, sources, path, captions=engine == 'reference')     # the other ways of cutting burn none
     size = path.stat().st_size
     path.unlink()
     return dict(scene=name, group=scene.group, engine=engine, output=form, clips=len(plan.clips), verdict=report.verdict,

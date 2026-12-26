@@ -12,6 +12,7 @@ import json
 
 from . import ff, pool, probe
 from .engines import prepare
+from .jsontext import dump
 from .scenes import Scene, all_scenes, answers
 from .synth import Recipe, build
 from .timeline import RULES, Source, dump_audio, dump_plan, dump_track, load_audio, load_plan, load_track
@@ -50,7 +51,7 @@ def _write(name, media, home):
     scene = {s.id: s for s in all_scenes()}[name]
     data = _document(scene, media)
     path = Path(home) / 'scenes' / f'{name}.json'
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=None if scene.heavy else 1, sort_keys=False) + '\n', 'utf8')
+    path.write_text(dump(data), 'utf8')
     return dict(id=name, group=scene.group, title=scene.title, question=scene.question, clips=len(scene.plan.clips),
                 fps=str(scene.plan.fps), frames=data['answers']['total_frames'], sources=[r.id for r in scene.recipes.values()])
 
@@ -74,7 +75,7 @@ def write(media, home=HOME) -> list:
     if bad:
         raise RuntimeError(str(bad[0]))
     index = dict(schema='mtlab.dataset/1', made_with=ff.version(), scenes=rows)
-    (home / 'index.json').write_text(json.dumps(index, ensure_ascii=False, indent=1) + '\n', 'utf8')
+    (home / 'index.json').write_text(dump(index), 'utf8')
     return rows
 
 
