@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS tests(test TEXT, round TEXT, file TEXT, outcome TEXT,
     message TEXT, PRIMARY KEY(test, round));
 CREATE TABLE IF NOT EXISTS lines(path TEXT, file TEXT, data BLOB, PRIMARY KEY(path, file));
 CREATE TABLE IF NOT EXISTS arcs(path TEXT, file TEXT, data BLOB, PRIMARY KEY(path, file));
+CREATE TABLE IF NOT EXISTS network(file TEXT, round TEXT, host TEXT, times INTEGER, PRIMARY KEY(file, round, host));
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 """
 
@@ -36,6 +37,9 @@ class ImpactMap:
     def record(self, round_name, event, mode):
         file, session = event["file"], event.get("session")
         self.db.execute("DELETE FROM tests WHERE file=? AND round=?", (file, round_name))
+        self.db.execute("DELETE FROM network WHERE file=? AND round=?", (file, round_name))
+        self.db.executemany("INSERT INTO network VALUES(?,?,?,?)",
+                            [(file, round_name, host, times) for host, times in (event.get("network") or {}).items()])
         detail = "" if session is None else json.dumps(session["collect_errors"], ensure_ascii=False)
         self.db.execute("INSERT OR REPLACE INTO runs VALUES(?,?,?,?,?,?,?)",
                         (file, round_name, session["exit"] if session else None, event.get("status"),
@@ -78,7 +82,7 @@ class ImpactMap:
     def forget(self, files, round_name=None):
         """刪掉這些測試檔的紀錄，下一次 baseline 會重跑它們。不給輪次就每一輪都刪。"""
         for file in files:
-            for table in ("runs", "tests"):
+            for table in ("runs", "tests", "network"):
                 self.db.execute(f"DELETE FROM {table} WHERE file=?" + (" AND round=?" if round_name else ""),
                                 (file, round_name) if round_name else (file,))
             if not self.db.execute("SELECT 1 FROM runs WHERE file=?", (file,)).fetchone():

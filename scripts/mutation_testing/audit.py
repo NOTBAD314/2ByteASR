@@ -370,6 +370,9 @@ def write(repo, names, files, impact, folder: Path):
         coverage, relation = coverage_rows(repo, impact, products)
         groups = targets.assign(products)
         result["coverage"] = coverage
+        result["reaches_the_network"] = {}
+        for file, host in impact.db.execute("SELECT DISTINCT file, host FROM network ORDER BY file, host"):
+            result["reaches_the_network"].setdefault(file, []).append(host)
         result["untested_files"] = sorted(path for path in products if path in coverage and coverage[path]["statements"]
                                           and not coverage[path]["covered_by_a_test"])
         (folder / "relation.json").write_text(json.dumps(relation, indent=1), "utf-8")
@@ -378,5 +381,6 @@ def write(repo, names, files, impact, folder: Path):
     lines = [f"tests: {len(static)} functions in {len(files)} files"]
     lines += [f"  {verdicts[key]:6} {text}" for key, text in MEANING.items()]
     lines += [f"  {len(shadowed):6} 被同名函式蓋掉、從未執行", f"  {len(fakes):6} 假物件遠多於檢查",
-              f"  {len(copies):6} 處照抄產品運算式", f"  {len(result['reads_product_source']):6} 直接讀產品原始碼文字來判斷", str(folder)]
+              f"  {len(copies):6} 處照抄產品運算式",
+              f"  {len(result.get('reaches_the_network', {})):6} 個測試檔想連外部網路（已擋下）", f"  {len(result['reads_product_source']):6} 直接讀產品原始碼文字來判斷", str(folder)]
     return "\n".join(lines)

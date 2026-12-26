@@ -85,6 +85,8 @@ python -m scripts.mutation_testing report
 python -m scripts.mutation_testing baseline --round r1 --again
 ```
 
+測試想連外部網路時一律拒絕（本機位址照常），想連哪些主機記在基準裡，`inventory` 會列出來。
+
 產品或測試改過之後不必重建基準。再跑一次相同的 `baseline` 指令，它只重量「執行過那些產品檔的測試檔」與「改過的測試檔」。
 
 ### Rust 合成內核

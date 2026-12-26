@@ -282,6 +282,30 @@ def test_failed_skipped_and_crashed_files_are_measured_again(tmp_path):
     assert impact.not_passing("r1") == ["tests/test_b.py", "tests/test_c.py", "tests/test_d.py"]
 
 
+def test_outside_connections_are_refused_and_named(monkeypatch):
+    import http.server
+    import threading
+    import urllib.error
+    import urllib.request
+    from scripts.mutation_testing.offline import OfflineProxy
+    proxy = OfflineProxy()
+    own = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)
+    threading.Thread(target=own.serve_forever, daemon=True).start()
+    try:
+        for name, value in proxy.environment().items():
+            monkeypatch.setenv(name, value)
+        for address in ("https://example.invalid/a?secret=1", "http://example.invalid/b", "https://other.invalid/"):
+            with pytest.raises((urllib.error.URLError, OSError)):
+                urllib.request.urlopen(address, timeout=5)
+        assert urllib.request.urlopen("http://127.0.0.1:%d/" % own.server_address[1], timeout=5).status == 200
+        assert proxy.take() == {"example.invalid": 2, "other.invalid": 1}
+        assert proxy.take() == {}
+    finally:
+        own.shutdown()
+        own.server_close()
+        proxy.close()
+
+
 def test_a_folder_without_the_marker_is_left_alone(tmp_path, monkeypatch):
     monkeypatch.setattr(sandbox, "WORK", tmp_path)
     precious = tmp_path / "sandboxes" / "copy0" / "mine.txt"

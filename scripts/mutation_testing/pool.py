@@ -9,6 +9,8 @@ import sys
 import threading
 from pathlib import Path
 
+from .offline import OfflineProxy
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -16,6 +18,7 @@ class Worker:
     def __init__(self, sandbox: Path, index: int, python: str, spawn: bool):
         self.sandbox, self.index, self.python, self.spawn = sandbox, index, python, spawn
         self.process = None
+        self.offline = None
 
     def start(self):
         env = dict(os.environ)
@@ -26,6 +29,8 @@ class Worker:
         env.update(TWOBYTEASR_MUTATION_REPO=str(self.sandbox), PYTHONHASHSEED="0", PYTHONUTF8="1",
                    PYTHONIOENCODING="utf-8", QT_QPA_PLATFORM="offscreen", PYTHONPATH=str(HERE / "site"),
                    DASHSCOPE_API_KEY="sk-local-test-dummy", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
+        self.offline = self.offline or OfflineProxy()
+        env.update(self.offline.environment())
         log = self.sandbox / "tmp" / f"worker{self.index}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         command = [self.python, str(HERE / "worker.py"), "--log", str(log)]
@@ -41,6 +46,7 @@ class Worker:
         """跑一個工作；回傳 False 表示工作者中途死亡。"""
         if self.process is None or self.process.poll() is not None:
             self.start()
+        self.offline.take()
         job = dict(job, root=str(self.sandbox / "tmp" / "mut" / f"w{self.index}" / str(job["job"])))
         try:
             self.process.stdin.write((json.dumps(job) + "\n").encode("utf-8"))
@@ -54,6 +60,8 @@ class Worker:
                 event = json.loads(line)
                 if event["event"] == "done":
                     return True
+                if event["event"] == "baseline":
+                    event["network"] = self.offline.take()
                 on_event(event)
         except (BrokenPipeError, OSError):
             self.process = None
@@ -66,6 +74,9 @@ class Worker:
                 self.process.wait(15)
             except (OSError, subprocess.TimeoutExpired):
                 self.process.kill()
+        if self.offline:
+            self.offline.close()
+            self.offline = None
 
 
 class Pool:
