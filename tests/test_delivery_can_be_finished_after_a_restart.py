@@ -82,11 +82,44 @@ def test_everything_comes_back_for_every_line(journal, monkeypatch):
     assert reopened.translation_ready["metadata"] == {"records": {"1": "一"}}
 
 
+# 交付前已經得到、重開後要一樣的東西：使用者在報告、待確認清單與工程裡看得到。
+KNOWN = dict(
+    requested_language="auto", language_mode="automatic", language_evidence={"ja": .9}, language_decision={"code": "ja"},
+    review_items=[{"category": "漏字", "text": "要聽一下"}], speech_coverage={"missed": [[1, 2]]}, speaker_recovery={"S01": "S02"},
+    transcript_acceptance={"accepted": 3}, terminology_status={"checked": True}, asr_manifest_key="manifest",
+    asr_provisional_cues=[{"id": "1"}], grouping_pending=[{"batch": 2}], polishing_summary={"success_cues": 3})
+
+
+def test_what_the_task_found_out_comes_back(journal, monkeypatch):
+    save(journal, **copy.deepcopy(KNOWN))
+    monkeypatch.setattr(pipeline_runtime, "complete_media_run", lambda **_arguments: None)
+    reopened = context(journal, requested_language=KNOWN["requested_language"])
+    try:
+        delivery_checkpoint.resume(reopened, core, delivery_checkpoint.load(reopened))
+    finally:
+        core.task_reporting._active_report = None
+    assert {name: getattr(reopened, name) for name in KNOWN} == KNOWN
+    assert list(core.RUN_REVIEW_ITEMS) == KNOWN["review_items"], "之後的交付步驟看的是同一份清單"
+
+
+@pytest.mark.parametrize("place", [
+    "providers.asr_provider_snapshot.GROUP_CACHE_VERSION", "providers.asr_provider_snapshot.GROUP_PROMPT_VERSION",
+    "providers.asr_provider_snapshot.POLISH_PROMPT_VERSION", "subtitle_rules.segmentation_profiles.VERSION",
+    "subtitle_rules.number_fidelity.RULE_VERSION", "glossary.source_review_policy.VERSION",
+    "recognition.transcript_fidelity.RULE_VERSION"])
+def test_an_update_that_changes_the_rules_does_the_work_again(journal, monkeypatch, place):
+    save(journal)
+    assert delivery_checkpoint.load(context(journal)) is not None
+    monkeypatch.setattr("twobyteasr." + place, "a newer version")
+    assert delivery_checkpoint.load(context(journal)) is None
+
+
 @pytest.mark.parametrize("changes", [
+    dict(subtitle_output="bilingual"), dict(translation_script="en"), dict(chinese_script="zh-Hant"),
     dict(media_identity={"fingerprint": "file-2"}), dict(requested_language="en"), dict(media_index=2),
     dict(asr_settings_snapshot={**SETTINGS, "models": {"group_model": "another"}}),
     dict(asr_settings_snapshot={**SETTINGS, "switches": {"enable_ai_polish": False}}), dict(resume=False)],
-    ids=["other file", "other language", "other media of the task", "other model", "no AI review", "started anew"])
+    ids=["with translation", "other target", "other script", "other file", "other language", "other media of the task", "other model", "no AI review", "started anew"])
 def test_a_changed_task_does_not_get_the_old_result(journal, changes):
     save(journal)
     assert delivery_checkpoint.load(context(journal)) is not None
