@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 
 SENTENCE_TIMING = "downloaded_sentence_or_segment_start"
+CUT_REVIEW = "download_clip_cut_needs_text_review"
 
 
 def single_word(text, start_ms, end_ms, evidence_ref):
@@ -120,18 +121,123 @@ def inherit_start_anchors(project, removed, inserted, after):
         offset += len(cue.text)
 
 
+def _linked_clips(project, link):
+    """(track, clip) for each clip that is, or was cut from, the one the caption came with.
+
+    A generated edit can play one passage twice; ``instance_id`` then says which one the caption is on."""
+    from .studio_edit_sequence import sequence_of
+    lineage = sequence_of(project).segment_lineage
+    clips = [(track, clip) for track in project.video_tracks for clip in track.clips if clip.asset_id == link["asset_id"]]
+
+    def family(name):
+        return [pair for pair in clips if name and (pair[1].id == name or name in lineage.get(pair[1].id, []))]
+    return family(link.get("instance_id")) or family(link["clip_id"])
+
+
+def _shown_at(clip, source_ms):
+    """Project time of a source moment inside the clip. In a slowed clip the source's last
+    millisecond can round to just past the clip's end; it is still the end."""
+    from .clip_time_mapper import source_to_project
+    mapped = source_to_project(clip, source_ms)
+    return clip.timeline_out_ms if mapped is None else mapped
+
+
+def part_basis(project, cue):
+    """What the parts of a caption take over when a cut divides it between words:
+    (link, or None when it no longer follows its clip; known word starts).
+    None in a project without downloads. Read it before the parts' receipts are written."""
+    if not project.studio_state.get("link_imports"):
+        return None
+    link = project.studio_state["caption_timeline"]["instances"].get(cue.id, {}).get("link_follow")
+    if link and link["timeline_interval"] not in (None, [cue.start_ms, cue.end_ms]):
+        link = None  # timed by hand
+    return link, cue_start_anchors(project, cue)
+
+
+def source_span(project, basis, start_ms, end_ms):
+    """The source interval heard at [start_ms, end_ms), read from the clips before they
+    are cut and rounded as the razor rounds. None when the clip is not there."""
+    from .studio_clip_edit import split_source
+    if not basis or not basis[0]:
+        return None
+    lo, hi = basis[0]["source_interval"]
+    clips = _linked_clips(project, basis[0])
+
+    def source(time_ms, end):
+        found = [split_source(project, track, clip, time_ms) for track, clip in clips
+                 if (clip.timeline_in_ms < time_ms <= clip.timeline_out_ms if end
+                     else clip.timeline_in_ms <= time_ms < clip.timeline_out_ms)]
+        inside = [min(max(value, lo), hi) for value in found]
+        return min(zip(found, inside), key=lambda pair: abs(pair[0]-pair[1]))[1] if found else None
+    a, b = source(start_ms, False), source(end_ms, True)
+    return [a, b] if a is not None and b is not None and a < b else None
+
+
+def follow_again(project, was, receipt):
+    """A caption put back as it was before a generated edit follows its clip again.
+    ``was``: its stored row, with the time it had then."""
+    link = receipt.get("link_follow")
+    if (project.studio_state.get("link_imports") and link
+            and link["timeline_interval"] == [was["start_ms"], was["end_ms"]]):
+        link["timeline_interval"] = None
+
+
+def bind_part(project, basis, part, lo, offset, source, cut_word, *, on="", cut_from=()):
+    """One part of a divided caption follows its own words only.
+
+    ``part`` holds the caption's text from character ``lo`` on, moved by ``offset``;
+    ``source`` is its own source interval. ``cut_word``: the cut went through a word, so
+    the text needs a look. ``on``: the clip a generated edit put the part on, cut from the
+    clips named in ``cut_from``. ``timeline_interval`` None tells the remap that ends this edit
+    that the receipt already describes the part and only its place has to be read off the clips."""
+    if basis is None:
+        return
+    link, anchors = basis
+    receipt = project.studio_state["caption_timeline"]["instances"][part.id]
+    receipt.pop("link_follow", None)
+    if link and on:
+        link = dict(link, instance_id=on) if link["clip_id"] in cut_from else None
+    if link and source:
+        receipt["link_follow"] = dict(link, source_interval=list(source), timeline_interval=None)
+        if cut_word:
+            receipt["link_follow"]["cut_word"] = True
+    rows = []
+    for anchor in anchors:
+        at = anchor["char_start"]-lo
+        text = anchor["text"][:max(0, len(part.text)-at)]
+        start = anchor["start_ms"]+offset
+        if (at < 0 or not text or anchor["text"][len(text):].strip()
+                or not part.start_ms <= start < part.end_ms):
+            continue
+        row = dict(anchor, text=text, char_start=at, char_end=at+len(text), start_ms=start)
+        if source and "source_start_ms" in row:
+            row["source_start_ms"] = min(max(row["source_start_ms"], source[0]), source[1]-1)
+        if "end_ms" in row:
+            row["end_ms"] += offset
+            if row["end_ms"] > part.end_ms:
+                row.pop("end_ms")
+                row["precision"] = "segment_start"
+            elif source and "source_end_ms" in row:
+                row["source_end_ms"] = min(row["source_end_ms"], source[1])
+        rows.append(row)
+    receipt.update(segment_anchors=rows, anchor_base_text=part.text,
+                   anchor_base_interval=[part.start_ms, part.end_ms])
+
+
 def _follow_words(receipt, old, original, cue, complete):
     """Downloaded word onsets move with their caption; a cut or retimed
-    caption falls back to sentence timing instead of keeping stale words."""
+    caption falls back to sentence timing instead of keeping stale words.
+    A length that differs by 1 ms is the rounding of a clip whose speed was changed."""
     from ..recognition.cue_word_alignment import DOWNLOADED_WORD_ONSETS
     if old.get("word_alignment") != DOWNLOADED_WORD_ONSETS or not old.get("words"):
         return
-    if complete and cue.end_ms - cue.start_ms == original.end_ms - original.start_ms:
+    words, alignment = [], SENTENCE_TIMING
+    if complete and abs((cue.end_ms - cue.start_ms) - (original.end_ms - original.start_ms)) <= 1:
         delta = cue.start_ms - original.start_ms
-        words = [dict(w, start_ms=w["start_ms"]+delta, end_ms=w["end_ms"]+delta) for w in old["words"]]
-        alignment = DOWNLOADED_WORD_ONSETS
-    else:
-        words, alignment = [], SENTENCE_TIMING
+        moved = [dict(w, start_ms=w["start_ms"]+delta, end_ms=min(w["end_ms"]+delta, cue.end_ms))
+                 for w in old["words"]]
+        if all(w["start_ms"] < w["end_ms"] for w in moved):
+            words, alignment = moved, DOWNLOADED_WORD_ONSETS
     receipt.update(words=words, word_alignment=alignment, word_base_words=copy.deepcopy(words),
                    word_base_interval=[cue.start_ms, cue.end_ms], word_base_alignment=alignment,
                    word_clock_offset_ms=0)
@@ -142,33 +248,35 @@ def remap_download_captions(before, after):
 
     A manual timing edit detaches the follow behavior. Razor-only adjacent
     instances remain one sentence; discontinuous/trimmed sentences get review
-    rather than fabricated text or duplicated words.
+    rather than fabricated text or duplicated words. A caption this edit divided
+    between words arrives with its own words and source interval (``bind_part``).
     """
-    from .clip_time_mapper import source_to_project
-    from .studio_edit_sequence import sequence_of
     old_cues = {cue.id: cue for cue in before.cues}
     old_receipts = before.studio_state.get("caption_timeline", {}).get("instances", {})
     receipts = after.studio_state.get("caption_timeline", {}).get("instances", {})
-    clips = [c for t in after.video_tracks for c in t.clips]
-    lineage = sequence_of(after).segment_lineage
-    review = []
+    review, families = [], {}
     for cue in after.cues:
-        original = old_cues.get(cue.id)
         receipt = receipts.get(cue.id, {})
-        link = old_receipts.get(cue.id, {}).get("link_follow")
-        if not link or original is None:
-            continue
-        if list(link["timeline_interval"]) != [original.start_ms, original.end_ms]:
-            receipt.pop("link_follow", None)
-            continue
+        link = receipt.get("link_follow")
+        if link and link["timeline_interval"] is None:
+            old, original, anchors = dict(receipt), copy.copy(cue), cue_start_anchors(after, cue)
+        else:
+            old, original = old_receipts.get(cue.id, {}), old_cues.get(cue.id)
+            if not link or original is None:
+                continue
+            if list(link["timeline_interval"]) != [original.start_ms, original.end_ms]:
+                receipt.pop("link_follow", None)
+                continue
+            anchors = cue_start_anchors(before, original)
         source_lo, source_hi = link["source_interval"]
-        matches = [c for c in clips if c.asset_id == link["asset_id"]
-                   and (c.id == link["clip_id"] or link["clip_id"] in lineage.get(c.id, []))]
+        family = link["asset_id"], link["clip_id"], link.get("instance_id")
+        if family not in families:
+            families[family] = _linked_clips(after, link)
         spans = []
-        for clip in matches:
+        for _track, clip in families[family]:
             a,b=max(source_lo,clip.source_in_ms),min(source_hi,clip.source_out_ms)
             if b>a:
-                spans.append((a,b,source_to_project(clip,a),source_to_project(clip,b),clip))
+                spans.append((a,b,_shown_at(clip,a),_shown_at(clip,b),clip))
         spans.sort(key=lambda s:s[0])
         complete = bool(spans) and spans[0][0]==source_lo and spans[-1][1]==source_hi and all(
             a[1]==b[0] and abs(a[3]-b[2])<=1 for a,b in zip(spans,spans[1:]))
@@ -180,22 +288,22 @@ def remap_download_captions(before, after):
             continue
         selected = spans if complete else [max(spans,key=lambda s:s[1]-s[0])]
         cue.start_ms,cue.end_ms=selected[0][2],selected[-1][3]
-        if not complete:
-            receipt["review"]="download_clip_cut_needs_text_review"
+        if not complete or link.get("cut_word"):
+            receipt["review"]=CUT_REVIEW
             review.append(cue.id)
-        _follow_words(receipt, old_receipts.get(cue.id, {}), original, cue, complete)
+        _follow_words(receipt, old, original, cue, complete)
         mapped = []
-        for anchor in cue_start_anchors(before,original):
+        for anchor in anchors:
             # Source anchors persisted at import; an onset remains a point.
             source = anchor.get("source_start_ms")
             owner = next((s for s in selected if source is not None and s[0]<=source<s[1]),None)
             if owner:
-                value = dict(anchor,start_ms=source_to_project(owner[4],source))
+                value = dict(anchor,start_ms=_shown_at(owner[4],source))
                 if "end_ms" in value:
                     source_end = value.get("source_end_ms")
                     end_owner = next((s for s in selected if source_end is not None and s[0]<source_end<=s[1]),None)
                     if end_owner:
-                        value["end_ms"] = source_to_project(end_owner[4],source_end)
+                        value["end_ms"] = _shown_at(end_owner[4],source_end)
                     else:
                         value.pop("end_ms",None);value["precision"]="segment_start"
                 mapped.append(value)

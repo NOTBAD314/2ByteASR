@@ -415,6 +415,7 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
     ensure_independent_captions(project)
     delta = end-start
     from ..projects.studio_project import StudioCue
+    from .link_timing import bind_part, part_basis, source_span
     skipped = caption_ripple_skipped(project, locked)
     output = []
     for cue in project.cues:
@@ -434,7 +435,9 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
             left = [w for w in words if w['end_ms'] <= start]
             right = [w for w in words if w['start_ms'] >= end]
             removed_boundary_words = any(w['start_ms'] < end and w['end_ms'] > start for w in words)
+            cut_word = any(w['start_ms'] < edge < w['end_ms'] for w in words for edge in (start, end))
             groups = [(left, 0), (right, -delta)]
+            basis = part_basis(project, cue)
             kept = 0
             for rows, offset in groups:
                 if not rows:
@@ -457,6 +460,8 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
                 _remember(project, item, cue, adjusted, reason,
                           'word_crosses_deleted_boundary' if removed_boundary_words else None,
                           clock_delta=offset)
+                bind_part(project, basis, item, lo, offset, source_span(
+                    project, basis, item.start_ms-offset, item.end_ms-offset), cut_word)
                 output.append(item); kept += 1
             if kept:
                 continue
@@ -516,6 +521,7 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
     removed and returned (source anchored) so the full recording can restore
     them. Locked or ripple-disabled caption tracks are not moved.
     """
+    from .link_timing import bind_part, part_basis
     ensure_independent_captions(project)
     skipped = caption_ripple_skipped(project, locked)
     targets = sorted(after.segments, key=lambda s: (s.timeline_in_ms, s.id))
@@ -568,6 +574,7 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                 return touched and not inside
             crossed = any(cut_through(origin, a, b) for _word, origin, a, b in mapped_words)
             kept_words = sum(len(run) for _target, run in pieces)
+            basis = part_basis(project, cue)
             for index, (target, run) in enumerate(pieces):
                 item = copy.deepcopy(cue)
                 if index:
@@ -581,12 +588,15 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                 item.text = cue.text[lo:hi]
                 begin = _to_time(target, run[0][2])
                 finish = _to_time(target, run[-1][3])
+                heard = [run[0][2], run[-1][3]]
                 if (first_word and start_segment is run[0][1]
                         and target.source_in_ms <= start_source < target.source_out_ms):
                     begin = _to_time(target, start_source)
+                    heard[0] = start_source
                 if (last_word and end_segment is run[-1][1]
                         and target.source_in_ms < end_source <= target.source_out_ms):
                     finish = _to_time(target, end_source)
+                    heard[1] = end_source
                 item.start_ms, item.end_ms = begin, finish
                 if item.end_ms <= item.start_ms or not item.text.strip():
                     continue
@@ -597,6 +607,8 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                 offset = adjusted[0]['start_ms'] - run[0][0]['start_ms']
                 review = 'word_crosses_generated_cut' if crossed else None
                 _remember(project, item, cue, adjusted, reason, review, clock_delta=offset)
+                bind_part(project, basis, item, lo, offset, [round(ms) for ms in heard], crossed, on=target.id,
+                          cut_from=(run[0][1].id, *before.segment_lineage.get(run[0][1].id, ())))
                 output.append(item); created.append(item.id)
             if pieces and kept_words == len(words):
                 continue
@@ -669,6 +681,7 @@ def stash_generated_edit_captions(project, dropped):
 def restore_generated_edit_captions(project, media_path):
     """Put stashed captions back on the full recording (project time = source time)."""
     from ..projects.studio_project import StudioCue, _normalized_media_source
+    from .link_timing import follow_again
     stash = project.studio_state.pop(STASH_KEY, None)
     if not stash:
         return 0
@@ -692,6 +705,7 @@ def restore_generated_edit_captions(project, media_path):
         original.start_ms += delta
         original.end_ms = int(anchor['source_end_ms'])
         receipt = copy.deepcopy(entry.get('receipt') or {})
+        follow_again(project, entry['cue'], receipt)
         for word in receipt.get('words', ()):
             word['start_ms'] += delta; word['end_ms'] += delta
         if receipt:
