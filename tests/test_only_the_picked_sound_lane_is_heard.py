@@ -63,6 +63,14 @@ def test_a_switched_off_picture_clip_stays_silent(project):
     assert merged(heard(project, linked_lane(project, second_track(project)).id)) == [("clip.mp4", 20000, 25000, 0, 5000, 0., 1., 0)]
 
 
+def test_the_sound_switch_of_a_clip_does_not_hide_what_is_picked(project):
+    for clip in second_track(project).clips:
+        clip.audio_enabled = False
+    lane = linked_lane(project, second_track(project))
+    assert lane.clips, "聲音還在軌道上，只是關掉"
+    assert merged(heard(project, lane.id)) == LANES["second"][1]
+
+
 def test_an_unknown_lane_is_refused(project):
     with pytest.raises(KeyError):
         capture_lane_audio_graph(project, "A99")
@@ -82,6 +90,9 @@ def test_a_second_language_in_the_same_file_is_heard_on_its_own(tmp_path):
         for lane, stream in ((first, 0), (other, 1)):
             listening(p, lane.id)
             assert merged(heard(p, lane.id)) == [("two.mkv", 0, 30000, 0, 30000, 0., 1., stream)]
+    p.video_tracks[0].clips[0].audio_enabled = False
+    for lane, stream in ((first, 0), (other, 1)):
+        assert merged(heard(p, lane.id)) == [("two.mkv", 0, 30000, 0, 30000, 0., 1., stream)]
     again = load_project(save_project(p, tmp_path / "p.2byteproj"))
     assert {lane for lane, _ in audio_lane_ids(again)} == {lane for lane, _ in audio_lane_ids(p)}
     assert merged(heard(again, other.id)) == [("two.mkv", 0, 30000, 0, 30000, 0., 1., 1)]
