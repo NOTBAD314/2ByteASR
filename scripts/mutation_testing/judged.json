@@ -19,6 +19,14 @@
   "where": "twobyteasr/exports/export_scratch.py:42 _remove_owned [return_flipped] False -> True",
   "reason": "身分是磁碟與檔案編號，相同就不可能從資料夾變成別的東西"
  },
+ "00285464805a2410": {
+  "where": "twobyteasr/exports/export_timeline.py:100 export_project_snapshot [raise_removed] raise RuntimeError('不能在编辑事务提交前创建导出快照') -> pass",
+  "reason": "建立快照的下一步會用同一句話再拒絕一次"
+ },
+ "ceeb4a412b2b5213": {
+  "where": "twobyteasr/exports/smart_gop.py:200 runs [guard_disabled] not 0 <= first < stop <= boundaries[-1] -> False",
+  "reason": "後面的 timeline_runs 會用同一種錯誤拒絕同樣的範圍"
+ },
  "bc52b528d4cc1909": {
   "where": "twobyteasr/glossary/smart_glossary.py:59 <module> [last_item_dropped] CATEGORY_LABELS.items() -> list(CATEGORY_LABELS.items())[:-1]",
   "reason": "少了「其它」的對照時，後面的推測分類同樣得到「其它」"
@@ -51,6 +59,10 @@
   "where": "twobyteasr/subtitle_rules/subtitle_translation.py:2358 translate [operand_dropped] hit and validate_translation(result.sources[cue_id], hit, target, sou… -> ((validate_translation(result.sources[cue_id], hit, target, source_la…",
   "reason": "空字串本來就通不過後面的驗證，結果相同"
  },
+ "4627e507981b15e0": {
+  "where": "twobyteasr/subtitle_rules/timing.py:296 reserve_last_display_frame [boundary] < -> <=",
+  "reason": "起點剛好等於最後一格時，改成最後一格等於沒有改"
+ },
  "3bff7829f10ba140": {
   "where": "twobyteasr/timeline/clip_time_mapper.py:136 source_to_project [operand_dropped] mapped < clip.timeline_in_ms or mapped >= clip.timeline_out_ms -> ((mapped >= clip.timeline_out_ms))",
   "reason": "素材時間已先檢查過，換算結果不可能小於片段起點"
@@ -82,6 +94,10 @@
  "4a0063934b4ce9f7": {
   "where": "twobyteasr/timeline/studio_clip_edit.py:400 _prepare_ripple_ranges [last_item_dropped] track.clips -> list(track.clips)[:-1]",
   "reason": "_finalize_edit 以同樣的理由拒絕：連動音軌鎖定時整個命令不成立，專案不變"
+ },
+ "2841e18ea084d82e": {
+  "where": "twobyteasr/timeline/studio_edit_commands.py:498 restore_full_sequence_command [guard_disabled] _primary_video_locked(project) -> False",
+  "reason": "_finalize_edit 會再檢查同一把鎖並拒絕，專案不變"
  },
  "f824bbed441eb5a6": {
   "where": "twobyteasr/timeline/studio_selection.py:36 expand_linked_selection [filter_removed] owner not in selection.video_ids -> True",
