@@ -1,0 +1,1796 @@
+{
+ "asr_evidence": {},
+ "audio_tracks": [
+  {
+   "clips": [
+    {
+     "asset_id": "asset-ec29db65fbb0",
+     "enabled": true,
+     "gain_db": 0.0,
+     "id": "audio-clip-91cac01b36f8",
+     "link_group_id": "av-v1-a1",
+     "linked_video_clip_id": "clip-91cac01b36f8",
+     "playback_rate": 1.0,
+     "source_in_ms": 0,
+     "source_out_ms": 220000,
+     "stream_index": 0,
+     "timeline_in_ms": 0,
+     "timeline_out_ms": 220000
+    }
+   ],
+   "enabled": true,
+   "id": "A1",
+   "kind": "audio",
+   "linked_video_track_id": "V1",
+   "locked": false,
+   "muted": false,
+   "name": "A1",
+   "soloed": false,
+   "z_index": 0
+  }
+ ],
+ "av_track_groups": [
+  {
+   "audio_track_id": "A1",
+   "id": "av-v1-a1",
+   "linked": true,
+   "video_track_id": "V1"
+  }
+ ],
+ "created_at": "2026-01-01T00:00:00+00:00",
+ "cues": [
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 7400,
+   "evidence_refs": [],
+   "id": "open",
+   "original_text": "大家晚上好，欢迎来到兔白的直播间",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 5000,
+   "style_id": "default",
+   "text": "大家晚上好，欢迎来到兔白的直播间",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 10000,
+   "evidence_refs": [],
+   "id": "today",
+   "original_text": "今天我们来玩洛克王国",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 8000,
+   "style_id": "default",
+   "text": "今天我们来玩洛克王国",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 12600,
+   "evidence_refs": [],
+   "id": "trad",
+   "original_text": "終於開始了，我等了三十分鐘",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 10400,
+   "style_id": "default",
+   "text": "終於開始了，我等了三十分鐘",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 14600,
+   "evidence_refs": [],
+   "id": "hello",
+   "original_text": "嗨嗨嗨",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 13000,
+   "style_id": "default",
+   "text": "嗨嗨嗨",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 18000,
+   "evidence_refs": [],
+   "id": "dimo1",
+   "original_text": "这位是迪莫，我们的第一只精灵",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 15000,
+   "style_id": "default",
+   "text": "这位是迪莫，我们的第一只精灵",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 20800,
+   "evidence_refs": [],
+   "id": "dimo2",
+   "original_text": "迪莫是一个光系的精灵，很可爱",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 18200,
+   "style_id": "default",
+   "text": "迪莫是一个光系的精灵，很可爱",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 22400,
+   "evidence_refs": [],
+   "id": "cute",
+   "original_text": "真的好可爱啊",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 21000,
+   "style_id": "default",
+   "text": "真的好可爱啊",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 26400,
+   "evidence_refs": [],
+   "id": "dimo_err",
+   "original_text": "底墨现在是十五级",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 24000,
+   "style_id": "default",
+   "text": "底墨现在是十五级",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 28800,
+   "evidence_refs": [],
+   "id": "lv15",
+   "original_text": "15级有点低吧",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 27000,
+   "style_id": "default",
+   "text": "15级有点低吧",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 32600,
+   "evidence_refs": [],
+   "id": "grass",
+   "original_text": "我们先去抓一只喵喵",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 30000,
+   "style_id": "default",
+   "text": "我们先去抓一只喵喵",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 36000,
+   "evidence_refs": [],
+   "id": "scratch",
+   "original_text": "喵喵用了抓挠",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 34000,
+   "style_id": "default",
+   "text": "喵喵用了抓挠",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 37700,
+   "evidence_refs": [],
+   "id": "laugh1",
+   "original_text": "哈哈哈哈",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 36500,
+   "style_id": "default",
+   "text": "哈哈哈哈",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 40200,
+   "evidence_refs": [],
+   "id": "kick",
+   "original_text": "飞踢！飞踢！快用飞踢",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 38000,
+   "style_id": "default",
+   "text": "飞踢！飞踢！快用飞踢",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 43000,
+   "evidence_refs": [],
+   "id": "skill_err",
+   "original_text": "用抽汁把它绑住",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 41000,
+   "style_id": "default",
+   "text": "用抽汁把它绑住",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 45000,
+   "evidence_refs": [],
+   "id": "what",
+   "original_text": "什么技能？",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 43400,
+   "style_id": "default",
+   "text": "什么技能？",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 48400,
+   "evidence_refs": [],
+   "id": "bossin",
+   "original_text": "前面就是第二阶段的boss",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 46000,
+   "style_id": "default",
+   "text": "前面就是第二阶段的boss",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 51200,
+   "evidence_refs": [],
+   "id": "boss2",
+   "original_text": "BOSS 二階段血量好厚",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 49000,
+   "style_id": "default",
+   "text": "BOSS 二階段血量好厚",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 54000,
+   "evidence_refs": [],
+   "id": "hp50",
+   "original_text": "还有百分之五十的血",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 52000,
+   "style_id": "default",
+   "text": "还有百分之五十的血",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 56300,
+   "evidence_refs": [],
+   "id": "hp50b",
+   "original_text": "50%了 加油",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 54500,
+   "style_id": "default",
+   "text": "50%了 加油",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 59600,
+   "evidence_refs": [],
+   "id": "quietly",
+   "original_text": "我跟你们说一个秘密",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 57000,
+   "style_id": "default",
+   "text": "我跟你们说一个秘密",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 61200,
+   "evidence_refs": [],
+   "id": "joke",
+   "original_text": "其实我昨天掉到湖里了",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 60000,
+   "style_id": "default",
+   "text": "其实我昨天掉到湖里了",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 63200,
+   "evidence_refs": [],
+   "id": "laugh2",
+   "original_text": "笑死我了",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 61800,
+   "style_id": "default",
+   "text": "笑死我了",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 64600,
+   "evidence_refs": [],
+   "id": "laugh3",
+   "original_text": "哈哈哈哈哈哈",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 63400,
+   "style_id": "default",
+   "text": "哈哈哈哈哈哈",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 70000,
+   "evidence_refs": [],
+   "id": "self",
+   "original_text": "哈哈哈你们别笑",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 68000,
+   "style_id": "default",
+   "text": "哈哈哈你们别笑",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 76400,
+   "evidence_refs": [],
+   "id": "money",
+   "original_text": "这个皮肤要一万五千块",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 74000,
+   "style_id": "default",
+   "text": "这个皮肤要一万五千块",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 78800,
+   "evidence_refs": [],
+   "id": "money2",
+   "original_text": "15000？太贵了吧",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 77000,
+   "style_id": "default",
+   "text": "15000？太贵了吧",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 81600,
+   "evidence_refs": [],
+   "id": "money3",
+   "original_text": "1.5万也有人买",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 80000,
+   "style_id": "default",
+   "text": "1.5万也有人买",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 85000,
+   "evidence_refs": [],
+   "id": "kaidan1",
+   "original_text": "兄弟们准备好了吗",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 83000,
+   "style_id": "default",
+   "text": "兄弟们准备好了吗",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 87600,
+   "evidence_refs": [],
+   "id": "ready",
+   "original_text": "准备好了",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 86000,
+   "style_id": "default",
+   "text": "准备好了",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 91800,
+   "evidence_refs": [],
+   "id": "split1",
+   "original_text": "接下来就是最难的火焰",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 90000,
+   "style_id": "default",
+   "text": "接下来就是最难的火焰",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 93400,
+   "evidence_refs": [],
+   "id": "split2",
+   "original_text": "冲锋环节了，大家小心",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 91800,
+   "style_id": "default",
+   "text": "冲锋环节了，大家小心",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 97000,
+   "evidence_refs": [],
+   "id": "zhongmo",
+   "original_text": "周末地什么时候出",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 95000,
+   "style_id": "default",
+   "text": "周末地什么时候出",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 100200,
+   "evidence_refs": [],
+   "id": "zhongmo2",
+   "original_text": "终末地好像下个月公测",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 98000,
+   "style_id": "default",
+   "text": "终末地好像下个月公测",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 103000,
+   "evidence_refs": [],
+   "id": "jixing",
+   "original_text": "你骑行买了吗",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 101000,
+   "style_id": "default",
+   "text": "你骑行买了吗",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 106000,
+   "evidence_refs": [],
+   "id": "jixing2",
+   "original_text": "纪行我买了大的",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 104000,
+   "style_id": "default",
+   "text": "纪行我买了大的",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 112000,
+   "evidence_refs": [],
+   "id": "kaidan2",
+   "original_text": "兄弟们准备好了吗",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 110000,
+   "style_id": "default",
+   "text": "兄弟们准备好了吗",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 116200,
+   "evidence_refs": [],
+   "id": "near1",
+   "original_text": "我刚才看到针叶寻灵了",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 114000,
+   "style_id": "default",
+   "text": "我刚才看到针叶寻灵了",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 119000,
+   "evidence_refs": [],
+   "id": "near2",
+   "original_text": "哪里哪里，在草路那边吗",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 117000,
+   "style_id": "default",
+   "text": "哪里哪里，在草路那边吗",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 123000,
+   "evidence_refs": [],
+   "id": "tone",
+   "original_text": "他用的是致盲技能",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 121000,
+   "style_id": "default",
+   "text": "他用的是致盲技能",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 126000,
+   "evidence_refs": [],
+   "id": "tone2",
+   "original_text": "智能手机都没这么灵",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 124000,
+   "style_id": "default",
+   "text": "智能手机都没这么灵",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 130400,
+   "evidence_refs": [],
+   "id": "catgirl",
+   "original_text": "猫宫又奈新皮肤也不错",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 128000,
+   "style_id": "default",
+   "text": "猫宫又奈新皮肤也不错",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 132800,
+   "evidence_refs": [],
+   "id": "catgirl2",
+   "original_text": "猫又永远的神",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 131000,
+   "style_id": "default",
+   "text": "猫又永远的神",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 136000,
+   "evidence_refs": [],
+   "id": "eous",
+   "original_text": "Eous 好可爱，绝区零的邦布",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 134000,
+   "style_id": "default",
+   "text": "Eous 好可爱，绝区零的邦布",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 140200,
+   "evidence_refs": [],
+   "id": "eng",
+   "original_text": "这波 critical hit 打得漂亮",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 138000,
+   "style_id": "default",
+   "text": "这波 critical hit 打得漂亮",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 143000,
+   "evidence_refs": [],
+   "id": "eng2",
+   "original_text": "CRITICAL！暴击了",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 141000,
+   "style_id": "default",
+   "text": "CRITICAL！暴击了",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 147200,
+   "evidence_refs": [],
+   "id": "comma",
+   "original_text": "等等,我先存个档",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 145000,
+   "style_id": "default",
+   "text": "等等,我先存个档",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 150200,
+   "evidence_refs": [],
+   "id": "comma2",
+   "original_text": "好的，没问题。",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 148000,
+   "style_id": "default",
+   "text": "好的，没问题。",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 153400,
+   "evidence_refs": [],
+   "id": "number",
+   "original_text": "服务器在线人数 1,234,567 人",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 151000,
+   "style_id": "default",
+   "text": "服务器在线人数 1,234,567 人",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 157000,
+   "evidence_refs": [],
+   "id": "heping",
+   "original_text": "和平精英我也玩",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 155000,
+   "style_id": "default",
+   "text": "和平精英我也玩",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 160000,
+   "evidence_refs": [],
+   "id": "variant",
+   "original_text": "裡面還有一個寶箱",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 158000,
+   "style_id": "default",
+   "text": "裡面還有一個寶箱",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 162800,
+   "evidence_refs": [],
+   "id": "variant2",
+   "original_text": "里面还有一个宝箱",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 161000,
+   "style_id": "default",
+   "text": "里面还有一个宝箱",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 167000,
+   "evidence_refs": [],
+   "id": "locked",
+   "original_text": "迪莫的技能表我已经校对过了",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 165000,
+   "style_id": "default",
+   "text": "迪莫的技能表我已经校对过了",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 170200,
+   "evidence_refs": [],
+   "id": "confirmed",
+   "original_text": "迪莫进化之后更强",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 168000,
+   "style_id": "default",
+   "text": "迪莫进化之后更强",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 173000,
+   "evidence_refs": [],
+   "id": "manual",
+   "original_text": "迪莫你快上啊",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 171000,
+   "style_id": "default",
+   "text": "迪莫你快上啊",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 176200,
+   "evidence_refs": [],
+   "id": "ass",
+   "original_text": "{\\an8}迪莫{\\i1}大招{\\i0}来了",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 174000,
+   "style_id": "default",
+   "text": "{\\an8}迪莫{\\i1}大招{\\i0}来了",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 180400,
+   "evidence_refs": [],
+   "id": "math",
+   "original_text": "伤害公式是 $a+b$，a 是攻击",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 178000,
+   "style_id": "default",
+   "text": "伤害公式是 $a+b$，a 是攻击",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 184000,
+   "evidence_refs": [],
+   "id": "track_locked",
+   "original_text": "导播说迪莫该休息了",
+   "raw_ass_override": "",
+   "speaker_id": "S04",
+   "start_ms": 182000,
+   "style_id": "default",
+   "text": "导播说迪莫该休息了",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 187800,
+   "evidence_refs": [],
+   "id": "kaidan3",
+   "original_text": "兄弟們準備好了嗎",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 186000,
+   "style_id": "default",
+   "text": "兄弟們準備好了嗎",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 192000,
+   "evidence_refs": [],
+   "id": "homo",
+   "original_text": "我们来看一下他的势力",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 190000,
+   "style_id": "default",
+   "text": "我们来看一下他的势力",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 195000,
+   "evidence_refs": [],
+   "id": "homo2",
+   "original_text": "他的视力真好",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 193000,
+   "style_id": "default",
+   "text": "他的视力真好",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 198000,
+   "evidence_refs": [],
+   "id": "homo3",
+   "original_text": "这是实力问题",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 196000,
+   "style_id": "default",
+   "text": "这是实力问题",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 202000,
+   "evidence_refs": [],
+   "id": "word",
+   "original_text": "cat 和 category 不一样",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 200000,
+   "style_id": "default",
+   "text": "cat 和 category 不一样",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 205000,
+   "evidence_refs": [],
+   "id": "quit",
+   "original_text": "今天先到这里吧",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 203000,
+   "style_id": "default",
+   "text": "今天先到这里吧",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 208200,
+   "evidence_refs": [],
+   "id": "thanks",
+   "original_text": "谢谢大家的礼物",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 206000,
+   "style_id": "default",
+   "text": "谢谢大家的礼物",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 211000,
+   "evidence_refs": [],
+   "id": "dimo_last",
+   "original_text": "迪莫跟大家说再见",
+   "raw_ass_override": "",
+   "speaker_id": "S01",
+   "start_ms": 209000,
+   "style_id": "default",
+   "text": "迪莫跟大家说再见",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 213600,
+   "evidence_refs": [],
+   "id": "bye",
+   "original_text": "拜拜",
+   "raw_ass_override": "",
+   "speaker_id": "S02",
+   "start_ms": 212000,
+   "style_id": "default",
+   "text": "拜拜",
+   "transform": {}
+  },
+  {
+   "appearance_generation": 0,
+   "appearance_override": {},
+   "base_preset_id": "default",
+   "effect_id": "none",
+   "end_ms": 215600,
+   "evidence_refs": [],
+   "id": "bye2",
+   "original_text": "掰掰",
+   "raw_ass_override": "",
+   "speaker_id": "S03",
+   "start_ms": 214000,
+   "style_id": "default",
+   "text": "掰掰",
+   "transform": {}
+  }
+ ],
+ "edit_history": [],
+ "edit_sequence": {
+  "clip_candidates": [],
+  "danmaku_path": "",
+  "empty_timeline": false,
+  "in_point_ms": null,
+  "markers": [],
+  "out_point_ms": null,
+  "segment_lineage": {},
+  "segments": [
+   {
+    "id": "seg-88dc554801",
+    "source_in_ms": 0,
+    "source_out_ms": 220000,
+    "source_path": "stream.mp4",
+    "timeline_in_ms": 0,
+    "timeline_out_ms": 220000
+   }
+  ],
+  "selected_segment_id": "",
+  "source_duration_ms": 220000,
+  "source_path": "stream.mp4",
+  "version": 1,
+  "video_track_locked": false
+ },
+ "effects": {
+  "blur_reveal": {
+   "entry": {
+    "accel": 0.72,
+    "blur": 6.0,
+    "delay": 0,
+    "duration": 240,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "blur_reveal"
+   },
+   "exit": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 140,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "soft_fade"
+   }
+  },
+  "bounce_lite": {
+   "entry": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 280,
+    "easing": "soft",
+    "overshoot": 105,
+    "scale_from": 90,
+    "scale_to": 100,
+    "strength": "medium",
+    "type": "bounce_lite"
+   },
+   "exit": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 130,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "soft_fade"
+   }
+  },
+  "drop_in": {
+   "entry": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 240,
+    "easing": "soft",
+    "offset_x": 0,
+    "offset_y": -34,
+    "strength": "medium",
+    "type": "drop_in"
+   },
+   "exit": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 140,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "soft_fade"
+   }
+  },
+  "emphasis": {
+   "entry": {
+    "accel": 0.72,
+    "color": "#FFD166",
+    "delay": 0,
+    "duration": 240,
+    "easing": "soft",
+    "overshoot": 112,
+    "scale_from": 100,
+    "scale_to": 100,
+    "strength": "medium",
+    "terms": [],
+    "type": "emphasis"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "fade": {
+   "entry": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "fade"
+   },
+   "exit": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 150,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "fade"
+   }
+  },
+  "float_up": {
+   "entry": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 240,
+    "easing": "soft",
+    "offset_x": 0,
+    "offset_y": 28,
+    "strength": "medium",
+    "type": "float_up"
+   },
+   "exit": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 140,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "soft_fade"
+   }
+  },
+  "karaoke_highlight": {
+   "entry": {
+    "accel": 0.72,
+    "color": "#7DD3FC",
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "granularity": "word",
+    "strength": "medium",
+    "type": "karaoke_highlight"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "karaoke_wipe": {
+   "entry": {
+    "accel": 0.72,
+    "color": "#4D9FFF",
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "karaoke_wipe"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "none": {
+   "entry": {
+    "type": "none"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "pop": {
+   "entry": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "overshoot": 100,
+    "scale_from": 85,
+    "scale_to": 100,
+    "strength": "medium",
+    "type": "pop"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "punch": {
+   "entry": {
+    "accel": 0.48,
+    "delay": 0,
+    "duration": 180,
+    "easing": "snappy",
+    "overshoot": 108,
+    "scale_from": 80,
+    "scale_to": 100,
+    "strength": "medium",
+    "type": "punch"
+   },
+   "exit": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 120,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "soft_fade"
+   }
+  },
+  "scale": {
+   "entry": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "overshoot": 100,
+    "scale_from": 92,
+    "scale_to": 100,
+    "strength": "medium",
+    "type": "scale"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "slide": {
+   "entry": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 200,
+    "easing": "soft",
+    "offset_x": 0,
+    "offset_y": 70,
+    "strength": "medium",
+    "type": "slide"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "slide_soft": {
+   "entry": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 240,
+    "easing": "soft",
+    "offset_x": -52,
+    "offset_y": 0,
+    "strength": "medium",
+    "type": "slide_soft"
+   },
+   "exit": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 140,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "soft_fade"
+   }
+  },
+  "soft_fade": {
+   "entry": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "soft_fade"
+   },
+   "exit": {
+    "accel": 1.65,
+    "delay": 0,
+    "duration": 140,
+    "easing": "ease_in",
+    "strength": "medium",
+    "type": "soft_fade"
+   }
+  },
+  "soft_pop": {
+   "entry": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 220,
+    "easing": "soft",
+    "overshoot": 103,
+    "scale_from": 95,
+    "scale_to": 100,
+    "strength": "medium",
+    "type": "soft_pop"
+   },
+   "exit": {
+    "accel": 0.72,
+    "delay": 0,
+    "duration": 130,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "soft_fade"
+   }
+  },
+  "word_current": {
+   "entry": {
+    "accel": 0.72,
+    "color": "#FFD166",
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "word_current"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "word_dust": {
+   "entry": {
+    "accel": 0.72,
+    "color": "#F2D9A2",
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "word_dust"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "word_echo": {
+   "entry": {
+    "accel": 0.72,
+    "color": "#D8C2F3",
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "word_echo"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "word_float": {
+   "entry": {
+    "accel": 0.72,
+    "color": "#F2C4CD",
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "word_float"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "word_mist": {
+   "entry": {
+    "accel": 0.72,
+    "color": "#B9DDF6",
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "word_mist"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "word_pulse": {
+   "entry": {
+    "accel": 0.72,
+    "color": "#A6EAE4",
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "word_pulse"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "word_reveal": {
+   "entry": {
+    "accel": 0.72,
+    "color": "#FFD166",
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "word_reveal"
+   },
+   "exit": {
+    "type": "none"
+   }
+  },
+  "word_sweep": {
+   "entry": {
+    "accel": 0.72,
+    "color": "#F5D69B",
+    "delay": 0,
+    "duration": 180,
+    "easing": "soft",
+    "strength": "medium",
+    "type": "word_sweep"
+   },
+   "exit": {
+    "type": "none"
+   }
+  }
+ },
+ "generation_metadata": {
+  "language": {
+   "code": "zh",
+   "mode": "manual",
+   "requested": "zh"
+  },
+  "speaker_names": {
+   "entries": {
+    "S01": {
+     "automatic": false,
+     "backend": "legacy",
+     "name": "兔白",
+     "raw_label": "S01",
+     "scope": "scenario-stream"
+    },
+    "S02": {
+     "automatic": false,
+     "backend": "legacy",
+     "name": "小鹿",
+     "raw_label": "S02",
+     "scope": "scenario-stream"
+    },
+    "S03": {
+     "automatic": false,
+     "backend": "legacy",
+     "name": "阿杰",
+     "raw_label": "S03",
+     "scope": "scenario-stream"
+    },
+    "S04": {
+     "automatic": false,
+     "backend": "legacy",
+     "name": "导播",
+     "raw_label": "S04",
+     "scope": "scenario-stream"
+    }
+   },
+   "version": 1
+  },
+  "translation_records": {
+   "records": {
+    "boss2": {
+     "origin": "manual",
+     "status": "done",
+     "target": "en",
+     "text": "The second phase boss has so much HP"
+    },
+    "dimo1": {
+     "origin": "manual",
+     "status": "done",
+     "target": "en",
+     "text": "This is Dimo, our first spirit"
+    },
+    "dimo_last": {
+     "origin": "manual",
+     "status": "done",
+     "target": "en",
+     "text": "Dimo says goodbye to everyone"
+    },
+    "eng": {
+     "origin": "manual",
+     "status": "done",
+     "target": "en",
+     "text": "That critical hit was beautiful"
+    }
+   },
+   "target": "en",
+   "version": 1
+  }
+ },
+ "glossary_ids": [],
+ "media": {
+  "display_name": "stream.mp4",
+  "duration_ms": 220000,
+  "fingerprint": "",
+  "height": 0,
+  "path": "stream.mp4",
+  "width": 0
+ },
+ "media_pool": [
+  {
+   "asset_id": "asset-ec29db65fbb0",
+   "audio_metadata": {},
+   "canonical_source": "stream.mp4",
+   "display_name": "stream.mp4",
+   "duration_ms": 220000,
+   "fingerprint": "",
+   "offline": true,
+   "proxy_identity": "",
+   "relink_state": "linked",
+   "video_metadata": {
+    "height": 0,
+    "width": 0
+   }
+  }
+ ],
+ "original_outputs": {},
+ "project_id": "scenario-stream",
+ "render_settings": {},
+ "report_path": "",
+ "schema_version": 1,
+ "speakers": [
+  {
+   "color": "",
+   "hidden": false,
+   "id": "S01",
+   "is_host": false,
+   "name": "兔白",
+   "style_id": "default"
+  },
+  {
+   "color": "",
+   "hidden": false,
+   "id": "S02",
+   "is_host": false,
+   "name": "小鹿",
+   "style_id": "default"
+  },
+  {
+   "color": "",
+   "hidden": false,
+   "id": "S03",
+   "is_host": false,
+   "name": "阿杰",
+   "style_id": "default"
+  },
+  {
+   "color": "",
+   "hidden": false,
+   "id": "S04",
+   "is_host": false,
+   "name": "导播",
+   "style_id": "default"
+  }
+ ],
+ "studio_state": {
+  "locked_cue_ids": [
+   "locked"
+  ],
+  "locked_speakers": [
+   "S04"
+  ],
+  "manual_caption_text": {
+   "manual": "迪莫你快上啊"
+  },
+  "review_confirmations": {
+   "confirmed": {
+    "text": true
+   }
+  },
+  "sound_event_notes": [
+   {
+    "confirmed": true,
+    "end_ms": 65000,
+    "id": "n1",
+    "kind": "laugh",
+    "start_ms": 61600
+   },
+   {
+    "confirmed": false,
+    "end_ms": 144000,
+    "id": "n2",
+    "kind": "applause",
+    "start_ms": 141200
+   },
+   {
+    "confirmed": true,
+    "end_ms": 4800,
+    "id": "n3",
+    "kind": "music",
+    "start_ms": 0
+   },
+   {
+    "confirmed": false,
+    "end_ms": 147800,
+    "id": "n4",
+    "kind": "laugh",
+    "start_ms": 146900
+   }
+  ]
+ },
+ "style_recipes": {},
+ "styles": [
+  {
+   "alignment": 2,
+   "back_color": "#000000",
+   "bold": true,
+   "border_style": 1,
+   "font_face_index": 0,
+   "font_family": "Source Han Sans SC Heavy",
+   "font_file": "",
+   "font_size": 56.0,
+   "font_style_name": "Heavy",
+   "font_weight": 900,
+   "id": "default",
+   "italic": false,
+   "latin_font_family": "",
+   "margin_l": 40,
+   "margin_r": 40,
+   "margin_v": 54,
+   "name": "2Byte 默认",
+   "outline2_color": "",
+   "outline2_width": 0.0,
+   "outline_color": "#000000",
+   "outline_width": 4.0,
+   "position_x": null,
+   "position_y": null,
+   "primary_color": "#FFFFFF",
+   "scale_x": 100.0,
+   "scale_y": 100.0,
+   "shadow": 2.0,
+   "spacing": 0.0,
+   "underline": false
+  }
+ ],
+ "updated_at": "2026-01-01T00:00:00+00:00",
+ "video_tracks": [
+  {
+   "clips": [
+    {
+     "asset_id": "asset-ec29db65fbb0",
+     "audio_enabled": true,
+     "effects": {
+      "blendMode": "normal",
+      "chromaKey": {
+       "color": "#00FF00",
+       "enabled": false,
+       "similarity": 0.32,
+       "smoothness": 0.1,
+       "spillSuppression": true
+      }
+     },
+     "enabled": true,
+     "id": "clip-91cac01b36f8",
+     "playback_rate": 1.0,
+     "source_in_ms": 0,
+     "source_out_ms": 220000,
+     "timeline_in_ms": 0,
+     "timeline_out_ms": 220000,
+     "transform": {
+      "anchor_x": 0.5,
+      "anchor_y": 0.5,
+      "fit_mode": "contain",
+      "opacity": 1.0,
+      "position_x": 0.5,
+      "position_y": 0.5,
+      "rotation": 0.0,
+      "scale_x": 1.0,
+      "scale_y": 1.0
+     }
+    }
+   ],
+   "enabled": true,
+   "id": "V1",
+   "kind": "video",
+   "locked": false,
+   "muted": false,
+   "name": "V1",
+   "soloed": false,
+   "z_index": 0
+  }
+ ]
+}
