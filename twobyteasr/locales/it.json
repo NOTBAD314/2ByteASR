@@ -9942,6 +9942,7 @@
   "译文轨已锁定，合并会改到译文，请先解锁": "La traccia delle traduzioni è bloccata e l’unione cambierebbe le traduzioni. Sbloccala prima.",
   "译文轨已锁定，拆分会改到译文，请先解锁": "La traccia delle traduzioni è bloccata e la divisione cambierebbe le traduzioni. Sbloccala prima.",
   "整稿替换会重写全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Sostituire l’intero copione riscrive tutti i sottotitoli; {count} sottotitoli o traduzioni sono bloccati. Sbloccali prima.",
+  "重新识别整片会替换全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Riconoscere di nuovo tutto il video sostituisce tutti i sottotitoli; {count} sottotitoli o traduzioni sono bloccati. Sbloccali prima.",
   "跳过锁定的字幕 {count} 条": "{count} sottotitoli bloccati lasciati invariati",
   "；跳过锁定的字幕 {count} 条": "; {count} sottotitoli bloccati lasciati invariati",
   "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Nei sottotitoli bloccati restano {count} «{word}»; non sono stati modificati."

@@ -54,6 +54,7 @@ from ..projects.studio_project import StudioSpeaker
 from ..timeline.studio_commands import (
     AssignSpeakerCommand,
     RecoverSpeakersCommand,
+    SetCandidateRoleCommand,
     SetHostSpeakerCommand,
     SetSpeakerCommand,
     SetSpeakersVisibilityCommand,
@@ -1149,6 +1150,15 @@ class SpeakerManagerDialog(QDialog):
         changes=[(cue,r['old']) for r in records if (cue:=cues.get(str(r['cue_id']))) is not None
                  and cue.speaker_id==r['new'] and cue.text==r['text'] and r['old'] in available]
         if not changes: return
+        from .studio_text_tools import locked_tracks, split_locked
+        timeline=getattr(self.page,'timeline',None)
+        free,tracks=set(split_locked(project,[cue.id for cue,_ in changes],timeline)[0]),locked_tracks(project,timeline)
+        allowed=[(cue,label) for cue,label in changes if cue.id in free and label not in tracks]
+        skipped=len(changes)-len(allowed)
+        if not allowed:
+            self._refuses({cue.id:label for cue,label in changes})
+            return
+        changes=allowed
         stack=self.page.undo_stack
         stack.beginMacro(tr("还原逐段声纹纠偏"))
         try:
@@ -1157,6 +1167,37 @@ class SpeakerManagerDialog(QDialog):
         finally:
             stack.endMacro()
         self.refresh()
+        if skipped:
+            self._set_status(tr("跳过锁定的字幕 {count} 条", count=skipped))
+
+    # -------------------------------------------------------------- locked captions
+    def _refuses(self, moves) -> bool:
+        """Whether a change of speakers is refused because locked captions or tracks are in it; the footer says which."""
+        from .studio_text_tools import moves_refused
+        reason = moves_refused(self.page.project, moves, getattr(self.page, "timeline", None))
+        if reason:
+            self._set_status(reason)
+        return bool(reason)
+
+    def _moves(self, roles, batch) -> dict:
+        """Where the captions go when these labels change role and these speakers are merged; read only while something is locked."""
+        from ..recognition.speaker_recovery import apply_candidate_roles
+        from .studio_text_tools import locked_caption_ids, locked_tracks
+        project, timeline = self.page.project, getattr(self.page, "timeline", None)
+        if not locked_tracks(project, timeline) and not locked_caption_ids(project, timeline):
+            return {}
+        moves = {}
+        if roles and self._snapshot_in_project:
+            try:
+                result = apply_candidate_roles(project, self._snapshot, roles)
+            except (ValueError, KeyError, TypeError):
+                result = None  # the edit itself says what is wrong
+            if result is not None:
+                moves = SetCandidateRoleCommand(project, result).moves
+        if batch:
+            _action, ids, target = batch
+            moves.update((cue.id, target) for cue in project.cues if cue.speaker_id in ids)
+        return moves
 
     # -------------------------------------------------------------- selection
     def _visible_order(self) -> list[str]:
@@ -1407,6 +1448,8 @@ class SpeakerManagerDialog(QDialog):
         names = [self._display_name(key) for key in keys if self._move_effect(key, kind)]
         who = names[0] if len(names) == 1 else tr("{count} 位", count=len(names))
         label = tr("{who}移到「{box}」", who=who, box=tr(BOX_TITLES[kind]))
+        if self._refuses(self._moves(roles, ("background", background, BACKGROUND))):
+            return
         self._execute(label, roles=roles, batch=("background", background, None) if background else None,
                       timeline=timeline)
 
@@ -1452,6 +1495,8 @@ class SpeakerManagerDialog(QDialog):
         rename = name.strip() if speaker is not None and name.strip() and name.strip() != (speaker.name or speaker.id) else ""
         label = (tr("把 {name} 并入 {target}", name=self._display_name(keys[0]), target=rename or self._display_name(target))
                  if count == 1 else tr("把 {count} 位合成「{target}」", count=count + 1, target=rename or self._display_name(target)))
+        if self._refuses(self._moves(roles, ("merge", batch, target))):
+            return
         self._selection = set()
         self._focus = target
         self._execute(label, roles=roles, batch=("merge", batch, target) if batch else None,
@@ -1465,7 +1510,7 @@ class SpeakerManagerDialog(QDialog):
         self._gap_revision=None  # detached templates may now be owned by an undo command
         command = speaker_edit_command(project, keys, target=target, category=category,gap_plan=plan,
                                        rename=rename, label=label, refreshed=self.page._populate_speakers)
-        if command is None:
+        if command is None or self._refuses(command.moves):
             return
         self._stop_preview()
         self._applying = True
@@ -1540,7 +1585,6 @@ class SpeakerManagerDialog(QDialog):
         then timeline grouping, then the new name."""
         from ..projects.speaker_organization import organization_command
         from ..recognition.speaker_recovery import apply_candidate_roles
-        from ..timeline.studio_commands import SetCandidateRoleCommand
         project, stack = self.page.project, self.page.undo_stack
         roles = list(roles)
         self._stop_preview()
@@ -1963,6 +2007,9 @@ class SpeakerManagerDialog(QDialog):
         from ..recognition.scoped_voiceprint import apply_reviewed
         report = self._voiceprint_report or {}
         groups = report.get('groups') or []
+        joined = {label: group[0] for group in groups for label in group[1:]}
+        if self._refuses({cue.id: joined[cue.speaker_id] for cue in self.page.project.cues if cue.speaker_id in joined}):
+            return
         lines = ['、'.join(self._display_name(label) for label in group) for group in groups]
         message = tr('以下标签的多段语音较相似。请先试听；确认后会按组并入第一位，保留原文和时间，可一次撤销。')
         message += '\n\n' + '\n'.join(lines)
@@ -2187,8 +2234,10 @@ class SpeakerManagerDialog(QDialog):
         if result is None:
             self.refresh(label)
             return
-        from ..timeline.studio_commands import SetCandidateRoleCommand
         command = SetCandidateRoleCommand(project, result, self.page._speaker_structure_changed)
+        if self._refuses(command.moves):
+            self.refresh(label)
+            return
         command.setText(tr("设置说话人用途"))
         self._applying = True
         try:
@@ -2214,6 +2263,8 @@ class SpeakerManagerDialog(QDialog):
         try:
             recovered = rebuild_selected_speakers(self.page.project, self._snapshot, dict(self._staged_roles))
             command = RecoverSpeakersCommand(self.page.project, recovered, self.page._speaker_structure_changed)
+            if self._refuses(command.moves):
+                return
             self.page.undo_stack.push(command)
             if command.error:
                 raise RuntimeError(command.error)
@@ -2358,6 +2409,8 @@ class SpeakerManagerDialog(QDialog):
         from ..projects.single_speaker import confirm_single_speaker_command
         try:
             command = confirm_single_speaker_command(self.page.project, changed=self.page._speaker_structure_changed)
+            if self._refuses(command.moves):
+                return
             self._push(command)
             self.refresh()
         except ValueError as error:
@@ -2408,7 +2461,10 @@ class SpeakerManagerDialog(QDialog):
             self._delete_speakers(ids, confirm=True)
             return
         try:
-            self._push(organization_command(project, ids, action, target, self.page._speaker_structure_changed))
+            command = organization_command(project, ids, action, target, self.page._speaker_structure_changed)
+            if self._refuses(command.moves):
+                return
+            self._push(command)
         except ValueError as exc:
             self._set_status(str(exc))
             return
@@ -2425,8 +2481,11 @@ class SpeakerManagerDialog(QDialog):
         decisions = project.generation_metadata.get("speaker_organization", {}).get("decisions", {})
         ids = {speaker.id for speaker in project.speakers if not speaker.is_host and decisions.get(speaker.id) != "main"
                and counts.get(speaker.id, 0) <= threshold}
-        self._push(organization_command(project, ids, "background", changed=self.page._speaker_structure_changed,
-                                        threshold=threshold))
+        command = organization_command(project, ids, "background", changed=self.page._speaker_structure_changed,
+                                       threshold=threshold)
+        if self._refuses(command.moves):
+            return
+        self._push(command)
         self.refresh()
 
     def _assign_selected_cues(self, key: str) -> None:

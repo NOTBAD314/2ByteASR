@@ -9942,6 +9942,7 @@
   "译文轨已锁定，合并会改到译文，请先解锁": "Die Übersetzungsspur ist gesperrt, und das Verbinden würde Übersetzungen ändern. Entsperren Sie sie zuerst.",
   "译文轨已锁定，拆分会改到译文，请先解锁": "Die Übersetzungsspur ist gesperrt, und das Teilen würde Übersetzungen ändern. Entsperren Sie sie zuerst.",
   "整稿替换会重写全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Das ganze Skript ersetzt alle Untertitel; {count} Untertitel oder Übersetzungen sind gesperrt. Entsperren Sie sie zuerst.",
+  "重新识别整片会替换全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Eine erneute Erkennung des ganzen Videos ersetzt alle Untertitel; {count} Untertitel oder Übersetzungen sind gesperrt. Bitte zuerst entsperren.",
   "跳过锁定的字幕 {count} 条": "{count} gesperrte Untertitel unverändert",
   "；跳过锁定的字幕 {count} 条": "; {count} gesperrte Untertitel unverändert",
   "锁定的字幕里还有 {count} 处「{word}」，没有改。": "In gesperrten Untertiteln steht „{word}“ noch {count}-mal; dort wurde nichts geändert."

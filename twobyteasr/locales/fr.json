@@ -9942,6 +9942,7 @@
   "译文轨已锁定，合并会改到译文，请先解锁": "La piste de traduction est verrouillée et la fusion modifierait des traductions. Déverrouillez-la d’abord.",
   "译文轨已锁定，拆分会改到译文，请先解锁": "La piste de traduction est verrouillée et la division modifierait des traductions. Déverrouillez-la d’abord.",
   "整稿替换会重写全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Remplacer tout le script réécrit tous les sous-titres ; {count} sous-titres ou traductions sont verrouillés. Déverrouillez-les d’abord.",
+  "重新识别整片会替换全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Reconnaître à nouveau toute la vidéo remplace tous les sous-titres ; {count} sous-titres ou traductions sont verrouillés. Déverrouillez-les d’abord.",
   "跳过锁定的字幕 {count} 条": "{count} sous-titres verrouillés laissés tels quels",
   "；跳过锁定的字幕 {count} 条": " ; {count} sous-titres verrouillés laissés tels quels",
   "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Il reste {count} « {word} » dans des sous-titres verrouillés ; rien n'y a été modifié."

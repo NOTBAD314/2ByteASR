@@ -1508,6 +1508,8 @@ class StudioReviewMixin:
         value = str(value or '').strip()
         if cue is None or not value:
             return False
+        if value != cue.text and self.cue_controller.keeps_locked(cue):
+            return False
         draft = getattr(self, '_caption_draft', None)
         if draft is not None:
             if draft.target.cue_id != cue.id or draft.target.layer != 'original':

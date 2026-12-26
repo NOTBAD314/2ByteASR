@@ -3447,6 +3447,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         lanes = [dict(row) for row in request_options.get("audio_lanes") or ()]
         self._studio_recognition_context["audio_lanes"] = lanes
         try:
+            if not range_ms and str(action) != "start_analysis":
+                # Locked after the sheet asked, while the project was being saved.
+                from ..studio.studio_full_recognition import locked_for_recognition
+                if reason := locked_for_recognition(self.studio_page.project, getattr(self.studio_page, 'timeline', None)):
+                    raise ValueError(reason)
             if range_ms:
                 snapshot = capture_recognition_snapshot(self.studio_page.project, str(project.resolve()),
                                                         range_ms=range_ms)

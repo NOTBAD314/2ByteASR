@@ -194,6 +194,10 @@ class ExportIssuesDialog(QDialog):
     def restore_current(self):
         cue = self._fresh()
         if cue is None: return
+        from ..studio.studio_text_tools import caption_locked, locked_reason
+        timeline = getattr(self.page, 'timeline', None)
+        if caption_locked(self.project, cue, timeline):
+            self.status.setText(locked_reason(self.project, [cue], timeline)); return
         from ..timeline.studio_commands import SetCueFieldsCommand
         self.page.session.undo_stack.push(SetCueFieldsCommand(self.project, cue.id,
             {'text': cue.original_text}, tr('恢复这条保留原稿'), self.page._changed))

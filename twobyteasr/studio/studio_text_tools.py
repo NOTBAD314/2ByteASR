@@ -120,6 +120,31 @@ def locked_translations(project, cues: Iterable[StudioCue], timeline=None) -> bo
     return "translation" in locked_tracks(project, timeline) and any(texts.get(cue.id) for cue in cues)
 
 
+def moves_refused(project, moves, timeline=None) -> str:
+    """Why captions cannot change speaker, by the locked tracks or captions involved; '' when they can.
+
+    ``moves``: caption ID -> the speaker it ends up with (None: it is taken away). A locked track gives
+    no caption away and takes none in, as on the timeline.
+    """
+    from ..i18n import tr
+    from ..projects.document_read import read_lookup
+    from ..projects.speaker_names import display_speaker_name
+    if not moves:
+        return ""
+    lookup = read_lookup(project)
+    _free, locked = split_locked(project, moves, timeline, lookup=lookup)
+    sides = {cue.speaker_id for cue in locked}
+    for cue_id, target in moves.items():
+        cue = lookup.get(cue_id)
+        if target and (cue is None or cue.speaker_id != target):
+            sides.add(target)
+    sides &= locked_tracks(project, timeline)
+    names = [display_speaker_name(project, speaker) for speaker in project.speakers if speaker.id in sides]
+    if names:
+        return tr("{value0} 轨道已锁定，请先解锁", value0="、".join(names))
+    return locked_reason(project, locked, timeline) if locked else ""
+
+
 def _playhead_ms(page) -> int:
     for attr in ("_playhead_ms", "playhead_ms"):
         value = getattr(page, attr, None)

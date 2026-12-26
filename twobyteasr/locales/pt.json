@@ -9914,6 +9914,7 @@
   "译文轨已锁定，合并会改到译文，请先解锁": "A faixa de tradução está bloqueada e a mesclagem mudaria traduções. Desbloqueie primeiro.",
   "译文轨已锁定，拆分会改到译文，请先解锁": "A faixa de tradução está bloqueada e a divisão mudaria traduções. Desbloqueie primeiro.",
   "整稿替换会重写全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Substituir o roteiro inteiro reescreve todas as legendas; {count} legendas ou traduções estão bloqueadas. Desbloqueie primeiro.",
+  "重新识别整片会替换全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Reconhecer o vídeo inteiro novamente substitui todas as legendas; {count} legendas ou traduções estão bloqueadas. Desbloqueie-as primeiro.",
   "跳过锁定的字幕 {count} 条": "{count} legendas bloqueadas mantidas",
   "；跳过锁定的字幕 {count} 条": "; {count} legendas bloqueadas mantidas",
   "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Ainda há {count} \"{word}\" em legendas bloqueadas; não foram alteradas."

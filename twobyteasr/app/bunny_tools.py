@@ -611,6 +611,9 @@ def _organize_speakers(window, args):
         category='game' if operation=='game' else None, label=label, refreshed=page._populate_speakers)
     if command is None:
         raise ToolError('当前工程已经是该状态，没有产生新的修改')
+    from ..studio.studio_text_tools import moves_refused
+    if reason := moves_refused(page.project, command.moves, getattr(page, 'timeline', None)):
+        raise ToolError(f'没有合并：{reason}')
     before = page.undo_stack.index()
     page.undo_stack.push(command)
     if command.error or page.undo_stack.index() == before:
