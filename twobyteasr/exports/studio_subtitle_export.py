@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .subtitle_snapshot import owned_export_project, scope_translations
+from ..half_characters import whole
 from ..diagnostics.subtitle_export_work import checkpoint, temporary_prefix, stage as export_stage
 
 from ..rendering.ass_compiler import compile_ass, compile_txt, escape_ass_text, txt_body
@@ -167,7 +168,7 @@ def compile_srt(cues: Iterable[StudioCue]) -> str:
 
 
 def _speaker_filename(value: str) -> str:
-    clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", str(value or "").strip())
+    clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", whole(str(value or "")).strip())
     clean = re.sub(r"\s+", "_", clean).strip(" ._")[:80]
     if not clean or clean.casefold() in {
         "con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),

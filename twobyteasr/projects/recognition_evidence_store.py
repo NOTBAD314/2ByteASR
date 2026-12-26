@@ -9,6 +9,8 @@ import time
 import zlib
 from pathlib import Path
 
+from ..half_characters import AS_JSON
+
 KEY = 'recognition_evidence_files'
 FIELDS = frozenset(('speaker_recovery', 'speech_coverage', 'independent_asr_runs',
                     'transcript_acceptance', 'segmentation_source_spans'))
@@ -39,7 +41,7 @@ def encoded(value):
         import orjson
         return orjson.dumps(value)
     except (ImportError, TypeError):
-        return json.dumps(value,ensure_ascii=False,separators=(',',':')).encode()
+        return json.dumps(value,ensure_ascii=False,separators=(',',':')).encode('utf-8',AS_JSON)
 
 
 def _keep_damaged(path):

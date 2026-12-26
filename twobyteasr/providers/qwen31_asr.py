@@ -12,6 +12,7 @@ import math
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from ..half_characters import loads, whole
 from ..recognition.asr_capabilities import AUDIO_LANGUAGE_CODES as LANGUAGE_HINT_CODES
 from ..recognition.asr_capabilities import QWEN3_FILE_LANGUAGE_CODES
 
@@ -370,12 +371,12 @@ def flash(audio, endpoint, *, check=lambda: None, requests_module=None):
                 for data in sse_data(response.iter_content(65536), {}, lambda: (check(), False)[1]):
                     if data == '[DONE]':
                         break
-                    packet = json.loads(data)
+                    packet = loads(data)
                     packets.append(packet)
                     revisions.consume(packet)
             else:
                 check()
-                packet = response.json()
+                packet = whole(response.json())
                 packets.append(packet)
                 revisions.consume(packet)
     finally:

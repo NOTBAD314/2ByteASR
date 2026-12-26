@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Mapping, Sequence
 
+from ..half_characters import whole, whole_reply
 from .ai_providers import (
     AIProvider,
     AIProviderError,
@@ -956,6 +957,8 @@ class ProviderService:
         priority: int = 0,
         **kwargs: Any,
     ) -> ProviderRequestHandle:
+        # A project saved before replies were cleaned may hold half an emoji: it cannot be measured or sent.
+        messages = whole(list(messages))
         # Validate operation budgets before queueing, including any implicit
         # HTTP readiness probe performed by _execute. Adapters repeat the
         # deterministic check at their own direct-call boundary.
@@ -1219,6 +1222,8 @@ class ProviderService:
                     )
                 else:
                     value = adapter.complete(request.messages, **kwargs)
+                # Every AI reply passes here: half an emoji would stop the project it ends up in from being saved.
+                value = whole_reply(value)
                 if cancel_check():
                     raise AIProviderError('AI 请求已取消，丢弃迟到结果。', category='cancelled')
                 runtime.failure_count = 0

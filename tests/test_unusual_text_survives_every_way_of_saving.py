@@ -77,8 +77,6 @@ class Reply:
         return json.loads('{"items":[' + rows.replace("译文c0", "好耶\\ud83d", 1) + "]}")
 
 
-@pytest.mark.xfail(strict=True, raises=UnicodeEncodeError,
-                   reason="已知缺陷：AI 回覆帶有半個表情符號時會照樣收下，之後工程每一種存檔都失敗")
 @pytest.mark.parametrize("name", ["direct", "formal", "compact", "recovery"])
 def test_half_an_emoji_in_an_ai_reply_never_blocks_saving(tmp_path, monkeypatch, name):
     monkeypatch.setenv("TWOBYTEASR_DATA_ROOT", str(tmp_path / "data"))

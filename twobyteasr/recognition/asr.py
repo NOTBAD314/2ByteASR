@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # The core owns runtime configuration; these imports preserve the existing public contract.
 from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.half_characters import whole
 from twobyteasr.recognition.run_context import get_runtime_context
 from twobyteasr.recognition.service import CancelledError
 from twobyteasr.system.processes import (
@@ -2503,7 +2504,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
             # on its way back from the transport process.
             check_request_cancelled(check_deadline=response.status_code != 200)
             try:
-                payload = response.json()
+                payload = whole(response.json())
             except ValueError:
                 # Azure / gateway errors are sometimes plain text (HTML 413, 502).
                 if response.status_code == 200:
@@ -3087,7 +3088,7 @@ def _filetrans_download(requests_module, transcription_url: str) -> dict:
     response = requests_module.get(transcription_url, timeout=(10, 180))
     if response.status_code != 200:
         raise RuntimeError(f"下载识别结果失败（HTTP {response.status_code}）。")
-    return response.json()
+    return whole(response.json())
 
 
 def _filetrans_task_rows(result_payload, audio_seconds: float) -> dict:

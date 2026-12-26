@@ -21,6 +21,7 @@ from .link_manifest import (MANIFEST_NAME, atomic_json, file_receipt, load_manif
                             refine_saved_subtitle, resolve_relative)
 from .link_reconstruction import MODES
 from .link_subtitles import MAX_BYTES
+from ..half_characters import loads
 from .link_tools import DownloadCancelled, check_cancel, ensure_tools
 from ..system.processes import popen_hidden_subprocess, stop_process_tree, sanitized_child_environment
 
@@ -438,7 +439,7 @@ class DownloadEngine:
                 "--simulate", "--no-write-subs", "--no-write-auto-subs", "--flat-playlist",
                 "--dump-single-json", "--", url], **options)
         try:
-            info = json.loads(output)
+            info = loads(output)
             if not isinstance(info, dict):
                 raise ValueError("下载器没有返回单个视频信息。")
             incomplete = subtitle_failed or any(re.search(r"(?i)warning|error", warning) and

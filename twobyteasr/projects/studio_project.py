@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from ..half_characters import AS_JSON
 from ..storage.atomic_files import replace_atomic
 from .field_flags import flag
 from .project_snapshot import copy_json_value
@@ -1817,7 +1818,7 @@ def _atomic_json_write(path: Path, payload: Mapping[str, Any], *, compact: bool 
     )
     temporary = Path(temporary_name)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+        with os.fdopen(descriptor, "w", encoding="utf-8", errors=AS_JSON, newline="\n") as stream:
             if compact and cooperative:
                 # The detached proofreading writer must let the GUI run while
                 # large receipts are encoded. The one-shot C encoder holds
@@ -1861,7 +1862,7 @@ def _atomic_json_blob_write(path: Path, content: str | Iterable[str]) -> dict[st
     fsync_ms = 0.0
     from ..diagnostics.save_trace import phase
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+        with os.fdopen(descriptor, "w", encoding="utf-8", errors=AS_JSON, newline="\n") as stream:
             with phase('file.temp_write_flush'):
                 if isinstance(content, str):
                     stream.write(content)
@@ -3005,7 +3006,7 @@ def _save_frozen_autosave_revision(revision, project_path, base, *, session_id: 
     fingerprint_started = time.perf_counter()
     digest = hashlib.sha256()
     for chunk in _text_chunks(fingerprint):
-        digest.update(chunk.encode("utf-8"))
+        digest.update(chunk.encode("utf-8", AS_JSON))
     _write_autosave_fingerprint_sidecar(
         target, {"project_id": revision.project_id}, fingerprint=digest.hexdigest(), generation=generation,
     )
@@ -3366,7 +3367,7 @@ def _content_fingerprint_payload(payload: dict, *, parts: Mapping[str, str] | No
         })
     else:
         encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    return hashlib.sha256(encoded.encode("utf-8", AS_JSON)).hexdigest()
 
 
 def project_content_fingerprint(project: SubtitleProject) -> str:

@@ -17,6 +17,8 @@ import traceback
 import queue
 import re
 
+from ..half_characters import AS_JSON
+
 STREAM_BYTES = 4 * 1024 * 1024
 EVENT_BYTES = 16 * 1024 * 1024
 _LOG_FILE = re.compile(
@@ -60,7 +62,7 @@ class ExportRunLog:
         if 'project_revision' not in context:
             import hashlib
             context['project_revision'] = ('sha256:' + hashlib.sha256(json.dumps(job.export_project_data,
-                ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+                ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8', AS_JSON)).hexdigest()
                 if job.export_project_data else 'unavailable')
         # A log name is an internal identifier, never an arbitrary user path.
         identity = ''.join(c for c in str(context['job_id']) if c.isalnum() or c in '-_')[:100]
@@ -105,13 +107,13 @@ class ExportRunLog:
         with self._lock:
             from ..providers.provider_diagnostics import redact_diagnostics
             (self.path / 'manifest.json').write_text(json.dumps(redact_diagnostics(self.manifest),
-                ensure_ascii=False, indent=2), encoding='utf-8')
+                ensure_ascii=False, indent=2), encoding='utf-8', errors=AS_JSON)
 
     def note(self, event, payload):
         from ..providers.provider_diagnostics import redact_diagnostics
         record = dict(timestamp=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
             job_id=self.job.export_context['job_id'], monotonic_seconds=time.monotonic()-self._started, event=event, payload=payload)
-        data = (json.dumps(redact_diagnostics(record), ensure_ascii=False) + '\n').encode('utf8')
+        data = (json.dumps(redact_diagnostics(record), ensure_ascii=False) + '\n').encode('utf8', AS_JSON)
         with self._lock:
             if self._event_bytes + len(data) > EVENT_BYTES:
                 self._dropped_events += 1

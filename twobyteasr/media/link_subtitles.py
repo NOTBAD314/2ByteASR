@@ -10,6 +10,8 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass, field
 
+from ..half_characters import loads
+
 # 3 (2026-10-26): captions are tidied (link_tidy) — labels dropped, automatic rows re-broken.
 PARSER_VERSION = "4"
 MAX_BYTES = 32 * 1024 * 1024
@@ -112,7 +114,7 @@ def _recover_starts(events):
 
 
 def _json3(text: str, *, recover=False) -> ParsedSubtitles:
-    data = json.loads(text)
+    data = loads(text)
     if not isinstance(data, dict) or not isinstance(data.get("events"), list):
         raise ValueError("JSON3 缺少 events 数组。")
     result = ParsedSubtitles("json3", [], input_events=len(data["events"]))

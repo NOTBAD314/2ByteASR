@@ -94,6 +94,7 @@ def reflow_design_width(project, new_width):
 def export_project_snapshot(project, *, start_ms=None, end_ms=None, width=None, height=None, check_integrity=True,
                             punctuation_mode=None):
     from ..timeline.studio_edit_sequence import projected_cues
+    from ..half_characters import make_whole
     from ..projects.project_snapshot import document_snapshot
     runtime = getattr(project, '_studio_state_runtime', None)
     if runtime is not None and runtime._active is not None:
@@ -106,6 +107,8 @@ def export_project_snapshot(project, *, start_ms=None, end_ms=None, width=None, 
     if check_integrity:
         require_confirmed_empty_sources(project,visible)
     snapshot = document_snapshot(project, cues=visible)
+    # Half an emoji cannot be drawn or written: the film leaves it out, the edited project keeps it.
+    make_whole(snapshot, keep=('path', 'canonical_source'))
     # Burn-in (libass, still frames, web renderer) shows the punctuation choice.
     from ..subtitle_rules.punctuation_style import STATE_KEY, mark_cues_styled, state_value, style_cues
     if punctuation_mode is not None:

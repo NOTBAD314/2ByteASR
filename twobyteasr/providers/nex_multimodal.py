@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .mosi_asr import API_BASE, normalize_api_base
+from ..half_characters import whole_reply
 from .usage_ledger import Attempt
 from ..system.platform_media import ffmpeg_tool
 from ..system.processes import hidden_subprocess_kwargs
@@ -305,7 +306,7 @@ class NexMultimodalClient:
             error = 'invalid_response'
             data = reply.json()
             diagnostics['raw_usage'] = data.get('usage') or {}
-            content = data['choices'][0]['message']['content']
+            content = whole_reply(data['choices'][0]['message']['content'])
             if not isinstance(content, str) or not content.strip():
                 raise ValueError('MOSI 没有返回文本')
             error = ''
