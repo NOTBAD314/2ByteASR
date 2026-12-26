@@ -89,3 +89,4 @@ created_at,workflow,conclusion,commit,failed_steps,test_files_that_stop_collecti
 2026-12-26T07:00:55Z,2byteasr-ci,failure,cb44c91e60,Recognition and bilingual integrity (isolated Qt files); Unit tests (no GPU); Release hygiene (offline),13
 2026-12-26T07:01:03Z,2byteasr-ci,failure,c245b499c6,Unit tests (no GPU); Release hygiene (offline),13
 2026-12-26T07:29:46Z,2byteasr-ci,failure,03301c77d9,Unit tests (no GPU); Release hygiene (offline),13
+2026-12-26T08:58:57Z,2byteasr-ci,failure,da5345a584,Unit tests (no GPU); Release hygiene (offline),13
