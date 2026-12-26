@@ -208,6 +208,66 @@ def test_a_locked_translation_lane_leaves_the_originals_in_the_bulk_choice(proof
     assert _changed(project) == ({"free", "track_a", "track_b"}, set())
 
 
+@CASES
+def test_adopting_everything_skips_locked_captions_and_says_so(proofread, locks, editable):
+    page, project = proofread(locks)
+    page._set_all(True)
+    assert _changed(project) == (editable, editable)
+    kept = 2 * len(set(SPEAKERS) - editable)                # a caption and its translation are two texts
+    assert f"锁定的 {kept} 条文本没有改" in page.status_label.text()
+    page._undo()
+    assert _changed(project) == (set(), set())
+
+
+def test_adopting_everything_with_only_locked_captions_changes_nothing(proofread):
+    page, project = proofread({"locked_cue_ids": ["locked_cue"], "locked_speakers": ["S01", "S02"]})
+    page._set_all(True)
+    assert _changed(project) == (set(), set()) and not page._standalone.session.undo_stack.canUndo()
+    assert "没有可采用的建议" in page.status_label.text() and "锁定的 8 条文本没有改" in page.status_label.text()
+
+
+def _toggle(page, cue_id, layer):
+    key = next(row["cue_id"] for row in page._rows
+               if row["target"].cue_id == cue_id and row["target"].layer == layer)
+    page._toggle_issue(key, 0)
+
+
+@pytest.mark.parametrize("layer", ["original", "translation"])
+@CASES
+def test_one_suggestion_on_a_locked_caption_is_refused(proofread, layer, locks, editable):
+    page, project = proofread(locks)
+    for cue_id in SPEAKERS:
+        _toggle(page, cue_id, layer)
+        assert ("已锁定，请先解锁" in page.status_label.text()) is (cue_id not in editable)
+    assert _changed(project) == ((editable, set()) if layer == "original" else (set(), editable))
+
+
+def test_an_adopted_suggestion_stays_once_its_track_is_locked(proofread):
+    page, project = proofread(NO_TRACK_LOCKED)
+    _toggle(page, "track_a", "original")
+    project.studio_state["locked_speakers"] = ["S02"]
+    _toggle(page, "track_a", "original")                    # would take it back
+    assert _changed(project) == ({"track_a"}, set())
+    project.studio_state["locked_speakers"] = []
+    _toggle(page, "track_a", "original")
+    assert _changed(project) == (set(), set())
+
+
+def test_a_locked_translation_lane_leaves_the_originals_to_adopt(proofread):
+    page, project = proofread({**NO_TRACK_LOCKED, "locked_speakers": ["translation"]})
+    _toggle(page, "free", "translation")
+    assert _changed(project) == (set(), set()) and "已锁定" in page.status_label.text()
+    page._set_all(True)
+    assert _changed(project) == ({"free", "track_a", "track_b"}, set())
+
+
+def test_a_caption_that_is_gone_is_not_called_locked(proofread):
+    page, project = proofread(BOTH_LOCKS)
+    del project.cues[0]
+    _toggle(page, "free", "original")
+    assert "锁定" not in page.status_label.text()
+
+
 # 重试未完成的阶段 -------------------------------------------------------------
 
 @CASES

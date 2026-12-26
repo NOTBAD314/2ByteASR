@@ -3875,16 +3875,24 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
     def _unresolved(self, row):
         return [i for i in row["issues"] if pending_issue(i, self.stutter_toggle.isChecked(), row['base'])]
 
+    def _target_locks(self):
+        """``target -> bool``: the caption, its track or, for a generated translation, the
+        translation lane is locked. Reads the locks once; call it before a loop over rows."""
+        project, _ = self._live_project()
+        from ..projects.document_read import read_records_only
+        from ..studio.studio_text_tools import cue_locked, locked_caption_ids, locked_tracks
+        ids = locked_caption_ids(project)
+        locked = {cue.id for cue in read_records_only(project) if cue_locked(cue, ids)}
+        translations_locked = "translation" in locked_tracks(project)
+        return lambda target: target.cue_id in locked or translations_locked and target.storage == 'translation'
+
     def _batch_eligible_ids(self):
         project, _ = self._live_project()
-        from ..studio.studio_text_tools import cue_locked, locked_caption_ids, locked_tracks
-        locked = locked_caption_ids(project)
-        translations_locked = "translation" in locked_tracks(project)
-        cues = {c.id: c for c in getattr(project, "cues", ())}
+        from ..projects.document_read import read_records_only
+        present, locked = {cue.id for cue in read_records_only(project)}, self._target_locks()
         return {self._rows[n]["cue_id"] for n in self.list.visible if (self._unresolved(self._rows[n])
                 or self._rows[n].get('review_retained') and not self._rows[n].get('review_dismissed'))
-                and self._rows[n]['target'].cue_id in cues and not cue_locked(cues[self._rows[n]['target'].cue_id], locked)
-                and not (translations_locked and self._rows[n]['target'].storage == 'translation')}
+                and self._rows[n]['target'].cue_id in present and not locked(self._rows[n]['target'])}
 
     def _batch_update(self):
         count = sum(len(self._unresolved(self._by_id[c])) for c in self._batch_selected if c in self._by_id)
@@ -4442,7 +4450,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
 
         Groups that need a decision (several readings, or a change that
         would replace a name the library already knows) are never adopted
-        in bulk: they stay listed as 待确认."""
+        in bulk: they stay listed as 待确认. Locked captions keep their text
+        and are counted in the message."""
         if not adopt:
             previous=set(self._batch_selected)
             self._batch_selected=self._batch_eligible_ids()
@@ -4450,9 +4459,13 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._batch_selected=previous & self._batch_eligible_ids()
             self._batch_update()
             return
-        values, kinds, skipped, adopted = {}, {}, 0, {}
+        values, kinds, skipped, adopted, kept = {}, {}, 0, {}, 0
+        locked = self._target_locks()
         for index in self.list.visible:
             row = self._rows[index]
+            if locked(row['target']):
+                kept += bool(self._unresolved(row))
+                continue
             chosen = []
             for group in self._groups(row):
                 if group['reviewed'] or row.get('review_dismissed'):
@@ -4478,6 +4491,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             for issue in chosen:
                 issue['reviewed'] = False
         left = tr("；{count} 处待确认的建议没有自动采用，请逐个决定", count=skipped) if adopt and skipped else ""
+        left += tr("；锁定的 {count} 条文本没有改", count=kept) if kept else ""
         if not values:
             self._apply_filter()
             self._set_status((tr("列表中没有可采用的建议") if adopt else tr("已把列表中的建议标为不采用")) + left)
@@ -4517,6 +4531,9 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         if row is None or not 0 <= index < len(row["issues"]):
             return
         issue = row["issues"][index]
+        if self._target_locks()(row['target']):
+            self._set_status(tr('这条字幕或它的轨道已锁定，请先解锁'))
+            return
         if not issue.get('checked'):
             from ..app.newbie_tasks import mark
             mark('proofread')
