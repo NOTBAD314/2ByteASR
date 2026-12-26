@@ -1,0 +1,465 @@
+{
+ "stage": "all_versions",
+ "title": "一個工程依序經過全部 42 版",
+ "trials": 25,
+ "seconds": 36.1,
+ "outcomes": {
+  "一致": 24,
+  "遺失或改變": 1
+ },
+ "groups": [
+  {
+   "case": "single",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "empty_text",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "old_history",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "special_paths",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "新版補寫的衍生記錄": 1,
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "unknown_maps",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "extremes",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "many",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "tracks",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "history",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "relative_paths",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "新版補寫的衍生記錄": 1,
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "styles",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 3,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "animation",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "bilingual",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "assets",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "emoji",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "network_paths",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "新版補寫的衍生記錄": 1,
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "glossary",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "new_effects",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "no_cues",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "old_speakers",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "scripts",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "missing_source",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "空值沒有寫出或補成空值": 1,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "ai_records",
+   "hops": 41,
+   "outcome": "遺失或改變",
+   "lost": 3,
+   "added": 4,
+   "areas": {
+    "畫面片段": 3
+   },
+   "explained": {
+    "空值沒有寫出或補成空值": 10,
+    "存檔時間": 1
+   },
+   "rows": [
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/grade",
+     "area": "畫面片段",
+     "kind": "changed",
+     "before": "\"推荐\"",
+     "after": "\"待确认\""
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/recommended_range/end_ms",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "30000",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1/recommended_range/start_ms",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "10000",
+     "after": "null"
+    }
+   ],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "streams",
+   "hops": 41,
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "0.8.4 起為第二條音訊串流補出的靜音跟隨音軌": 24,
+    "空值沒有寫出或補成空值": 2,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  }
+ ]
+}

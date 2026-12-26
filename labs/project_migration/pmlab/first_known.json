@@ -1,0 +1,652 @@
+{
+ "bilingual": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "project_profiles.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "caption_timeline": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "asr_source_evidence.py",
+   "display_timing.py",
+   "recognition_result.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "clip_transitions": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "audio_graph.py",
+   "audio_output_workflow_audit.py",
+   "export_filtergraph.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "cue_statuses": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "independent_caption_workflow_audit.py",
+   "studio_caption_timeline.py",
+   "studio_commands.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "locked_cue_ids": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "completion_retry.py",
+   "studio_find_replace.py",
+   "studio_glossary_service.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "locked_speakers": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "independent_caption_workflow_audit.py",
+   "studio_caption_timeline.py",
+   "studio_cue_controller.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "manual_caption_text": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "caption_arbitration.py",
+   "export_target_audit.py",
+   "overlap_review_real_audit.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "term_word_overrides": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "cue_word_alignment.py",
+   "real_glossary_repair_audit.py",
+   "studio_commands.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "audio_track_gain_db": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "audio_graph.py",
+   "audio_graph_acceptance.py",
+   "studio_track_delete.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "speaker_track_order": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "recognition_input.py",
+   "speaker_organization.py",
+   "speaker_recovery.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "project_name": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "frame_export_ui.py",
+   "localization_audit.py",
+   "project_display_name.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "punctuation": {
+  "group": "studio_state",
+  "first": "v0.6.5",
+  "files": [
+   "asr.py",
+   "qwen31_asr.py",
+   "recognition_history.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "speaker_roles": {
+  "group": "studio_state",
+  "first": "v0.7.0",
+  "files": [
+   "mcp_audit.py",
+   "recognition_input.py",
+   "speaker_roles.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "danmaku_binding": {
+  "group": "studio_state",
+  "first": "v0.7.0",
+  "files": [
+   "danmaku_binding.py",
+   "studio_edit_assembly.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "math_formulas": {
+  "group": "studio_state",
+  "first": "v0.7.5",
+  "files": [
+   "math_formulas_audit.py",
+   "math_text.py",
+   "punctuation_style.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "default_video_transition_look": {
+  "group": "studio_state",
+  "first": "v0.8.0",
+  "files": [
+   "studio_transition_ui.py",
+   "studio_transitions.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "show_speaker_names": {
+  "group": "studio_state",
+  "first": "v0.8.2",
+  "files": [
+   "bilingual_layout.py",
+   "feedback_export_audit.py",
+   "feedback_workflow_audit.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "caption_global_link": {
+  "group": "studio_state",
+  "first": "v0.8.4",
+  "files": [
+   "caption_group_transform.py",
+   "caption_playback_cache.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "speaker_audio_sources": {
+  "group": "studio_state",
+  "first": "v0.8.4",
+  "files": [
+   "audio_lane_results.py",
+   "cue_audio_preview.py",
+   "studio_reasr.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "speaker_labels": {
+  "group": "studio_state",
+  "first": "v0.8.5",
+  "files": [
+   "speaker_labels.py",
+   "studio_speaker_manager.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "link_imports": {
+  "group": "studio_state",
+  "first": "v0.8.6",
+  "files": [
+   "ai_cleanup_dialog.py",
+   "link_import.py",
+   "studio_clip_edit.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "glossary_proofread_decisions": {
+  "group": "studio_state",
+  "first": "v0.8.8",
+  "files": [
+   "proofread_repair_audit.py",
+   "proofread_rules.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "glossary_proofread_review": {
+  "group": "studio_state",
+  "first": "v0.9.0",
+  "files": [
+   "proofread_retention.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "intentional_empty_sources": {
+  "group": "studio_state",
+  "first": "v0.9.3",
+  "files": [
+   "export_issues.py",
+   "studio_runtime_state.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "asr_replacement_receipts": {
+  "group": "studio_state",
+  "first": "v1.0.0",
+  "files": [
+   "studio_project.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "project_gain_db": {
+  "group": "studio_state",
+  "first": "v1.1.0",
+  "files": [
+   "audio_export.py",
+   "audio_graph.py",
+   "project_loudness.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "chapters": {
+  "group": "studio_state",
+  "first": "v1.1.1",
+  "files": [
+   "tutorial_centre.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "background_lyrics": {
+  "group": "studio_state",
+  "first": "v1.1.4",
+  "files": [
+   "background_lyrics.py",
+   "background_lyrics_audit.py",
+   "delivery_checkpoint.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "segmentation_review_records": {
+  "group": "studio_state",
+  "first": "v1.1.4",
+  "files": [
+   "segmentation_review.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "speaker_categories": {
+  "group": "studio_state",
+  "first": "v1.1.4",
+  "files": [
+   "speaker_organization.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "sound_event_notes": {
+  "group": "studio_state",
+  "first": "v1.1.5",
+  "files": [
+   "studio_sound_events.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "mission_plan": {
+  "group": "studio_state",
+  "first": "v1.2.0",
+  "files": [
+   "mission_plan.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "rough_cut_marks": {
+  "group": "studio_state",
+  "first": "v1.2.0",
+  "files": [
+   "ai_rough_cut.py",
+   "studio_cue_table.py",
+   "studio_video_flow.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "series_binding": {
+  "group": "studio_state",
+  "first": "v1.2.0",
+  "files": [
+   "auto_pipeline.py",
+   "rough_cut_daily_audit.py",
+   "series_store.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "editor_branch_journal_v1": {
+  "group": "studio_state",
+  "first": "v1.2.2",
+  "files": [
+   "studio_revisions.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "audio_keyframes": {
+  "group": "studio_state",
+  "first": "v1.2.2",
+  "files": [
+   "audio_graph.py",
+   "audio_keyframes.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "audio_stem_replacements": {
+  "group": "studio_state",
+  "first": "v1.2.2",
+  "files": [
+   "audio_graph.py",
+   "vocal_separation_service.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "canvas_background": {
+  "group": "studio_state",
+  "first": "v1.2.2",
+  "files": [
+   "canvas_background.py",
+   "canvas_background_ui.py",
+   "effect_stream.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "object_masks": {
+  "group": "studio_state",
+  "first": "v1.2.2",
+  "files": [
+   "adjustment_masks.py",
+   "color_grading_engine.py",
+   "effect_range.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "nestedSequences": {
+  "group": "studio_state",
+  "first": "v1.3.0",
+  "files": [
+   "clip_binding.py",
+   "nested_sequences.py",
+   "paint_store.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "chapter_bar": {
+  "group": "studio_state",
+  "first": "v1.3.0",
+  "files": [
+   "chapter_bar_ui.py",
+   "chapter_progress_bar.py",
+   "chapter_wizard_audit.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "rough_cut_intervals": {
+  "group": "studio_state",
+  "first": "v1.3.1",
+  "files": [
+   "rough_cut_timeline.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "translations": {
+  "group": "generation_metadata",
+  "first": "v0.6.5",
+  "files": [
+   "ass_compiler.py",
+   "studio_commands.py",
+   "studio_cue_controller.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "speaker_names": {
+  "group": "generation_metadata",
+  "first": "v0.6.5",
+  "files": [
+   "config_audio_fidelity_audit.py",
+   "speaker_names.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "speaker_recovery": {
+  "group": "generation_metadata",
+  "first": "v0.6.5",
+  "files": [
+   "moss_cue_paging_audit.py",
+   "pipeline_runtime.py",
+   "single_track_recognition_audit.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "language": {
+  "group": "generation_metadata",
+  "first": "v0.6.5",
+  "files": [
+   "asr.py",
+   "asr_schema.py",
+   "cover_gimp_runtime.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "translation_records": {
+  "group": "generation_metadata",
+  "first": "v0.7.0",
+  "files": [
+   "ja_bilingual_audit.py",
+   "recognition_translation.py",
+   "studio_translation_dialog.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "subtitle_output": {
+  "group": "generation_metadata",
+  "first": "v0.7.0",
+  "files": [
+   "pipeline_runtime.py",
+   "recognition_translation.py",
+   "studio_project.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "highlight_analysis": {
+  "group": "generation_metadata",
+  "first": "v0.7.0",
+  "files": [
+   "six_fixes_audit.py",
+   "studio_edit_assembly.py",
+   "studio_highlight_ui.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "script_match": {
+  "group": "generation_metadata",
+  "first": "v0.7.1",
+  "files": [
+   "home_script_match.py",
+   "ui_polish_audit.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "range_recognitions": {
+  "group": "generation_metadata",
+  "first": "v0.8.5",
+  "files": [
+   "range_recognition.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "segmentation_source_spans": {
+  "group": "generation_metadata",
+  "first": "v0.9.0",
+  "files": [
+   "studio_project.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "source_glossary_enabled": {
+  "group": "generation_metadata",
+  "first": "v0.9.3",
+  "files": [
+   "glossary_proofread.py",
+   "pipeline_runtime.py",
+   "studio_media_flow.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "translation_terminology": {
+  "group": "generation_metadata",
+  "first": "v0.9.3",
+  "files": [
+   "glossary_proofread.py",
+   "pipeline_runtime.py",
+   "run_context.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "speech_coverage": {
+  "group": "generation_metadata",
+  "first": "v0.9.7",
+  "files": [
+   "delivery_checkpoint.py",
+   "pipeline_runtime.py",
+   "range_recognition.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "independent_asr_runs": {
+  "group": "generation_metadata",
+  "first": "v1.1.4",
+  "files": [
+   "grouping_checkpoint.py",
+   "independent_review.py",
+   "pipeline_runtime.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "translation_style": {
+  "group": "generation_metadata",
+  "first": "v1.2.3",
+  "files": [
+   "translation_styles.py",
+   "ui.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "translation_mode": {
+  "group": "generation_metadata",
+  "first": "v1.3.0",
+  "files": [
+   "studio_translation_dialog.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "blendMode": {
+  "group": "effects",
+  "first": "v0.6.5",
+  "files": [
+   "export_filtergraph.py",
+   "export_media.py",
+   "studio_project.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "chromaKey": {
+  "group": "effects",
+  "first": "v0.6.5",
+  "files": [
+   "export_filtergraph.py",
+   "export_media.py",
+   "studio_project.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "pip_keyframes": {
+  "group": "effects",
+  "first": "v1.2.2",
+  "files": [
+   "pip_keyframes.py",
+   "quick_command_palette.py",
+   "shortcut_registry.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "redactions": {
+  "group": "effects",
+  "first": "v1.2.2",
+  "files": [
+   "export_filtergraph.py",
+   "export_media.py",
+   "mask_perf_r2_audit.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "lut": {
+  "group": "effects",
+  "first": "v1.2.2",
+  "files": [
+   "adjustment_masks.py",
+   "bunny_tools.py",
+   "color_grading_engine.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "layer3d": {
+  "group": "effects",
+  "first": "v1.3.0",
+  "files": [
+   "clip_effect_command.py",
+   "effect_stream.py",
+   "export_filtergraph.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "camera3d": {
+  "group": "effects",
+  "first": "v1.3.0",
+  "files": [
+   "camera3d.py",
+   "clip_effect_command.py",
+   "lottie_export.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "puppet": {
+  "group": "effects",
+  "first": "v1.3.0",
+  "files": [
+   "clip_binding.py",
+   "effect_stream.py",
+   "frame_replay.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "contentLayer": {
+  "group": "effects",
+  "first": "v1.3.0",
+  "files": [
+   "content_kinds.py",
+   "content_layer.py",
+   "content_paint.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "lottie": {
+  "group": "effects",
+  "first": "v1.3.2",
+  "files": [
+   "cut_cli.py"
+  ],
+  "last": "v1.3.3"
+ },
+ "recognition_evidence_files": {
+  "group": "file",
+  "first": "v1.2.2",
+  "files": [
+   "recognition_evidence_store.py",
+   "studio_project.py"
+  ],
+  "last": "v1.3.3"
+ }
+}
