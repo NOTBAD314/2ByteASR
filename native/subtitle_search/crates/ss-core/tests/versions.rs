@@ -161,3 +161,15 @@ fn compaction_waits_for_nobody_and_loses_nothing() {
     let after = e.search(&Query { limit: 1000, ..expecting("run-1", 205) }, None);
     assert_eq!((before.total, before.results), (after.total, after.results));
 }
+
+#[test]
+fn a_level_a_text_cannot_be_asked_at_is_refused() {
+    let e = engine();
+    // An empty list of results would look as if nothing were there.
+    for levels in ["[\"meaning\"]", "[\"exact\",\"meaning\"]", "[\"similar\"]", "[\"event\"]", "[\"pattern\"]", "[]"] {
+        let query: Query = serde_json::from_str(&format!(r#"{{"find":{{"kind":"text","text":"迪莫","match":{levels}}}}}"#)).unwrap();
+        let answer = e.search(&query, None);
+        assert_eq!((answer.status, answer.total), (Status::Invalid, 0), "{levels}");
+        assert!(answer.error.unwrap().starts_with("match: "), "{levels}");
+    }
+}

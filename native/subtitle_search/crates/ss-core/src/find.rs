@@ -239,6 +239,13 @@ impl<'a> Ctx<'a> {
     pub fn text(&self, ask: &TextAsk) -> Outcome<Vec<Hit>> {
         let levels = ask.how.levels();
         let has = |l: Level| levels.contains(&l);
+        // Refused, because an empty answer would say that nothing is there.
+        if let Some(other) = levels.iter().find(|l| matches!(l, Level::Pattern | Level::Similar | Level::Meaning | Level::Event)) {
+            return Err(Stop::Invalid(format!("match: a text cannot be looked up as {}", serde_json::json!(other))));
+        }
+        if levels.is_empty() {
+            return Err(Stop::Invalid("match: no level given".into()));
+        }
         if ask.text.is_empty() {
             return Ok(Vec::new());
         }

@@ -73,7 +73,7 @@
 
 `{"kind": "text", "text": "…", "match": "smart", "case_sensitive": false, "whole_word": false, "across_captions": true}`
 
-`match` 可以是預設組合，也可以自己列層次 `["exact","homophone"]`：
+`match` 可以是預設組合，也可以自己列層次 `["exact","homophone"]`。層次名稱：`exact`、`case`、`fold`、`number`、`alias`、`known_error`、`pinyin`、`homophone`、`initials`、`near_sound`、`asr`、`fuzzy`。給文字條件其他層次會被拒絕（`meaning` 是保留名稱，引擎目前不會給出這一層）。預設組合：
 
 | 組合 | 包含 |
 | --- | --- |
@@ -103,6 +103,8 @@
 | `similar` | `text` 或 `project_id`＋`key`、`min_score` | 相似句 |
 
 `speaker` 是 `any`、`same`、`different`。條件可以一層套一層。
+
+要接語意模型時，讓模型先選出最像的字幕，再把 key 放進 `scope.keys`，其餘條件照常組合。
 
 「某人說完後其他人立刻笑」：
 

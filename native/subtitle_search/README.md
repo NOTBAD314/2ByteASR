@@ -60,7 +60,7 @@ target/release/subsearch index -o library.ssidx 一個放工程的資料夾
 ## 測試
 
 ```bash
-cargo test -p ss-core -p ss-files
+cargo test -p ss-core -p ss-files -p ss-cli
 ```
 
 ```bash

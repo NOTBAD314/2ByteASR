@@ -58,7 +58,8 @@ enum Command {
     },
     /// 執行 JSON 查詢（檔案，或 - 代表標準輸入）
     Query {
-        json: PathBuf,
+        #[arg(value_name = "JSON")]
+        file: PathBuf,
         #[arg(required = true)]
         sources: Vec<PathBuf>,
         #[command(flatten)]
@@ -67,7 +68,8 @@ enum Command {
     /// 列出真正會被改的原文；加上 --confirm 和 --out 才產生新檔案
     Replace {
         text: String,
-        to: String,
+        #[arg(value_name = "TO")]
+        replacement: String,
         #[arg(required = true)]
         source: PathBuf,
         #[command(flatten)]
@@ -301,13 +303,13 @@ fn go(command: Command) -> Result<()> {
             }
             answer(&engine, &Query { limit: common.limit, ..read.query }, &common)
         }
-        Command::Query { json, sources, common } => {
-            let text = if json.as_os_str() == "-" { std::io::read_to_string(std::io::stdin()) } else { std::fs::read_to_string(&json) }.map_err(|e| e.to_string())?;
+        Command::Query { file, sources, common } => {
+            let text = if file.as_os_str() == "-" { std::io::read_to_string(std::io::stdin()) } else { std::fs::read_to_string(&file) }.map_err(|e| e.to_string())?;
             let query: Query = serde_json::from_str(&text).map_err(|e| format!("查詢格式不對：{e}"))?;
             let engine = Engine::new(load(&sources)?, glossary(&common.glossary, &common.game)?);
             answer(&engine, &query, &common)
         }
-        Command::Replace { text, to, source, how, common, confirm, out } => replace(&text, &to, &source, &how, &common, confirm, out),
+        Command::Replace { text, replacement, source, how, common, confirm, out } => replace(&text, &replacement, &source, &how, &common, confirm, out),
         Command::Serve { index, glossary: paths } => service::serve(index, &paths),
         Command::Rows { source } => {
             ss_files::read(&source)?.rows.iter().for_each(|r| println!("{}", serde_json::to_string(r).unwrap()));

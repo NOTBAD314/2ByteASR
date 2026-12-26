@@ -2,7 +2,7 @@
 
 | 項目 | 內容 |
 | --- | --- |
-| 分支 | `claude/subtitle-search-next`（草稿 PR，未合併） |
+| 分支 | `claude/subtitle-search-next`（草稿 PR [NOTBAD314/2ByteASR#36](https://github.com/NOTBAD314/2ByteASR/pull/36)，未合併） |
 | HEAD | 用 `git log -1 --format=%H -- native/subtitle_search` 查；以分支最新提交為準 |
 | 基準提交 | `4d3ca87839e1d08a73f39a6164ac48eba1b99f5c`（main，1.3.3） |
 | 改動範圍 | 只新增 `native/subtitle_search/`，沒有改任何正式程式或測試 |
@@ -22,6 +22,7 @@
 
 - 人工確認過、人工改過的字幕，批量取代時是否一律擋下。這裡照要求全部擋下；現在的 Studio 會改。
 - 用獨立行程還是 PyO3 模組。行程已經能用，當掉不會拖垮 Studio；PyO3 少一次 JSON 傳輸，要多打包一個檔案。建議先用行程。
+- 要不要做「意思相近」的搜尋：要多帶一個 24 MB 的模型和 ONNX Runtime。實測數字在 REPORT.md。
 
 ## 可以直接搬用
 
@@ -38,6 +39,6 @@
 ## 測試與已知狀況
 
 - 跑法在 [README.md](README.md)。目前全部通過，沒有跳過的測試。
-- [scenarios/CORRECTIONS.md](scenarios/CORRECTIONS.md) 列出 6 筆改過的預期，都是題目自己寫錯，請過目。
-- 正式專案的 CI 不會跑這裡的測試。`unit` 工作在 main 上原本就是紅的（缺 `psutil`、`Pillow`、`av`），PR #30 在處理。
+- [scenarios/CORRECTIONS.md](scenarios/CORRECTIONS.md) 列出 7 筆改過的預期，都是題目自己寫錯，請過目。
+- 正式專案的 CI 不會跑這裡的測試。`unit` 工作在 main 上原本就是紅的（缺 `psutil`、`Pillow`、`av`），[NOTBAD314/2ByteASR#30](https://github.com/NOTBAD314/2ByteASR/pull/30) 在處理。
 - 換掉 `crates/ss-core/data` 的字表會改變索引內容；舊索引檔會被拒絕並重建。
