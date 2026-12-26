@@ -142,6 +142,18 @@ def test_every_outcome_gets_its_own_name(mini, kind, spawn):
     assert (mini / PATH).read_bytes() == PRODUCT.encode("utf-8")
 
 
+@pytest.mark.parametrize("kind, spawn", MODES)
+def test_a_process_that_dies_only_once_is_not_a_kill(mini, tmp_path, kind, spawn):
+    """測試程序偶爾自己當掉。重跑就好了的，不能算成測試抓到了錯誤。"""
+    mark = str(tmp_path / "died")
+    row = mutant("dies by chance", "if flag:", f"if not os.path.exists({mark!r}) and not open({mark!r}, 'w').close():", "test_leave")
+    job = {"job": 1, "kind": kind, "files": ["tests/test_calc.py"], "tests": {row["tests"][0]: 0.05}, "timeout": 300, "floor": 6.0,
+           "mutants": [row]}
+    results = {}
+    Pool([mini], 1, spawn=spawn).run([job], lambda _job, event: results.__setitem__(event.get("id"), event))
+    assert os.path.exists(mark) and results[row["id"]]["status"] == "unstable", results
+
+
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="熱替換需要 fork")
 def test_one_stuck_test_is_noticed_without_waiting_for_the_time_of_all(mini):
     """選了上百個測試時，卡在其中一個不必等所有測試的時間加總。"""

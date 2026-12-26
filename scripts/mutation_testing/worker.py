@@ -382,7 +382,7 @@ class ForkRuntime:
             return row
 
         for _round in range(4):
-            results = [(mutant, attempt(mutant)) for mutant in pending]
+            results = [(mutant, seen_twice(attempt(mutant), lambda: attempt(mutant))) for mutant in pending]
             killers = {row["killer"] for _, row in results if row.get("killer")}
             crashed = [mutant for mutant, row in results if row.get("kind") == "crash" or row["status"] == "timeout"]
             suspects = killers | {name for mutant in crashed for name in mutant["tests"] if name in items} - banned
@@ -442,6 +442,16 @@ def judge(events, status, planned):
     return {"status": "survived", "ran": len(ran)}
 
 
+def seen_twice(row, again):
+    """程序中止時沒有測試可以對照。再跑一次仍然抓到才算數；只發生一次的，是環境當掉，不是測試抓到。"""
+    if row.get("kind") != "crash":
+        return row
+    second = again()
+    if second["status"] == "killed":
+        return second
+    return dict(row, status="unstable", kind="", detail=f"{row['detail']}, but not when run again")
+
+
 def exit_code(status):
     """fork 回傳 wait 狀態、spawn 回傳結束碼；兩者都換成結束碼（訊號為負數）。"""
     if status is None or not CAN_FORK or status < 0 or status in (0, PLATFORM_FAILURE):
@@ -493,9 +503,11 @@ def run_cold(job, emit, repo, call):
                      detail=f"the unmutated control run did not start these tests (status {status})")
             continue
         began = time.perf_counter()
-        events, status = once(mutant, names, True, 6 * sum(good[name] for name in names) + 2 * startup + job.get("floor", 25.0),
-                              mutant["id"])
-        row = judge(events, status, len(names))
+        limit = 6 * sum(good[name] for name in names) + 2 * startup + job.get("floor", 25.0)
+
+        def attempt():
+            return judge(*once(mutant, names, True, limit, mutant["id"]), len(names))
+        row = seen_twice(attempt(), attempt)
         if row.get("killer"):
             killers.add(row["killer"])
         emit(event="mutant", id=mutant["id"], seconds=round(time.perf_counter() - began, 3), **row)
