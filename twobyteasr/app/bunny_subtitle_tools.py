@@ -357,6 +357,10 @@ def _edit_cue(window, args):
     text = _clean_text(args['text']) if 'text' in args else None
     if text is None and 'speaker' not in args:
         raise ToolError('请给出新文字或要指定的说话人。')
+    from ..studio.studio_text_tools import cue_locked, locked_caption_ids, locked_tracks
+    if (cue_locked(cue, locked_caption_ids(page.project, page.timeline))
+            or layer == 'translation' and 'translation' in locked_tracks(page.project, page.timeline)):
+        raise ToolError(f'第 {number} 条锁定了，没有改；要改请小兔纸先解锁字幕或它的轨道')
     target, operation = assign(page, cue, args['speaker']) if 'speaker' in args else (None,None)
     def read_text():
         if layer == 'translation':

@@ -104,3 +104,33 @@ def test_nothing_is_added_when_nothing_is_locked(page):
     assert studio_finish_flow.apply_glossary_hit(page, "迪莫", "迪摩") == 6
     assert _texts(page) == dict.fromkeys(SPEAKERS, NEW)
     assert "锁定" not in page.finish_checklist_panel._status_text
+
+
+def _edit_one(page, monkeypatch, **args):
+    monkeypatch.setattr("twobyteasr.app.bunny_chat.current_page", lambda _window: "字幕工作台")
+    window = SimpleNamespace(built_page=lambda name: page if name == "studio" else None)
+    return bunny_subtitle_tools._edit_cue(window, args)[0]
+
+
+@pytest.mark.parametrize("number", [2, 3])                          # locked itself; on a locked track
+@pytest.mark.parametrize("change", [{"text": "改掉了"}, {"text": "changed", "layer": "translation"}, {"speaker": "丙"}])
+def test_the_assistant_refuses_to_edit_one_locked_caption(page, monkeypatch, number, change):
+    speakers = [cue.speaker_id for cue in page.project.cues]
+    with pytest.raises(ToolError, match=f"第 {number} 条锁定了"):
+        _edit_one(page, monkeypatch, number=number, **change)
+    assert _texts(page) == NONE_CHANGED and not page.undo_stack.canUndo()
+    assert [cue.speaker_id for cue in page.project.cues] == speakers
+    assert not page.project.generation_metadata.get("translations")
+
+
+def test_the_assistant_still_edits_a_free_caption(page, monkeypatch):
+    _edit_one(page, monkeypatch, number=1, text="改掉了")
+    assert _texts(page) == {**NONE_CHANGED, "free": "改掉了"}
+
+
+def test_a_locked_translation_track_stops_only_translations(page, monkeypatch):
+    page.project.studio_state["locked_speakers"] = ["translation"]
+    with pytest.raises(ToolError, match="锁定"):
+        _edit_one(page, monkeypatch, number=1, text="changed", layer="translation")
+    _edit_one(page, monkeypatch, number=1, text="改掉了")
+    assert page.project.cues[0].text == "改掉了"
