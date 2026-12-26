@@ -251,6 +251,81 @@ def test_giving_up_what_is_left_does_not_undo_a_success(after, status, came_out)
     assert whole_story == (['story'] if status == 'completed' else [])
 
 
+def second_look(name, goals, change=lambda steps: steps):
+    """``told``, but the request that joins the parts is answered with ``goals``. (outcome, the text of that request)"""
+    provider = told(name, change)
+    whole, seen = provider.structured_complete, []
+
+    def joined(messages, schema, **options):
+        if set(schema['properties']) != {'goals'}:
+            return whole(messages, schema, **options)
+        seen.append(messages[-1]['content'])
+        return {'goals': goals}
+    provider.structured_complete = joined
+    outcome = strategies.run('segmented', stream(name).source, model=model(provider), permit=OPEN)
+    assert contract.problems(outcome.result) == [] and len(seen) == 1
+    return outcome, seen[0]
+
+
+@pytest.mark.parametrize('read_as', ['fail', 'abandon', 'review', 'success'])
+@pytest.mark.parametrize('result, status', [('success', 'completed'), ('abandon', 'abandoned')])
+def test_the_look_at_the_whole_story_says_how_a_goal_came_out(read_as, result, status):
+    """An opponent's 「我认输」 seen alone is a defeat, and a real model marks it as one. With the story around it, it is not."""
+    source, rows = stream('b-story').source, stream('b-story').gold.arcs['A']
+    won = next(at for phase, at in rows if phase == 'success')
+    cues = [str(at + 1) for phase, at in rows if phase != 'review']
+
+    def change(steps):
+        return [{**step, 'phase': read_as} if step['cue'] == str(won + 1) else step for step in steps]
+    arc, = second_look('b-story', [{'goal': source.cues[won].text, 'cues': cues, 'result': result, 'end': str(won + 1)}], change)[0].result.arcs
+    assert arc.status == status and arc.ending.cue_ids == [source.cues[won].id]
+    phases = [step.phase for step in arc.steps if step.cue_ids == [source.cues[won].id]]
+    assert sorted(phases) == sorted({result, read_as} - ({'success', 'fail', 'abandon'} - {result}))
+
+
+@pytest.mark.parametrize('said', [{}, {'result': 'open', 'end': ''}, {'result': 'open', 'end': '1'}, {'result': 'won', 'end': '1'},
+                                  {'result': 'success', 'end': ''}, {'result': 'success', 'end': '99999'}, {'result': 'success', 'end': None}])
+def test_a_second_look_without_a_usable_ending_leaves_the_steps_as_they_were(said):
+    source, rows = stream('b-story').source, stream('b-story').gold.arcs['A']
+    goal = {'goal': source.cues[rows[0][1]].text, 'cues': [str(at + 1) for _, at in rows]}
+    arc, = second_look('b-story', [{**goal, **said}])[0].result.arcs
+    assert [(step.phase, step.cue_ids) for step in arc.steps] == [(phase, [source.cues[at].id]) for phase, at in rows] and arc.status == 'completed'
+
+
+def test_a_goal_told_only_by_the_chapters_is_found_by_the_second_look():
+    """Half an hour of errands: every window saw a part of it, and none took its part for a goal. Their titles together tell it."""
+    source = stream('b-story').source
+    _, asked = second_look('b-story', [])
+    outline = asked.split('\n\n')[1]
+    quoted = [int(number) for number in re.findall(r'(\d+)「', outline)]
+    assert len(outline.splitlines()) > 5 and quoted == sorted(quoted)
+    begin, middle, end = quoted[1], quoted[3], quoted[-1]
+    assert not {begin, middle, end} & {at + 1 for rows in stream('b-story').gold.arcs.values() for _, at in rows}
+    unseen = next(number for number in range(begin + 1, end) if number not in quoted and not re.search(rf'^{number}\|', asked, re.M))
+    goal = {'goal': source.cues[begin - 1].text, 'result': 'success', 'end': str(end)}
+    arc, = second_look('b-story', [{**goal, 'cues': [str(number) for number in (end, unseen, middle, begin)]}])[0].result.arcs
+    assert [(step.phase, step.cue_ids) for step in arc.steps] == [('goal', [source.cues[begin - 1].id]), ('success', [source.cues[end - 1].id])]
+    assert arc.status == 'completed'
+    # An ending in front of everything else is none.
+    backwards = second_look('b-story', [{**goal, 'cues': [str(end), str(middle)], 'end': str(begin)}])[0].result.arcs
+    assert not any(step.phase == 'success' for arc in backwards for step in arc.steps if step.cue_ids == [source.cues[begin - 1].id])
+
+    # Captions it was not shown make no goal: that is no answer, and what the windows found stands.
+    without = second_look('b-story', [])[0].result.arcs
+    assert second_look('b-story', [{**goal, 'cues': [str(unseen)], 'end': str(unseen)}])[0].result.arcs == without and len(without) == 2
+
+
+@pytest.mark.parametrize('name', ['a-moba', 'b-story', 'c-story'])
+def test_the_room_kept_for_the_second_look_is_enough(name):
+    """It is part of the price people agree to, before anybody knows what that request will say."""
+    source, provider = stream(name).source, told(name)
+    strategies.run('segmented', source, model=model(provider), permit=OPEN)
+    planned, room, _ = strategies.rehearse('segmented', source, 'scripted')
+    assert len(provider.asked) == len(planned) + 1
+    last = llm.Request('goals', '', provider.asked[-1][0]['content'] + provider.asked[-1][-1]['content'], {})
+    assert last.tokens < room and room > strategies.LINK_TOKENS
+
+
 # ---------------------------------------------------------------- the fixed replies that come with the held-out set
 
 @pytest.mark.parametrize('name', strategies.MODEL)

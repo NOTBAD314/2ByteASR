@@ -108,6 +108,14 @@ def test_an_open_project_is_read_on_its_timeline_and_left_alone(tmp_path):
     assert [cue.text for cue in sources.load(path).cues] == [row.text for row in rows]
 
 
+@pytest.mark.parametrize('path, title', [('D:\\直播\\私人\\公爵.mp4', '公爵'), ('D:/直播/公爵.第2场.mp4', '公爵.第2场'), ('/home/me/公爵.mp4', '公爵'), ('', '')])
+def test_the_title_of_a_project_is_the_name_of_its_file_on_every_system(path, title):
+    """It is part of what a model reads. The consent names the file, so the folders above it have to stay here."""
+    from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject
+    project = SubtitleProject(media=StudioMedia(path=path, duration_ms=9_000), cues=[StudioCue('a', 0, 2_000, '今天打公爵')])
+    assert sources.from_project(project).title == title
+
+
 def test_the_package_stays_apart_from_the_highlight_and_search_engines():
     """It neither imports them nor the screen; they read its contract, never the other way round."""
     for path in PACKAGE.glob('*.py'):
