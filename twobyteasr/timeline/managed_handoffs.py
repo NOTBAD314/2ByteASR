@@ -13,10 +13,22 @@ from copy import copy
 
 from .caption_revision import editable
 from .studio_caption_timeline import KEY
-from ..projects.document_read import read_fields, read_value
+from ..projects.document_read import FieldDirectory, ReadFields, read_fields
 from ..projects.save_ownership import access
 
 _NEAR = 200     # a caption gives way by at most this much
+
+
+def _fields(project, name):
+    """One of the project's fields for looking up single keys, without borrowing it.
+
+    A ripple is prepared in read mode. There a field that nobody has opened yet would be
+    written out into the project, and the next edit would no longer be a managed one."""
+    held = vars(project)
+    owner, root = held.get('_formal_owner'), held.get('_caption_revision')
+    if name in held or root is None or name in getattr(owner, 'banks', ()):
+        return read_fields(project, name)
+    return ReadFields(FieldDirectory(root, name, owner))
 
 
 def _giving_way(tree, key):
@@ -42,8 +54,6 @@ def changes_near(project, root, keys, previous=(), before=None):
         for other in {*_giving_way(tree, key), *(_giving_way(before.tree, key) if before else ())}:
             if (row := tree.get_by_id(other)) is not None:
                 spans.append((row.start_ms, row.end_ms))
-    if (read_value(project, 'generation_metadata', 'display_overlap_audit', {}) or {}).get('status') == 'user_undone':
-        return {}
     from ..subtitle_rules.display_timing import evidence_of, replan_editorial_handoffs
 
     def pick(spans):
@@ -64,14 +74,17 @@ def changes_near(project, root, keys, previous=(), before=None):
         with access(project):
             view = copy(project)
             state = ChainMap({KEY: {'version': 1, 'instances': receipts}, 'term_word_overrides': overrides},
-                             read_fields(project, 'studio_state'))
+                             _fields(project, 'studio_state'))
         for name in ('_caption_revision', '_studio_state_runtime'):
             vars(view).pop(name, None)
         view.studio_state, view.generation_metadata = state, {}
         view.asr_evidence = evidence_of(rows, receipts.get, root.evidence)
         return view
 
-    return replan_editorial_handoffs(spans, pick, receipt_of, view_of)
+    changes = replan_editorial_handoffs(spans, pick, receipt_of, view_of)
+    if changes and (_fields(project, 'generation_metadata').get('display_overlap_audit') or {}).get('status') == 'user_undone':
+        return {}
+    return changes
 
 
 def carries_further(project, before, after, keys):

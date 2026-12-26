@@ -11,6 +11,8 @@ from tests.test_overlapping_lines_are_handled_the_same_in_a_large_project import
 from twobyteasr.projects.document_read import read_cue_by_id
 from twobyteasr.projects.studio_project import save_project
 from twobyteasr.timeline import studio_commands as commands
+from twobyteasr.timeline.caption_revision import current
+from twobyteasr.timeline.studio_clip_edit import ripple_ranges_command
 
 
 def step(project, kind, key):
@@ -78,3 +80,19 @@ def test_words_measured_later_than_the_rough_interval_still_decide(tmp_path, man
     assert shortened(project) == before
     command.undo()
     assert shortened(project) == before
+
+
+@pytest.mark.parametrize("kind", ["ripple beside a line that gives way", "ripple", "move", "split"])
+def test_a_large_project_stays_quick_after_an_edit(tmp_path, kind):
+    """只是查讓位規則，不能把整份工程展開；否則大工程之後每一步都會變慢。"""
+    path = save_project(film(), tmp_path / "work.2byteproj")
+    giving = sorted(shortened(opened(path)), key=lambda key: int(key[1:]))
+    project = opened(path)                              # 讀過內容的那份已經展開過，另開一份
+    for number in (3, 6):
+        place = read_cue_by_id(project, f"c{int(giving[number][1:]) + (1 if 'beside' in kind else 2)}")
+        command = (ripple_ranges_command(project, [(place.start_ms + 300, place.start_ms + 500)]) if "ripple" in kind
+                   else step(project, kind, place.id))
+        assert hasattr(command, "caption_roots") and current(project) is not None
+        for turn in (command.redo, command.undo, command.redo):
+            turn()
+            assert current(project) is not None
