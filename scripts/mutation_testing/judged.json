@@ -23,25 +23,57 @@
   "where": "twobyteasr/exports/export_timeline.py:100 export_project_snapshot [raise_removed] raise RuntimeError('不能在编辑事务提交前创建导出快照') -> pass",
   "reason": "建立快照的下一步會用同一句話再拒絕一次"
  },
+ "158d38ca0aaf5f13": {
+  "where": "twobyteasr/exports/parallel_export_policy.py:116 parallel_decision [boundary] > -> >=",
+  "reason": "只差時間剛好相等的那一瞬間"
+ },
  "ceeb4a412b2b5213": {
   "where": "twobyteasr/exports/smart_gop.py:200 runs [guard_disabled] not 0 <= first < stop <= boundaries[-1] -> False",
   "reason": "後面的 timeline_runs 會用同一種錯誤拒絕同樣的範圍"
+ },
+ "124312a601ae11b0": {
+  "where": "twobyteasr/glossary/glossary_proofread.py:1600 rebase_issue.place [assignment_removed] issue[\"stale\"] = False -> pass",
+  "reason": "呼叫之前每一筆已經先設回未過期"
  },
  "bc52b528d4cc1909": {
   "where": "twobyteasr/glossary/smart_glossary.py:59 <module> [last_item_dropped] CATEGORY_LABELS.items() -> list(CATEGORY_LABELS.items())[:-1]",
   "reason": "少了「其它」的對照時，後面的推測分類同樣得到「其它」"
  },
+ "63438f077880ba01": {
+  "where": "twobyteasr/glossary/terminology.py:150 GlossarySnapshot.hotword_terms [index_shifted] enumerate(terms) -> enumerate(terms, 1)",
+  "reason": "序號只用來比先後，整體加一順序不變"
+ },
  "1adca112f20ad0c2": {
   "where": "twobyteasr/playback/audio_graph.py:38 _stream_start_ms [operand_dropped] getattr(asset, 'audio_metadata', None) or {} -> ((getattr(asset, 'audio_metadata', None)))",
   "reason": "少了 or {} 時 None.get 引發的 AttributeError 由同一個 except 接住，結果一樣是 0"
+ },
+ "abb0bbaf6ea91876": {
+  "where": "twobyteasr/playback/playback_plan.py:45 IntervalIndex.splice_partition [index_shifted] index -> index - 1",
+  "reason": "走到這裡之前已確認同一軌沒有重疊；順序編號只用來排同時出現的片段"
+ },
+ "07138ede490727a6": {
+  "where": "twobyteasr/projects/recognition_evidence_store.py:33 _verify_existing [operand_dropped] count!=length or h.hexdigest()!=digest -> ((h.hexdigest()!=digest))",
+  "reason": "長度不同時內容的雜湊值一定不同，後一個條件已經擋住"
+ },
+ "2633a3ef1ab028f3": {
+  "where": "twobyteasr/projects/studio_revisions.py:152 FrozenReceiptRows.patch [index_shifted] index -> index - 1",
+  "reason": "只決定內容相同時是否重用同一份記憶體，保存的內容一樣"
  },
  "4473b2b73b905e08": {
   "where": "twobyteasr/recognition/delivery_checkpoint.py:66 save [last_item_dropped] zip(values['segments'], arguments['segments']) -> list(zip(values['segments'], arguments['segments']))[:-1]",
   "reason": "SpeechSegment.caption_arbitration 是資料類別欄位，serialize_segments 用 asdict 已經完整複製；這個迴圈只是把同樣的值再寫一次"
  },
+ "025ceef16f558e83": {
+  "where": "twobyteasr/recognition/processing_recovery.py:298 effective_report [filter_removed] r.get('category')!='翻译未全部完成' -> True",
+  "reason": "有翻譯處理單位時，整理提醒的步驟本來就把它移到歷史"
+ },
  "e84bf8a595311332": {
   "where": "twobyteasr/recognition/task_journal.py:177 TaskJournal.create [dict_field_dropped] \"created_epoch\": time.time(), -> ",
   "reason": "created_epoch 只寫入、沒有任何地方讀取"
+ },
+ "fcbb718831f993b6": {
+  "where": "twobyteasr/storage/kept_copy.py:186 _just_written [boundary] < -> <=",
+  "reason": "只差時間剛好等於兩秒的那一瞬間"
  },
  "362e1f9b66512e43": {
   "where": "twobyteasr/storage/storage_reclaim.py:118 remove_leaf [guard_disabled] not safe_path(folder, roots) or dependency(folder) -> False",
@@ -50,6 +82,14 @@
  "20926c15bfa8a0d6": {
   "where": "twobyteasr/studio/studio_translation_edit.py:314 TranslationTextEdit.bind [operand_dropped] self.dirty or self.composing -> ((self.dirty))",
   "reason": "輸入法組字時 Qt 也會發出 textChanged，dirty 已是真，composing 這一項不影響結果"
+ },
+ "50939393a7dfa9d4": {
+  "where": "twobyteasr/subtitle_rules/correction_safety.py:46 _reference_replacement_spans [operand_dropped] not primary_content or not reference_content -> ((not reference_content))",
+  "reason": "主稿空白時本來就沒有取代區段"
+ },
+ "022275e175f51d41": {
+  "where": "twobyteasr/subtitle_rules/correction_safety.py:509 nearby_glossary_candidates [guard_disabled] not term_content -> False",
+  "reason": "空的詞和任何詞本來就不會相似"
  },
  "05b2bbf48b876ff7": {
   "where": "twobyteasr/subtitle_rules/cue_cleanup.py:446 merge_consecutive_short_repeated_cues [operand_dropped] current.timing_locked and following.timing_locked -> ((current.timing_locked))",
@@ -63,9 +103,21 @@
   "where": "twobyteasr/subtitle_rules/timing.py:296 reserve_last_display_frame [boundary] < -> <=",
   "reason": "起點剛好等於最後一格時，改成最後一格等於沒有改"
  },
+ "5d4e5a27ea10f3ad": {
+  "where": "twobyteasr/subtitle_rules/translation_alignment.py:48 head_states [continue_removed] continue -> pass",
+  "reason": "完全相同時分數差為 0，後面的比較仍判為自己的"
+ },
+ "5517bfa385309334": {
+  "where": "twobyteasr/timeline/caption_copy_command.py:69 capture_captions [integer_plus_one] 0 -> 1",
+  "reason": "複製的內容只用來貼上，貼上時這個欄位一律重設為 0"
+ },
  "3bff7829f10ba140": {
   "where": "twobyteasr/timeline/clip_time_mapper.py:136 source_to_project [operand_dropped] mapped < clip.timeline_in_ms or mapped >= clip.timeline_out_ms -> ((mapped >= clip.timeline_out_ms))",
   "reason": "素材時間已先檢查過，換算結果不可能小於片段起點"
+ },
+ "86ef353d7cce664e": {
+  "where": "twobyteasr/timeline/clip_time_mapper.py:159 moved_timing [integer_plus_one] 0 -> 1",
+  "reason": "片段長度一定大於 0，下限 0 或 1 結果相同"
  },
  "39e43db740cce35a": {
   "where": "twobyteasr/timeline/media_clipboard.py:131 paste_command [operand_dropped] dest_lane is None or dest_lane.locked -> ((dest_lane is None))",
@@ -95,9 +147,21 @@
   "where": "twobyteasr/timeline/studio_clip_edit.py:400 _prepare_ripple_ranges [last_item_dropped] track.clips -> list(track.clips)[:-1]",
   "reason": "_finalize_edit 以同樣的理由拒絕：連動音軌鎖定時整個命令不成立，專案不變"
  },
+ "62f6ebfe89850a30": {
+  "where": "twobyteasr/timeline/studio_clip_edit.py:657 _check_collisions [guard_disabled] other.timeline_in_ms >= clip.timeline_out_ms -> False",
+  "reason": "提早跳出只影響檢查的速度，找到的重疊相同"
+ },
+ "fc0c21ed51032bcb": {
+  "where": "twobyteasr/timeline/studio_commands.py:1662 SetCuesPresentationCommand.mergeWith [return_flipped] False -> True",
+  "reason": "Qt 只在指令編號相同時才呼叫合併，不會遇到別種指令"
+ },
  "2841e18ea084d82e": {
   "where": "twobyteasr/timeline/studio_edit_commands.py:498 restore_full_sequence_command [guard_disabled] _primary_video_locked(project) -> False",
   "reason": "_finalize_edit 會再檢查同一把鎖並拒絕，專案不變"
+ },
+ "75f0e8703ee6f49c": {
+  "where": "twobyteasr/timeline/studio_selection.py:119 move_selection_command [guard_disabled] video_track_locked(project,track) -> False",
+  "reason": "鎖定軌的片段在更早的一步已經從選取移除，走不到這個檢查"
  },
  "f824bbed441eb5a6": {
   "where": "twobyteasr/timeline/studio_selection.py:36 expand_linked_selection [filter_removed] owner not in selection.video_ids -> True",
@@ -106,5 +170,9 @@
  "0930332d3fe2fed5": {
   "where": "twobyteasr/timeline/studio_timing.py:346 word_safe_position [start_end_swapped] end -> start",
   "reason": "結尾的空白從開頭或結尾算起，去掉空白後都一樣是空的"
+ },
+ "71c9024d88c0a238": {
+  "where": "twobyteasr/timeline/subtitle_track_drag.py:38 shifted_speakers [operand_dropped] not speakers or origin not in rows or target not in rows or origin ==… -> ((origin not in rows) or (target not in rows) or (origin == target))",
+  "reason": "沒有選到字幕時，後面的迴圈本來就沒有東西可以移動"
  }
 }
