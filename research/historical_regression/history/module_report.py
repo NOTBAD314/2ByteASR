@@ -4,7 +4,7 @@
     python module_report.py --repo . --out ../MODULES.md
 
 資料來源都在 ../data：modules.json（改動與修復統計）、ranking.csv（函式排名）、coverage.json.xz（測試實際執行過的函式）、
-defects.json（已證實的缺陷）、red_tests.json（現行版本失敗的測試，沒有時略過）。
+defects.json（已證實的缺陷）、red_tests.json（現行版本沒有通過的測試檔，沒有時略過）。
 """
 from __future__ import annotations
 
@@ -98,8 +98,10 @@ def main():
                   + "、".join(f"`{short(p)}::{q}`（{n} 敘述）" for n, p, q in sorted(unseen[m], reverse=True)[:5]), ""]
         mine = [r for r in red if m in r.get("modules", ())]
         if mine:
-            lines += [f"現行版本中，這個模組有 {len(mine)} 個測試檔失敗且與環境無關：" + "、".join(f"`{r['file'].replace('tests/', '')}`" for r in mine[:12])
-                      + (f" 等" if len(mine) > 12 else ""), ""]
+            both = sum(r["kind"] != "只在 Windows 失敗" for r in mine)
+            lately = sorted((r for r in mine if r.get("last_green")), key=lambda r: [int(n) for n in r["since"].split(".")], reverse=True)
+            lines += [f"**沒有通過的測試檔**：{len(mine)} 個在 Windows 沒有通過，其中 {both} 個在 Linux 也沒有通過；多數是測試過期，不等於 {len(mine)} 個缺陷。"
+                      + ("最近才開始失敗的：" + "、".join(f"`{r['file'].replace('tests/', '')}`（{r['since']}）" for r in lately[:8]) if lately else ""), ""]
         repaired = [d for d in defects if m in d["modules"] and d.get("fixed")]
         if repaired:
             lines += ["**已修復的歷史回歸**：" + "、".join(f"{d['id']} {d['title']}（{d['introduced']} 壞掉，{d['fixed']} 修好）" for d in repaired), ""]

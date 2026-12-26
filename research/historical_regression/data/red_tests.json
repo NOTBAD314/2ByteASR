@@ -1,0 +1,6431 @@
+[
+{
+"file": "tests/test_round30_timeline_cut_playback.py",
+"windows": "失敗",
+"failing": 1,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "0.6.5",
+"last_green": "0.5.0",
+"modules": [
+"時間軸",
+"工程格式"
+],
+"example": "assert False + where False = <twobyteasr.studio.studio_video_canvas.MpvCanvas(0x5574be63d3f0, name=\"videoSurface\") at 0x7fcbbfb031c0>.at_eof + where <twobyteasr"
+},
+{
+"file": "tests/test_speaker_task_closure.py",
+"windows": "失敗",
+"failing": 3,
+"total": 5,
+"kind": "測試使用的介面已改",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"快取"
+],
+"example": "ImportError: cannot import name 'nemotron_diarization' from 'twobyteasr' (<路徑>)"
+},
+{
+"file": "tests/test_stage9_production_path.py",
+"windows": "失敗",
+"failing": 2,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "AssertionError: assert 3 == 2 + where 3 = len([{'model': 'deepseek-v4-pro', 'api_key': 'fixture', 'url': 'https://api.deepseek.com/v1/chat/completions', 'max_to"
+},
+{
+"file": "tests/test_caption_transform_benchmark.py",
+"windows": "失敗",
+"failing": 6,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"歷史"
+],
+"example": "AssertionError: ('position_x', [(14.94239800001651, 162.24581799997395, 0), (13.005876999955035, 258.88126600000305, 0), (9.578324000017346, 101.34812199999033,"
+},
+{
+"file": "tests/test_universal_clip_preview.py",
+"windows": "失敗",
+"failing": 2,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"時間軸",
+"工程格式"
+],
+"example": "KeyError: 'V2'"
+},
+{
+"file": "tests/test_subtitle_layout_controls.py",
+"windows": "失敗",
+"failing": 2,
+"total": 5,
+"kind": "缺少測試素材",
+"since": "0.8.5 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_theme_identity_guidance.py",
+"windows": "失敗",
+"failing": 4,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "assert '不需要用户另写造型授权' in '[user_requirement]\\n塞尔达风格，保留正文，无人物\\n\\n[caption_and_resources]\\n{\"reference_roles\":[],\"subtitle_text\":\"真实字幕\",\"user_loc...让6秒完整演出成立，再让1.5"
+},
+{
+"file": "tests/test_mfa_aligner.py",
+"windows": "失敗",
+"failing": 3,
+"total": 24,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AssertionError: assert ('<路徑>' == '<路徑>' Skipping 132 identical leading characters in diff, use -v to show - onm"
+},
+{
+"file": "tests/test_ai_caption_authored_20261215.py",
+"windows": "失敗",
+"failing": 1,
+"total": 31,
+"kind": "結果與測試不同",
+"since": "1.3.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "assert '只发送主题名' in '联网查主题外观' + where '联网查主题外观' = <built-in method text of PySide6.QtWidgets.QCheckBox object at 0x7f9c2761a9c0>() + where <built-in method text "
+},
+{
+"file": "tests/test_studio_ai_actions_without_key.py",
+"windows": "失敗",
+"failing": 5,
+"total": 27,
+"kind": "結果與測試不同",
+"since": "0.9.8",
+"last_green": "0.9.7",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AttributeError: '_Studio' object has no attribute 'undo_stack'"
+},
+{
+"file": "tests/test_bunny_assistant.py",
+"windows": "失敗",
+"failing": 4,
+"total": 37,
+"kind": "結果與測試不同",
+"since": "1.1.4",
+"last_green": "1.1.3",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert ['哇！在这里', '按一下 就好'] == ['哇！在这里', '按一下 就好'] At index 1 diff: '按一下 就好' != '按一下 就好' Use -v to get more diff"
+},
+{
+"file": "tests/test_complete_window_theme.py",
+"windows": "失敗",
+"failing": 2,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "1.3.3",
+"last_green": "1.3.2",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: assert '#efefef' == '#a94e2c' - #a94e2c + #efefef"
+},
+{
+"file": "tests/test_editor_responsiveness.py",
+"windows": "失敗",
+"failing": 2,
+"total": 8,
+"kind": "測試使用的介面已改",
+"since": "1.0.0",
+"last_green": "0.9.8",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_caption_owns_draft'"
+},
+{
+"file": "tests/test_community_links.py",
+"windows": "失敗",
+"failing": 1,
+"total": 18,
+"kind": "結果與測試不同",
+"since": "1.3.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"封裝"
+],
+"example": "AssertionError: assert ('5. `### 加入群聊`' in '# Release checklist\\n\\n## 每次发布必须遵守（2026-10-30，所有者要求）\\n\\nGitCode（https://gitcode.com/Notbad314/2ByteASR）是必需的正式下载渠道。每次"
+},
+{
+"file": "tests/test_puppet_make.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": ""
+},
+{
+"file": "tests/test_abstract_caption_generation.py",
+"windows": "失敗",
+"failing": 3,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "assert 2 == 0"
+},
+{
+"file": "tests/test_w2a_source_monitor_rulers_meter.py",
+"windows": "失敗",
+"failing": 2,
+"total": 15,
+"kind": "結果與測試不同",
+"since": "1.3.0 起一直失敗",
+"last_green": "",
+"modules": [
+"音訊",
+"播放器"
+],
+"example": "AssertionError: assert {'导入 Lottie 动...', '移除未使用的素材'} == {'导入素材…', '新建', '移除未使用的素材'} Extra items in the left set: '导入 Lottie 动画…' Use -v to get more diff"
+},
+{
+"file": "tests/test_w2e_object_mask_and_tracking.py",
+"windows": "失敗",
+"failing": 1,
+"total": 21,
+"kind": "結果與測試不同",
+"since": "1.3.0",
+"last_green": "1.2.3",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AssertionError: 向前追：正在跟踪… assert False + where False = <function test_pause_correct_and_resume_as_two_undoable_batches.<locals>.<lambda> at 0x7f13290a1ab0>()"
+},
+{
+"file": "tests/test_caption_geometry_fast_path.py",
+"windows": "失敗",
+"failing": 1,
+"total": 38,
+"kind": "結果與測試不同",
+"since": "0.9.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: Anchored geometry must not shape text"
+},
+{
+"file": "tests/test_whitespace_recognition.py",
+"windows": "失敗",
+"failing": 1,
+"total": 37,
+"kind": "結果與測試不同",
+"since": "0.9.51",
+"last_green": "0.9.5",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "AssertionError: assert ['他会不会直接切到化蝶呢... ', '我们还能挠三下'] == ['他会不会直接切到化蝶呢...办', '我们还能挠三下'] At index 2 diff: '这里怎么办 ' != '这里怎么办' Use -v to get more diff"
+},
+{
+"file": "tests/test_cue_source_coverage.py",
+"windows": "失敗",
+"failing": 9,
+"total": 22,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "assert (0 == 0 and 0 == 1)"
+},
+{
+"file": "tests/test_current_glossary_reproofread.py",
+"windows": "失敗",
+"failing": 3,
+"total": 6,
+"kind": "測試使用的介面已改",
+"since": "0.6.5 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'timeout_policy'"
+},
+{
+"file": "tests/test_workshop_alignment_state.py",
+"windows": "失敗",
+"failing": 1,
+"total": 45,
+"kind": "測試使用的介面已改",
+"since": "1.3.1",
+"last_green": "1.3.0",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_ui_built'"
+},
+{
+"file": "tests/test_daily_review_regressions.py",
+"windows": "失敗",
+"failing": 5,
+"total": 11,
+"kind": "缺少測試素材",
+"since": "0.9.0 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "failed on setup with \"FileNotFoundError: [Errno 2] No such file or directory: '<路徑>"
+},
+{
+"file": "tests/test_p53_stage.py",
+"windows": "失敗",
+"failing": 4,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"匯出"
+],
+"example": "AssertionError: assert '2%' == '…' - … + 2%"
+},
+{
+"file": "tests/test_gui_performance_regressions.py",
+"windows": "失敗",
+"failing": 2,
+"total": 4,
+"kind": "測試使用的介面已改",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "KeyError: ('moss', 'primary')"
+},
+{
+"file": "tests/test_qwen31_grouping_quality.py",
+"windows": "失敗",
+"failing": 10,
+"total": 27,
+"kind": "結果與測試不同",
+"since": "0.9.8 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"斷句"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_mcp_bridge.py",
+"windows": "失敗",
+"failing": 17,
+"total": 18,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"其他",
+"歷史"
+],
+"example": "twobyteasr.local_mcp.mcp_stdio.BridgeUnavailable: 兔白字幕没有运行，或 MCP 访问已关闭。"
+},
+{
+"file": "tests/test_cue_summary_single_risk_pass.py",
+"windows": "失敗",
+"failing": 2,
+"total": 2,
+"kind": "測試使用的介面已改",
+"since": "0.7.0",
+"last_green": "0.6.5",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "TypeError: _count_risk_builds.<locals>.counting() got an unexpected keyword argument 'refresh'"
+},
+{
+"file": "tests/test_home_acceptance_feedback.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": ""
+},
+{
+"file": "tests/test_caption_preview_window.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"工程格式",
+"歷史"
+],
+"example": "assert not True"
+},
+{
+"file": "tests/test_refinement_acoustic_edges.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "測試使用的介面已改",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"背景任務"
+],
+"example": "collection failure"
+},
+{
+"file": "tests/test_mac_mlx_home_readiness.py",
+"windows": "失敗",
+"failing": 7,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert '需要下载' == '已就绪' - 已就绪 + 需要下载"
+},
+{
+"file": "tests/test_firered_llm_worker.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.3.0",
+"last_green": "1.2.3",
+"modules": [
+"背景任務"
+],
+"example": "assert 'returned empty text' in '\"\"\"Isolated FireRedASR2-LLM worker for primary and review ASR evidence.\"\"\"\\n\\nfrom __future__ import annotations\\n\\ni...eption "
+},
+{
+"file": "tests/test_moss_recovery_bilingual.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "結果與測試不同",
+"since": "1.1.5",
+"last_green": "1.1.4",
+"modules": [
+"背景任務",
+"匯出"
+],
+"example": "ValueError: 恢复范围已变化，请重新核对相应候选。"
+},
+{
+"file": "tests/test_avsync_subtitle_refresh_model_order.py",
+"windows": "失敗",
+"failing": 3,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "0.8.7",
+"last_green": "0.8.6",
+"modules": [
+"播放器",
+"UI事件"
+],
+"example": "AssertionError: assert 0.0999999999994543 < 0.01 + where 0.0999999999994543 = abs((5910.916 - 5911.016)) + where 5910.916 = float('5910.916000')"
+},
+{
+"file": "tests/test_grouping_decision_chain.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "缺少測試素材",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "collection failure"
+},
+{
+"file": "tests/test_grouping_real_boundaries.py",
+"windows": "失敗",
+"failing": 42,
+"total": 42,
+"kind": "缺少測試素材",
+"since": "0.9.8 起一直失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "failed on setup with \"FileNotFoundError: [Errno 2] No such file or directory: '<路徑>"
+},
+{
+"file": "tests/test_project_entity_confirmations.py",
+"windows": "失敗",
+"failing": 1,
+"total": 8,
+"kind": "測試使用的介面已改",
+"since": "0.9.6",
+"last_green": "0.9.51",
+"modules": [
+"AI校對",
+"UI事件"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'selected_cue_id'"
+},
+{
+"file": "tests/test_bunny_nav.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "測試使用的介面已改",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AttributeError: 'MainWindow' object has no attribute '_completion_log_generation'"
+},
+{
+"file": "tests/test_optional_bootstrap_managed_contract.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"封裝"
+],
+"example": "collection failure"
+},
+{
+"file": "tests/test_language_timeline_preflight.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.1.0",
+"last_green": "1.0.2",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: assert ('字幕时间轴：qwen_...ra_aligner）',) == () Left contains one more item: '字幕时间轴：qwen_aligner（缺少 qwen_ultra_aligner）' Use -v to get more diff"
+},
+{
+"file": "tests/test_run_diagnosis_dialog.py",
+"windows": "失敗",
+"failing": 2,
+"total": 17,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AssertionError: [('en', '查看语音缺口…'), ('ja', '查看语音缺口…'), ('en', '转写候选已取得，语言冲突范围待恢复'), ('ja', '转写候选已取得，语言冲突范围待恢复'), ('en', '存在原始候选，但接纳检查隔离了冲突范围；候选数量与最终字幕数量是不同事实。')"
+},
+{
+"file": "tests/test_timeline_model_platform_ctc.py",
+"windows": "失敗",
+"failing": 3,
+"total": 4,
+"kind": "測試使用的介面已改",
+"since": "0.9.8",
+"last_green": "0.9.7",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "failed on setup with \"ImportError: cannot import name 'ctc_alignment' from 'twobyteasr.recognition' (<路徑>"
+},
+{
+"file": "tests/test_p18_capabilities_and_downloads.py",
+"windows": "失敗",
+"failing": 4,
+"total": 15,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"封裝"
+],
+"example": "AssertionError: assert not True + where True = _runtime_role_available(WorkshopModel(key='glm_asr_nano', role='primary', name='GLM-ASR-Nano-2512', monogram='GL'"
+},
+{
+"file": "tests/test_studio_project.py",
+"windows": "失敗",
+"failing": 1,
+"total": 23,
+"kind": "結果與測試不同",
+"since": "1.3.1",
+"last_green": "1.3.0",
+"modules": [
+"工程格式",
+"UI事件"
+],
+"example": "AssertionError: assert '｛\\\\\\\\pos(1,1)｝\\\\N下一行' in '[Script Info]\\n; Generated by 2ByteASR Subtitle Studio\\nScriptType: v4.00+\\nWrapStyle: 2\\nScaledBorderAndShado"
+},
+{
+"file": "tests/test_keyframe_motion_phase2.py",
+"windows": "失敗",
+"failing": 3,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: assert [] == [(500, 0.6, '....2, 'linear')] Right contains 2 more items, first extra item: (500, 0.6, 'ease-in') Use -v to get more diff"
+},
+{
+"file": "tests/test_terminology_polish_budget.py",
+"windows": "失敗",
+"failing": 3,
+"total": 21,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"背景任務",
+"斷句"
+],
+"example": "assert (set() == {101, 103} Extra items in the right set: 101 103 Use -v to get more diff)"
+},
+{
+"file": "tests/test_macos_runtime_packages.py",
+"windows": "失敗",
+"failing": 1,
+"total": 20,
+"kind": "結果與測試不同",
+"since": "0.9.51",
+"last_green": "0.9.5",
+"modules": [
+"封裝"
+],
+"example": "AssertionError: assert {'aliyun-pyth... '0.8.0', ...} == {'numpy': '2....'16.1.1', ...} Omitting 26 identical items, use -vv to show Left contains 90 more items"
+},
+{
+"file": "tests/test_library_performance_contracts.py",
+"windows": "失敗",
+"failing": 2,
+"total": 11,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"工程格式",
+"歷史"
+],
+"example": "twobyteasr.playback.studio_mpv.MpvUnavailableError: Subtitle Studio 需要 mpv 预览运行时。请重新运行安装器修复，或通过 TWOBYTEASR_MPV 指向可信的 mpv.exe。"
+},
+{
+"file": "tests/test_lottie_io.py",
+"windows": "失敗",
+"failing": 19,
+"total": 61,
+"kind": "結果與測試不同",
+"since": "1.3.0 起一直失敗",
+"last_green": "",
+"modules": [
+"時間軸",
+"UI事件"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_p74_media_pool_ui.py",
+"windows": "失敗",
+"failing": 2,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "0.8.6",
+"last_green": "0.8.5",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: assert 'V2' == 'V1' - V1 + V2"
+},
+{
+"file": "tests/test_p8c_production_integration.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert 'gemini-3.8-flash' == 'gemini-3.7-flash-high' - gemini-3.7-flash-high ? ^ ----- + gemini-3.8-flash ? ^"
+},
+{
+"file": "tests/test_parallel_and_review_tracks.py",
+"windows": "失敗",
+"failing": 3,
+"total": 14,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"字幕讀寫",
+"AI校對"
+],
+"example": "assert 0 == 2"
+},
+{
+"file": "tests/test_caption_worker_retirement.py",
+"windows": "失敗",
+"failing": 4,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "0.9.4",
+"last_green": "0.9.3",
+"modules": [
+"快取",
+"播放器"
+],
+"example": "assert False + where False = wait(3) + where wait = <threading.Event object at 0x7efda9748550>.wait"
+},
+{
+"file": "tests/test_mcp_production_recognition.py",
+"windows": "失敗",
+"failing": 6,
+"total": 30,
+"kind": "測試使用的介面已改",
+"since": "1.1.5",
+"last_green": "1.1.4",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_subtitle_language_options'"
+},
+{
+"file": "tests/test_p68_acceptance_contracts.py",
+"windows": "失敗",
+"failing": 9,
+"total": 23,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "assert False is True"
+},
+{
+"file": "tests/test_cleanup_translation_atomic.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"翻譯",
+"工程格式"
+],
+"example": "assert not True + where True = <twobyteasr.studio.studio_timeline.WaveformTimeline(0x5653244260c0) at 0x7ff640853080>.bilingual + where <twobyteasr.studio.studi"
+},
+{
+"file": "tests/test_studio_interaction_style.py",
+"windows": "失敗",
+"failing": 3,
+"total": 17,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: assert [] == ['Updated subtitle', '测试字幕0'] Right contains 2 more items, first extra item: 'Updated subtitle' Use -v to get more diff"
+},
+{
+"file": "tests/test_security_boundaries.py",
+"windows": "失敗",
+"failing": 1,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "0.6.5",
+"last_green": "0.5.0",
+"modules": [
+"封裝",
+"背景任務"
+],
+"example": "twobyteasr.model_integrity.ModelIntegrityError: 模型关键文件缺失：<路徑>"
+},
+{
+"file": "tests/test_studio_timeline_tool_interaction.py",
+"windows": "失敗",
+"failing": 1,
+"total": 26,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"工程格式",
+"UI事件"
+],
+"example": "AssertionError: assert 'a-split-3b98aadc' in {'a': {'cue_id': 'a', 'score': 0, 'level': 'confident', 'reasons': [], ...}, 'b': {'cue_id': 'b', 'score': 0, 'leve"
+},
+{
+"file": "tests/test_caption_float_workflow.py",
+"windows": "失敗",
+"failing": 6,
+"total": 26,
+"kind": "結果與測試不同",
+"since": "0.9.0 起一直失敗",
+"last_green": "",
+"modules": [
+"工程格式",
+"翻譯"
+],
+"example": "assert not True + where True = _editing_has_focus() + where _editing_has_focus = <twobyteasr.studio.studio_ui.SubtitleStudioPage(0x55dea57c6d20, name=\"subtitleS"
+},
+{
+"file": "tests/test_p3_model_selection.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"背景任務",
+"封裝"
+],
+"example": ""
+},
+{
+"file": "tests/test_puppet_ai.py",
+"windows": "失敗",
+"failing": 2,
+"total": 32,
+"kind": "結果與測試不同",
+"since": "1.3.1 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "assert [] == [[45.0, 350.0, 1]] Right contains one more item: [45.0, 350.0, 1] Use -v to get more diff"
+},
+{
+"file": "tests/test_workflow_subtitle_binding.py",
+"windows": "失敗",
+"failing": 4,
+"total": 5,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"播放器"
+],
+"example": "AttributeError: 'Actor' object has no attribute '_source_generation'"
+},
+{
+"file": "tests/test_mcp_production.py",
+"windows": "失敗",
+"failing": 2,
+"total": 17,
+"kind": "結果與測試不同",
+"since": "1.3.2 起一直失敗",
+"last_green": "",
+"modules": [
+"其他",
+"工程格式"
+],
+"example": "AssertionError: assert 74 == 62 + where 74 = len({'add_overlay_clip', 'apply_chapter_bar_look', 'apply_chapters', 'apply_cut_sheet', 'apply_huazi', 'apply_looks"
+},
+{
+"file": "tests/test_recognition_recovery_faults.py",
+"windows": "失敗",
+"failing": 1,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"背景任務"
+],
+"example": "AssertionError: assert (False, 'awai...rse_evidence') == (False, 'lang...epair_budget') At index 1 diff: 'await_primary_and_vad_for_sparse_evidence' != 'languag"
+},
+{
+"file": "tests/test_completion_recovery.py",
+"windows": "失敗",
+"failing": 2,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "0.9.6",
+"last_green": "0.9.51",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AttributeError: 'ExportDialog' object has no attribute 'deleteLater'"
+},
+{
+"file": "tests/test_caption_budget_delivery.py",
+"windows": "失敗",
+"failing": 2,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "assert '不可只将肖像替换成同样大小的装饰块' in '[user_requirement]\\n复古对弈\\n\\n[caption_and_resources]\\n{\"reference_roles\":[]}\\n\\n[step_contract]\\n只实现下方一个已保存方向，返回下方约定的完...\\n[direct"
+},
+{
+"file": "tests/test_short_identifier_context.py",
+"windows": "失敗",
+"failing": 20,
+"total": 20,
+"kind": "缺少測試素材",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>"
+},
+{
+"file": "tests/test_support_dialog_responsive.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "1.0.0",
+"last_green": "0.9.8",
+"modules": [
+"其他",
+"UI事件"
+],
+"example": "assert not True + where True = <built-in method isEnabled of PySide6.QtWidgets.QPushButton object at 0x7fa259864100>() + where <built-in method isEnabled of PyS"
+},
+{
+"file": "tests/test_export_sparse_routes.py",
+"windows": "失敗",
+"failing": 2,
+"total": 11,
+"kind": "測試使用的介面已改",
+"since": "0.9.5",
+"last_green": "0.9.4",
+"modules": [
+"匯出",
+"播放器"
+],
+"example": "KeyError: 'width'"
+},
+{
+"file": "tests/test_theme_v2_panel.py",
+"windows": "失敗",
+"failing": 2,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert 'VISUAL_REVIEW' == 'CHOOSING' - CHOOSING + VISUAL_REVIEW"
+},
+{
+"file": "tests/test_studio_interaction_exit.py",
+"windows": "失敗",
+"failing": 8,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "0.9.0 起一直失敗",
+"last_green": "",
+"modules": [
+"工程格式"
+],
+"example": "assert (not False and False) + where False = <twobyteasr.studio.studio_ui.SubtitleStudioPage(0x55fdd8b25dd0, name=\"subtitleStudio\") at 0x7f70c5d11a00>._caption_"
+},
+{
+"file": "tests/test_config_audio_fidelity.py",
+"windows": "失敗",
+"failing": 2,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AssertionError: assert 'moss' == 'nemotron' - nemotron + moss"
+},
+{
+"file": "tests/test_subtitle_consistency.py",
+"windows": "失敗",
+"failing": 36,
+"total": 38,
+"kind": "缺少測試素材",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"工程格式",
+"背景任務"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>"
+},
+{
+"file": "tests/test_subtitle_fidelity.py",
+"windows": "失敗",
+"failing": 1,
+"total": 46,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "assert False + where False = all(<generator object test_local_overlength_repair_preserves_compact_structures.<locals>.<genexpr> at 0x7fe1ef7b9a80>)"
+},
+{
+"file": "tests/test_english_subtitles.py",
+"windows": "失敗",
+"failing": 4,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "1.1.0 起一直失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"工程格式"
+],
+"example": "AssertionError: assert ['We finished...rn tomorrow.'] == ['We finished...rn tomorrow.'] At index 0 diff: 'We finished the battle today. We will return tomorrow."
+},
+{
+"file": "tests/test_word_motion_workflow.py",
+"windows": "失敗",
+"failing": 1,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "0.9.8",
+"last_green": "0.9.7",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "AssertionError: assert 'world!' in '[Script Info]\\n; Generated by 2ByteASR Subtitle Studio\\nScriptType: v4.00+\\nWrapStyle: 2\\nScaledBorderAndShadow: yes\\...4b7a"
+},
+{
+"file": "tests/test_release_blocker_subtitle_publication.py",
+"windows": "失敗",
+"failing": 1,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"工程格式",
+"匯出"
+],
+"example": "AssertionError: assert False + where False = ArtifactVerification(path=PosixPath('<路徑>"
+},
+{
+"file": "tests/test_theme_active_tasks.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "assert '#f7f3eb' in 'background: #1e1a22; border-radius: 8px; padding: 7px 9px; color: #d0c6cd;' + where '#f7f3eb' = <built-in method lower of str object at 0x7"
+},
+{
+"file": "tests/test_removed_checks_and_clock_ui.py",
+"windows": "失敗",
+"failing": 1,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "1.3.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"歷史"
+],
+"example": "AssertionError: assert [{'id': 'a', ...: '第二句', ...}] == [{'id': 'a', ...: '第二句', ...}] At index 0 diff: {'id': 'a', 'start_ms': 0, 'end_ms': 1200, 'text': '第一句"
+},
+{
+"file": "tests/test_speaker_manager.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "結果與測試不同",
+"since": "0.9.6",
+"last_green": "0.9.51",
+"modules": [
+"歷史",
+"工程格式"
+],
+"example": "AssertionError: assert ['S01', 'S03'] == ['S01', 'S01'] At index 1 diff: 'S03' != 'S01' Use -v to get more diff"
+},
+{
+"file": "tests/test_valorant_real_terminology_chain.py",
+"windows": "失敗",
+"failing": 10,
+"total": 11,
+"kind": "缺少測試素材",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_open_followup_controls.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "測試使用的介面已改",
+"since": "0.9.51",
+"last_green": "0.9.5",
+"modules": [
+"翻譯",
+"UI事件"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'fail'"
+},
+{
+"file": "tests/test_optional_model_integration.py",
+"windows": "失敗",
+"failing": 10,
+"total": 19,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"說話人"
+],
+"example": "ModuleNotFoundError: No module named 'twobyteasr.recognition.optional_models'"
+},
+{
+"file": "tests/test_p25_2_12_2_hub.py",
+"windows": "失敗",
+"failing": 3,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert (<class 'twob...leTaskMixin'>) == (<class 'twob...ReviewMixin'>) At index 3 diff: <class 'twobyteasr.studio.studio_subtitle_tasks.StudioS"
+},
+{
+"file": "tests/test_gitcode_audio_alignment_regressions.py",
+"windows": "失敗",
+"failing": 1,
+"total": 16,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"背景任務",
+"封裝"
+],
+"example": "AssertionError: assert PosixPath('<路徑>"
+},
+{
+"file": "tests/test_stall_stage1_incremental.py",
+"windows": "失敗",
+"failing": 3,
+"total": 30,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"工程格式",
+"快取"
+],
+"example": "AssertionError: assert FrozenMap(items=(('seg:0', FrozenBlob(data=b'\\xfb\\xda\\x05words[\\x01\\x00\\x00\\x00{\\xda\\x04text\\xda\\x04line\\xda\\x08start_...00\\x00\\xd0?0\\xda"
+},
+{
+"file": "tests/test_glossary_proofread.py",
+"windows": "失敗",
+"failing": 1,
+"total": 46,
+"kind": "結果與測試不同",
+"since": "1.3.3",
+"last_green": "1.3.2",
+"modules": [
+"工程格式",
+"AI校對"
+],
+"example": "AssertionError: taro assert 3.7938892968844544 >= 4.5 + where 3.7938892968844544 = <function contrast at 0x7fddd1121750>('#fbf8ff', '#8c76a7')"
+},
+{
+"file": "tests/test_preset_subtitle_survival.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "assert None is not None"
+},
+{
+"file": "tests/test_progressive_disclosure_ui.py",
+"windows": "失敗",
+"failing": 3,
+"total": 17,
+"kind": "結果與測試不同",
+"since": "無法判定",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'built_page'"
+},
+{
+"file": "tests/test_proofread_retention.py",
+"windows": "失敗",
+"failing": 1,
+"total": 16,
+"kind": "結果與測試不同",
+"since": "1.0.0",
+"last_green": "0.9.8",
+"modules": [
+"AI校對",
+"工程格式"
+],
+"example": "AssertionError: assert ('它它来了' == '它来了' - 它来了 + 它它来了 ? +)"
+},
+{
+"file": "tests/test_round35_api_timing_naming.py",
+"windows": "失敗",
+"failing": 2,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "0.6.5",
+"last_green": "0.5.0",
+"modules": [
+"背景任務"
+],
+"example": "AssertionError: assert ['第一句。', '第二句。'] == ['第一句', '第二句'] At index 0 diff: '第一句。' != '第一句' Use -v to get more diff"
+},
+{
+"file": "tests/test_provider_response_framing.py",
+"windows": "失敗",
+"failing": 7,
+"total": 29,
+"kind": "測試使用的介面已改",
+"since": "0.9.5",
+"last_green": "0.9.4",
+"modules": [
+"背景任務"
+],
+"example": "KeyError: 'thinking'"
+},
+{
+"file": "tests/test_audio_play_start_ack.py",
+"windows": "失敗",
+"failing": 6,
+"total": 6,
+"kind": "測試使用的介面已改",
+"since": "0.9.51",
+"last_green": "0.9.5",
+"modules": [
+"音訊"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'playback_readiness'"
+},
+{
+"file": "tests/test_w2d_plugins_and_premiere_interop.py",
+"windows": "失敗",
+"failing": 3,
+"total": 11,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"其他",
+"UI事件"
+],
+"example": "ValueError: 无法建立 OpenGL 3.3 上下文"
+},
+{
+"file": "tests/test_asr_language_continuation.py",
+"windows": "失敗",
+"failing": 1,
+"total": 11,
+"kind": "其他",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "threading.BrokenBarrierError"
+},
+{
+"file": "tests/test_decode_selection_observation.py",
+"windows": "失敗",
+"failing": 9,
+"total": 10,
+"kind": "測試使用的介面已改",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"播放器"
+],
+"example": "KeyError: 'next_publish'"
+},
+{
+"file": "tests/test_perf_provider_fixture.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"背景任務",
+"其他"
+],
+"example": "AssertionError: Parallel fixture lost or misordered IDs"
+},
+{
+"file": "tests/test_studio_polish_feedback.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "1.3.0",
+"last_green": "1.2.3",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "AssertionError: assert '#453f49' == '#2f2935' - #2f2935 + #453f49"
+},
+{
+"file": "tests/test_completion_retry_ui.py",
+"windows": "失敗",
+"failing": 3,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AssertionError: assert [] == [('2.2bytepro...stage_retry')] Right contains one more item: ('2.2byteproj', 'edit', 'completion_failed_stage_retry') Use -v to get"
+},
+{
+"file": "tests/test_studio_qt_preview.py",
+"windows": "失敗",
+"failing": 2,
+"total": 17,
+"kind": "測試使用的介面已改",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"播放器",
+"AI校對"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'transform'"
+},
+{
+"file": "tests/test_completion_top_grid.py",
+"windows": "失敗",
+"failing": 1,
+"total": 15,
+"kind": "結果與測試不同",
+"since": "0.6.5 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "assert 14 == 12 + where 14 = <built-in method top of PySide6.QtCore.QMargins object at 0x7f1f1c842700>() + where <built-in method top of PySide6.QtCore.QMargins"
+},
+{
+"file": "tests/test_puppet_entry.py",
+"windows": "失敗",
+"failing": 2,
+"total": 18,
+"kind": "結果與測試不同",
+"since": "1.3.1 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "assert True is False + where True = <function entry_visible at 0x7f28801c69e0>() + where <function entry_visible at 0x7f28801c69e0> = puppet_entry.entry_visible"
+},
+{
+"file": "tests/test_candy_prompts.py",
+"windows": "失敗",
+"failing": 1,
+"total": 44,
+"kind": "結果與測試不同",
+"since": "1.3.1",
+"last_green": "1.3.0",
+"modules": [
+"工程格式",
+"UI事件"
+],
+"example": "AssertionError: assert True is False + where True = exists() + where exists = PosixPath('<路徑>"
+},
+{
+"file": "tests/test_macos_desktop_evidence.py",
+"windows": "失敗",
+"failing": 2,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"封裝",
+"播放器"
+],
+"example": "assert ([])"
+},
+{
+"file": "tests/test_studio_state_freeze_sharing.py",
+"windows": "失敗",
+"failing": 3,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"時間軸",
+"工程格式"
+],
+"example": "AssertionError: assert FrozenMap(ite...p(items=())))) == FrozenMap(ite...p(items=())))) Differing attributes: ['items'] Drill down into differing attribute item"
+},
+{
+"file": "tests/test_completion_actions.py",
+"windows": "失敗",
+"failing": 2,
+"total": 16,
+"kind": "結果與測試不同",
+"since": "0.9.3",
+"last_green": "0.9.2",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert '识别未完成' == '任务未能启动' - 任务未能启动 + 识别未完成"
+},
+{
+"file": "tests/test_studio_timing.py",
+"windows": "失敗",
+"failing": 2,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"時間軸",
+"UI事件"
+],
+"example": "assert ([3.0, 3.0] and 3.0 > 5.0)"
+},
+{
+"file": "tests/test_ai_model_selection_persistence.py",
+"windows": "失敗",
+"failing": 1,
+"total": 18,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AssertionError: 运行时代码不应再引用已下线模型: ['twobyteasr/providers/usage_ledger.py'] assert not ['twobyteasr/providers/usage_ledger.py']"
+},
+{
+"file": "tests/test_studio_visual_performance.py",
+"windows": "失敗",
+"failing": 3,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "0.9.51",
+"last_green": "0.9.5",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "assert (3840, 2160) == (1920, 1080) At index 0 diff: 3840 != 1920 Use -v to get more diff"
+},
+{
+"file": "tests/test_incremental_chunk_overlap.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "測試使用的介面已改",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"背景任務",
+"斷句"
+],
+"example": "AttributeError: 'list' object has no attribute 'execution'"
+},
+{
+"file": "tests/test_initial_media_binding.py",
+"windows": "失敗",
+"failing": 7,
+"total": 21,
+"kind": "結果與測試不同",
+"since": "0.9.5",
+"last_green": "0.9.4",
+"modules": [
+"播放器",
+"工程格式"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_resolve_multitrack_preview'. Did you mean: '_activate_multitrack_preview'?"
+},
+{
+"file": "tests/test_caption_first_window.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "0.9.51",
+"last_green": "0.9.5",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "InterruptedError: 媒体探测已取消"
+},
+{
+"file": "tests/test_first_media_plan_hex_round.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"背景任務",
+"時間軸"
+],
+"example": ""
+},
+{
+"file": "tests/test_term_library_storage.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [],
+"example": "AssertionError: assert ['崩坏：星穹铁道'] == ['崩坏星穹铁道'] At index 0 diff: '崩坏：星穹铁道' != '崩坏星穹铁道' Use -v to get more diff"
+},
+{
+"file": "tests/test_japanese_two_line_cues.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "0.9.8",
+"last_green": "0.9.7",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "assert (14, 5.0) == (16, 5.0) At index 0 diff: 14 != 16 Use -v to get more diff"
+},
+{
+"file": "tests/test_terminology_context_retrieval.py",
+"windows": "失敗",
+"failing": 9,
+"total": 13,
+"kind": "缺少測試素材",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_material_font_stack.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: assert b'[Cubic 11]\\...T SOFTWARE.\\n' == b'[Cubic 11]\\...SOFTWARE.\\r\\n' At index 10 diff: b'\\n' != b'\\r' Use -v to get more diff"
+},
+{
+"file": "tests/test_caption_runtime_contract.py",
+"windows": "失敗",
+"failing": 3,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"歷史"
+],
+"example": "AssertionError: assert 1 > 1 + where 1 = len([StudioCue(id='c', start_ms=100, end_ms=5000, text='这是一段非常长的字幕内容这是一段非常长的字幕内容这是一段非常长的字幕内容这是一段非常长的字幕内容这是一段非常长的字幕内容这是一"
+},
+{
+"file": "tests/test_manual_language_first.py",
+"windows": "失敗",
+"failing": 1,
+"total": 33,
+"kind": "測試使用的介面已改",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"背景任務",
+"斷句"
+],
+"example": "AttributeError: 'LongMediaPipeline' object has no attribute 'lock'"
+},
+{
+"file": "tests/test_korean_subtitles.py",
+"windows": "失敗",
+"failing": 4,
+"total": 15,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"背景任務",
+"斷句"
+],
+"example": "AssertionError: assert (2 >= 2 and '오늘 방송을 시작합니다...요 같이 해 봐요 진짜로' == '오늘 방송을 시작합니다...요 같이 해 봐요 진짜로' + where 2 = len([SubtitleCue(cue_id=1, start=1.0, end=3.15, "
+},
+{
+"file": "tests/test_theme_metadata_contract.py",
+"windows": "失敗",
+"failing": 2,
+"total": 40,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert [PosixPath('/...resets.json')] == [PosixPath('/...resets.json')] At index 0 diff: PosixPath('<路徑>"
+},
+{
+"file": "tests/test_caption_scene_shared_raster.py",
+"windows": "失敗",
+"failing": 1,
+"total": 14,
+"kind": "結果與測試不同",
+"since": "0.9.8",
+"last_green": "0.9.7",
+"modules": [
+"UI事件",
+"快取"
+],
+"example": "AssertionError: assert b'\\x00\\x00\\x0...0\\x00\\x00\\x00' == b'\\x00\\x00\\x0...0\\x00\\x00\\x00' At index 666583 diff: b'\\x08' != b'\\x00' Use -v to get more diff"
+},
+{
+"file": "tests/test_timeline_language_choice.py",
+"windows": "失敗",
+"failing": 4,
+"total": 5,
+"kind": "測試使用的介面已改",
+"since": "1.0.1",
+"last_green": "1.0.0",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "failed on setup with \"ImportError: cannot import name 'ctc_alignment' from 'twobyteasr.recognition' (<路徑>"
+},
+{
+"file": "tests/test_cut_range_regressions.py",
+"windows": "失敗",
+"failing": 1,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"工程格式",
+"匯出"
+],
+"example": "assert []"
+},
+{
+"file": "tests/test_keyframe_motion_tools.py",
+"windows": "失敗",
+"failing": 1,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "1.3.0",
+"last_green": "1.2.3",
+"modules": [
+"時間軸",
+"UI事件"
+],
+"example": "AssertionError: assert (0.0 == 40) + where 0.0 = <function in_influence at 0x7f1c4f8d6560>('linear') + where <function in_influence at 0x7f1c4f8d6560> = <module"
+},
+{
+"file": "tests/test_mfa_modelscope_copy.py",
+"windows": "失敗",
+"failing": 4,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "1.1.0",
+"last_green": "1.0.2",
+"modules": [
+"背景任務",
+"封裝"
+],
+"example": "failed on setup with \"json.decoder.JSONDecodeError: Extra data: line 68 column 6 (char 3365)\""
+},
+{
+"file": "tests/test_current_issue_editor.py",
+"windows": "失敗",
+"failing": 2,
+"total": 14,
+"kind": "結果與測試不同",
+"since": "1.1.4",
+"last_green": "1.1.3",
+"modules": [
+"AI校對",
+"工程格式"
+],
+"example": "AssertionError: assert [] == ['a'] Right contains one more item: 'a' Use -v to get more diff"
+},
+{
+"file": "tests/test_title_regression.py",
+"windows": "失敗",
+"failing": 5,
+"total": 11,
+"kind": "缺少測試素材",
+"since": "1.3.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_model_detail_technical_ui.py",
+"windows": "失敗",
+"failing": 5,
+"total": 51,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務"
+],
+"example": "assert 0 == 340 + where 0 = <built-in method minimumWidth of PySide6.QtWidgets.QFrame object at 0x7fa89f26af80>() + where <built-in method minimumWidth of PySid"
+},
+{
+"file": "tests/test_caption_transform_video_tab.py",
+"windows": "失敗",
+"failing": 5,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "1.2.0",
+"last_green": "1.1.5",
+"modules": [
+"UI事件"
+],
+"example": "assert '第二句' in '在时间线选择视频片段或字幕' + where '在时间线选择视频片段或字幕' = <built-in method text of PySide6.QtWidgets.QLabel object at 0x7f49a48ae780>() + where <built-in method"
+},
+{
+"file": "tests/test_local_line_break_cohesion.py",
+"windows": "失敗",
+"failing": 5,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "AssertionError: assert 33 <= 16 + where 33 = <function display_length at 0x7f5774019cf0>('废铁的绝灭大剑怎么还有拳击擂台啊？就凭你还想阻止我？右边是翁法罗斯的神') + where <function display_length"
+},
+{
+"file": "tests/test_tutorial_overlay.py",
+"windows": "失敗",
+"failing": 4,
+"total": 16,
+"kind": "測試使用的介面已改",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "ImportError: cannot import name 'ctc_alignment' from 'twobyteasr.recognition' (<路徑>"
+},
+{
+"file": "tests/test_long_interaction_queries.py",
+"windows": "失敗",
+"failing": 1,
+"total": 14,
+"kind": "測試使用的介面已改",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "AttributeError: 'PySide6.QtWidgets.QWidget' object has no attribute 'timeline'"
+},
+{
+"file": "tests/test_long_still_media.py",
+"windows": "失敗",
+"failing": 1,
+"total": 14,
+"kind": "結果與測試不同",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"時間軸",
+"背景任務"
+],
+"example": "Failed: DID NOT RAISE ValueError"
+},
+{
+"file": "tests/test_ui_localization.py",
+"windows": "失敗",
+"failing": 1,
+"total": 33,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"工程格式",
+"UI事件"
+],
+"example": "Failed: Timeout (>80.0s) from pytest-timeout."
+},
+{
+"file": "tests/test_bunny_puppet_tools.py",
+"windows": "失敗",
+"failing": 1,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "1.3.1 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: Regex pattern did not match. Expected regex: '找不到这个文件' Actual message: '小兔纸还没在「兔白权限」里加“兔白可以看的文件夹”'"
+},
+{
+"file": "tests/test_w2d_color_grading_and_scopes.py",
+"windows": "失敗",
+"failing": 2,
+"total": 28,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"匯出"
+],
+"example": "ValueError: 无法建立 OpenGL 3.3 上下文"
+},
+{
+"file": "tests/test_w3d_playback_seek_glossary_fluidity.py",
+"windows": "失敗",
+"failing": 3,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"播放器",
+"工程格式"
+],
+"example": "AssertionError: 500-cue button took 593.21 ms assert 593.2105059996502 < 80"
+},
+{
+"file": "tests/test_web_caption_pixels.py",
+"windows": "失敗",
+"failing": 2,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"播放器",
+"UI事件"
+],
+"example": "KeyError: 'fontWeight'"
+},
+{
+"file": "tests/test_glossary_card_wall.py",
+"windows": "失敗",
+"failing": 6,
+"total": 37,
+"kind": "結果與測試不同",
+"since": "1.1.1 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"UI事件"
+],
+"example": "assert 6686 <= 2 + where 6686 = abs((7128 - 442)) + where 7128 = <built-in method top of PySide6.QtCore.QRect object at 0x7f9baa7e9f00>() + where <built-in meth"
+},
+{
+"file": "tests/test_window_proofread_entry.py",
+"windows": "失敗",
+"failing": 2,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "0.8.8",
+"last_green": "0.8.7",
+"modules": [
+"AI校對",
+"工程格式"
+],
+"example": "AssertionError: assert False + where False = matches(SubtitleProject(media=StudioMedia(path='original.mp4', display_name='original.mp4', duration_ms=6000, finge"
+},
+{
+"file": "tests/test_golden_srt.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [],
+"example": "AssertionError: assert 0.19999999999999996 <= ((1.0 / 60.0) + 1e-06) + where 0.19999999999999996 = abs((1.0 - 1.2)) + where 1.0 = SubtitleCue(cue_id=1, start=0."
+},
+{
+"file": "tests/test_grouping_clause_lines_20261122.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "缺少測試素材",
+"since": "1.1.4 起一直失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"其他"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>"
+},
+{
+"file": "tests/test_ipc_poll_receipts.py",
+"windows": "失敗",
+"failing": 5,
+"total": 16,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"播放器"
+],
+"example": "AttributeError: 'MpvController' object has no attribute '_visual_apply_lock'"
+},
+{
+"file": "tests/test_grouping_offset_snap.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "缺少測試素材",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "collection failure"
+},
+{
+"file": "tests/test_handoff_ai_priority.py",
+"windows": "失敗",
+"failing": 3,
+"total": 19,
+"kind": "結果與測試不同",
+"since": "1.0.0 起一直失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"AI校對"
+],
+"example": "AssertionError: assert 111150 == 111033 + where 111150 = StudioCue(id='a', start_ms=109200, end_ms=111150, text='和这个月光合作的一个博弈了', speaker_id='A', style_id='defau"
+},
+{
+"file": "tests/test_puppet_export_hook.py",
+"windows": "失敗",
+"failing": 1,
+"total": 13,
+"kind": "測試使用的介面已改",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"匯出",
+"UI事件"
+],
+"example": "AttributeError: Error calling Python override of QWidget::showEvent(): 'types.SimpleNamespace' object has no attribute 'render_settings'"
+},
+{
+"file": "tests/test_hero_theme_compiler.py",
+"windows": "失敗",
+"failing": 1,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: Regex pattern did not match. Expected regex: '三次定向修复后仍未通过' Actual message: '$: invalid JSON; chars=13, line=1, column=1'"
+},
+{
+"file": "tests/test_audio_graph_contract.py",
+"windows": "失敗",
+"failing": 1,
+"total": 17,
+"kind": "結果與測試不同",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"音訊",
+"匯出"
+],
+"example": "AssertionError: assert [{'track_id':...35e3d9', ...}] == [{'track_id':...35e3d9', ...}] At index 0 diff: {'track_id': 'V1', 'audio_track_id': 'A1', 'track_name'"
+},
+{
+"file": "tests/test_history_json_page_20261122.py",
+"windows": "失敗",
+"failing": 1,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "1.3.3",
+"last_green": "1.3.2",
+"modules": [
+"歷史",
+"UI事件"
+],
+"example": "assert 'install_themed_icon(self.recognition_history_button, \"fa5s.history\", \"accent\")' in '\"\"\"PySide6 main window: home, progress and completion pages, term li"
+},
+{
+"file": "tests/test_home_colours.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "缺少測試素材",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "collection failure"
+},
+{
+"file": "tests/test_bunny_harness_p2.py",
+"windows": "失敗",
+"failing": 2,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: assert ('control' == 'ok' - ok + control)"
+},
+{
+"file": "tests/test_qc_count_contract.py",
+"windows": "失敗",
+"failing": 2,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "1.0.2",
+"last_green": "1.0.1",
+"modules": [
+"工程格式",
+"AI校對"
+],
+"example": "assert False + where False = any(<generator object test_display_punctuation_does_not_create_hidden_readability_or_punctuation_tasks.<locals>.<genexpr> at 0x7eff"
+},
+{
+"file": "tests/test_motion_delivery_contract.py",
+"windows": "失敗",
+"failing": 1,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: assert {'type': 'num...aximum': 3600} == {'type': 'num...maximum': 180} Omitting 1 identical items, use -vv to show Differing items: {'minimum':"
+},
+{
+"file": "tests/test_japanese_proofread_contract.py",
+"windows": "失敗",
+"failing": 1,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "1.1.4",
+"last_green": "1.1.3",
+"modules": [
+"AI校對",
+"UI事件"
+],
+"example": "AssertionError: assert (()) + where () = GlossaryReviewPreview(hits=(), receipt={'kind': 'current_glossary_text_review', 'project_id': '38d3016fd40547988751477."
+},
+{
+"file": "tests/test_feedback_settings_lifecycle.py",
+"windows": "失敗",
+"failing": 3,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "0.9.6",
+"last_green": "0.9.51",
+"modules": [
+"UI事件",
+"其他"
+],
+"example": "assert 30 == 60"
+},
+{
+"file": "tests/test_bunny_readback.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "1.3.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: [('/media_pool/0/relink_state', 'linked', 'offline')] assert {'media': {'p...e, ...}], ...} == {'media': {'p...e, ...}], ...} Omitting 22 identi"
+},
+{
+"file": "tests/test_caption_marks_i18n.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert '全部Original ·... Align · Fill' == 'Selected sub... 1 · Original' - Selected subtitles: 1 · Original + 全部Original · 共 3 条 · 混合值：Font · Fon"
+},
+{
+"file": "tests/test_studio_chinese_script.py",
+"windows": "失敗",
+"failing": 1,
+"total": 22,
+"kind": "結果與測試不同",
+"since": "1.0.2",
+"last_green": "1.0.1",
+"modules": [
+"AI校對",
+"UI事件"
+],
+"example": "AssertionError: assert {} == {'c0': '頭髮乾了，之後再說吧'} Right contains 1 more item: {'c0': '頭髮乾了，之後再說吧'} Use -v to get more diff"
+},
+{
+"file": "tests/test_workshop_task_semantics.py",
+"windows": "失敗",
+"failing": 1,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "1.1.0",
+"last_green": "1.0.2",
+"modules": [
+"背景任務"
+],
+"example": "AssertionError: assert '' == '对齐精度' - 对齐精度"
+},
+{
+"file": "tests/test_video_native_presentation.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"播放器"
+],
+"example": "assert not {0: <PySide6.QtGui.QImage(QSize(320, 180),format=QImage::Format_ARGB32_Premultiplied,depth=32,devicePixelRatio=1,bytesPerLine=1280,sizeInBytes=230400"
+},
+{
+"file": "tests/test_text_preview_navigation.py",
+"windows": "失敗",
+"failing": 12,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "0.9.3",
+"last_green": "0.9.2",
+"modules": [
+"工程格式",
+"UI事件"
+],
+"example": "assert 0 == 2 + where 0 = count() + where count = <twobyteasr.studio.text_preview_list.TextPreviewList(0x55c6e1b79c00, name=\"findResultCards\") at 0x7f30384bf640"
+},
+{
+"file": "tests/test_export_picture_fallback.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "1.3.0 起一直失敗",
+"last_green": "",
+"modules": [
+"匯出",
+"音訊"
+],
+"example": "assert 1 == 2"
+},
+{
+"file": "tests/test_p0_short_closeout.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AssertionError: Regex pattern did not match. Expected regex: '超时' Actual message: 'AI CLI 达到单次总预算；已接收的过程与来源保留，请按检查点继续。'"
+},
+{
+"file": "tests/test_recall_quality_round.py",
+"windows": "失敗",
+"failing": 2,
+"total": 14,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "AssertionError: assert 1620.6666666666667 <= (1620.0 + 1e-06) + where 1620.6666666666667 = SubtitleCue(cue_id=1, start=1620.0, end=1620.6666666666667, text='因为常"
+},
+{
+"file": "tests/test_proofread_controls.py",
+"windows": "失敗",
+"failing": 2,
+"total": 18,
+"kind": "結果與測試不同",
+"since": "1.0.0",
+"last_green": "0.9.8",
+"modules": [
+"AI校對",
+"工程格式"
+],
+"example": "AssertionError: assert {'mixed', 'you'} == {'it', 'mixed', 'then', 'you'} Extra items in the right set: 'then' 'it' Use -v to get more diff"
+},
+{
+"file": "tests/test_module_layout.py",
+"windows": "失敗",
+"failing": 2,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"AI校對"
+],
+"example": "AssertionError: twobyteasr/subtitle_rules/segmentation.py 已增长到 2202 行 assert 2202 <= 1882"
+},
+{
+"file": "tests/test_export_reliability_real.py",
+"windows": "失敗",
+"failing": 13,
+"total": 21,
+"kind": "結果與測試不同",
+"since": "0.9.2 起一直失敗",
+"last_green": "",
+"modules": [
+"匯出",
+"播放器"
+],
+"example": "twobyteasr.exports.export_failure.ExportFailure: [error] Unrecognized option '/filter_complex'. FFmpeg 退出码：8 编码器：libx264 查看完整诊断日志，核对输入媒体和输出磁盘后重新导出。"
+},
+{
+"file": "tests/test_studio_project_controller.py",
+"windows": "失敗",
+"failing": 3,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert ('page', 'ses...very_request') == ('page', 'session') Left contains one more item: '_sync_recovery_request' Use -v to get more diff"
+},
+{
+"file": "tests/test_ui_motion.py",
+"windows": "失敗",
+"failing": 4,
+"total": 21,
+"kind": "結果與測試不同",
+"since": "1.1.4 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "assert 'AnimatedButton(\"检查更新\")' in '\"\"\"PySide6 main window: home, progress and completion pages, term library.\\n\\nWhere things are (search for the name):...)\\n "
+},
+{
+"file": "tests/test_theme_persistence.py",
+"windows": "失敗",
+"failing": 2,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "1.1.5",
+"last_green": "1.1.4",
+"modules": [
+"工程格式"
+],
+"example": "AssertionError: assert ('new' == 'new' new and 0 == 3) + where 0 = len([])"
+},
+{
+"file": "tests/test_p4_stage_fixes.py",
+"windows": "失敗",
+"failing": 3,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "0.8.8",
+"last_green": "0.8.7",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert 56.0 == 48 + where 56.0 = SubtitleStyle(id='local-209b9fea7c0750e3', name='2Byte 默认', font_family='Source Han Sans SC Heavy', font_size=5"
+},
+{
+"file": "tests/test_studio_audio_motion.py",
+"windows": "失敗",
+"failing": 2,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "1.3.0",
+"last_green": "1.2.3",
+"modules": [
+"音訊",
+"UI事件"
+],
+"example": "AssertionError: assert ['0.900000', ...', '3.900000'] == ['1.000000', ...', '4.000000'] At index 0 diff: '0.900000' != '1.000000' Use -v to get more diff"
+},
+{
+"file": "tests/test_luoke_grouping_regressions.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "缺少測試素材",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "collection failure"
+},
+{
+"file": "tests/test_mpv_graphics_fallback.py",
+"windows": "失敗",
+"failing": 2,
+"total": 5,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"播放器",
+"UI事件"
+],
+"example": "AssertionError: ([], {'创建工作台界面'}, {'stage': '准备播放器', 'message': 'Subtitle Studio 需要 mpv 预览运行时。请重新运行安装器修复，或通过 TWOBYTEASR_MPV 指向可信的 mpv.exe。'}, '', '', 'READY') a"
+},
+{
+"file": "tests/test_docker_container.py",
+"windows": "失敗",
+"failing": 5,
+"total": 11,
+"kind": "測試使用的介面已改",
+"since": "1.3.3",
+"last_green": "1.3.2",
+"modules": [
+"封裝"
+],
+"example": "ModuleNotFoundError: No module named 'twobyteasr.settings'"
+},
+{
+"file": "tests/test_review_click_fix.py",
+"windows": "失敗",
+"failing": 3,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.7.3 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"UI事件"
+],
+"example": "assert {0, 1} <= {1} Extra items in the left set: 0"
+},
+{
+"file": "tests/test_optional_components.py",
+"windows": "失敗",
+"failing": 1,
+"total": 54,
+"kind": "結果與測試不同",
+"since": "1.3.1",
+"last_green": "1.3.0",
+"modules": [
+"背景任務",
+"封裝"
+],
+"example": "AssertionError: assert Archive(file='puppet-core-pack-0.5.0.zip', sha256='24a9f611ab4fa1eafbd7f7ea71fe0ea17488fac6ab60339c4f91568d3eb38790', ...pet-core-pack-0."
+},
+{
+"file": "tests/test_review_reliability.py",
+"windows": "失敗",
+"failing": 2,
+"total": 17,
+"kind": "測試使用的介面已改",
+"since": "0.9.8 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "twobyteasr.projects.studio_project.ProjectValidationError: could not read project <路徑>"
+},
+{
+"file": "tests/test_style_visual_presets.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "assert False + where False = <built-in method isHidden of PySide6.QtWidgets.QLabel object at 0x7f276830fa40>() + where <built-in method isHidden of PySide6.QtWi"
+},
+{
+"file": "tests/test_p0_advanced_overlay_lifecycle.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "0.8.6",
+"last_green": "0.8.5",
+"modules": [
+"工程格式",
+"UI事件"
+],
+"example": "AssertionError: returning to Studio must re-sync the overlay geometry assert []"
+},
+{
+"file": "tests/test_round19_live_web_preview.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "assert '--wt-dur: 2.000s' in '<!DOCTYPE html>\\n<html lang=\"zh-CN\">\\n<head>\\n<meta charset=\"utf-8\">\\n<meta http-equiv=\"Content-Security-Policy\" cont...n metrics."
+},
+{
+"file": "tests/test_p73c_runtime_stability.py",
+"windows": "失敗",
+"failing": 1,
+"total": 18,
+"kind": "測試使用的介面已改",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'built_page'"
+},
+{
+"file": "tests/test_round15_ai_subtitle_closure.py",
+"windows": "失敗",
+"failing": 3,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: stall watchdog never fired within test budget"
+},
+{
+"file": "tests/test_cloud_gap_fill.py",
+"windows": "失敗",
+"failing": 1,
+"total": 17,
+"kind": "結果與測試不同",
+"since": "0.9.8",
+"last_green": "0.9.7",
+"modules": [
+"背景任務"
+],
+"example": "AssertionError: assert ('needs_confirmation' == 'pending' - pending + needs_confirmation)"
+},
+{
+"file": "tests/test_live_binding_generation.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "測試使用的介面已改",
+"since": "1.0.0",
+"last_green": "0.9.8",
+"modules": [
+"播放器",
+"UI事件"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'project'"
+},
+{
+"file": "tests/test_python_minor_links.py",
+"windows": "失敗",
+"failing": 1,
+"total": 6,
+"kind": "缺少測試素材",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>"
+},
+{
+"file": "tests/test_p25_3e.py",
+"windows": "失敗",
+"failing": 4,
+"total": 21,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'playback_generation'"
+},
+{
+"file": "tests/test_p67_interactive_runtime_style.py",
+"windows": "失敗",
+"failing": 9,
+"total": 21,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "assert False + where False = EditSequence(version=1, video_track_locked=False, source_path='D:/fixture.mp4', source_duration_ms=60000, segments=[Vi...in_point_m"
+},
+{
+"file": "tests/test_release_blocker_glossary_io.py",
+"windows": "失敗",
+"failing": 1,
+"total": 10,
+"kind": "測試使用的介面已改",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"快取"
+],
+"example": "AttributeError: 'PySide6.QtWidgets.QPlainTextEdit' object has no attribute 'text'"
+},
+{
+"file": "tests/test_persisted_subtitle_layout.py",
+"windows": "失敗",
+"failing": 1,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "0.9.8 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"歷史"
+],
+"example": "AssertionError: (9, {'earlier': [640, 944, 640, 101], 'later': [325, 834, 1270, 101]}) assert 10 <= 9"
+},
+{
+"file": "tests/test_pixpin_and_nle_gestures.py",
+"windows": "失敗",
+"failing": 1,
+"total": 30,
+"kind": "其他",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"時間軸",
+"工程格式"
+],
+"example": "_queue.Empty"
+},
+{
+"file": "tests/test_playback_lifecycle.py",
+"windows": "失敗",
+"failing": 3,
+"total": 9,
+"kind": "測試使用的介面已改",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"播放器"
+],
+"example": "AttributeError: 'FakeActorBackedController' object has no attribute 'source_epoch'"
+},
+{
+"file": "tests/test_i18n_round.py",
+"windows": "失敗",
+"failing": 1,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: en entries still contain CJK: ['术语对照（可选，每行一条）：日文 = 中文，例如 ゆっこ = 由子', '写入工程文件夹下的“MCP 导出”，从不覆盖已有文件', '未授权（只用工程文件夹里的“MCP 导出”）', '写入工程文件夹下的“MCP 导出”或下"
+},
+{
+"file": "tests/test_feedback_english_quality.py",
+"windows": "失敗",
+"failing": 2,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.1.0",
+"last_green": "1.0.2",
+"modules": [
+"斷句"
+],
+"example": "AssertionError: assert ['I have the ...team content'] == ['I have the ...team content'] At index 1 diff: 'because flash cards' != 'because flash cards are like "
+},
+{
+"file": "tests/test_export_notification.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "0.9.4",
+"last_green": "0.9.3",
+"modules": [
+"匯出",
+"工程格式"
+],
+"example": "assert '成片已完整校验' in '导出完成；仅实时预览曾中断，成片检查已通过。诊断目录：<路徑>"
+},
+{
+"file": "tests/test_p8b_art_direction.py",
+"windows": "失敗",
+"failing": 1,
+"total": 12,
+"kind": "缺少測試素材",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_wave1b_startup.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "測試使用的介面已改",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_prepare_recognition_run'"
+},
+{
+"file": "tests/test_round50_overlay_transform.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "0.8.4",
+"last_green": "0.8.3",
+"modules": [
+"播放器",
+"UI事件"
+],
+"example": "assert 1.0 == 150.0 + where 1.0 = <built-in method value of ScrubDoubleSpinBox object at 0x7fc20bf12700>() + where <built-in method value of ScrubDoubleSpinBox "
+},
+{
+"file": "tests/test_ultra_preflight_lock_key.py",
+"windows": "失敗",
+"failing": 4,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"背景任務",
+"封裝"
+],
+"example": "AssertionError: Regex pattern did not match. Expected regex: '\\\\[alignment:inference_pending\\\\]' Actual message: '[alignment:runtime_missing] 字幕时间轴 Qwen3 对齐 · U"
+},
+{
+"file": "tests/test_native_loading_main.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "測試使用的介面已改",
+"since": "1.3.1",
+"last_green": "1.3.0",
+"modules": [
+"UI事件"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_show_hide_fade'"
+},
+{
+"file": "tests/test_timing_repair.py",
+"windows": "失敗",
+"failing": 4,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"斷句"
+],
+"example": "AssertionError: assert 1 >= 2 + where 1 = len([SubtitleCue(cue_id=1, start=71.28, end=73.98, text='山比不是那个技能是出那个传送带吗然后还会再回到原来的位置', timing_locked=False, speaker='"
+},
+{
+"file": "tests/test_p74_product_correctness.py",
+"windows": "失敗",
+"failing": 2,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"工程格式",
+"UI事件"
+],
+"example": "ValueError: 涉及的轨道已锁定，请先解锁"
+},
+{
+"file": "tests/test_round31_user_feedback.py",
+"windows": "失敗",
+"failing": 2,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "0.8.6",
+"last_green": "0.8.5",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "assert False + where False = <built-in method isVisibleTo of PySide6.QtWidgets.QWidget object at 0x7f839db30ac0>(<twobyteasr.studio.studio_highlight_ui.Highligh"
+},
+{
+"file": "tests/test_theme_design_preservation.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert (1 == 1 and '材料稳定性与主题事件' in '下面是当前网页视觉主题的完整原文。请按用户的修改要求编辑它，然后原样输出修改后的完整主题（十个 ===分节=== 全部保留，含 ===APPEARANCE===）。\\n未被要求修改的部分必须逐字保留原文；只改动与修改"
+},
+{
+"file": "tests/test_long_recording_delivery.py",
+"windows": "失敗",
+"failing": 3,
+"total": 30,
+"kind": "結果與測試不同",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AssertionError: assert not [['R001_S01', 'RECOVERY_301_FIRERED']]"
+},
+{
+"file": "tests/test_run_reentry_guard.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": ""
+},
+{
+"file": "tests/test_studio_ui.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"字幕讀寫"
+],
+"example": ""
+},
+{
+"file": "tests/test_official_dictionary.py",
+"windows": "失敗",
+"failing": 7,
+"total": 10,
+"kind": "缺少測試素材",
+"since": "1.3.0 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"翻譯"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_model_reference_index.py",
+"windows": "失敗",
+"failing": 10,
+"total": 19,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務"
+],
+"example": "AssertionError: assert {'haas_ja', '...spark_asr_v2'} <= {'omni_asr_llm_7b'} Extra items in the left set: 'spark_asr_v2' 'mlx_qwen3_asr_1_7b' 'mlx_qwen3_asr_0_6"
+},
+{
+"file": "tests/test_caption_language_transforms.py",
+"windows": "失敗",
+"failing": 1,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"UI事件",
+"字幕讀寫"
+],
+"example": "AssertionError: assert {'position_x'...': 100.0, ...} == {'position_x'...': 100.0, ...} Omitting 8 identical items, use -vv to show Differing items: {'position_"
+},
+{
+"file": "tests/test_style_effective_selection.py",
+"windows": "失敗",
+"failing": 25,
+"total": 36,
+"kind": "結果與測試不同",
+"since": "1.2.0",
+"last_green": "1.1.5",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: ('b', 'font_size', 'single') assert SubtitleStyle...ont_family='') == SubtitleStyle...ont_family='') Omitting 28 identical items, use -vv to sho"
+},
+{
+"file": "tests/test_repo_rules.py",
+"windows": "失敗",
+"failing": 2,
+"total": 13,
+"kind": "缺少測試素材",
+"since": "1.2.3 起一直失敗",
+"last_green": "",
+"modules": [],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_p8c_r3_stroke_preset.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "0.8.8",
+"last_green": "0.8.7",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert 'default' == 'clean-white' - clean-white + default"
+},
+{
+"file": "tests/test_speaker_board.py",
+"windows": "失敗",
+"failing": 3,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "1.1.4",
+"last_green": "1.1.3",
+"modules": [
+"說話人",
+"工程格式"
+],
+"example": "AssertionError: assert ['API_S01', '...5', 'API_S06'] == ['API_S01', '...E_BACKGROUND'] At index 4 diff: 'API_S05' != 'GAME_BACKGROUND' Left contains one more i"
+},
+{
+"file": "tests/test_round52_playback_lifecycle.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "測試使用的介面已改",
+"since": "0.8.6",
+"last_green": "0.8.5",
+"modules": [
+"播放器",
+"時間軸"
+],
+"example": "TypeError: test_tail_keep_resyncs_compositor_once_after_last_clip_ends.<locals>.<lambda>() got an unexpected keyword argument 'layers'"
+},
+{
+"file": "tests/test_ai_failure_escalation.py",
+"windows": "失敗",
+"failing": 7,
+"total": 31,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"背景任務",
+"斷句"
+],
+"example": "assert [] == [[2]] Right contains one more item: [2] Use -v to get more diff"
+},
+{
+"file": "tests/test_studio_style_controller.py",
+"windows": "失敗",
+"failing": 5,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert 59 >= 60 + where 59 = len([(<ast.FunctionDef object at 0x7f0d4e7b49a0>, '_apply_ai_style_draft'), (<ast.FunctionDef object at 0x7f0d4e77d"
+},
+{
+"file": "tests/test_polish_task_budget.py",
+"windows": "失敗",
+"failing": 2,
+"total": 20,
+"kind": "結果與測試不同",
+"since": "0.9.1",
+"last_green": "0.9.0",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "AssertionError: assert ([('send', 1),..., ('send', 3)] == [('prepare', ..., ('send', 1)] At index 0 diff: ('send', 1) != ('prepare', 1, False) Use -v to get mor"
+},
+{
+"file": "tests/test_playhead_elapsed_source.py",
+"windows": "失敗",
+"failing": 2,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "0.9.51 起一直失敗",
+"last_green": "",
+"modules": [
+"播放器"
+],
+"example": "ValueError: not enough values to unpack (expected 4, got 2)"
+},
+{
+"file": "tests/test_vocal_studio_install_20261218.py",
+"windows": "失敗",
+"failing": 8,
+"total": 12,
+"kind": "缺少測試素材",
+"since": "1.3.2 起一直失敗",
+"last_green": "",
+"modules": [
+"音訊",
+"背景任務"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_preview_lifecycle.py",
+"windows": "失敗",
+"failing": 1,
+"total": 6,
+"kind": "測試使用的介面已改",
+"since": "0.8.7",
+"last_green": "0.8.6",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_close_recovery_choice'"
+},
+{
+"file": "tests/test_page_open_history.py",
+"windows": "失敗",
+"failing": 5,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "1.1.4",
+"last_green": "1.1.3",
+"modules": [
+"UI事件",
+"歷史"
+],
+"example": "assert (0 == 3) + where 0 = len([])"
+},
+{
+"file": "tests/test_caption_global_transform.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert {'position_x'...': 150.0, ...} == {'position_x'...': 150.0, ...} Omitting 8 identical items, use -vv to show Differing items: {'position_"
+},
+{
+"file": "tests/test_loading_raster_budget.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": ""
+},
+{
+"file": "tests/test_unknown_model_task_scope.py",
+"windows": "失敗",
+"failing": 1,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "AssertionError: assert ('local' == 'fallback' - fallback + local)"
+},
+{
+"file": "tests/test_presentation_scope_contract.py",
+"windows": "失敗",
+"failing": 1,
+"total": 19,
+"kind": "測試使用的介面已改",
+"since": "0.9.5",
+"last_green": "0.9.4",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'position_overlay'"
+},
+{
+"file": "tests/test_fast_speaker_policy.py",
+"windows": "失敗",
+"failing": 2,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"說話人",
+"工程格式"
+],
+"example": "ImportError: cannot import name 'content_exact' from partially initialized module 'twobyteasr.subtitle_rules.text_rules' (most likely due to a circular import) "
+},
+{
+"file": "tests/test_optional_model_details.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [],
+"example": "collection failure"
+},
+{
+"file": "tests/test_whitespace_proofread.py",
+"windows": "失敗",
+"failing": 1,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "AssertionError: assert '魔草巫灵、来了' == '魔草巫灵来了' - 魔草巫灵来了 + 魔草巫灵、来了 ? +"
+},
+{
+"file": "tests/test_studio_multisource_edit.py",
+"windows": "失敗",
+"failing": 2,
+"total": 20,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"時間軸",
+"工程格式"
+],
+"example": "assert [(5000, 9000)] == [(75000, 79000)] At index 0 diff: (5000, 9000) != (75000, 79000) Use -v to get more diff"
+},
+{
+"file": "tests/test_plain_speaker_delivery.py",
+"windows": "失敗",
+"failing": 1,
+"total": 11,
+"kind": "測試使用的介面已改",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"匯出",
+"背景任務"
+],
+"example": "AttributeError: 'MainWindow' object has no attribute 'home_export_format'"
+},
+{
+"file": "tests/test_studio_feedback_20261022.py",
+"windows": "失敗",
+"failing": 1,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "assert (None is not None)"
+},
+{
+"file": "tests/test_puppet_export_fallback.py",
+"windows": "失敗",
+"failing": 1,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "1.3.1 起一直失敗",
+"last_green": "",
+"modules": [
+"匯出",
+"音訊"
+],
+"example": "assert 1 == 2"
+},
+{
+"file": "tests/test_ge_edg_terminology_replay.py",
+"windows": "失敗",
+"failing": 13,
+"total": 16,
+"kind": "缺少測試素材",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_theme_track_audio_feedback.py",
+"windows": "失敗",
+"failing": 1,
+"total": 18,
+"kind": "測試使用的介面已改",
+"since": "0.8.4",
+"last_green": "0.8.3",
+"modules": [
+"音訊",
+"UI事件"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'project'"
+},
+{
+"file": "tests/test_polish_span_diagnostics.py",
+"windows": "失敗",
+"failing": 2,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "1.1.4",
+"last_green": "1.1.3",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "AssertionError: assert [{'id': 1, 'e...d': 2, ...}]}] == [] Left contains one more item: {'id': 1, 'edits': [{'from': '古龙', 'to': '骨龙', 'start': 0, 'end': 2, .."
+},
+{
+"file": "tests/test_long_project_revision_cost.py",
+"windows": "失敗",
+"failing": 1,
+"total": 11,
+"kind": "測試使用的介面已改",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"工程格式",
+"歷史"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_queue_review_publication'"
+},
+{
+"file": "tests/test_round27_style_panel_rework.py",
+"windows": "失敗",
+"failing": 0,
+"total": 4,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": ""
+},
+{
+"file": "tests/test_srt_rescue_regressions.py",
+"windows": "失敗",
+"failing": 1,
+"total": 19,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"匯出",
+"工程格式"
+],
+"example": "AssertionError: assert (4 == 4 and 6 == 7) + where 4 = len((SubtitleExportArtifact(path=PosixPath('<路徑>"
+},
+{
+"file": "tests/test_whitespace_split.py",
+"windows": "失敗",
+"failing": 2,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"時間軸",
+"背景任務"
+],
+"example": "assert None is not None"
+},
+{
+"file": "tests/test_picture_padding.py",
+"windows": "失敗",
+"failing": 1,
+"total": 126,
+"kind": "結果與測試不同",
+"since": "1.3.1",
+"last_green": "1.3.0",
+"modules": [
+"時間軸",
+"播放器"
+],
+"example": "AssertionError: say in picture_padding.EFFECTS what margins do to: {'paint_order': 'timeline/content_shapes.py'} assert not {'paint_order': 'timeline/content_sh"
+},
+{
+"file": "tests/test_studio_lyrics_alignment.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "測試使用的介面已改",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"字幕讀寫",
+"工程格式"
+],
+"example": "KeyError: 'path'"
+},
+{
+"file": "tests/test_confirmed_alias_source_spans.py",
+"windows": "失敗",
+"failing": 3,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "AssertionError: assert ({'cues': [{'i... ...}], ...}]} == {'cues': [{'i... ...}], ...}]} Omitting 2 identical items, use -vv to show Use -v to get more diff and"
+},
+{
+"file": "tests/test_caption_marks_integration.py",
+"windows": "失敗",
+"failing": 2,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "0.8.8",
+"last_green": "0.8.7",
+"modules": [
+"UI事件",
+"歷史"
+],
+"example": "AssertionError: assert '火球術' == '火求術' - 火求術 + 火球術"
+},
+{
+"file": "tests/test_round37_openrouter_word.py",
+"windows": "失敗",
+"failing": 1,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "0.6.5",
+"last_green": "0.5.0",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AssertionError: assert '降级文本。' == '降级文本' - 降级文本 + 降级文本。 ? +"
+},
+{
+"file": "tests/test_stage9_http_diagnostics.py",
+"windows": "失敗",
+"failing": 2,
+"total": 15,
+"kind": "結果與測試不同",
+"since": "0.6.5",
+"last_green": "0.5.0",
+"modules": [
+"背景任務"
+],
+"example": "KeyError: 'first_activity_ms'"
+},
+{
+"file": "tests/test_p52_stage.py",
+"windows": "失敗",
+"failing": 2,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"匯出"
+],
+"example": "AssertionError: assert '兔白字幕' == '优兔泊' - 优兔泊 + 兔白字幕"
+},
+{
+"file": "tests/test_w3b_mask_cutout_and_keyframes.py",
+"windows": "失敗",
+"failing": 1,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: (False, 0) assert False + where False = <function test_editor_gestures_change_preview_and_survive_project_reopen.<locals>.<lambda> at 0x7f735562"
+},
+{
+"file": "tests/test_waveform_result_clock.py",
+"windows": "失敗",
+"failing": 5,
+"total": 5,
+"kind": "測試使用的介面已改",
+"since": "0.8.8",
+"last_green": "0.8.7",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'cache'"
+},
+{
+"file": "tests/test_p14_real_report_regression.py",
+"windows": "失敗",
+"failing": 3,
+"total": 5,
+"kind": "缺少測試素材",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"字幕讀寫",
+"背景任務"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_export_parallel_video.py",
+"windows": "失敗",
+"failing": 16,
+"total": 26,
+"kind": "結果與測試不同",
+"since": "0.9.4 起一直失敗",
+"last_green": "",
+"modules": [
+"匯出",
+"播放器"
+],
+"example": "RuntimeError: encoder is not available: h264_nvenc"
+},
+{
+"file": "tests/test_p8c_r31_human_path.py",
+"windows": "失敗",
+"failing": 1,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "assert False + where False = any(<generator object test_environment_probe_missing_returns_structured_failure.<locals>.<genexpr> at 0x7fd14d2a1b60>)"
+},
+{
+"file": "tests/test_shape_pen_editor.py",
+"windows": "失敗",
+"failing": 2,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "1.3.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: [1.8, 1.7703703703703704] assert (1.8 / 1.7703703703703704) > 1.4"
+},
+{
+"file": "tests/test_round16_web_adjust_and_fidelity.py",
+"windows": "失敗",
+"failing": 1,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "0.9.5",
+"last_green": "0.9.4",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "RuntimeError: 程序自带 Node Runtime 缺失或损坏：<路徑>"
+},
+{
+"file": "tests/test_firered_cached_beams.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "其他",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [],
+"example": "collection failure"
+},
+{
+"file": "tests/test_object_mask_selection_20261204.py",
+"windows": "失敗",
+"failing": 2,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "1.3.0",
+"last_green": "1.2.3",
+"modules": [
+"播放器",
+"匯出"
+],
+"example": "assert ('grade' == 'grade' grade and False) + where False = <built-in method isChecked of UseTile object at 0x7fea8b2292c0>() + where <built-in method isChecked"
+},
+{
+"file": "tests/test_timeline_local_only.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"背景任務"
+],
+"example": ""
+},
+{
+"file": "tests/test_find_replace_digest_equivalence.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "0.9.6",
+"last_green": "0.9.51",
+"modules": [
+"AI校對"
+],
+"example": "AssertionError: assert 'f342d7853fac...6cfe0806189cf' == '8831b76db4a3...e00b48fb46785' - 8831b76db4a35b2774ab1786ba9cdbd8ee6b3cbcfb1da4bb9c9e00b48fb46785 + f34"
+},
+{
+"file": "tests/test_ui_typography_recovery.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.0.1",
+"last_green": "1.0.0",
+"modules": [
+"UI事件"
+],
+"example": "assert <Weight.Normal: 400> == 500 + where <Weight.Normal: 400> = <built-in method weight of PySide6.QtGui.QFont object at 0x7fef07f0b900>() + where <built-in m"
+},
+{
+"file": "tests/test_pipeline_worker_retirement.py",
+"windows": "失敗",
+"failing": 2,
+"total": 4,
+"kind": "測試使用的介面已改",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'legacy'"
+},
+{
+"file": "tests/test_ai_actions_page.py",
+"windows": "失敗",
+"failing": 2,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "1.3.1",
+"last_green": "1.3.0",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert 15 == 14 + where 15 = len({'ai_cut', 'cleanup', 'design', 'highlight_summary', 'knowledge', 'lively', ...}) + where {'ai_cut', 'cleanup',"
+},
+{
+"file": "tests/test_export_decode_work.py",
+"windows": "失敗",
+"failing": 3,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "1.3.0",
+"last_green": "1.2.3",
+"modules": [
+"播放器",
+"匯出"
+],
+"example": "AssertionError: A new export cancellation token must reuse the successful media index assert 2 == 1 + where 2 = len(['<路徑>"
+},
+{
+"file": "tests/test_studio_cue_controller.py",
+"windows": "失敗",
+"failing": 6,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert ('page', 'ses...eline_commit') == ('page', 'session') Left contains 4 more items, first extra item: '_table_refresh_serial' Use -v to get"
+},
+{
+"file": "tests/test_speaker_manager_cards.py",
+"windows": "失敗",
+"failing": 1,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"說話人",
+"工程格式"
+],
+"example": "AssertionError: assert '' == '已并入 说话人 1。' - 已并入 说话人 1。"
+},
+{
+"file": "tests/test_p66_studio_editing_renderer.py",
+"windows": "失敗",
+"failing": 10,
+"total": 32,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "assert (20000, 20000) == (22000, 20000) At index 0 diff: 20000 != 22000 Use -v to get more diff"
+},
+{
+"file": "tests/test_p0_playhead_bounds.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"播放器",
+"工程格式"
+],
+"example": "AssertionError: assert ('original' == 'optimized' - optimized + original)"
+},
+{
+"file": "tests/test_studio_seven_interactions.py",
+"windows": "失敗",
+"failing": 1,
+"total": 16,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"時間軸",
+"工程格式"
+],
+"example": "AssertionError: assert None == ('V1', 3389, 3412) + where None = <twobyteasr.studio.studio_timeline.WaveformTimeline(0x558a75577650) at 0x7f0a40764dc0>.selected"
+},
+{
+"file": "tests/test_mcp_production_media.py",
+"windows": "失敗",
+"failing": 2,
+"total": 34,
+"kind": "測試使用的介面已改",
+"since": "0.9.6",
+"last_green": "0.9.51",
+"modules": [
+"工程格式",
+"背景任務"
+],
+"example": "KeyError: 'saved'"
+},
+{
+"file": "tests/test_design_workflow.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "缺少測試素材",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_stage_cover_and_page_motion.py",
+"windows": "失敗",
+"failing": 1,
+"total": 21,
+"kind": "結果與測試不同",
+"since": "1.3.1",
+"last_green": "1.3.0",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: assert False + where False = <function closing_now at 0x7f9fdbcbf490>(<PySide6.QtWidgets.QDialog(0x555e62885ad0) at 0x7f9fd2334bc0>) + where <fu"
+},
+{
+"file": "tests/test_release_readiness.py",
+"windows": "失敗",
+"failing": 5,
+"total": 14,
+"kind": "結果與測試不同",
+"since": "0.7.0 起一直失敗",
+"last_green": "",
+"modules": [],
+"example": "AssertionError: assert {'main': '3.1...'mlx': '3.10'} == {'main': '3.1...moss': '3.12'} Omitting 2 identical items, use -vv to show Left contains 1 more item: {"
+},
+{
+"file": "tests/test_two_character_cues.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [],
+"example": "AssertionError: assert ['现在醒了吗 该上班了'...下来是不是要去', ...] == ['现在醒了吗 该上班了'... 接下来就带大家去看一下'] At index 1 diff: '好的' != '好的 接下来由机甲梦碎的' Left contains one more item: '没错"
+},
+{
+"file": "tests/test_api_setup_guide.py",
+"windows": "失敗",
+"failing": 1,
+"total": 29,
+"kind": "結果與測試不同",
+"since": "1.1.5",
+"last_green": "1.1.4",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AssertionError: openrouter.zh-CN.md assert 2 == 1 + where 2 = len({'2026-10-14', '2026-12-04'})"
+},
+{
+"file": "tests/test_p0_theme_retry_ui.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert 1 == 2 + where 1 = len([{'request_id': 'concepts-1', 'name': 'concepts', 'label': '三个概念', 'started_monotonic': 4219.160532544, ...}])"
+},
+{
+"file": "tests/test_w2b_effects_render_and_drag.py",
+"windows": "失敗",
+"failing": 1,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"匯出",
+"工程格式"
+],
+"example": "AssertionError: {'composes_base': True, 'monitor_ms': 1500, 'timeline_ms': 1500, 'expected': ('red-1', 'fx-layer-acbc2b463e0a'), ...} assert False + where False"
+},
+{
+"file": "tests/test_p5_llm_pipeline.py",
+"windows": "失敗",
+"failing": 4,
+"total": 18,
+"kind": "結果與測試不同",
+"since": "0.9.5",
+"last_green": "0.9.4",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "ValueError: 模型没有返回 JSON。"
+},
+{
+"file": "tests/test_runtime_storage_auto_cleanup.py",
+"windows": "失敗",
+"failing": 2,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "1.3.2 起一直失敗",
+"last_green": "",
+"modules": [
+"工程格式",
+"背景任務"
+],
+"example": "AssertionError: assert (not True) + where True = exists() + where exists = PosixPath('<路徑>"
+},
+{
+"file": "tests/test_settings_and_reporting.py",
+"windows": "失敗",
+"failing": 3,
+"total": 14,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AssertionError: assert 'qwen-audio-3...ash-filetrans' == 'qwen3-asr-flash' - qwen3-asr-flash + qwen-audio-3.1-asr-flash-filetrans"
+},
+{
+"file": "tests/test_p8b_stroke_contract.py",
+"windows": "失敗",
+"failing": 2,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "assert 20.0 == 6.6667 + where 20.0 = round(20.0, 4) + and 6.6667 = round((20 / 3), 4)"
+},
+{
+"file": "tests/test_shortcut_page_redesign.py",
+"windows": "失敗",
+"failing": 1,
+"total": 16,
+"kind": "結果與測試不同",
+"since": "1.0.0",
+"last_green": "0.9.8",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: ['ai_palette', 'clipboard_history', 'copy_fragment', 'next_marker', 'operation_history', 'pin_frame', ...] assert {'add_io_cand...nsition', ...}"
+},
+{
+"file": "tests/test_terminology_resolution.py",
+"windows": "失敗",
+"failing": 1,
+"total": 14,
+"kind": "測試使用的介面已改",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "TypeError: _transcribe_qwen_worker() missing 2 required keyword-only arguments: 'context' and 'evidence_root'"
+},
+{
+"file": "tests/test_six_usage_fixes.py",
+"windows": "失敗",
+"failing": 2,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "0.8.2",
+"last_green": "0.8.1",
+"modules": [
+"工程格式",
+"時間軸"
+],
+"example": "AssertionError: assert (4000, 5000, '跨越剪点') == (4000, 5000, '跨越') At index 2 diff: '跨越剪点' != '跨越' Use -v to get more diff"
+},
+{
+"file": "tests/test_owned_audio_tail.py",
+"windows": "失敗",
+"failing": 1,
+"total": 46,
+"kind": "測試使用的介面已改",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"播放器",
+"音訊"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute 'render_settings'"
+},
+{
+"file": "tests/test_agent_handoff.py",
+"windows": "失敗",
+"failing": 2,
+"total": 12,
+"kind": "其他",
+"since": "1.3.2 起一直失敗",
+"last_green": "",
+"modules": [
+"其他",
+"時間軸"
+],
+"example": "twobyteasr.timeline.agent_handoff.HandoffError: Lottie：找不到文件 <路徑>"
+},
+{
+"file": "tests/test_number_safe_cuts.py",
+"windows": "失敗",
+"failing": 2,
+"total": 23,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "assert False + where False = all(<generator object test_sparse_segment_keeps_a_lone_numeral_with_the_next_character.<locals>.<genexpr> at 0x7ffa19c47290>)"
+},
+{
+"file": "tests/test_round13_playback_fixes.py",
+"windows": "失敗",
+"failing": 2,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "TypeError: test_true_gap_still_suspends.<locals>.<lambda>() got an unexpected keyword argument 'reanchor'"
+},
+{
+"file": "tests/test_smart_glossary.py",
+"windows": "失敗",
+"failing": 2,
+"total": 28,
+"kind": "結果與測試不同",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "AssertionError: assert AiEnhancementError('HTTP传输失败：request_error') is None"
+},
+{
+"file": "tests/test_optional_new_suspect_quarantine.py",
+"windows": "失敗",
+"failing": 1,
+"total": 30,
+"kind": "結果與測試不同",
+"since": "0.8.7",
+"last_green": "0.8.6",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "AssertionError: assert 'correction-e...y-suggestions' == 'correction-e...ronoun-gender' - correction-edits-v14-pronoun-gender + correction-edits-v21-japanese-gl"
+},
+{
+"file": "tests/test_round39_transcribe_style.py",
+"windows": "失敗",
+"failing": 1,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "RuntimeError: Qwen Audio Flash 必須使用原生 Flash HTTP 協定。"
+},
+{
+"file": "tests/test_p0_top_level_windows.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: no project on the shelf assert [] + where [] = shown() + where shown = <twobyteasr.studio.hub_shelf.ShelfView(0x565497d46090, name=\"projectShelf"
+},
+{
+"file": "tests/test_real_glossary_repair_audit.py",
+"windows": "失敗",
+"failing": 0,
+"total": 4,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"其他"
+],
+"example": ""
+},
+{
+"file": "tests/test_studio_gap_clock.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"播放器",
+"UI事件"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_past_verified_source_end'"
+},
+{
+"file": "tests/test_runtime_download_fallback.py",
+"windows": "失敗",
+"failing": 28,
+"total": 37,
+"kind": "缺少測試素材",
+"since": "0.8.8 起一直失敗",
+"last_green": "",
+"modules": [
+"封裝",
+"背景任務"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>"
+},
+{
+"file": "tests/test_subtitle_consistency_loading.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"工程格式",
+"UI事件"
+],
+"example": ""
+},
+{
+"file": "tests/test_math_ai_protection.py",
+"windows": "失敗",
+"failing": 2,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "AssertionError: assert {} == {'1': '谢尔宾斯基三...t{3}}{4}a^2$'} Right contains 1 more item: {'1': '谢尔宾斯基三角形的面积是 $\\\\frac{\\\\sqrt{3}}{4}a^2$'} Use -v to get more diff"
+},
+{
+"file": "tests/test_p73b_services.py",
+"windows": "失敗",
+"failing": 2,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務"
+],
+"example": "AssertionError: Regex pattern did not match. Expected regex: 'circuit' Actual message: 'AI 服务连续失败，先暂停发送，稍后可以再试。最后一次的原因：fixture failure'"
+},
+{
+"file": "tests/test_application_presentation.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "測試使用的介面已改",
+"since": "1.3.3",
+"last_green": "1.3.2",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AttributeError: <module 'twobyteasr.app.application_settings' from '<路徑>'> has"
+},
+{
+"file": "tests/test_w3a_asr_parallel_ass_variants.py",
+"windows": "失敗",
+"failing": 1,
+"total": 23,
+"kind": "結果與測試不同",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"字幕讀寫"
+],
+"example": "assert False + where False = wait(2) + where wait = <threading.Event object at 0x7f4a251d8340>.wait"
+},
+{
+"file": "tests/test_text_card.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": ""
+},
+{
+"file": "tests/test_ui_polish_round.py",
+"windows": "失敗",
+"failing": 2,
+"total": 22,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "assert ('已就绪' in '需要 NVIDIA 显卡' or '已配置' in '需要 NVIDIA 显卡') + where '需要 NVIDIA 显卡' = <built-in method text of InkLabel object at 0x7f6fed2429c0>() + where <buil"
+},
+{
+"file": "tests/test_midword_boundaries.py",
+"windows": "失敗",
+"failing": 2,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [],
+"example": "assert False + where False = all(<generator object test_local_repair_hard_fallback_never_discards_file_when_units_are_sparse.<locals>.<genexpr> at 0x7fce122740b"
+},
+{
+"file": "tests/test_studio_design_json_failure.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "缺少測試素材",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "collection failure"
+},
+{
+"file": "tests/test_subtitle_task_reliability.py",
+"windows": "失敗",
+"failing": 3,
+"total": 47,
+"kind": "結果與測試不同",
+"since": "0.9.8 起一直失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "AssertionError: assert {'cancelled':...view': 0, ...} == {'applied': 1...iled': 1, ...} Omitting 8 identical items, use -vv to show Left contains 3 more items: "
+},
+{
+"file": "tests/test_window_drag_ownership.py",
+"windows": "失敗",
+"failing": 1,
+"total": 32,
+"kind": "結果與測試不同",
+"since": "1.2.1",
+"last_green": "1.2.0",
+"modules": [
+"UI事件"
+],
+"example": "assert False + where False = <built-in method contains of PySide6.QtCore.QRect object at 0x7fa946096d40>(PySide6.QtCore.QRect(20, 719, 404, 304)) + where <built"
+},
+{
+"file": "tests/test_r5_execution_repair.py",
+"windows": "失敗",
+"failing": 1,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "AssertionError: assert (8 == 7) + where 8 = len([{'url': 'https://zh.minecraft.wiki/w/Category%3A%E7%94%9F%E7%89%A9', 'title': 'Category:生物', 'covers': 'mob', '"
+},
+{
+"file": "tests/test_studio_page_handoff.py",
+"windows": "失敗",
+"failing": 5,
+"total": 9,
+"kind": "測試使用的介面已改",
+"since": "1.1.3",
+"last_green": "1.1.2",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "AttributeError: 'Shell' object has no attribute '_start_button_rect'"
+},
+{
+"file": "tests/test_widget_teardown.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "0.8.6",
+"last_green": "0.8.5",
+"modules": [
+"UI事件",
+"其他"
+],
+"example": "AssertionError: exit 0x1 Traceback (most recent call last): File \"<string>\", line 35, in <module> AssertionError assert (1 == 0) + where 1 = CompletedProcess(ar"
+},
+{
+"file": "tests/test_p8c_r2_state_audio_provider.py",
+"windows": "失敗",
+"failing": 2,
+"total": 20,
+"kind": "結果與測試不同",
+"since": "0.8.8",
+"last_green": "0.8.7",
+"modules": [
+"UI事件",
+"音訊"
+],
+"example": "AssertionError: assert 'default' == 'game' - game + default"
+},
+{
+"file": "tests/test_round42_studio_recognition.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": ""
+},
+{
+"file": "tests/test_p8c_r5_closure.py",
+"windows": "失敗",
+"failing": 3,
+"total": 15,
+"kind": "結果與測試不同",
+"since": "0.6.5",
+"last_green": "0.5.0",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "assert (False)"
+},
+{
+"file": "tests/test_p9a_r2_final_user_gate.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert 'current-input-key' == 'dpapi-key' - dpapi-key + current-input-key"
+},
+{
+"file": "tests/test_qc_context_reuse.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "測試使用的介面已改",
+"since": "1.1.4",
+"last_green": "1.1.3",
+"modules": [
+"AI校對",
+"工程格式"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_queue_review_publication'"
+},
+{
+"file": "tests/test_p0_api_key_persist_live.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "本環境不支援",
+"since": "",
+"last_green": "",
+"modules": [
+"背景任務"
+],
+"example": "RuntimeError: 本机密钥存储只支持 Windows DPAPI。"
+},
+{
+"file": "tests/test_review_replay_and_window_bounds.py",
+"windows": "失敗",
+"failing": 2,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "1.0.0",
+"last_green": "0.9.8",
+"modules": [
+"AI校對",
+"UI事件"
+],
+"example": "AssertionError: assert 'b' == 'a' - a + b"
+},
+{
+"file": "tests/test_proofread_interactions.py",
+"windows": "失敗",
+"failing": 1,
+"total": 16,
+"kind": "結果與測試不同",
+"since": "0.9.6",
+"last_green": "0.9.51",
+"modules": [
+"工程格式",
+"UI事件"
+],
+"example": "assert 0 + where 0 = count() + where count = <twobyteasr.studio.text_preview_list.TextPreviewList(0x564b8be86080, name=\"findResultCards\") at 0x7f8c12235640>.cou"
+},
+{
+"file": "tests/test_transform_card_a3.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.3.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "assert 0.7 == 0.9"
+},
+{
+"file": "tests/test_search_padding_display_handoffs.py",
+"windows": "失敗",
+"failing": 3,
+"total": 4,
+"kind": "缺少測試素材",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"工程格式"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_caption_inspector_selection.py",
+"windows": "失敗",
+"failing": 3,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: assert 81.0 == 48 + where 81.0 = SubtitleStyle(id='default', name='Default', font_family='Microsoft YaHei UI', font_size=81.0, primary_color='#F"
+},
+{
+"file": "tests/test_ai_cleanup_apply_lifecycle.py",
+"windows": "失敗",
+"failing": 1,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "assert ([StudioCue(i...tion_track'}}) == ([StudioCue(i...tion_track'}}) At index 1 diff: {'caption_timeline': {'version': 1, 'source_archive': [{'id': 'link-pri"
+},
+{
+"file": "tests/test_p9a_r3_stability_motion.py",
+"windows": "失敗",
+"failing": 2,
+"total": 17,
+"kind": "結果與測試不同",
+"since": "1.3.0",
+"last_green": "1.2.3",
+"modules": [
+"UI事件",
+"音訊"
+],
+"example": "assert False"
+},
+{
+"file": "tests/test_daily_vad_coverage.py",
+"windows": "失敗",
+"failing": 3,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "0.9.8",
+"last_green": "0.9.7",
+"modules": [
+"背景任務",
+"封裝"
+],
+"example": "AssertionError: assert False + where False = <function automatic_speech at 0x7fad9d9ecca0>({'start': 1, 'end': 2.0, 'detector': 'firered_vad', 'confidence': 0.9"
+},
+{
+"file": "tests/test_p71c_dense_render_visual.py",
+"windows": "失敗",
+"failing": 5,
+"total": 15,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "assert 1.0 == 0.024 ± 2.4e-08 comparison failed Obtained: 1.0 Expected: 0.024 ± 2.4e-08"
+},
+{
+"file": "tests/test_editor_review_interaction.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"AI校對",
+"工程格式"
+],
+"example": ""
+},
+{
+"file": "tests/test_translation_bounded_parallel.py",
+"windows": "失敗",
+"failing": 2,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AssertionError: assert 0 == 4 + where 0 = len({}) + where {} = TranslationResult(target='zh-Hans', model='fixture', provider='custom', prompt_version='ja-zh-sub"
+},
+{
+"file": "tests/test_p65_runtime_repair.py",
+"windows": "失敗",
+"failing": 2,
+"total": 8,
+"kind": "其他",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "twobyteasr.providers.ai_providers.AIProviderError: CLI JSON 能力检测未完成；请重新检测后重试。"
+},
+{
+"file": "tests/test_recognition_performance_scope.py",
+"windows": "失敗",
+"failing": 5,
+"total": 15,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "assert (0 == 1) + where 0 = len([])"
+},
+{
+"file": "tests/test_ai_settings_offpage.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"UI事件"
+],
+"example": "assert <PySide6.QtWidgets.QWidget(0x55d5ef257560, name=\"aiDialogBody\") at 0x7f2dc4356700> is <PySide6.QtWidgets.QWidget(0x55d5ed291230, name=\"settingsPage\") at "
+},
+{
+"file": "tests/test_no_key_local_and_picture_tutorial.py",
+"windows": "失敗",
+"failing": 2,
+"total": 9,
+"kind": "結果與測試不同",
+"since": "1.0.0",
+"last_green": "0.9.8",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert {'schema_vers...: False}, ...} == {'schema_vers...: False}, ...} Omitting 8 identical items, use -vv to show Differing items: {'switches'"
+},
+{
+"file": "tests/test_p74b_production_workflow.py",
+"windows": "失敗",
+"failing": 4,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: assert PosixPath('.') == PosixPath('<路徑>"
+},
+{
+"file": "tests/test_export_affix_history.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "0.9.8",
+"last_green": "0.9.7",
+"modules": [
+"匯出",
+"工程格式"
+],
+"example": "assert 0 == 2 + where 0 = len(set()) + where set() = set([])"
+},
+{
+"file": "tests/test_manual_translation_daily_integration.py",
+"windows": "失敗",
+"failing": 1,
+"total": 8,
+"kind": "測試使用的介面已改",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AttributeError: 'PySide6.QtWidgets.QWidget' object has no attribute '_focus_owns_key'"
+},
+{
+"file": "tests/test_p9a_r5_root_cause.py",
+"windows": "失敗",
+"failing": 2,
+"total": 22,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AssertionError: assert '--gpu-api=d3d11' in ['mpv.exe', '--no-config', '--idle=yes', '--keep-open=yes', '--hr-seek-demuxer-offset=0.35', '--demuxer-lavf-probe-i"
+},
+{
+"file": "tests/test_data_root_recovery.py",
+"windows": "失敗",
+"failing": 1,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"工程格式",
+"背景任務"
+],
+"example": "Failed: DID NOT RAISE OSError"
+},
+{
+"file": "tests/test_recording_23121424_review.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "缺少測試素材",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"工程格式"
+],
+"example": "collection failure"
+},
+{
+"file": "tests/test_space_language_review_evidence.py",
+"windows": "失敗",
+"failing": 1,
+"total": 14,
+"kind": "其他",
+"since": "1.0.2",
+"last_green": "1.0.1",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "StopIteration"
+},
+{
+"file": "tests/test_studio_loading_edge_cases.py",
+"windows": "失敗",
+"failing": 16,
+"total": 27,
+"kind": "結果與測試不同",
+"since": "0.9.3",
+"last_green": "0.9.2",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_close_recovery_choice'"
+},
+{
+"file": "tests/test_mask_frame_editing.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "1.3.0",
+"last_green": "1.2.3",
+"modules": [
+"背景任務",
+"播放器"
+],
+"example": "AssertionError: assert 1 > 1 + where 1 = len((Key(ms=0, shape=Shape(kind='pen', coords=((0.20833333333333334, 0.22727272727272727, 0.20833333333333334, 0.227272"
+},
+{
+"file": "tests/test_compact_overlap_handoffs.py",
+"windows": "失敗",
+"failing": 1,
+"total": 18,
+"kind": "結果與測試不同",
+"since": "0.9.8",
+"last_green": "0.9.7",
+"modules": [
+"UI事件",
+"其他"
+],
+"example": "assert (1035 > 1035)"
+},
+{
+"file": "tests/test_source_local_grouping_recovery.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "1.1.5",
+"last_green": "1.1.4",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "Failed: DID NOT RAISE OSError"
+},
+{
+"file": "tests/test_ai_cleanup_dialog.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "1.1.0",
+"last_green": "1.0.2",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "assert ['Breaking pe....', 'wearing'] == ['Breaking pe....', 'wearing'] At index 0 diff: \"Breaking people's faces in MMA\" != \"Breaking people's faces in MMA has"
+},
+{
+"file": "tests/test_glossary_fullbuild.py",
+"windows": "失敗",
+"failing": 2,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對"
+],
+"example": "AssertionError: assert False is True + where False = TermDiff(change_type='unverifiable', term=SearchedTerm(term='马娘', category='角色', category_key='character', "
+},
+{
+"file": "tests/test_moss_recovery_pipeline.py",
+"windows": "失敗",
+"failing": 2,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "1.1.5",
+"last_green": "1.1.4",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AssertionError: assert 134 == 1 + where 134 = len([{'id': 'b8c1841d332963807b3d4bf7', 'start': 0.0, 'end': 2.7846875, 'start_sample': 0, ...}, {'id': '7b6dc2740"
+},
+{
+"file": "tests/test_cover_edit_performance.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"歷史",
+"匯出"
+],
+"example": "AssertionError: assert {'speaker_nam...rms': [], ...} == {'translation...er_names': {}} Omitting 2 identical items, use -vv to show Left contains 3 more items: "
+},
+{
+"file": "tests/test_keyframe_motion_polish.py",
+"windows": "失敗",
+"failing": 6,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"時間軸",
+"AI校對"
+],
+"example": "assert (1 == (0 + 1) and []) + where 1 = <built-in method index of HistoryStack object at 0x7ff1e17d4ec0>() + where <built-in method index of HistoryStack objec"
+},
+{
+"file": "tests/test_round40_oss_filetrans.py",
+"windows": "失敗",
+"failing": 5,
+"total": 17,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert False + where False = <built-in method startswith of str object at 0x7fc2659a7cb0>('https://llm-v4zdjopess7u3ohb.cn-beijing.maas.aliyuncs"
+},
+{
+"file": "tests/test_batch_replace_dialog.py",
+"windows": "失敗",
+"failing": 3,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "assert ('4' in '正在查找…') + where '正在查找…' = <built-in method text of PySide6.QtWidgets.QLabel object at 0x7f3fd9a47380>() + where <built-in method text of PySide6"
+},
+{
+"file": "tests/test_p74_workflow_completion.py",
+"windows": "失敗",
+"failing": 2,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert <ReviewSeverity.INFO: 'INFO'> in {<ReviewSeverity.MUST_REVIEW: 'MUST_REVIEW'>, <ReviewSeverity.SUGGEST_REVIEW: 'SUGGEST_REVIEW'>} + where"
+},
+{
+"file": "tests/test_cli_upgrade_pipeline_terminal.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"背景任務",
+"AI校對"
+],
+"example": "Failed: DID NOT RAISE AIProviderError"
+},
+{
+"file": "tests/test_cli_login_pipeline_coverage.py",
+"windows": "失敗",
+"failing": 2,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "1.3.0",
+"last_green": "1.2.3",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AssertionError: assert ('not_configured' == 'unsupported' - unsupported + not_configured)"
+},
+{
+"file": "tests/test_p8c_r3_provider_profiles.py",
+"windows": "失敗",
+"failing": 1,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "1.2.0",
+"last_green": "1.1.5",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AssertionError: assert 'https://api.deepseek.com' == 'https://api....t/completions' - https://api.deepseek.com/v1/chat/completions + https://api.deepseek.com"
+},
+{
+"file": "tests/test_cue_boundary_ownership.py",
+"windows": "失敗",
+"failing": 2,
+"total": 8,
+"kind": "測試使用的介面已改",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"工程格式",
+"播放器"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_follow_caption_editor'"
+},
+{
+"file": "tests/test_puppet_zero_burden.py",
+"windows": "失敗",
+"failing": 2,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "1.3.1 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: assert ['puppet-core-pack'] == [] Left contains one more item: 'puppet-core-pack' Use -v to get more diff"
+},
+{
+"file": "tests/test_caption_caret_split.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"工程格式",
+"翻譯"
+],
+"example": ""
+},
+{
+"file": "tests/test_interface_font_maoken.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.3.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: ['app/browser_helper_release.py', 'studio/chapter_bar_ai.py'] assert not ['app/browser_helper_release.py', 'studio/chapter_bar_ai.py']"
+},
+{
+"file": "tests/test_motion_inspector.py",
+"windows": "失敗",
+"failing": 1,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert ('soft_pop', 180) == ('soft_pop', 450) At index 1 diff: 180 != 450 Use -v to get more diff"
+},
+{
+"file": "tests/test_find_replace_document_fingerprint.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "0.8.8",
+"last_green": "0.8.7",
+"modules": [
+"AI校對",
+"工程格式"
+],
+"example": "AssertionError: assert '7631361e8df5a18668e7daf46509aed80ea66de6f2ab5b60e399a02213302188' != '7631361e8df5a18668e7daf46509aed80ea66de6f2ab5b60e399a02213302188' "
+},
+{
+"file": "tests/test_p0_audio_recovery.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "結果與測試不同",
+"since": "0.9.51 起一直失敗",
+"last_green": "",
+"modules": [
+"音訊",
+"背景任務"
+],
+"example": "AssertionError: initial real audio endpoint never became audible assert None is not None"
+},
+{
+"file": "tests/test_caption_tidy.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "1.1.0",
+"last_green": "1.0.2",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "assert [(['[Music]',...e shot.'], 1)] == [(['[Music]',...e shot.'], 1)] At index 0 diff: (['[Music]', \"Breaking people's faces in MMA has been\", \"America's new "
+},
+{
+"file": "tests/test_open_followup_timing.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "其他",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"工程格式",
+"時間軸"
+],
+"example": "collection failure"
+},
+{
+"file": "tests/test_english_phrase_boundaries.py",
+"windows": "失敗",
+"failing": 6,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"斷句"
+],
+"example": "AssertionError: assert [(0, 6)] is None + where [(0, 6)] = pieces_from_breaks(['get', 'our', 'color', 'management', 'set', 'up'], [4])"
+},
+{
+"file": "tests/test_nemotron_integration.py",
+"windows": "失敗",
+"failing": 2,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"工程格式",
+"說話人"
+],
+"example": "AssertionError: assert 'moss' == 'single' - single + moss"
+},
+{
+"file": "tests/test_term_unified_table.py",
+"windows": "失敗",
+"failing": 1,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "1.0.2",
+"last_green": "1.0.1",
+"modules": [
+"AI校對"
+],
+"example": "assert 1 == 3 + where 1 = rowCount() + where rowCount = <twobyteasr.glossary.main_ui_glossary._TermMappingsModel(0x5618ff9c1920) at 0x7f42be393b40>.rowCount"
+},
+{
+"file": "tests/test_motion_timeline.py",
+"windows": "失敗",
+"failing": 2,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"UI事件"
+],
+"example": "assert 90 > 90"
+},
+{
+"file": "tests/test_studio_recognition_early_failure.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "測試使用的介面已改",
+"since": "0.9.6",
+"last_green": "0.9.51",
+"modules": [
+"UI事件"
+],
+"example": "assert [\"工程保存失败：'typ...te 'project'\"] == ['工程保存失败：fixt...save failure'] At index 0 diff: \"工程保存失败：'types.SimpleNamespace' object has no attribute 'project'\" != '"
+},
+{
+"file": "tests/test_round36_api_vad_timing.py",
+"windows": "失敗",
+"failing": 2,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "assert [(0, 26.0)] == [(0.0, 10.0),... (20.0, 24.2)] At index 0 diff: (0, 26.0) != (0.0, 10.0) Right contains 2 more items, first extra item: (10.0, 20.0) Use -"
+},
+{
+"file": "tests/test_studio_glossary_current_review.py",
+"windows": "失敗",
+"failing": 2,
+"total": 18,
+"kind": "結果與測試不同",
+"since": "1.1.4",
+"last_green": "1.1.3",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "AssertionError: assert (()) + where () = GlossaryReviewPreview(hits=(), receipt={'job_id': '655ecb5591904e739e0130e303da8ffb', 'kind': 'current_glossary_text_r."
+},
+{
+"file": "tests/test_translation_name_contract.py",
+"windows": "失敗",
+"failing": 1,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "1.0.2",
+"last_green": "1.0.1",
+"modules": [
+"翻譯",
+"背景任務"
+],
+"example": "AssertionError: assert [] + where [] = <function validation_issues at 0x7fe06af85900>('Apple', '我吃了一个水果', [{'aliases': [], 'confirmed': True, 'context': '仅公司名称'"
+},
+{
+"file": "tests/test_european_subtitles.py",
+"windows": "失敗",
+"failing": 1,
+"total": 26,
+"kind": "測試使用的介面已改",
+"since": "0.9.8",
+"last_green": "0.9.7",
+"modules": [
+"背景任務",
+"斷句"
+],
+"example": "AttributeError: 'NoneType' object has no attribute 'action'"
+},
+{
+"file": "tests/test_caption_hidden_bulk_panel.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "其他",
+"since": "1.1.5",
+"last_green": "1.1.4",
+"modules": [
+"工程格式",
+"時間軸"
+],
+"example": "AttributeError: <module 'twobyteasr.caption_style.caption_transform_panel' from '<路徑>"
+},
+{
+"file": "tests/test_math_formulas.py",
+"windows": "失敗",
+"failing": 1,
+"total": 44,
+"kind": "結果與測試不同",
+"since": "1.0.0",
+"last_green": "0.9.8",
+"modules": [
+"匯出",
+"AI校對"
+],
+"example": "AssertionError: assert '\\\\\\\\int' in '\\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\\n; CollisionCue=c0\\n; CaptionStyle ...,re"
+},
+{
+"file": "tests/test_local_grouping_overlap_fidelity.py",
+"windows": "失敗",
+"failing": 5,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "0.9.7 起一直失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "assert False + where False = any(<generator object test_local_overlap_keeps_whole_sources_real_times_and_review.<locals>.<genexpr> at 0x7fc5d0113920>)"
+},
+{
+"file": "tests/test_review_suggestions.py",
+"windows": "失敗",
+"failing": 1,
+"total": 15,
+"kind": "結果與測試不同",
+"since": "0.8.7",
+"last_green": "0.8.6",
+"modules": [
+"AI校對",
+"背景任務"
+],
+"example": "AssertionError: assert 'correction-e...y-suggestions' == 'correction-e...ronoun-gender' - correction-edits-v14-pronoun-gender + correction-edits-v21-japanese-gl"
+},
+{
+"file": "tests/test_gui_handoff.py",
+"windows": "失敗",
+"failing": 1,
+"total": 12,
+"kind": "結果與測試不同",
+"since": "1.3.1 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "assert 5 == (8 - 2) + where 5 = <built-in method indexOf of PySide6.QtWidgets.QVBoxLayout object at 0x7f79d269a740>(<twobyteasr.design.soft_widgets.FoldCard(0x5"
+},
+{
+"file": "tests/test_ai_stage_hardening.py",
+"windows": "失敗",
+"failing": 3,
+"total": 34,
+"kind": "結果與測試不同",
+"since": "1.2.0",
+"last_green": "1.1.5",
+"modules": [
+"背景任務",
+"斷句"
+],
+"example": "assert (1 == 3) + where 1 = len([([1, 2, 3], False, 10000)])"
+},
+{
+"file": "tests/test_token_window_20261127.py",
+"windows": "失敗",
+"failing": 2,
+"total": 5,
+"kind": "缺少測試素材",
+"since": "1.2.0 起一直失敗",
+"last_green": "",
+"modules": [
+"斷句",
+"背景任務"
+],
+"example": "failed on setup with \"FileNotFoundError: [Errno 2] No such file or directory: '<路徑>"
+},
+{
+"file": "tests/test_visual_language_invalidation.py",
+"windows": "失敗",
+"failing": 2,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"工程格式",
+"背景任務"
+],
+"example": "assert 0 == 1 + where 0 = len([])"
+},
+{
+"file": "tests/test_caption_export_layout.py",
+"windows": "失敗",
+"failing": 2,
+"total": 13,
+"kind": "結果與測試不同",
+"since": "0.8.7 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert ['manual', 'm...nual', 'none'] == ['manual', 'm...nual', 'none'] At index 2 diff: 'manual' != 'automatic' Right contains one more item: '"
+},
+{
+"file": "tests/test_ctc_alignment.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "測試使用的介面已改",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [],
+"example": "collection failure"
+},
+{
+"file": "tests/test_ctc_workshop_entry.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "測試使用的介面已改",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"封裝",
+"背景任務"
+],
+"example": "collection failure"
+},
+{
+"file": "tests/test_caption_commit_repair.py",
+"windows": "失敗",
+"failing": 4,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.9.6",
+"last_green": "0.9.51",
+"modules": [
+"工程格式",
+"歷史"
+],
+"example": "AssertionError: assert (not [] and '原句文字' == '原新文字' - 原新文字 ? ^ + 原句文字 ? ^)"
+},
+{
+"file": "tests/test_perf_r3_zeroing.py",
+"windows": "失敗",
+"failing": 1,
+"total": 9,
+"kind": "測試使用的介面已改",
+"since": "1.3.2",
+"last_green": "1.3.1",
+"modules": [
+"音訊",
+"歷史"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_panels'"
+},
+{
+"file": "tests/test_home_registry_selection.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "結果與測試不同",
+"since": "1.3.2 起一直失敗",
+"last_green": "",
+"modules": [
+"音訊",
+"UI事件"
+],
+"example": "AssertionError: 正在检查所选模型，未启动识别。 assert [] == [('qwen_local...al', 'local')] Right contains one more item: ('qwen_local', 'local', 'local') Use -v to get more di"
+},
+{
+"file": "tests/test_round33_api_usage_chain.py",
+"windows": "失敗",
+"failing": 2,
+"total": 6,
+"kind": "測試使用的介面已改",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "KeyError: 'mai_transcribe_2_word'"
+},
+{
+"file": "tests/test_user_feedback_editor.py",
+"windows": "失敗",
+"failing": 11,
+"total": 15,
+"kind": "結果與測試不同",
+"since": "0.6.5 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "KeyError: 'a'"
+},
+{
+"file": "tests/test_studio_editing_20261217.py",
+"windows": "失敗",
+"failing": 1,
+"total": 14,
+"kind": "結果與測試不同",
+"since": "1.3.3",
+"last_green": "1.3.2",
+"modules": [
+"時間軸",
+"UI事件"
+],
+"example": "assert (True and '推理' in '有字幕或有内容的弹幕时，将候选窗口的文字与时间交给所选文字 AI。未配置时仅在本地初筛。') + where True = <built-in method isVisible of PySide6.QtWidgets.QPushButton object at 0x"
+},
+{
+"file": "tests/test_workshop_list_layout.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "1.3.1",
+"last_green": "1.3.0",
+"modules": [
+"背景任務",
+"封裝"
+],
+"example": "AssertionError: assert (['zh', 'yue',...a', 'ko', ...] == ['zh', 'yue',...', 'ja', 'ko'] Left contains 4 more items, first extra item: 'fr' Use -v to get more d"
+},
+{
+"file": "tests/test_optional_workshop_daily_ui.py",
+"windows": "失敗",
+"failing": 17,
+"total": 17,
+"kind": "測試使用的介面已改",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"封裝"
+],
+"example": "failed on setup with \"ImportError: import error in twobyteasr.recognition.optional_models: No module named 'twobyteasr.recognition.optional_models'\""
+},
+{
+"file": "tests/test_ai_feature_gate.py",
+"windows": "失敗",
+"failing": 1,
+"total": 5,
+"kind": "結果與測試不同",
+"since": "1.2.0",
+"last_green": "1.1.5",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AssertionError: assert None is True + where None = <function result_for at 0x7f484d6b11b0>({'schema_version': 1, 'models': {'primary_asr_backend': 'moss', 'qwen"
+},
+{
+"file": "tests/test_p61_stage.py",
+"windows": "失敗",
+"failing": 2,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"工程格式",
+"UI事件"
+],
+"example": "KeyError: 'A1'"
+},
+{
+"file": "tests/test_ui_information_architecture.py",
+"windows": "失敗",
+"failing": 2,
+"total": 18,
+"kind": "結果與測試不同",
+"since": "無法判定",
+"last_green": "",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "AttributeError: 'ModelWorkshopPage' object has no attribute 'workspace_navigation'"
+},
+{
+"file": "tests/test_round34_api_chain_fixes.py",
+"windows": "失敗",
+"failing": 3,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "0.6.5",
+"last_green": "0.5.0",
+"modules": [
+"背景任務",
+"字幕讀寫"
+],
+"example": "AssertionError: assert ('primary', 'api') in []"
+},
+{
+"file": "tests/test_cue_summary_reuse.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "測試使用的介面已改",
+"since": "0.9.8",
+"last_green": "0.9.7",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_refresh_bulk_review_button'"
+},
+{
+"file": "tests/test_p64_studio_runtime_style.py",
+"windows": "失敗",
+"failing": 3,
+"total": 14,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert ['auto', 'res...patible_chat'] == ['auto', 'res...patible_chat'] At index 2 diff: 'anthropic_messages' != 'chat_completions' Left contain"
+},
+{
+"file": "tests/test_translation_request_diagnostics.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "測試使用的介面已改",
+"since": "1.3.3 新增時就失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"翻譯"
+],
+"example": "collection failure"
+},
+{
+"file": "tests/test_p25_2_12_3_review_ui.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "結果與測試不同",
+"since": "0.6.5",
+"last_green": "0.5.0",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "AssertionError: assert not {'_QC_SCAN_BUDGET_S', '_QC_SCAN_MINI', '_adopt_highlighted_suggestion', '_all_reviews_changed', '_apply_review_suggestion', '_auditio"
+},
+{
+"file": "tests/test_sam2_object_masks.py",
+"windows": "失敗",
+"failing": 1,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert (False) + where False = is_file() + where is_file = ((PosixPath('<路徑>') / 'sa"
+},
+{
+"file": "tests/test_recognition_progress_and_recovery.py",
+"windows": "失敗",
+"failing": 4,
+"total": 6,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "assert False + where False = <function test_live_job_routes_keep_progress_and_cancel_the_same_worker.<locals>.<lambda> at 0x7fb37fff3910>()"
+},
+{
+"file": "tests/test_review_features.py",
+"windows": "失敗",
+"failing": 2,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: second instance must not acquire the lock assert <twobyteasr.app.single_instance.SingleInstanceGuard(0x55eca3dd2e10) at 0x7f2fc24935c0> is None"
+},
+{
+"file": "tests/test_p17_storage_and_models.py",
+"windows": "失敗",
+"failing": 5,
+"total": 7,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"背景任務",
+"封裝"
+],
+"example": "AssertionError: assert True is ('glm_asr_nano' == 'firered_llm' + where True = WorkshopModel(key='glm_asr_nano', role='primary', name='GLM-ASR-Nano-2512', monog"
+},
+{
+"file": "tests/test_workflow_selection_covers.py",
+"windows": "失敗",
+"failing": 3,
+"total": 5,
+"kind": "測試使用的介面已改",
+"since": "0.9.2",
+"last_green": "0.9.1",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AttributeError: 'StudioHubMixin' object has no attribute 'devicePixelRatioF'"
+},
+{
+"file": "tests/test_open_readiness_stall.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "測試使用的介面已改",
+"since": "0.9.51",
+"last_green": "0.9.5",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "TypeError: _gate.<locals>.<lambda>() got an unexpected keyword argument 'detail'"
+},
+{
+"file": "tests/test_bilingual_cuelist.py",
+"windows": "失敗",
+"failing": 1,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"翻譯",
+"UI事件"
+],
+"example": "AssertionError: assert '派蒙，那边有个宝箱' == '派蒙，那边有个宝箱！' - 派蒙，那边有个宝箱！ ? - + 派蒙，那边有个宝箱"
+},
+{
+"file": "tests/test_text_canvas_editor.py",
+"windows": "失敗",
+"failing": 0,
+"total": 0,
+"kind": "逾時或當掉",
+"since": "",
+"last_green": "",
+"modules": [
+"時間軸",
+"播放器"
+],
+"example": ""
+},
+{
+"file": "tests/test_preview_log_cache_lifecycle.py",
+"windows": "失敗",
+"failing": 1,
+"total": 10,
+"kind": "結果與測試不同",
+"since": "1.2.2",
+"last_green": "1.2.1",
+"modules": [
+"工程格式",
+"AI校對"
+],
+"example": "AssertionError: assert ('<redacted>' == '<redacted>' <redacted> and 1 == 2) + where 1 = len(['正在生成或使用（活动进程租约）'])"
+},
+{
+"file": "tests/test_design_responses.py",
+"windows": "失敗",
+"failing": 2,
+"total": 11,
+"kind": "結果與測試不同",
+"since": "0.8.2",
+"last_green": "0.8.1",
+"modules": [
+"背景任務"
+],
+"example": "twobyteasr.providers.llm_adapter.LLMRequestError: Responses未完整结束（status=None, reason=None）"
+},
+{
+"file": "tests/test_studio_transform_controls.py",
+"windows": "失敗",
+"failing": 3,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "1.2.0",
+"last_green": "1.1.5",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "assert 1344.0 != 1344.0"
+},
+{
+"file": "tests/test_studio_feedback_20261204.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "結果與測試不同",
+"since": "1.3.0 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "assert (108.0 == 72) + where 108.0 = <built-in method value of ScrubDoubleSpinBox object at 0x7fd3800e6a00>() + where <built-in method value of ScrubDoubleSpinB"
+},
+{
+"file": "tests/test_balatro_caption_language.py",
+"windows": "失敗",
+"failing": 9,
+"total": 16,
+"kind": "結果與測試不同",
+"since": "0.8.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: assert '抽象概念表达 ≠ 抽象画' in '# 主题动态图形 brief · 2026-09-27.2\\n\\n创作以真实文字为主角、具有指定主题身份的小型动态图形作品／动态字卡／透明叠加层，再由宿主接入字幕时间轴。用户主题和明确锁定项优先，失败旧稿不是保护对象；应用 UI 配色."
+},
+{
+"file": "tests/test_p8c_r6_closure.py",
+"windows": "失敗",
+"failing": 4,
+"total": 8,
+"kind": "結果與測試不同",
+"since": "0.5.0 起一直失敗",
+"last_green": "",
+"modules": [
+"AI校對",
+"UI事件"
+],
+"example": "AssertionError: assert 'gemini-3.7-flash-high' == 'deepseek-v4-flash' - deepseek-v4-flash + gemini-3.7-flash-high"
+},
+{
+"file": "tests/test_studio_qc.py",
+"windows": "失敗",
+"failing": 2,
+"total": 19,
+"kind": "結果與測試不同",
+"since": "1.0.2",
+"last_green": "1.0.1",
+"modules": [
+"AI校對",
+"歷史"
+],
+"example": "AssertionError: assert {'consecutive...reement', ...} <= {'consecutive...reement', ...} Extra items in the left set: 'high_cps'"
+},
+{
+"file": "tests/test_caption_source_receipts.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "0.9.0",
+"last_green": "0.8.8",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AssertionError: assert False + where False = QCEvidence(label='MOSS', text='本条纠正', source='moss', confidence=None, context_only=False).context_only"
+},
+{
+"file": "tests/test_editor_cycle_defaults.py",
+"windows": "失敗",
+"failing": 7,
+"total": 14,
+"kind": "結果與測試不同",
+"since": "1.1.0",
+"last_green": "1.0.2",
+"modules": [
+"UI事件",
+"翻譯"
+],
+"example": "assert False"
+},
+{
+"file": "tests/test_motion_page_stage_and_stack.py",
+"windows": "失敗",
+"failing": 2,
+"total": 4,
+"kind": "結果與測試不同",
+"since": "1.2.2 起一直失敗",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AttributeError: 'NoneType' object has no attribute 'setValue'"
+},
+{
+"file": "tests/test_advanced_export_cancellation.py",
+"windows": "失敗",
+"failing": 4,
+"total": 8,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"播放器"
+],
+"example": "AssertionError: owned process is still alive: 3920"
+},
+{
+"file": "tests/test_ass_font_units.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"字幕讀寫",
+"播放器"
+],
+"example": "assert 38 <= 3"
+},
+{
+"file": "tests/test_bunny_errands.py",
+"windows": "失敗",
+"failing": 10,
+"total": 28,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "assert PySide6.QtCore.QRect(1035, 611, 140, 172) == PySide6.QtCore.QRect(988, 604, 235, 235)"
+},
+{
+"file": "tests/test_bunny_input.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: after 37 characters"
+},
+{
+"file": "tests/test_bunny_moves.py",
+"windows": "失敗",
+"failing": 5,
+"total": 13,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: assert ('' == 'cheer'"
+},
+{
+"file": "tests/test_bunny_scenes.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "assert False"
+},
+{
+"file": "tests/test_cancel_and_qwen_gate.py",
+"windows": "失敗",
+"failing": 1,
+"total": 4,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"背景任務",
+"快取"
+],
+"example": "AssertionError: assert [] == ['slow-done']"
+},
+{
+"file": "tests/test_caption_hold_stills.py",
+"windows": "失敗",
+"failing": 5,
+"total": 6,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"匯出",
+"播放器"
+],
+"example": "twobyteasr.exports.export_failure.ExportFailure: TimeoutError: Timed out after 25000 ms while trying to connect to the browser! Chrome logged the following:"
+},
+{
+"file": "tests/test_clip_matte_film.py",
+"windows": "失敗",
+"failing": 6,
+"total": 9,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"匯出",
+"時間軸"
+],
+"example": "twobyteasr.playback.content_layer.Unavailable: 缺少动效内核（twobyte_gpu.render_shapes），形状图层画不出来；请重新构建或安装完整版本"
+},
+{
+"file": "tests/test_clip_matte_paint.py",
+"windows": "失敗",
+"failing": 13,
+"total": 17,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"時間軸",
+"匯出"
+],
+"example": "twobyteasr.playback.content_layer.Unavailable: 缺少动效内核（twobyte_gpu.render_shapes），形状图层画不出来；请重新构建或安装完整版本"
+},
+{
+"file": "tests/test_deployment_process_ownership.py",
+"windows": "失敗",
+"failing": 6,
+"total": 17,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"封裝",
+"背景任務"
+],
+"example": "AssertionError: assert False"
+},
+{
+"file": "tests/test_environment_repair.py",
+"windows": "失敗",
+"failing": 1,
+"total": 35,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"封裝"
+],
+"example": "FileNotFoundError: [Errno 2] No such file or directory: '<路徑>'"
+},
+{
+"file": "tests/test_frameless_resize.py",
+"windows": "失敗",
+"failing": 1,
+"total": 11,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "ValueError: 'PySide6.QtWidgets.QWidget.nativeEvent' called with wrong argument values:"
+},
+{
+"file": "tests/test_glossary_first_paint_20261221.py",
+"windows": "失敗",
+"failing": 1,
+"total": 9,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "AssertionError: assert [('QScrollBar..., 869, 216)))] == []"
+},
+{
+"file": "tests/test_home_audio_tracks.py",
+"windows": "失敗",
+"failing": 1,
+"total": 9,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"音訊",
+"背景任務"
+],
+"example": "twobyteasr.recognition.task_journal.TaskBusy: 已有任务只能从明确的继续处理入口恢复。"
+},
+{
+"file": "tests/test_interaction_performance.py",
+"windows": "失敗",
+"failing": 2,
+"total": 14,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"快取",
+"背景任務"
+],
+"example": "assert 0 < 0.0"
+},
+{
+"file": "tests/test_mai_route_a_local_evidence.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"說話人",
+"背景任務"
+],
+"example": "KeyError: 'decode_stop'"
+},
+{
+"file": "tests/test_mascot_paint_20261127.py",
+"windows": "失敗",
+"failing": 2,
+"total": 2,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "AssertionError: assert False"
+},
+{
+"file": "tests/test_mask_soft_selection.py",
+"windows": "失敗",
+"failing": 1,
+"total": 10,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "ModuleNotFoundError: No module named 'sam2'"
+},
+{
+"file": "tests/test_matte_card.py",
+"windows": "失敗",
+"failing": 2,
+"total": 10,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"時間軸"
+],
+"example": "assert ('V2' in 'V2 · 形状图层' and None is not None)"
+},
+{
+"file": "tests/test_mcp_puppet.py",
+"windows": "失敗",
+"failing": 4,
+"total": 5,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"其他",
+"背景任務"
+],
+"example": "twobyteasr.local_mcp.mcp_bridge.BridgeError: 已安装的木偶动画核心包和这一版程序不配套，请在 模型工坊 → 扩展组件 更新。"
+},
+{
+"file": "tests/test_mfa_runtime_storage.py",
+"windows": "失敗",
+"failing": 2,
+"total": 14,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"背景任務",
+"工程格式"
+],
+"example": "AssertionError: assert ('下载并准备', True) == ('下载', True)"
+},
+{
+"file": "tests/test_object_mask_panel_20261204.py",
+"windows": "失敗",
+"failing": 1,
+"total": 13,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "assert (True and '建议下载' in '基础颜色分割（缺少模型运行环境）')"
+},
+{
+"file": "tests/test_panel_layout_20261216.py",
+"windows": "失敗",
+"failing": 1,
+"total": 28,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "assert 43 >= 120"
+},
+{
+"file": "tests/test_press_motion.py",
+"windows": "失敗",
+"failing": 1,
+"total": 7,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "assert 1.0 == 0.97 ± 0.002"
+},
+{
+"file": "tests/test_puppet_bake_parity.py",
+"windows": "失敗",
+"failing": 9,
+"total": 9,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_puppet_engine_parity.py",
+"windows": "失敗",
+"failing": 18,
+"total": 18,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"匯出"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_puppet_engine_process.py",
+"windows": "失敗",
+"failing": 7,
+"total": 29,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "twobyteasr.puppet.engine_process.EngineUnavailable: 引擎用的是第 3 版协议，这一版程序要第 4 版"
+},
+{
+"file": "tests/test_puppet_engine_renderer.py",
+"windows": "失敗",
+"failing": 16,
+"total": 185,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "KeyError: 'chainKeys'"
+},
+{
+"file": "tests/test_puppet_film_export.py",
+"windows": "失敗",
+"failing": 8,
+"total": 9,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"工程格式",
+"匯出"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_puppet_import.py",
+"windows": "失敗",
+"failing": 5,
+"total": 36,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_puppet_pack_build.py",
+"windows": "失敗",
+"failing": 3,
+"total": 18,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"背景任務",
+"UI事件"
+],
+"example": "AssertionError: assert {'id': 1, 'ok...ormats': [1]}} == {'id': 1, 'ok...ormats': [1]}}"
+},
+{
+"file": "tests/test_puppet_rig_core.py",
+"windows": "失敗",
+"failing": 3,
+"total": 10,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_puppet_rig_parity.py",
+"windows": "失敗",
+"failing": 21,
+"total": 21,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_puppet_size.py",
+"windows": "失敗",
+"failing": 3,
+"total": 68,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"播放器",
+"時間軸"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_puppet_speech.py",
+"windows": "失敗",
+"failing": 1,
+"total": 11,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_puppet_spine.py",
+"windows": "失敗",
+"failing": 11,
+"total": 15,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"匯出"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_puppet_sway_parity.py",
+"windows": "失敗",
+"failing": 11,
+"total": 11,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_puppet_timeline_parity.py",
+"windows": "失敗",
+"failing": 18,
+"total": 18,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_puppet_video_alpha.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "RuntimeError: 动态视频木偶未能生成变形网格"
+},
+{
+"file": "tests/test_smooth_scroll.py",
+"windows": "失敗",
+"failing": 3,
+"total": 11,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"AI校對"
+],
+"example": "assert 60 == 0"
+},
+{
+"file": "tests/test_source_monitor_layout_20261210.py",
+"windows": "失敗",
+"failing": 2,
+"total": 19,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "assert (48 <= 1)"
+},
+{
+"file": "tests/test_studio_native_messages.py",
+"windows": "失敗",
+"failing": 1,
+"total": 2,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "AttributeError: 'types.SimpleNamespace' object has no attribute '_dispatch_shortcut_key'. Did you mean: '_dispatch_shortcut_sequence'?"
+},
+{
+"file": "tests/test_studio_popup_opening.py",
+"windows": "失敗",
+"failing": 1,
+"total": 3,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"匯出",
+"工程格式"
+],
+"example": "assert [] == [True]"
+},
+{
+"file": "tests/test_timeline_puppet_rows_engine.py",
+"windows": "失敗",
+"failing": 1,
+"total": 1,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"時間軸"
+],
+"example": "AssertionError: assert ('ready' == 'ready'"
+},
+{
+"file": "tests/test_transitions.py",
+"windows": "失敗",
+"failing": 17,
+"total": 29,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"播放器"
+],
+"example": "assert (None is not None)"
+},
+{
+"file": "tests/test_tutorial_mascot.py",
+"windows": "失敗",
+"failing": 3,
+"total": 14,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件"
+],
+"example": "assert False"
+},
+{
+"file": "tests/test_tutorial_one_road.py",
+"windows": "失敗",
+"failing": 2,
+"total": 16,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"背景任務"
+],
+"example": "AssertionError: assert 'shown' == 'glide'"
+},
+{
+"file": "tests/test_workbench_small_fixes.py",
+"windows": "失敗",
+"failing": 1,
+"total": 11,
+"kind": "只在 Windows 失敗",
+"since": "",
+"last_green": "",
+"modules": [
+"UI事件",
+"工程格式"
+],
+"example": "AssertionError: assert 124 >= 156"
+}
+]

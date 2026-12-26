@@ -89,7 +89,8 @@ def status(cases, node):
     return found[0] if found else "missing"
 
 
-def analyse(repo, good, bad, case, nodes, *, tests_from=None, overlay=None, python=sys.executable, jobs=3, timeout=180, log=print):
+def analyse(repo, good, bad, case, nodes, *, tests_from=None, overlay=None, python=sys.executable, jobs=3, timeout=180, log=print,
+            only=()):
     base = Path(tempfile.mkdtemp(prefix="hrm-causal-"))
     try:
         file = f"tests/{Path(case).name}" if case and Path(case).is_file() else case
@@ -124,7 +125,8 @@ def analyse(repo, good, bad, case, nodes, *, tests_from=None, overlay=None, pyth
             a, b = functions(before), functions(now)
             whole[path] = before
             for qual, (first, last, digest) in b.items():
-                if first in lines and qual in a and a[qual][2] != digest:
+                if first in lines and qual in a and a[qual][2] != digest and (
+                        not only or any(text in f"{path}::{qual}" for text in only)):
                     candidates.append((path, qual, swap(now, b, qual, snippet(before, a, qual))))
         log(f"  執行到且有修改的函式 {len(candidates)} 個；檔案 {len(whole)} 個")
 
@@ -158,7 +160,7 @@ def analyse(repo, good, bad, case, nodes, *, tests_from=None, overlay=None, pyth
 
         found = attempt(candidates)
         explained = {n for item in found for n in item["fixes"]}
-        files = attempt([(p, "（整個檔案）", text) for p, text in whole.items()]) if set(broken) - explained else []
+        files = attempt([(p, "（整個檔案）", text) for p, text in whole.items()]) if set(broken) - explained and not only else []
         return dict(broken=broken, candidates=[f"{p}::{q}" for p, q, _ in candidates], functions=found, files=files)
     finally:
         shutil.rmtree(base, ignore_errors=True)
@@ -173,6 +175,8 @@ def main():
     parser.add_argument("--node", action="append", required=True)
     parser.add_argument("--tests-from")
     parser.add_argument("--overlay")
+    parser.add_argument("--only", action="append", default=[],
+                        help="只試「路徑::函式」含有這段文字的候選；已經知道要查哪裡時，不必把幾百個函式都換一遍")
     parser.add_argument("--stub-missing", action="store_true")
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--jobs", type=int, default=3)
@@ -183,7 +187,7 @@ def main():
     good, bad = (replay.resolve(args.repo, v)[0][1] for v in (args.good, args.bad))
     tests_from = replay.resolve(args.repo, args.tests_from)[0][1] if args.tests_from else None
     result = dict(good=args.good, bad=args.bad, case=Path(args.case).name, nodes=args.node,
-                  **analyse(args.repo, good, bad, args.case, args.node, tests_from=tests_from, overlay=args.overlay, python=args.python, jobs=args.jobs))
+                  **analyse(args.repo, good, bad, args.case, args.node, tests_from=tests_from, overlay=args.overlay, python=args.python, jobs=args.jobs, only=args.only))
     print(json.dumps(result, ensure_ascii=False, indent=1))
     if args.out:
         with open(args.out, "a", encoding="utf-8") as handle:

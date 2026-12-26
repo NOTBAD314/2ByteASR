@@ -54,6 +54,8 @@ git checkout FETCH_HEAD -- native/timeline_lab
 |---|---|---|---|
 | **P1** | 防毒或同步軟體短暫占用檔案時，匯出字幕、詞庫、辨識歷史與辨識結果立刻失敗；工程檔不會 | 產品端改用既有的 `storage.atomic_files.replace_atomic`，參考 [patches/04](patches/04-shared-file-writes.patch)；六個辨識工作程序在另一個環境，各自的 `_atomic_write` 要加上同樣的等待 | `case_shared_file_writes.py`；Windows 用 `windows/share_lock.py` |
 | **R3** | 從現行原始碼建不出可用的 Linux 容器，也存不了 API 金鑰 | 啟動與金鑰見 [patches/05](patches/05-linux-container.patch)。`quick_setup`、`model_workshop`、`platform_mpv` 的容器分支也在 0.8.2 消失，要對照 `d892ffe8` 補回，補丁沒有包含 | `case_container.py`，加 `--no-compat` |
+| **R12** | 物件遮罩追蹤完成後，寫著用時與範圍的結果卡片和「再追一次」等按鈕一閃就沒 | 遮罩面板記住自己最後寫入的歷史位置，不要只看「正在寫入」旗標。參考 [patches/06](patches/06-mask-tracking-result.patch)。套用後，專案裡三個沒改過、目前失敗的遮罩測試也會通過 | `case_mask_tracking.py` |
+| **R13** | 連續兩次當掉後選「不保存」，下次開啟又自動帶回更早那次的內容 | 從復原檔開啟後，第一次成功寫出自己的復原檔時，把來源那份刪掉（先確認內容沒變），別的視窗的檔案不動。會刪使用者的復原檔，所以只寫作法、沒有附補丁；`test_dont_save_takes_the_recovery_point_with_it` 目前失敗，它還要求一併清掉別的檔案，與 1.3.1 的決定衝突，要先決定以哪個為準 | `case_discarded_recovery.py` |
 | **R8**、**D10** | 更換來源檔、拆出聲音會改動已鎖定的軌 | 時間軸補丁 07、06 | `-k replacing_a_file_leaves`、`-k detaching_sound_leaves` |
 | **R9** | 沒有聲音的軌，最後一段畫面消失時音量關鍵幀一起不見 | 時間軸補丁 14 | `-k volume_keys_on_a_lane` |
 | **R10** | 64 句以上的工程拆分有譯文的字幕後，歷史不能再往回走 | 時間軸補丁 17 | `-k divided_translated_caption_in_a_longer` |
@@ -68,6 +70,7 @@ git checkout FETCH_HEAD -- native/timeline_lab
 ## 要先由產品決定
 
 - **D4**：背景翻譯或聽校晚到時，能不能寫進已經鎖定的說話人字幕。不能的話，用時間軸補丁 10。
+- **R14**：同一個詞登記兩種譯名（備註不同）時，1.0.2 起完全不檢查。Apple 登記成「苹果公司（仅公司名称）」與「苹果（仅水果）」，譯成「我吃了一个水果」也不會列入待確認。若不是刻意放寬，備註不同時恢復「兩種都沒出現才提醒」；`test_translation_name_contract.py` 的 `test_context_notes_cannot_silently_waive_name_validation` 修好會通過。重現：`case_same_name_terms.py`。
 - **D5**：手動改過的字幕拆分、合併、複製後，「手動文字」保護要不要跟著走；合併一句手動、一句自動的，算誰的。
 
 ## 第三優先：小問題
@@ -81,7 +84,7 @@ git checkout FETCH_HEAD -- native/timeline_lab
 
 ## 比修 bug 更省事的三個防護
 
-這三項做完，本次找到的 11 個歷史回歸裡至少 5 個（R1～R4、R11）會在發行前被擋下。
+這三項做完，本次找到的 14 個歷史回歸裡至少 8 個會在發行前被擋下：R1～R4、R11 靠第 1 項，R12～R14 早就有失敗的測試，只是沒有人看到。
 
 1. **發行快照前比對公開 main。** 對上一個公開提交執行一次，看「函式退回舊版寫法」「匯入已經搬走的模組」「重複定義」三段：
 
@@ -89,7 +92,7 @@ git checkout FETCH_HEAD -- native/timeline_lab
 python research/historical_regression/impact/impact.py --base origin/main --fail-on-risk
 ```
 
-2. **讓 CI 真的執行測試，發行提交不要標 `[skip ci]`。** 套件已由 [NOTBAD314/2ByteASR#30](https://github.com/NOTBAD314/2ByteASR/pull/30) 補齊，但完整測試仍在收集階段被下列 13 個檔案擋住，其餘 2,104 個都沒有跑。先在 CI 加上 `--continue-on-collection-errors`，再逐一處理：
+2. **讓 CI 真的執行測試，發行提交不要標 `[skip ci]`。** 套件已由 [NOTBAD314/2ByteASR#30](https://github.com/NOTBAD314/2ByteASR/pull/30) 補齊，但完整測試仍在收集階段被下列 13 個檔案擋住，其餘 2,104 個都沒有跑。[NOTBAD314/2ByteASR#38](https://github.com/NOTBAD314/2ByteASR/pull/38) 已把整套測試分成十份在 Windows 跑完，合併它就能看到全部結果；13 個檔案仍要逐一處理：
 
 | 原因 | 測試檔（省略 `test_`） | 處理 |
 |---|---|---|

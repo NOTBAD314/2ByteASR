@@ -232,6 +232,69 @@
   "priority": 3
  },
  {
+  "id": "R12",
+  "kind": "regression",
+  "title": "物件遮罩追蹤完成後，結果卡片一閃就沒",
+  "modules": [
+   "UI事件",
+   "歷史"
+  ],
+  "functions": [
+   "twobyteasr/studio/history_drawer_ui.py::HistoryStack._notify_domains",
+   "twobyteasr/studio/object_mask_ui.py::MaskController.history_changed"
+  ],
+  "introduced": "1.3.0",
+  "evidence": "函式替換",
+  "impact": "看不到用時、追到幾秒、目標離開畫面幾段，也沒有「再追一次」等下一步按鈕；追蹤結果本身有寫入",
+  "why": "1.3.0 把「歷史位置改變」的通知延到下一輪畫面才送，遮罩面板卻用「正在寫入」旗標分辨是不是自己寫的；通知到的時候旗標已經放下，自己的寫入被當成別人復原",
+  "fix": "記住自己最後寫入的歷史位置，而不是只看旗標；參考補丁 06",
+  "replay": "case_mask_tracking.py",
+  "fixed": "",
+  "priority": 2,
+  "patch": "patches/06-mask-tracking-result.patch"
+ },
+ {
+  "id": "R13",
+  "kind": "regression",
+  "title": "連續兩次當掉後選「不保存」，下次開啟又把更早的那份帶回來",
+  "modules": [
+   "工程格式"
+  ],
+  "functions": [
+   "twobyteasr/projects/project_dirty_guard.py::ProjectDirtyGuard._discard_autosaves",
+   "twobyteasr/projects/studio_project.py::recoverable_autosave"
+  ],
+  "introduced": "1.3.1",
+  "evidence": "函式替換",
+  "impact": "使用者明確丟掉的修改自己跑回來，而且不會詢問",
+  "why": "1.3.1 為了不刪掉別的視窗的復原檔，改成只刪這次工作與這次載入的那兩份；更早一次當掉留下的檔案沒有人負責",
+  "fix": "從復原檔開啟後，第一次成功寫出自己的復原檔時，就把來源那份刪掉（內容沒變才刪），別的視窗的不動",
+  "replay": "case_discarded_recovery.py",
+  "fixed": "",
+  "priority": 2
+ },
+ {
+  "id": "R14",
+  "kind": "regression",
+  "title": "同一個詞有兩種譯名時，譯文兩種都沒用也不會提醒",
+  "modules": [
+   "翻譯"
+  ],
+  "functions": [
+   "twobyteasr/glossary/translation_terms.py::_index",
+   "twobyteasr/glossary/translation_terms.py::validation_issues"
+  ],
+  "introduced": "1.0.2",
+  "evidence": "函式替換",
+  "impact": "例如 Apple 登記了「苹果公司（仅公司名称）」與「苹果（仅水果）」，譯成「我吃了一个水果」不會列入待確認",
+  "why": "1.0.2 把同名異譯一律當成衝突，不看備註，而衝突的詞不檢查；給模型的指示仍然是「按 context 選擇」",
+  "fix": "備註不同時恢復 1.0.1 的檢查：兩種譯名都沒出現才提醒。是否刻意放寬要先由產品確認",
+  "replay": "case_same_name_terms.py",
+  "fixed": "",
+  "priority": 2,
+  "decision": true
+ },
+ {
   "id": "D1",
   "kind": "latent",
   "title": "口語數字數值錯誤：三千五→3005、二百五→205、一万二→10002；三点一刻→3.1刻",

@@ -118,6 +118,6 @@ python research/historical_regression/replay/replay.py --tests-from 0.8.0 --test
 | `coverage.json.xz` | 現行版本每個測試檔實際執行過哪些函式 |
 | `ranking.csv`、`structure.json` | 高風險函式排名、重複實作與結構掃描 |
 | `ci_main.csv` | main 上每次 CI 的結果與失敗步驟 |
-| `red_tests.json` | 現行版本在 Linux 失敗、且判斷與環境無關的測試 |
+| `red_tests.json` | 1.3.3 沒有通過的測試檔：Linux 與 Windows 的結果、原因、從哪一版開始失敗 |
 
 SQLite 演化資料庫約 120 MB，沒有放進倉庫；用 `history/history_db.py` 重建約十分鐘。
