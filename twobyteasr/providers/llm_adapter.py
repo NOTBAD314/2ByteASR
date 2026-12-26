@@ -1092,7 +1092,8 @@ def post_responses(
             done.set()
     if cancel_check and cancel_check():
         raise LLMRequestError('AI 请求已取消。', category='cancelled')
-    worker = threading.Thread(target=send, name='design-responses-http', daemon=True)
+    from contextvars import copy_context
+    worker = threading.Thread(target=copy_context().run, args=(send,), name='design-responses-http', daemon=True)
     worker.start()
     limit = max(timeout) if isinstance(timeout, tuple) else float(timeout or 120)
     while not done.wait(.025):
@@ -1103,6 +1104,7 @@ def post_responses(
             raise LLMRequestError('AI 请求已取消。' if cancelled else 'AI 请求总时限已到。',
                 category='cancelled' if cancelled else 'total_timeout')
     if 'error' in state:
+        if getattr(state['error'], 'category', '') == 'request_limit': raise state['error']
         raise LLMRequestError('Responses API 传输失败。', category='transport_error') from state['error']
     response = state['response']
     if cancel_check and cancel_check():

@@ -26,7 +26,7 @@ from .cache import Cache
 from .contract import CONTENT_TYPES, PHASES, Sentence, Source, Understanding
 from .engine import Prepared, finish, prepare
 from .lexicon import fold, words as split_words
-from .llm import Bill, NotPermitted, Request, ask
+from .llm import AT_THE_LIMIT, Bill, NotPermitted, Rehearsal, Request, ask
 from .structure import Weights
 from .titles import TITLE_LIMIT, empty_title, spoken
 from .vectors import caption_vectors
@@ -104,6 +104,8 @@ def run(name: str, source: Source, *, cache: Cache | None = None, vectors=None, 
         warnings.append(f'章节由模型 {model.name} 整理，由 {permit.granted_by} 同意' if permit else f'章节由模型 {model.name} 整理（回应来自缓存）')
     if outcome.bill.failed:
         warnings.append(f'{outcome.bill.failed} 次模型请求没有可用回应，相应部分用本地结果')
+    if outcome.bill.unsent:
+        warnings.append(f'{outcome.bill.unsent} 次模型请求没有发送（{outcome.bill.stopped}），相应部分用本地结果')
     # Without a single usable chapter the local ones stand; a half answered video keeps local cuts in the gaps.
     outcome.result = finish(work, strategy=name, starts=starts or None, words=words, goals=goals, warnings=warnings)
     return outcome
@@ -113,6 +115,18 @@ def plan(name: str, source: Source, *, cache: Cache | None = None) -> list[Reque
     """The requests a model strategy would send first, for showing the price before anybody agrees to it."""
     work = prepare(source, cache=cache)
     return {'hierarchical': _part_requests, 'segmented': _window_requests, 'hybrid': lambda work: [_digest_request(work)]}[name](work)
+
+
+FOLLOW_UPS = ('group', 'goals')         # stages of the request that depends on the replies before it
+
+
+def rehearse(name: str, source: Source, model: str, *, cache: Cache | None = None) -> tuple[list[Request], int, Outcome]:
+    """What a run with this model would still have to send: (requests, the ``reserve`` for one that follows them,
+    the outcome with what is stored). Nothing is sent. No requests: the outcome is the whole reading, paid for before."""
+    probe = Rehearsal(model)
+    outcome = run(name, source, cache=cache, model=probe)
+    first = [request for request in probe.asked if request.stage not in FOLLOW_UPS]
+    return first or probe.asked, LINK_TOKENS if first and name != 'hybrid' else 0, outcome
 
 
 # ---------------------------------------------------------------- hierarchical: every caption once, then the summaries
@@ -252,6 +266,8 @@ def _follow_up(request, model, cache, permit, outcome):
         return ask([request], model, cache, permit=permit, bill=outcome.bill)[0]
     except NotPermitted:            # longer than the room kept for it: do without rather than go over
         outcome.bill.failed += 1
+        outcome.bill.unanswered.append(request.stage)
+        outcome.bill.stopped = outcome.bill.stopped or AT_THE_LIMIT
         return None
 
 
