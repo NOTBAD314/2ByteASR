@@ -178,7 +178,8 @@ def test_the_colour_of_a_designed_style_follows_the_new_colour():
 def test_two_different_shadows_of_the_same_strength_stay_two():
     """一句的陰影往右上、另一句往左下，強度一樣；後改的那一句不能把前一句的方向也改掉。"""
     project = film()
-    project.cues[1].style_id = "default"
+    project.cues[1].style_id = project.cues[1].base_preset_id = "default"
+    assert without(look(project)["a"]) == without(look(project)["b"]), "兩句原本的樣子一樣"
     ways = {"a": (6, -8), "b": (-6, 8)}
     for name, (x, y) in ways.items():
         style_fields_command(project, [name], {}, shadow_patch={"offset_x": x, "offset_y": y, "opacity": 1, "blur_radius": 0}).redo()
