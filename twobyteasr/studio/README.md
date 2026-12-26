@@ -44,6 +44,8 @@
 | 字幕列表 | `studio_cue_table.py`；雙擊行內改字 `cue_list_inline_edit.py` |
 | 影片畫面與字幕疊加 | `studio_video_canvas.py` 的 `MpvCanvas`（建構、播放器啟動與恢復）；2026-12-07 起其餘拆在同目錄的 `canvas_*.py` mixin：疊加層 `canvas_overlays`、載入／換源／空隙 `canvas_media_binding`、原生視窗範圍 `canvas_native_region`、播放時鐘與時間域 `canvas_clock`、跟隨播放器 `canvas_reconcile`、跳轉與逐幀 `canvas_seek`、播放／暫停／速度 `canvas_transport`；播放狀態（暫停、播放、空隙、待切、等跳轉）由 `playback/transport_coordinator.py` 統一持有 |
 | 章節嚮導（分章、外觀、位置） | 視窗 `chapter_wizard.py`，三步各一個檔案：`chapter_wizard_split.py`、`chapter_wizard_look.py`、`chapter_wizard_place.py`。分章來源：AI 在 `chapter_plan_ai.py`；「本机分析」在 `chapter_content.py`（轉接 `media/understanding`，不含 Qt），重點清單在 `chapter_wizard_moments.py` |
+| 文稿粗剪（剪輯助手的三步） | 面板 `rough_cut_ui.py`，標記與剪口 `ai_rough_cut.py`、`rough_cut_timeline.py`，動作在 `studio_video_flow.py`。「这 N 处先别剪」：清單 `rough_cut_reminders.py`，判斷 `rough_cut_guard.py`（轉接 `media/understanding`，不含 Qt）；只提醒，按「保留」才取消標記 |
+| 不擋畫面的工作（分析、AI 請求） | `background_job.py` 的 `BackgroundJob` |
 | 快捷鍵 | 定義在 `shortcut_registry.py`，派送在 `studio_ui.py` 的 `_dispatch_shortcut_sequence`，Windows 原生按鍵過濾在 `studio_shortcuts.py` |
 | 工具列排版 | `studio_toolbar_layout.py` |
 | 批量替換、AI 清理、應用術語庫（三個視窗共用預覽與套用） | `studio_find_replace.py`、`studio_text_tools.py` |

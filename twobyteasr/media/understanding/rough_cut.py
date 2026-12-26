@@ -44,8 +44,22 @@ class Conflict:
     needed_by: str
     reason: str
     chain: list[str] = field(default_factory=list)
+    source_id: str = ''             # the event the cut caption belongs to
 
 
+@dataclass
+class Reminder:
+    """Captions that are about to be cut and should be looked at first."""
+    kind: str                       # one of REMINDERS
+    cue_ids: list[str]              # all of them are cut
+    because: str = ''               # the caption elsewhere that has to do with it; '' when the kind says it all
+    goal: str = ''                  # the goal, in the streamer's words
+
+
+# goal: a later result needs it.  result: how a goal ended.  story: it was reached, and all of it is cut.
+# change: a later success came from it.  set_up, punch: the other half of the joke stays.
+# old_joke: it is mentioned again much later.  question, answer: only the other one stays.
+REMINDERS = ('goal', 'result', 'story', 'change', 'set_up', 'punch', 'old_joke', 'question', 'answer')
 _ENDS = {'success': '目标的结果', 'abandon': '目标的结果', 'match_end': '对局的结果', 'gacha_result': '抽卡的结果', 'rank_change': '段位的变化'}
 
 
@@ -129,11 +143,77 @@ def conflicts(result: Understanding, cut_cue_ids) -> list[Conflict]:
         for row in needs.get(event_id, ()):
             for cue_id in row.needs:
                 if cue_id in cut and cue_id not in found:
-                    found[cue_id] = Conflict(cue_id, event_id, row.reason, chain)
+                    found[cue_id] = Conflict(cue_id, event_id, row.reason, chain, row.source_id)
             if row.source_id != event_id:
                 queue.append((row.source_id, [*chain, row.source_id]))
     order = {cue_id: at for at, cue_id in enumerate(result.cue_ids)}
     return sorted(found.values(), key=lambda row: order[row.cue_id])
+
+
+def reminders(result: Understanding, cut_cue_ids) -> list[Reminder]:
+    """The few places somebody should look at before these captions are cut, in the order of the video.
+
+    Narrower than ``protections``: only what a viewer would miss. A goal counts when the streamer said it and it
+    came to something, a joke or a question when half of it stays. What a reminder would bring back is counted
+    as kept when the next one is looked for, so keeping all of them leaves nothing new to remind of.
+    """
+    order = {cue_id: at for at, cue_id in enumerate(result.cue_ids)}
+    left = {cue_id for cue_id in cut_cue_ids if cue_id in order}
+    rows: list[Reminder] = []
+    while True:
+        fresh = []
+        for row in _broken(result, left, order):
+            row.cue_ids = sorted((cue_id for cue_id in dict.fromkeys(row.cue_ids) if cue_id in left), key=order.get)
+            left -= set(row.cue_ids)
+            if row.cue_ids:
+                fresh.append(row)
+        if not fresh:
+            return sorted(rows, key=lambda row: order[row.cue_ids[0]])
+        rows += fresh
+
+
+def _broken(result, cut, order):
+    """One pass of ``reminders`` over what is still cut. A caption belongs to the first row that names it."""
+    cut = frozenset(cut)
+    events = {event.id: event for event in result.events}
+    needs = {}
+    for row in dependencies(result):
+        needs.setdefault(row.event_id, []).append(row)
+    for arc in result.arcs:
+        said = [step for step in arc.steps if step.phase in ('goal', 'challenge')]
+        end = next((step for step in reversed(arc.steps) if step.phase in ('success', 'abandon')), None)
+        if not said or end is None or said[0].event_id == end.event_id:
+            continue
+        if all(cut.issuperset(step.cue_ids) for step in arc.steps):
+            if end.phase == 'abandon':
+                continue            # tried, given up and cut as a whole: nobody misses it
+            yield Reminder('story', [*said[0].cue_ids, *(cue_id for row in needs.get(end.event_id, ()) for cue_id in row.needs), *end.cue_ids], '', arc.goal)
+            continue
+        if cut.issuperset(end.cue_ids):
+            yield Reminder('result', list(end.cue_ids), '', arc.goal)
+        yield Reminder('goal', list(said[0].cue_ids), end.cue_ids[0], arc.goal)
+    for row in protections(result):
+        event = events[row.event_id]
+        if event.kind == 'joke' and row.strength == STRONG and not cut.issuperset(row.cue_ids):
+            stays = next((cue_id for cue_id in [*event.cue_ids, *row.cue_ids] if cue_id not in cut))
+            yield Reminder('punch', list(event.cue_ids), stays)
+    for event in result.events:
+        said = event.context_cue_ids[:3]
+        if event.kind == 'question' and said:
+            if cut.issuperset(event.cue_ids) and not cut.issuperset(said):
+                yield Reminder('question', list(event.cue_ids), next(cue_id for cue_id in said if cue_id not in cut))
+            elif cut.issuperset(said) and not cut & set(event.cue_ids):
+                yield Reminder('answer', said, event.cue_ids[0])
+    found = {}
+    for row in conflicts(result, cut):
+        if events[row.source_id].kind == 'question':
+            continue                # above: a single line of an answer may go
+        found.setdefault((row.source_id, row.needed_by), []).append(row.cue_id)
+    for (source_id, needed_by), cue_ids in found.items():
+        joke, later = events[source_id].kind == 'joke', events.get(needed_by)
+        because = later.cue_ids[0] if later else next(
+            rel.cue_ids[0] for rel in result.relations if rel.kind == 'callback' and (rel.source, rel.target) == (needed_by, source_id))
+        yield Reminder(('set_up' if later else 'old_joke') if joke else 'change', cue_ids, because)
 
 
 def guard_ranges(result: Understanding, strength: str = STRONG, extra_cue_ids=()) -> list[tuple[int, int]]:

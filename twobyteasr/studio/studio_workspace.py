@@ -2177,6 +2177,8 @@ class StudioWorkspaceBuilder:
         rc_bar.clear_marks_requested.connect(page._clear_rough_cut_marks)
         rc_bar.reason_toggled.connect(page._toggle_rough_cut_reason)
         rc_bar.gap_toggled.connect(page._toggle_rough_cut_gap)
+        rc_bar.reminders.jump_requested.connect(page._show_rough_cut_cue)
+        rc_bar.reminders.keep_requested.connect(page._keep_rough_cut_cues)
         yield from _gui_slice.checkpoint()
         page.timeline.text_edit_committed.connect(page._timeline_text_edited)
         # 2026-10-22: Ctrl+Enter in the inline editor splits at the text cursor.
