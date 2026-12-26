@@ -239,6 +239,7 @@ class TextReplaceBinding(PreviewBinding):
     mode: str = 'both'
     tracks: tuple | None = None
     entries: tuple = ()
+    track_locks: bool = True
 
     @classmethod
     def _document_fingerprint(cls, project, *, trust_rows=False):
@@ -246,18 +247,20 @@ class TextReplaceBinding(PreviewBinding):
         return text_key(project)
 
     @classmethod
-    def capture(cls, project, *, snapshot=None):
+    def capture(cls, project, *, snapshot=None, track_locks=True):
         from ..projects.studio_runtime_state import state_for
         from .text_search_snapshot import text_key
-        key = snapshot.key if snapshot is not None else text_key(project)
+        key = snapshot.key if snapshot is not None else text_key(project,track_locks=track_locks)
         return cls(project, project.project_id, state_for(project).revision,
                    key, key, snapshot.mode if snapshot else 'both',
-                   snapshot.tracks if snapshot else None, snapshot.entries if snapshot else ())
+                   snapshot.tracks if snapshot else None, snapshot.entries if snapshot else (),
+                   track_locks)
 
     def matches(self, project):
         from .text_search_snapshot import text_key
         return (project is self.project and project.project_id == self.project_id
-                and text_key(project,mode=self.mode,tracks=self.tracks) == self.document_fingerprint)
+                and text_key(project,mode=self.mode,tracks=self.tracks,
+                             track_locks=self.track_locks) == self.document_fingerprint)
 
 
 class _GlossaryReviewThread(QThread):
@@ -1803,7 +1806,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
 
     @Slot()
     def _track_locks_changed(self):
-        self._external_text_change(0)
+        if self.lock_box.isChecked():
+            self._external_text_change(0)
 
     def done(self, result):
         from ..playback.playback_gc_budget import note_gui_interaction

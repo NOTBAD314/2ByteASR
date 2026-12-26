@@ -85,10 +85,11 @@ class CooperativeFind:
         generation=self._search_generation
         mode=self.text_targets.mode_value()
         tracks=self.text_targets.tracks()
+        track_locks=self.lock_box.isChecked()
         if project is not self._page.session.project or self._query()!=query:
             self.cancel_text_search();self._queue_live_search();return
         with work.activate('fingerprint'):
-            key=text_key(project,mode=mode,tracks=tracks)
+            key=text_key(project,mode=mode,tracks=tracks,track_locks=track_locks)
         cached=getattr(self,'_text_snapshot',None)
         if cached is not None and cached.key == key:
             snapshot=cached
@@ -163,7 +164,7 @@ class CooperativeFind:
         # importer/direct assignment. An old project/query cannot publish.
         with work.activate('publish_validation'):
             valid=(generation==self._search_generation and project is self._page.session.project
-                and self._query()==query and text_key(project,mode=mode,tracks=tracks)==key)
+                and self._query()==query and text_key(project,mode=mode,tracks=tracks,track_locks=track_locks)==key)
         if not valid:
             self.cancel_text_search()
             self._queue_live_search()
@@ -186,11 +187,11 @@ class CooperativeFind:
         with work.activate('result_fill'):self.preview.append_items(pending)
         # A mutation can also arrive while a large list is filling.
         if (project is not self._page.session.project or self._query()!=query
-                or text_key(project,mode=mode,tracks=tracks)!=key):
+                or text_key(project,mode=mode,tracks=tracks,track_locks=track_locks)!=key):
             self.cancel_text_search();self._queue_live_search();return
         self._preview_hits=hits
         self._preview_query=query
-        self._preview_binding=TextReplaceBinding.capture(project,snapshot=snapshot)
+        self._preview_binding=TextReplaceBinding.capture(project,snapshot=snapshot,track_locks=track_locks)
         self._search_pending=False
         self._search_work=None
         self._search_iterator=None
