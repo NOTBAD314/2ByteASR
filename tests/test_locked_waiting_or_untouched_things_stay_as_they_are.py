@@ -37,12 +37,12 @@ def everything(project):
 # ---- 鎖住的軌道 ----
 def test_a_locked_track_takes_no_transition(tmp_path):
     project = project_for(tmp_path / "a.mp4", [(0, 500), (500, 1000)])
+    seam = dict(left_clip_id="clip-0", right_clip_id="clip-1", duration_ms=300)
+    assert set_transition(copy.deepcopy(project), "video", "V1", **seam)["duration_ms"] == 300, "沒鎖的時候可以加"
     project.video_tracks[0].locked = True
-    from twobyteasr.timeline.studio_edit_sequence import sequence_of
-    sequence_of(project).video_track_locked = True
     before = everything(project)
-    with pytest.raises(ValueError):
-        set_transition(project, "video", "V1", "clip-1", "clip-2", duration_ms=300)
+    with pytest.raises(ValueError, match="锁定"):
+        set_transition(project, "video", "V1", **seam)
     assert everything(project) == before
 
 
