@@ -279,22 +279,22 @@ class _GlossaryReviewThread(QThread):
             self.failed.emit(str(exc))
 
 
-def _locked_ids(page) -> list[str]:
+def _locked_ids(page) -> frozenset[str]:
     """Captions 「不修改锁定字幕」 protects: locked one by one, or sitting on a locked track."""
     project = page.session.project if page is not None else None
     if project is None:
-        return []
+        return frozenset()
     state = getattr(project, "studio_state", {}) or {}
     if not isinstance(state, dict):
-        return []
-    locked = [str(item) for item in (state.get("locked_cue_ids") or [])]
+        return frozenset()
+    locked = {str(item) for item in (state.get("locked_cue_ids") or [])}
     from ..timeline.studio_caption_timeline import locked_caption_speakers
     tracks = locked_caption_speakers(project, page if hasattr(page, "timeline") else None)
     if tracks:
         # Read, never borrowed: see text_search_snapshot.text_key.
         from ..projects.document_read import read_records_only
-        locked.extend(str(cue.id) for cue in read_records_only(project) if cue.speaker_id in tracks)
-    return locked
+        locked.update(str(cue.id) for cue in read_records_only(project) if cue.speaker_id in tracks)
+    return frozenset(locked)
 
 
 def _scope_cue_ids(page, scope: str) -> list[str]:

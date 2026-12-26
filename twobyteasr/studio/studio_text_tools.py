@@ -53,7 +53,11 @@ class TextOccurrence:
 def cue_locked(cue: StudioCue, locked_ids: Iterable[str] | None = None) -> bool:
     if bool(getattr(cue, "locked", False)):
         return True
-    return str(cue.id) in {str(item) for item in (locked_ids or ())}
+    if not isinstance(locked_ids, frozenset):
+        locked_ids = {str(item) for item in (locked_ids or ())}
+    # A frozenset already holds strings (studio_find_replace._locked_ids). Rebuilding the
+    # set for every caption took seconds once a locked track put thousands of ids in it.
+    return str(cue.id) in locked_ids
 
 
 def _playhead_ms(page) -> int:

@@ -18,6 +18,7 @@ from tests.test_managed_recognition_project_20261207 import opened, recognised
 from twobyteasr.glossary.project_entity_confirmations import confirmation_receipt
 from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject, save_project
 from twobyteasr.studio.studio_find_replace import FindReplaceDialog, GlossaryReviewDialog, _locked_ids
+from twobyteasr.studio.studio_text_tools import cue_locked
 from twobyteasr.studio.studio_ui import SubtitleStudioPage
 from twobyteasr.subtitle_rules import subtitle_translation as st
 
@@ -200,3 +201,13 @@ def test_reading_the_locks_does_not_borrow_the_whole_document(tmp_path):
     locked = _locked_ids(SimpleNamespace(session=SimpleNamespace(project=project)))
     assert set(locked) == {'c0'} | {cue.id for cue in source.cues if cue.speaker_id == 'S01'}
     assert not vars(project)['_formal_owner'].legacy
+
+
+def test_a_long_locked_track_is_not_read_again_for_every_caption(page):
+    class Ids(frozenset):
+        def __iter__(self):
+            raise AssertionError('the locked ids were rebuilt for one caption')
+
+    locked = _locked_ids(page)
+    assert isinstance(locked, frozenset)
+    assert {cue.id for cue in page.session.project.cues if cue_locked(cue, Ids(locked))} == {'cue_locked', 'track_locked'}
