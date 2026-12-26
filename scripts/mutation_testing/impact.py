@@ -75,6 +75,18 @@ class ImpactMap:
         self._cache[path] = merged
         return merged
 
+    def files_for(self, path):
+        """(所有執行到的行, {測試檔: 它的測試執行到的行})。盤點用；不展開到每個測試，省記憶體。"""
+        ran, by_file = set(), {}
+        for file, blob in self.db.execute("SELECT file, data FROM lines WHERE path=?", (path,)):
+            data = unpack(blob)
+            loading = {index for index, name in enumerate(data["tests"]) if not name}
+            ran.update(map(int, data["lines"]))
+            tested = {int(line) for line, indexes in data["lines"].items() if not loading.issuperset(indexes)}
+            if tested:
+                by_file[file] = tested
+        return ran, by_file
+
     def remember_sources(self, digests):
         """記下行號對應的是哪一版原始碼。"""
         self.db.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", [("source:" + k, v) for k, v in digests.items()])

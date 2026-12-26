@@ -8,6 +8,8 @@ import ast
 import json
 import re
 from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 
 from . import targets
@@ -161,6 +163,24 @@ class FileAudit(ast.NodeVisitor):
         return False
 
 
+EXPRESSIONS = (ast.BinOp, ast.BoolOp, ast.Compare, ast.IfExp, ast.ListComp, ast.DictComp, ast.GeneratorExp, ast.Call)
+
+
+def long_expressions(tree, least=22):
+    """節點數夠多的運算式；整棵樹只走一次。"""
+    found = []
+
+    def size(node):
+        total = 1
+        for child in ast.iter_child_nodes(node):
+            total += size(child)
+        if total >= least and isinstance(node, EXPRESSIONS):
+            found.append(node)
+        return total
+    size(tree)
+    return found
+
+
 def product_statements(repo, paths):
     """產品函式裡夠長的敘述與運算式 -> 出處；用來找測試把實作抄一遍的地方。"""
     table = {}
@@ -169,25 +189,16 @@ def product_statements(repo, paths):
             tree = ast.parse((repo / path).read_bytes())
         except SyntaxError:
             continue
+        long = set(long_expressions(tree))
         for node in ast.walk(tree):
-            if isinstance(node, (ast.Assign, ast.Return, ast.AugAssign)) and node.value is not None:
-                value = node.value
-                if isinstance(value, (ast.BinOp, ast.BoolOp, ast.Compare, ast.IfExp, ast.ListComp, ast.DictComp, ast.GeneratorExp, ast.Call)):
-                    size = sum(1 for _ in ast.walk(value))
-                    if size >= 22:
-                        table.setdefault(ast.dump(value), f"{path}:{node.lineno}")
+            if isinstance(node, (ast.Assign, ast.Return, ast.AugAssign)) and node.value in long:
+                table.setdefault(ast.dump(node.value), f"{path}:{node.lineno}")
     return table
 
 
 def copied_logic(tree, table):
-    hits = []
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.BinOp, ast.BoolOp, ast.Compare, ast.IfExp, ast.ListComp, ast.DictComp, ast.GeneratorExp, ast.Call)):
-            if sum(1 for _ in ast.walk(node)) >= 22:
-                origin = table.get(ast.dump(node))
-                if origin:
-                    hits.append((node.lineno, origin))
-    return hits
+    found = ((node.lineno, table.get(ast.dump(node))) for node in long_expressions(tree))
+    return sorted((line, origin) for line, origin in found if origin)
 
 
 def static_rows(repo, files, table):
@@ -200,6 +211,26 @@ def static_rows(repo, files, table):
             rows[f"{path}::{name}"] = found
         shadowed += [(f"{path}::{name}", line) for name, line in audit.shadowed]
         copies += [(path, line, origin) for line, origin in copied_logic(audit.tree, table)]
+    return rows, shadowed, copies
+
+
+def in_parts(work, items, *shared, workers=3):
+    """同一件工作分給幾個程序，結果依原順序交回。"""
+    size = max(1, min(60, len(items) // (workers * 4) + 1))
+    parts = [items[start:start + size] for start in range(0, len(items), size)]
+    with ProcessPoolExecutor(workers) as pool:
+        return list(pool.map(partial(work, *shared), parts))
+
+
+def all_static_rows(repo, files, products):
+    table = {}
+    for part in in_parts(product_statements, products, repo):
+        table = {**part, **table}
+    rows, shadowed, copies = {}, [], []
+    for part in in_parts(partial(static_rows, table=table), files, repo):
+        rows.update(part[0])
+        shadowed += part[1]
+        copies += part[2]
     return rows, shadowed, copies
 
 
@@ -271,21 +302,22 @@ def base_name(test):
 
 
 def coverage_rows(repo, impact, paths):
-    """每個產品檔的敘述與分支覆蓋率。分支資料來自 branch 模式的基準。"""
+    """每個產品檔的敘述與分支覆蓋率，以及 {產品檔: {測試檔: 執行到幾行}}。分支資料來自 branch 模式的基準。"""
     from coverage.parser import PythonParser
     arcs = defaultdict(set)
     from .impact import unpack
     for path, blob in impact.db.execute("SELECT path, data FROM arcs"):
         arcs[path].update(map(tuple, unpack(blob)))
-    rows = {}
+    rows, relation = {}, {}
     for path in paths:
+        lines, by_file = impact.files_for(path)
+        relation[path] = {file: len(seen) for file, seen in sorted(by_file.items(), key=lambda row: (-len(row[1]), row[0]))}
         try:
             parser = PythonParser(text=(repo / path).read_text("utf-8"))
             parser.parse_source()
         except Exception:
             continue
-        lines = {line for line, tests in impact.lines_for(path).items()}
-        by_test = {line for line, tests in impact.lines_for(path).items() if tests - {""}}
+        by_test = set().union(*by_file.values())
         statements = parser.statements
         hit = parser.translate_lines(lines) & statements
         tested = parser.translate_lines(by_test) & statements
@@ -298,14 +330,14 @@ def coverage_rows(repo, impact, paths):
             row.update(branches=len(possible), branches_covered=len(possible & executed),
                        half_tested=sorted({arc[0] for arc in possible - executed if arc[0] in hit}))
         rows[path] = row
-    return rows
+    return rows, relation
 
 
 def write(repo, names, files, impact, folder: Path):
     folder.mkdir(parents=True, exist_ok=True)
     products = [name for name in names if name.startswith("twobyteasr/") and name.endswith(".py")
                 and not name.startswith("twobyteasr/acceptance/")]
-    static, shadowed, copies = static_rows(repo, files, product_statements(repo, products))
+    static, shadowed, copies = all_static_rows(repo, files, products)
     dynamic, outcomes, messages = {}, {}, {}
     if impact is not None:
         for test, outcome, counts, message in impact.db.execute("SELECT test, outcome, counts, message FROM tests"):
@@ -335,19 +367,11 @@ def write(repo, names, files, impact, folder: Path):
         "why_not_passing": dict(Counter(outcome + ":" + cause_of(message) for outcome, message in messages.values())),
     }
     if impact is not None:
-        coverage = coverage_rows(repo, impact, products)
+        coverage, relation = coverage_rows(repo, impact, products)
         groups = targets.assign(products)
         result["coverage"] = coverage
         result["untested_files"] = sorted(path for path in products if path in coverage and coverage[path]["statements"]
                                           and not coverage[path]["covered_by_a_test"])
-        relation = {}
-        for path in products:
-            files_seen = defaultdict(set)
-            for line, tests in impact.lines_for(path).items():
-                for test in tests:
-                    if test:
-                        files_seen[test.split("::", 1)[0]].add(line)
-            relation[path] = {file: len(lines) for file, lines in sorted(files_seen.items(), key=lambda row: -len(row[1]))}
         (folder / "relation.json").write_text(json.dumps(relation, indent=1), "utf-8")
         (folder / "groups.json").write_text(json.dumps(groups, indent=1), "utf-8")
     (folder / "inventory.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), "utf-8")
