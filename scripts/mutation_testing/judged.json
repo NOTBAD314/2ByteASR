@@ -95,6 +95,10 @@
   "where": "twobyteasr/subtitle_rules/cue_cleanup.py:446 merge_consecutive_short_repeated_cues [operand_dropped] current.timing_locked and following.timing_locked -> ((current.timing_locked))",
   "reason": "進入這個分支時兩句都沒有鎖定，兩種寫法結果相同"
  },
+ "11cf9f04726b2de1": {
+  "where": "twobyteasr/subtitle_rules/karaoke_timing.py:201 _clean [integer_plus_one] 1 -> 2",
+  "reason": "每一圈同時處理相鄰兩個，隔一個跑一次結果仍相同"
+ },
  "0c2504b383e737c3": {
   "where": "twobyteasr/subtitle_rules/subtitle_translation.py:2358 translate [operand_dropped] hit and validate_translation(result.sources[cue_id], hit, target, sou… -> ((validate_translation(result.sources[cue_id], hit, target, source_la…",
   "reason": "空字串本來就通不過後面的驗證，結果相同"
@@ -122,6 +126,10 @@
  "39e43db740cce35a": {
   "where": "twobyteasr/timeline/media_clipboard.py:131 paste_command [operand_dropped] dest_lane is None or dest_lane.locked -> ((dest_lane is None))",
   "reason": "後面的 _finalize_edit 仍會以「已锁定」拒絕"
+ },
+ "fc7643e438b3f75f": {
+  "where": "twobyteasr/timeline/media_clipboard.py:82 _targets [guard_disabled] tracks[index].locked -> False",
+  "reason": "完成貼上時會再檢查一次鎖定，一樣拒絕且工程不變，只有訊息不同"
  },
  "83b13e59dfaeda9e": {
   "where": "twobyteasr/timeline/parenting.py:652 baked_in_space.moved [boundary] >= -> >",
@@ -159,6 +167,10 @@
   "where": "twobyteasr/timeline/studio_edit_commands.py:498 restore_full_sequence_command [guard_disabled] _primary_video_locked(project) -> False",
   "reason": "_finalize_edit 會再檢查同一把鎖並拒絕，專案不變"
  },
+ "2e4d87547080a27f": {
+  "where": "twobyteasr/timeline/studio_ripple_target.py:84 resolve [start_end_swapped] timeline_in_ms -> timeline_out_ms",
+  "reason": "跨過播放頭的片段在這之前已經拒絕，剩下的片段用開始或結束比較都一樣"
+ },
  "75f0e8703ee6f49c": {
   "where": "twobyteasr/timeline/studio_selection.py:119 move_selection_command [guard_disabled] video_track_locked(project,track) -> False",
   "reason": "鎖定軌的片段在更早的一步已經從選取移除，走不到這個檢查"
@@ -170,6 +182,10 @@
  "0930332d3fe2fed5": {
   "where": "twobyteasr/timeline/studio_timing.py:346 word_safe_position [start_end_swapped] end -> start",
   "reason": "結尾的空白從開頭或結尾算起，去掉空白後都一樣是空的"
+ },
+ "0a2fcae0fbfcdb00": {
+  "where": "twobyteasr/timeline/studio_timing.py:346 word_safe_position [start_end_swapped] start -> end",
+  "reason": "開頭的空白由後一個條件（前面要有文字）排除，結果相同"
  },
  "71c9024d88c0a238": {
   "where": "twobyteasr/timeline/subtitle_track_drag.py:38 shifted_speakers [operand_dropped] not speakers or origin not in rows or target not in rows or origin ==… -> ((origin not in rows) or (target not in rows) or (origin == target))",
