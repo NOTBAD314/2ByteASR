@@ -223,23 +223,30 @@ def show_mutant(mutant):
                                            path, path + " (mutant)", lineterm="", n=4)))
 
 
-def cmd_replay(args):
-    context = Context(args)
-    store = context.store()
-    mutants = store.load("id LIKE ?", (args.ident + "%",))
+def find_mutant(store, name):
+    """編號開頭、歷史事故名稱或必殺清單名稱 -> 唯一的變異；找不到或不唯一就停。"""
+    mutants = store.load("id LIKE ?", (name + "%",))
     if not mutants:
         from . import sentinels
-        entries = sentinels.locate_historical() + sentinels.locate(sentinels.load())
-        exact = [entry.mutant for entry in entries if entry.mutant and entry.name == args.ident]
-        mutants = exact or [entry.mutant for entry in entries if entry.mutant and entry.mutant.ident.startswith(args.ident)]
+        entries = [entry for entry in sentinels.locate_historical() + sentinels.locate(sentinels.load()) if entry.mutant]
+        mutants = ([entry.mutant for entry in entries if entry.name == name]
+                   or [entry.mutant for entry in entries if entry.mutant.ident.startswith(name)])
     if len(mutants) != 1:
-        say(f"{len(mutants)} mutants match {args.ident}")
-        return 2
-    mutant = mutants[0]
-    show_mutant(mutant)
-    result = store.result(mutant.ident)
-    if result is not None:
-        say("recorded:", result["status"], result["kind"], result["killer"], result["detail"])
+        raise SystemExit(f"{len(mutants)} mutants match {name}")
+    return mutants[0]
+
+
+def cmd_replay(args):
+    """顯示並重跑指定的變異；結果只印出來，不改動已存的紀錄。"""
+    context = Context(args)
+    store = context.store()
+    mutants = [find_mutant(store, name) for name in args.idents]
+    if args.show or len(mutants) == 1:
+        for mutant in mutants:
+            show_mutant(mutant)
+            result = store.result(mutant.ident)
+            if result is not None:
+                say("recorded:", result["status"], result["kind"], result["killer"], result["detail"])
     if args.show:
         return 0
     tests = expand_tests(args.tests, sandbox.make_sandbox(args.sandbox, context.names)) if args.tests else None
@@ -248,14 +255,16 @@ def cmd_replay(args):
     if tests:
         selector.choose = lambda _mutant: (list(tests), False, False)
         selector.stable = {**{name: 5.0 for name in tests}, **selector.stable}
-    scratch = campaign.Store(context.work / "replay.sqlite")
-    scratch.save_mutants([(mutant, 0.0)], {mutant.path: campaign.file_digest(mutant.path)})
+    scratch = campaign.Store(context.work / f"replay{args.sandbox}.sqlite")
+    scratch.save_mutants([(mutant, 0.0) for mutant in mutants],
+                         {mutant.path: campaign.file_digest(mutant.path) for mutant in mutants})
     pool = context.pool()
     with context.guard():
-        campaign.execute(scratch, impact, pool, [mutant], "replay", selector, lambda *_: None, force=True)
-    row = scratch.result(mutant.ident)
-    say("now:", row["status"], row["kind"], row["killer"], f"({row['ran']} tests ran)")
-    say(row["detail"])
+        campaign.execute(scratch, impact, pool, mutants, "replay", selector, lambda *_: None, force=True)
+    for mutant in mutants:
+        row, before = scratch.result(mutant.ident), store.result(mutant.ident)
+        say(mutant.ident[:8], (before["status"] if before else "new") + " ->", row["status"], row["kind"], row["killer"],
+            f"({row['ran']} tests ran)", row["detail"][:200] if row["detail"] else "")
     return 0
 
 
@@ -350,10 +359,10 @@ def build_parser():
     item = add("reproduce", cmd_reproduce, "抽樣重跑，量測可重現率")
     item.add_argument("--share", type=float, default=0.05)
 
-    item = add("replay", cmd_replay, "顯示一個變異的差異並重跑")
-    item.add_argument("ident")
+    item = add("replay", cmd_replay, "重跑指定的變異並顯示差異")
+    item.add_argument("idents", nargs="+", metavar="編號或名稱")
     item.add_argument("--show", action="store_true", help="只顯示差異")
-    item.add_argument("--tests", nargs="*", help="改用指定的測試")
+    item.add_argument("--tests", action="append", help="改用指定的測試檔或測試；可重複")
 
     item = add("inventory", cmd_inventory, "測試品質盤點")
     item.add_argument("--out")
