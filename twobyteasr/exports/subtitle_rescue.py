@@ -16,6 +16,7 @@ from .studio_subtitle_export import (
     SubtitleExportArtifact, SubtitleVerificationError, _atomic_text_write, _publish_new,
     _speaker_filename, compile_srt, verify_subtitle_artifact,
 )
+from ..half_characters import loads, make_whole, whole
 from ..projects.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject
 
 
@@ -106,6 +107,10 @@ def rescue_subtitles(source: str | Path, output_parent: str | Path) -> Path:
     from .export_preferences import output_basename
     source = Path(source).resolve()
     project, raw, domain, notes = read_rescue_input(source)
+    broken = sum(whole(cue.text) != cue.text for cue in project.cues)
+    if broken:
+        notes.append(f"{broken} 条字幕里有断成一半的表情符号，SRT 写不出来，已略去；原样保存在 input-copy.json。")
+    make_whole(project)
     original_cues = copy.deepcopy(project.cues)
     view = sorted(copy.deepcopy(projected_cues(project, domain="timeline")),
                   key=lambda c: (c.start_ms, c.end_ms, c.id))
@@ -113,7 +118,7 @@ def rescue_subtitles(source: str | Path, output_parent: str | Path) -> Path:
     # Recheck original saved owners, before loader normalization can hide a
     # malformed speaker/reference. Use the same selected source scope as the
     # mapped view; an unrelated source tail is preserved in input-copy.json.
-    payload = json.loads(raw.decode("utf-8-sig"))
+    payload = loads(raw)
     saved = {cue["id"]: cue for cue in payload["cues"]}
     selected = {cue.id if cue.id in saved else source_cue_id_of(cue.id) for cue in view}
     require_consistent_view(payload, [cue for cue in payload["cues"] if cue["id"] in selected])

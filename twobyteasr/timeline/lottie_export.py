@@ -26,6 +26,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..half_characters import whole
 from . import content_shapes as cs
 from . import easing, keyframe_modifiers, layer3d, parenting, shape_operators
 from .layer_placement import GEOMETRY, IDENTITY, inverse, is_adjustment, picture_box, placement, then
@@ -114,7 +115,7 @@ def save(exported, path):
 
 
 def _text(data):
-    return json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    return whole(json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False))
 
 
 def _pack(exported, path):

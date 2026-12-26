@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from ..half_characters import AS_JSON
 from ..projects.studio_project import studio_data_root
 from .studio_render import RenderJob, RenderSettings, run_render_job
 
@@ -123,7 +124,7 @@ class RenderQueueStore:
             )
             temporary = Path(name)
             try:
-                with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+                with os.fdopen(descriptor, "w", encoding="utf-8", errors=AS_JSON, newline="\n") as stream:
                     json.dump(
                         {
                             "schema_version": QUEUE_SCHEMA_VERSION,

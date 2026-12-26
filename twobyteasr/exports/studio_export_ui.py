@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QSizePolicy, QStackedWidget, QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
+from ..half_characters import AS_JSON
 from ..projects.studio_project import SubtitleProject
 from ..system.platform_media import ffmpeg_tool
 
@@ -1923,7 +1924,7 @@ class StudioExportWorkspace(QWidget):
             require_layout_fit=True)
         project_data = detached_snapshot_payload(self._export_project)  # worker-owned snapshot: one plain copy, no GUI-thread deepcopy walk
         revision = hashlib.sha256(json.dumps(project_data, ensure_ascii=False, sort_keys=True,
-            separators=(',', ':')).encode('utf-8')).hexdigest()
+            separators=(',', ':')).encode('utf-8', AS_JSON)).hexdigest()
         return RenderJob(
             self._export_project.media.path, str(export_ass) if self._export_project.cues else '', str(output), settings,
             start_seconds=start, duration_seconds=effective, edit_segments=slices,

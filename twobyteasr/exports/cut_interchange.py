@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
+from ..half_characters import whole
 from ..projects.studio_project import SubtitleProject
 
 
@@ -218,14 +219,14 @@ def export_all(project: SubtitleProject, folder, *, fps, name='', missing=()) ->
     """Write ``<name>.otio``, ``<name>.xml``, ``<name>.srt`` and ``导出说明.md`` into ``folder``."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    stem = name or Path(project.media.path).stem
+    stem = whole(name or Path(project.media.path).stem)
     stills = render_stills(project, folder / 'layers')
     _video, _audio, lost = _rows(project, stills)
     paths = {'otio': folder / f'{stem}.otio', 'xml': folder / f'{stem}.xml', 'srt': folder / f'{stem}.srt',
              'notes': folder / '导出说明.md'}
-    paths['otio'].write_text(json.dumps(to_otio(project, fps, stills, stem), ensure_ascii=False, indent=1), encoding='utf-8')
-    paths['xml'].write_text(to_xmeml(project, fps, stills, stem), encoding='utf-8')
-    paths['srt'].write_text(to_srt(project), encoding='utf-8')
+    paths['otio'].write_text(whole(json.dumps(to_otio(project, fps, stills, stem), ensure_ascii=False, indent=1)), encoding='utf-8')
+    paths['xml'].write_text(whole(to_xmeml(project, fps, stills, stem)), encoding='utf-8')
+    paths['srt'].write_text(whole(to_srt(project)), encoding='utf-8')
     layers = len(stills)
     notes = [f'# {stem} 导出说明', '',
              f'- {paths["xml"].name}：Premiere Pro「文件 → 导入」（Final Cut Pro 7 XML），帧率 {fps}。',
@@ -240,5 +241,5 @@ def export_all(project: SubtitleProject, folder, *, fps, name='', missing=()) ->
     notes += [f'- {line}' for line in lost]
     if missing:
         notes += ['', '## 还在用占位卡的素材', ''] + [f'- {what}' for what in sorted(set(missing))]
-    paths['notes'].write_text('\n'.join(notes) + '\n', encoding='utf-8')
+    paths['notes'].write_text(whole('\n'.join(notes)) + '\n', encoding='utf-8')
     return {key: str(value) for key, value in paths.items()} | {'layers': layers, 'lost': lost}

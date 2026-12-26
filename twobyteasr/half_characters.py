@@ -1,10 +1,12 @@
 r"""Half characters: a lone UTF-16 surrogate, such as the ``\ud83d`` left when an emoji is cut in two.
 
 JSON can write one (``json.loads('"\\ud83d"')`` returns it), UTF-8 cannot. One of them in an AI reply used
-to make every later save of the project fail (2026-12-26). Two rules keep that from coming back:
+to make every later save and every export of the project fail (2026-12-26). Three rules keep that from
+coming back:
 
 * text from outside goes through ``whole``, ``loads`` or ``whole_reply`` on its way in, so it holds none;
-* a project file is written with ``errors=AS_JSON``, so one that is there all the same never stops a save.
+* a project file is written with ``errors=AS_JSON``, so one that is there all the same never stops a save;
+* an export works on a copy without them (``whole``, ``make_whole``): no subtitle format can hold one.
 
 Plain Python, imports nothing of the program: workers and the project writer both use it.
 """
@@ -12,10 +14,13 @@ from __future__ import annotations
 
 import codecs
 import json
+import marshal
 import re
+from dataclasses import fields, is_dataclass
 
 _HALF = re.compile('[\ud800-\udfff]')
 _PAIR = re.compile('[\ud800-\udbff][\udc00-\udfff]')
+_HALF_BYTES = re.compile(b'\xed[\xa0-\xbf][\x80-\xbf]')      # one half as marshal writes it
 # JSON escapes from left to right: both halves of one character, one half alone, any other escape. The last
 # keeps the scan in step, so the text ``\\ud83d`` (a backslash and five letters) is not taken for a half.
 _ESCAPE = re.compile(r'\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}'
@@ -31,6 +36,14 @@ def _whole_text(text: str) -> str:
     return text.encode('utf-16', 'surrogatepass').decode('utf-16', 'ignore')
 
 
+def _surely_whole(value) -> bool:
+    """No half character in this list or dict: one C call, so a long manuscript is not walked in Python."""
+    try:
+        return not _HALF_BYTES.search(marshal.dumps(value, 4))      # the bytes of a float can look like one
+    except ValueError:
+        return False                                                # holds something marshal does not know
+
+
 def whole(value):
     """``value`` (text, or JSON data with its keys) without half characters.
 
@@ -38,6 +51,8 @@ def whole(value):
     """
     if isinstance(value, str):
         return _whole_text(value)
+    if isinstance(value, (dict, list)) and _surely_whole(value):
+        return value
     if isinstance(value, dict):
         rows = {whole(key): whole(item) for key, item in value.items()}
         same = len(rows) == len(value) and all(
@@ -47,6 +62,26 @@ def whole(value):
         rows = [whole(item) for item in value]
         return value if all(new is old for new, old in zip(rows, value)) else rows
     return value
+
+
+def make_whole(record, *, keep=()):
+    """Take the half characters out of a dataclass record the caller owns, and out of the records in it.
+
+    Fields named in ``keep`` stay as they are: a file path has to be the name the file really has.
+    """
+    if _surely_whole(vars(record)):
+        return
+    for name in (item.name for item in fields(record)):
+        if name in keep:
+            continue
+        value = getattr(record, name)
+        if is_dataclass(value):
+            make_whole(value, keep=keep)
+        elif isinstance(value, list) and value and is_dataclass(value[0]):
+            for row in value:
+                make_whole(row, keep=keep)
+        elif (clean := whole(value)) is not value:
+            setattr(record, name, clean)
 
 
 def loads(raw, **options):

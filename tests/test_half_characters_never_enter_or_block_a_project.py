@@ -4,6 +4,7 @@ JSON 寫得出半個字元，UTF-8 寫不出。一則 AI 回覆帶了它，之�
 """
 import base64
 import json
+import re
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,7 +16,7 @@ import pytest
 from tests.test_native_asr_backends import FILETRANS, FLASH, MODEL as SPARK, Response, Storage, URL as SPARK_URL, sentence, spark_packet
 from twobyteasr import half_characters
 from twobyteasr.projects.studio_project import (
-    StudioCue, StudioMedia, SubtitleProject, load_project, project_content_fingerprint, save_autosave_revision, save_project,
+    StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, load_project, project_content_fingerprint, save_autosave_revision, save_project,
     save_project_revision,
 )
 from twobyteasr.projects.studio_revisions import StudioRevisionStore
@@ -371,3 +372,221 @@ def test_json_from_outside_is_read_without_one(raw):
 def test_a_large_document_without_one_reads_as_json_does():
     raw = base64.b64encode(b"x" * 90).decode()
     assert half_characters.loads(json.dumps({"a": raw, "b": KEPT}), parse_float=str) == {"a": raw, "b": KEPT}
+
+
+# ---------------------------------------------------------------- 匯出：工程裡已經有半個字元
+
+SPOTS = ["caption", "translation", "speaker"]
+
+
+def film(spot, path="a.mp4"):
+    """每一處都有完整的表情符號，``spot`` 那一處另外有半個。"""
+    def text(name, value):
+        return value.replace("|", HALF if name == spot else "")
+    p = SubtitleProject(StudioMedia(str(path), duration_ms=3000, width=320, height=180), cues=[
+        StudioCue("c0", 0, 900, text("caption", f"好|耶{EMOJI}")), StudioCue("c1", 1000, 1900, "第二句", "S01")])
+    p.generation_metadata["language"] = {"code": "ja"}
+    p.speakers = [StudioSpeaker("S00", text("speaker", "阿|一")), StudioSpeaker("S01", "阿二")]
+    p.validate()
+    translation.set_manual(p, "c0", f"yes{EMOJI}")
+    translation.set_manual(p, "c1", "two")
+    if spot == "translation":
+        p.generation_metadata["translation_records"]["records"]["c0"]["text"] = f"y{HALF}es{EMOJI}"
+        p.generation_metadata["translations"]["c0"] = f"y{HALF}es{EMOJI}"
+    if spot == "names":
+        p.media.display_name = p.media_pool[0].display_name = f"片{HALF}"
+        p.video_tracks[0].name, p.studio_state["project_name"] = f"軌{HALF}", f"工程{HALF}"
+    return p
+
+
+def written(folder):
+    """資料夾裡每個檔案的（檔名, 文字）；文字裡提到的資料夾本身（剪映草稿會寫）換成「夾」。"""
+    return {str(path.relative_to(folder)): path.read_text("utf-8-sig").replace(str(folder), "夾") for path in sorted(folder.rglob("*")) if path.is_file()}
+
+
+def without_ids(files):
+    """去掉每次匯出都不同的編號、時間與雜湊。"""
+    return {name: re.sub(r"[0-9a-fA-F]{8}-?[0-9a-fA-F-]{8,}|\d{4}-\d\d-\d\dT[\d:.+Z]+|\b\d{10,}\b", "#", text) for name, text in files.items()}
+
+
+@pytest.mark.parametrize("spot", SPOTS)
+@pytest.mark.parametrize("name", ["srt", "ass", "vtt", "txt", "json", "bcc", "fcpxml", "jianying"])
+def test_every_subtitle_format_leaves_the_half_out_and_keeps_the_rest(tmp_path, name, spot):
+    from twobyteasr.exports.studio_subtitle_export import SubtitleExportOptions, export_subtitle_artifacts
+
+    def export(p, folder):
+        for layers in ((), ("original", "translation", "bilingual")):
+            options = SubtitleExportOptions(frozenset({name}), speaker_mode="both", label_combined_txt=True, language_layers=layers)
+            export_subtitle_artifacts(p, folder / str(len(layers)), f"片{HALF if p is broken else ''}", options)
+        return without_ids(written(folder))
+
+    broken, clean = film(spot), film("none")
+    broken.project_id = clean.project_id
+    before = content(broken)
+    files = export(broken, tmp_path / "broken")
+    assert files == export(clean, tmp_path / "clean"), "除了半個字元，其他都和沒有它的工程一樣"
+    assert content(broken) == before, "匯出不能改動正在編輯的工程"
+    assert any(EMOJI in text or "\\ud83d\\ude00" in text.lower() for text in files.values())
+
+
+@pytest.mark.parametrize("spot", SPOTS)
+def test_the_language_files_and_the_preview_leave_the_half_out(tmp_path, spot):
+    from twobyteasr.exports.studio_subtitle_export import SubtitleExportOptions, export_language_layers
+    from twobyteasr.exports.subtitle_file_preview import PreviewFile, file_text
+    p = film(spot)
+    result = export_language_layers(p, tmp_path, "片", ("original", "translation", "bilingual", "json"), speaker_mode="both")
+    files = written(tmp_path)
+    assert result.artifacts and not halves(files)
+    assert f"好耶{EMOJI}" in files["片.ja.srt"] and f"yes{EMOJI}" in files["片.bilingual.srt"]
+    assert f"好耶{EMOJI}" in file_text(p, PreviewFile("srt"), SubtitleExportOptions())
+
+
+def test_the_export_process_of_the_export_window_writes_it_too(tmp_path):
+    from twobyteasr.exports.studio_subtitle_export import export_language_layers, export_subtitle_artifacts
+    from twobyteasr.exports.subtitle_export_task import SubtitleExportTask
+    from twobyteasr.exports.subtitle_snapshot import SubtitleSnapshot
+    task = SubtitleExportTask(SubtitleSnapshot.capture(film("caption")), tmp_path, "片", {"srt"}, (), "combined", True,
+                              export_subtitle_artifacts, export_language_layers)
+    task.start()
+    assert task.done.wait(90) and task.error is None, task.details
+    assert f"好耶{EMOJI}\n" in (tmp_path / "片.srt").read_text("utf-8")
+
+
+def test_a_caption_that_is_only_half_an_emoji_does_not_stop_the_others(tmp_path):
+    from twobyteasr.exports.studio_subtitle_export import SubtitleExportOptions, export_subtitle_artifacts
+    p = project(HALF, "第二句")
+    export_subtitle_artifacts(p, tmp_path, "片", SubtitleExportOptions(frozenset({"srt", "ass", "vtt", "txt", "json"})))
+    assert all("第二句" in text and not halves(text) for name, text in written(tmp_path).items() if "2byte" not in name)
+    assert p.cues[0].text == HALF
+
+
+@pytest.mark.parametrize("spot", SPOTS + ["names"])
+def test_the_captions_burned_into_a_film_leave_the_half_out(tmp_path, spot):
+    from twobyteasr.exports.export_timeline import write_export_ass
+    from twobyteasr.exports.video_export import capture_video_graph
+    from twobyteasr.projects.studio_project import detached_snapshot_payload
+    p = film(spot, path := tmp_path / f"檔名{HALF}.mp4")
+    before = content(p)
+    snapshot = write_export_ass(p, tmp_path / "字幕.ass")
+    assert f"好耶{EMOJI}" in (tmp_path / "字幕.ass").read_text("utf-8-sig")
+    assert content(p) == before
+    # 影片檔的路徑要和磁碟上的一樣，所以原樣留著；其餘交給匯出的資料都沒有半個字元。
+    assert snapshot.media.path == snapshot.media_pool[0].canonical_source == str(path)
+    handed_over = json.dumps([detached_snapshot_payload(snapshot), capture_video_graph(snapshot)], ensure_ascii=False, default=str)
+    assert not halves(handed_over.replace(path.name, ""))
+
+
+def test_the_export_page_prepares_a_film_and_its_sound(tmp_path, monkeypatch):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.exports import studio_export_ui
+    from twobyteasr.exports.audio_export_ui import audio_job
+    app = QApplication.instance() or QApplication([])
+    settings = QSettings(str(tmp_path / "config.ini"), QSettings.IniFormat)
+    monkeypatch.setattr(studio_export_ui, "QSettings", lambda *_args: settings)
+    monkeypatch.setattr(studio_export_ui, "encoder_choices_from_snapshot", lambda *_args: ["libx264"])
+    monkeypatch.setenv("TWOBYTEASR_DATA_ROOT", str(tmp_path / "data"))
+    p = film("names", tmp_path / f"檔名{HALF}.mp4")
+    p.cues[0].text = f"好{HALF}耶{EMOJI}"
+    page = studio_export_ui.StudioExportWorkspace(p, str(tmp_path / "preview.ass"))
+    try:
+        job = page._job(tmp_path / "成片.mp4", settings=page._render_settings())
+        with open(job.ass_path, encoding="utf-8-sig") as subtitles:
+            assert f"好耶{EMOJI}" in subtitles.read()
+        assert job.media_path == p.media.path and job.export_project_data["cues"][0]["text"] == f"好耶{EMOJI}"
+        assert audio_job(page, tmp_path / "聲音.m4a", page._render_settings()).audio_graph["segments"] is not None
+    finally:
+        page.close()
+        page.deleteLater()
+        app.processEvents()
+    assert p.cues[0].text == f"好{HALF}耶{EMOJI}"
+
+
+def test_a_queued_film_and_its_log_are_written_with_half_an_emoji_in_a_name(tmp_path, monkeypatch):
+    from twobyteasr.exports.export_run_log import ExportRunLog
+    from twobyteasr.exports.studio_render import RenderJob, RenderSettings
+    from twobyteasr.exports.studio_render_queue import QueuedRenderJob, RenderQueueStore
+    from twobyteasr.exports.video_export import capture_video_graph
+    monkeypatch.setenv("TWOBYTEASR_EXPORT_LOG_ROOT", str(tmp_path / "logs"))
+    p = film("names", tmp_path / f"檔名{HALF}.mp4")
+    job = RenderJob(p.media.path, "", str(tmp_path / "成片.mp4"), RenderSettings(), duration_seconds=3.0,
+                    video_graph=capture_video_graph(p), export_project_data=p.to_dict())
+    store = RenderQueueStore(tmp_path / "queue.json")
+    store.save([QueuedRenderJob(id="一", job=job)])
+    again, = store.load()
+    assert again.job.media_path == p.media.path and again.job.video_graph == json.loads(json.dumps(job.video_graph))
+    log = ExportRunLog(sys.executable, job)
+    assert json.loads((log.path / "manifest.json").read_text("utf-8"))["job_id"] == job.export_context["job_id"]
+
+
+def test_a_saved_frame_can_be_named_after_a_project_with_half_an_emoji(tmp_path):
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.exports.export_preferences import output_basename
+    from twobyteasr.exports.export_timeline import export_project_snapshot
+    from twobyteasr.exports.frame_export import save_project_frame
+    from twobyteasr.exports.video_export import capture_video_graph
+    _app = QApplication.instance() or QApplication([])
+    p = film("names")
+    p.video_tracks[0].clips = []                      # 空的畫面就夠了：這裡只看檔名寫不寫得出來
+    result = save_project_frame(export_project_snapshot(p), capture_video_graph(p), 500, tmp_path, p.studio_state["project_name"], subtitles=False)
+    assert [path.name for path in tmp_path.iterdir()] == ["工程_00-00-00-500_001.png"] and result["path"].endswith("工程_00-00-00-500_001.png")
+    assert output_basename(f"工程{HALF}{EMOJI}") == f"工程{EMOJI}"
+
+
+def test_a_timeline_for_another_editor_leaves_the_half_out(tmp_path):
+    from twobyteasr.exports.cut_interchange import export_all
+    p = film("names")
+    p.cues[0].text = f"好{HALF}耶{EMOJI}"
+    before = content(p)
+    export_all(p, tmp_path, fps=30, name=f"片{HALF}", missing=[f"缺{HALF}的"])
+    files = written(tmp_path)
+    assert {"片.otio", "片.xml", "片.srt", "导出说明.md"} <= set(files) and not halves(files)
+    assert f"好耶{EMOJI}" in files["片.srt"] and "- 缺的" in files["导出说明.md"]
+    assert content(p) == before
+
+
+@pytest.mark.parametrize("suffix", [".json", ".lottie"])
+def test_a_lottie_file_leaves_the_half_out_of_a_layer_name(tmp_path, suffix):
+    import zipfile
+    from tests import lottie_lab
+    from twobyteasr.timeline import lottie_export
+    shape = dict(ty="gr", nm="組", it=[dict(ty="rc", d=1, p=dict(a=0, k=[0, 0]), s=dict(a=0, k=[40, 20]), r=dict(a=0, k=0)),
+                                      dict(ty="fl", c=dict(a=0, k=[1, 0, 0, 1]), o=dict(a=0, k=100), r=1), dict(ty="tr")])
+    source = dict(v="5.7.0", fr=30, ip=0, op=60, w=320, h=180, assets=[], layers=[dict(ty=4, nm="形", ind=1, ks={}, ip=0, op=60, st=0, sr=1, shapes=[shape])])
+    (tmp_path / "來源.json").write_text(json.dumps(source), "utf-8")
+    made, _plan, clips = lottie_lab.imported(tmp_path / "來源.json", tmp_path)
+    for asset in made.media_pool:
+        asset.display_name = f"形{HALF}狀{EMOJI}"
+    path = lottie_export.save(lottie_export.export(made, clips, 30), tmp_path / f"動畫{suffix}")
+    raw = zipfile.ZipFile(path).read("animations/animation.json") if suffix == ".lottie" else path.read_bytes()
+    assert json.loads(raw)["nm"] == f"形狀{EMOJI}"
+
+
+def test_rescued_subtitles_leave_the_half_out_and_say_so(tmp_path):
+    from twobyteasr.exports.subtitle_rescue import rescue_subtitles
+    source = save_project(film("caption"), tmp_path / "工程.2byteproj")
+    folder = rescue_subtitles(source, tmp_path / "救援")
+    assert f"好耶{EMOJI}" in (folder / "工程_全部.srt").read_text("utf-8")
+    assert (folder / "input-copy.json").read_bytes() == source.read_bytes(), "原檔原樣留著"
+    notes = json.loads((folder / "rescue-manifest.json").read_text("utf-8"))["notes"]
+    assert any(note.startswith("1 条字幕里有断成一半的表情符号") for note in notes)
+    assert not any("表情符号" in note for note in json.loads((rescue_subtitles(
+        save_project(film("none"), tmp_path / "好的.2byteproj"), tmp_path / "救援") / "rescue-manifest.json").read_text("utf-8"))["notes"])
+
+
+def test_only_what_holds_one_is_changed_in_a_record():
+    p = film("caption")
+    p.cues[0].transform, p.cues[1].transform = {"層": [f"字{HALF}"]}, {"x": 0.5}
+    path = p.media.path = f"檔{HALF}.mp4"
+    other = p.cues[1].transform
+    half_characters.make_whole(p, keep=("path",))
+    assert p.cues[0].text == f"好耶{EMOJI}" and p.cues[0].transform == {"層": ["字"]}
+    assert p.cues[1].transform is other and p.media.path == path
+
+
+def test_a_float_whose_bytes_look_like_a_half_is_no_half():
+    import struct
+    odd = struct.unpack("<d", b"\x00\x00\xed\xa0\x80\x00\xf0\x3f")[0]
+    value = {"start": odd, "rows": [{"end": odd, "text": KEPT}]}
+    assert half_characters.whole(value) is value
+    assert half_characters.whole({"start": odd, "text": f"字{HALF}"}) == {"start": odd, "text": "字"}

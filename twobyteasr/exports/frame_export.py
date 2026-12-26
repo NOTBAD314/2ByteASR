@@ -6,9 +6,11 @@ import tempfile
 import time
 import uuid
 
+from ..half_characters import whole
+
 
 def safe_frame_name(name, milliseconds):
-    name=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',str(name)).strip(' .')[:100] or '封面'
+    name=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',whole(str(name))).strip(' .')[:100] or '封面'
     if name.upper().split('.')[0] in {'CON','PRN','AUX','NUL',*[f'COM{i}' for i in range(1,10)],*[f'LPT{i}' for i in range(1,10)]}:name='_'+name
     ms=int(milliseconds)
     return f'{name}_{ms//3600000:02}-{ms//60000%60:02}-{ms//1000%60:02}-{ms%1000:03}'
