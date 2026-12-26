@@ -9,7 +9,7 @@ Two kinds of change, as in the window this replaced:
 
 - a direct edit (a click between two sentences, a title, a dragged boundary, a position or a colour)
   is written at once, one undo step each;
-- a whole set made for the user (AI 分章, chapters from the markers, the cuts or cut evenly, a look
+- a whole set made for the user (AI 分章, 本机分析, chapters from the markers, the cuts or cut evenly, a look
   clicked in step ②, an AI look) is only previewed, in the wizard and in the workbench preview,
   until 「采用」 / 「套用」 (or 「…并下一步」 / 「…并完成」) writes it as one undo step. Edits made in
   the manuscript while AI chapters are previewed change the preview.
@@ -43,7 +43,7 @@ ADOPT_NEXT = ('采用并下一步：外观', '套用并下一步：位置与检�
 FRAME_DELAY_MS = 220        # the frame is fetched once the clicks settle
 SAMPLED_CAPTIONS = 80       # captions measured for 「自动避开字幕」 (one per style / speaker / length)
 WIZARD_SIZE = (1600, 930)
-HELP = ('① 分章：AI 读字幕分章，或用时间轴标记、主轨切点、均分；在稿子里两句之间点一下分章，再点一下取消，'
+HELP = ('① 分章：AI 读字幕分章，或用本机分析（不用 AI，还会列出重点，点一条就跳过去）、时间轴标记、主轨切点、均分；在稿子里两句之间点一下分章，再点一下取消，'
         '小标题直接改。\n② 外观：点一套先在大画面里看，「套用」才换；也可以一句话或一张参考图让 AI 设计 3 套。\n'
         '③ 位置与检查：条放哪、压没压字幕（压住的画红框），每个分界前后各播 3 秒看一眼；每章的标题、时间、颜色在这里改。'
         '外观细调在第 ② 步的「更多细调」。\n'
@@ -479,6 +479,14 @@ class StepChip(QPushButton):
         painter.end()
 
 
+class _Pages(QStackedWidget):
+    """The three steps. Windows makes a window as tall as its wrapped texts would like to be, past the bottom of a
+    small screen; the steps scroll what does not fit, so they ask for no height of their own."""
+
+    def hasHeightForWidth(self):
+        return False
+
+
 class ChapterWizard(QDialog):
     def __init__(self, page):
         super().__init__(page)
@@ -499,7 +507,7 @@ class ChapterWizard(QDialog):
         self.step = 0
         self.pending_chapters = None        # rows previewed in step ①
         self.pending_label = ''
-        self.pending_source = ''            # step ①'s source that made them: 'ai' / 'markers' / 'cuts' / 'even'
+        self.pending_source = ''            # step ①'s source that made them: 'ai' / 'content' / 'markers' / 'cuts' / 'even'
         self.pending_ai_titles: set[str] = set()
         self.ai_titles: set[str] = set()    # chapters (ids) whose title the AI wrote, this session
         self.pending_look = None            # (name, values) previewed in step ②
@@ -531,7 +539,7 @@ class ChapterWizard(QDialog):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self._build_top())
-        self.pages = QStackedWidget()
+        self.pages = _Pages()
         self.pages.setObjectName('chapterWizardPages')
         layout.addWidget(self.pages, 1)
         from .chapter_wizard_look import LookStep
@@ -773,6 +781,11 @@ QDialog#chapterWizard QLineEdit#cwInput, QDialog#chapterWizard QPlainTextEdit#cw
   color:{theme.text};border:1px solid {theme.border};border-radius:9px;padding:6px 10px;font-size:13px}}
 QDialog#chapterWizard QLineEdit#cwInput:focus, QDialog#chapterWizard QPlainTextEdit#cwInput:focus {{border-color:{theme.accent}}}
 QScrollArea#cwScroll, QScrollArea#cwScroll > QWidget > QWidget {{background:transparent;border:none}}
+QDialog#chapterWizard QListWidget#cwMomentList {{background:{theme.panel};color:{theme.text_secondary};border:1px solid {theme.border};
+  border-radius:12px;padding:4px;font-size:12px;outline:0}}
+QDialog#chapterWizard QListWidget#cwMomentList::item {{border-radius:6px;padding:5px 8px}}
+QDialog#chapterWizard QListWidget#cwMomentList::item:hover {{background:{_wash(theme.text, 14)}}}
+QDialog#chapterWizard QListWidget#cwMomentList::item:selected {{background:{theme.accent_soft};color:{theme.text}}}
 QAbstractScrollArea#chapterManuscript {{background:{theme.panel};border:1px solid {theme.border};border-radius:12px}}
 QToolButton#chapterBarLook {{background:{theme.input_surface};border:1px solid {theme.border};border-radius:8px;
   padding:4px 2px 3px 2px;color:{theme.text};font-size:12px}}
