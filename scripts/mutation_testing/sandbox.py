@@ -30,6 +30,10 @@ def tree_hash(repo: Path, names) -> str:
     return digest.hexdigest()
 
 
+def file_hashes(repo: Path, names) -> dict:
+    return {name: tree_hash(repo, [name]) for name in names}
+
+
 def executable_inputs(names):
     """會影響測試結果的檔案；純文件與授權文字不算。"""
     skipped = ("licenses/", "website/", "docs/assets/")
@@ -84,21 +88,28 @@ def link_extras(target: Path):
 
 
 class IntegrityGuard:
-    """with 區塊結束時確認正式原始碼與副本都沒有被改動。"""
+    """with 區塊結束時確認正式原始碼與副本都沒有被改動，並指出是哪些檔案。
+
+    變異測試跑很久，期間人可以繼續寫測試；測試檔的變動只列在 ``edited_tests``。
+    """
 
     def __init__(self, sandboxes, names=None):
         self.names = names if names is not None else tracked_files()
         self.sandboxes = list(sandboxes)
 
     def __enter__(self):
-        self.before = tree_hash(REPO, self.names)
+        self.before = file_hashes(REPO, self.names)
         self.copies = [tree_hash(path, self.names) for path in self.sandboxes]
         return self
 
     def __exit__(self, kind, value, trace):
-        self.clean = tree_hash(REPO, self.names) == self.before
+        after = file_hashes(REPO, self.names)
+        changed = [name for name in self.names if after[name] != self.before[name]]
+        self.edited_tests = [name for name in changed if name.startswith("tests/")]
+        self.changed = [name for name in changed if name not in self.edited_tests]
+        self.clean = not self.changed
         self.dirty_sandboxes = [str(path) for path, digest in zip(self.sandboxes, self.copies)
                                 if tree_hash(path, self.names) != digest]
         if kind is None and not self.clean:
-            raise RuntimeError("tracked source files changed while mutants were running")
+            raise RuntimeError("source files changed while mutants were running: " + ", ".join(self.changed[:10]))
         return False

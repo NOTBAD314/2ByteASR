@@ -211,6 +211,16 @@ def test_the_guard_notices_a_changed_source(tmp_path, monkeypatch):
             (tmp_path / "a.py").write_text("x = 2\n", "utf-8")
 
 
+def test_a_long_run_survives_someone_writing_tests(tmp_path, monkeypatch):
+    (tmp_path / "tests").mkdir()
+    test = tmp_path / "tests" / "test_a.py"
+    test.write_text("x = 1\n", "utf-8")
+    monkeypatch.setattr(sandbox, "REPO", tmp_path)
+    with sandbox.IntegrityGuard([], ["tests/test_a.py"]) as guard:
+        test.write_text("x = 2\n", "utf-8")
+    assert guard.clean and guard.edited_tests == ["tests/test_a.py"]
+
+
 def test_a_folder_without_the_marker_is_left_alone(tmp_path, monkeypatch):
     monkeypatch.setattr(sandbox, "WORK", tmp_path)
     precious = tmp_path / "sandboxes" / "copy0" / "mine.txt"
