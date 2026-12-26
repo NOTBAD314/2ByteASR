@@ -705,12 +705,24 @@ def read_back(project, sidecar) -> dict:
                 shot['at'] = {'time': cs.format_time(pictures[0][2].timeline_in_ms)}
         if found[shot_id]['picture'] or any(r['role'] == 'picture' for r in compiled.values() if r['shot'] == shot_id):
             items = []
+            written = shot.get('picture') or []
             for record, _track, clip in pictures:
                 asset = assets.get(clip.asset_id)
                 if record.get('kind') == 'placeholder' and asset is not None and asset.video_metadata.get('generator'):
                     layer = clip.effects.get('contentLayer') or {}
-                    items.append({'placeholder': (layer.get('doc') or {}).get('text') or asset.display_name,
-                                  'dur': _seconds(clip.timeline_out_ms - clip.timeline_in_ms)})
+                    text = (layer.get('doc') or {}).get('text') or asset.display_name
+                    length = clip.timeline_out_ms - clip.timeline_in_ms
+                    asked = written[record['index']] if record['index'] < len(written) else {}
+                    # A picture whose file is still missing stays as written, like an image layer below, unless a
+                    # person gave the card another length or other words.
+                    if asked.get('media') and text == cs.unopened_card(str(asked['media']).strip()):
+                        item = dict(asked)
+                        if length != record['end'] - record['start']:
+                            item.pop('out', None)
+                            item['dur'] = _seconds(length)
+                        items.append(item)
+                        continue
+                    items.append({'placeholder': text, 'dur': _seconds(length)})
                     continue
                 if asset is None:
                     continue
