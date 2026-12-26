@@ -7,7 +7,7 @@
 - 補丁：[`patches/`](patches)
 - 完整的執行證據：[`evidence/`](evidence)
 
-**目前倉庫裡沒有 Rust 時間軸核心，也沒有 2BYTES01 的實作。** 現階段的被測對象是 Python 正式核心；接上 Rust 核心的方法見下方。
+**這個倉庫裡沒有 Rust 時間軸核心，也沒有 2BYTES01 的實作。** 現階段的被測對象是 Python 正式核心；接上 Rust 核心的方法見下方。
 
 ## 組成
 
