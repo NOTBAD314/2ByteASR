@@ -3,6 +3,10 @@
   "where": "twobyteasr/playback/audio_graph.py:38 _stream_start_ms [operand_dropped] getattr(asset, 'audio_metadata', None) or {} -> ((getattr(asset, 'audio_metadata', None)))",
   "reason": "少了 or {} 時 None.get 引發的 AttributeError 由同一個 except 接住，結果一樣是 0"
  },
+ "4473b2b73b905e08": {
+  "where": "twobyteasr/recognition/delivery_checkpoint.py:66 save [last_item_dropped] zip(values['segments'], arguments['segments']) -> list(zip(values['segments'], arguments['segments']))[:-1]",
+  "reason": "SpeechSegment.caption_arbitration 是資料類別欄位，serialize_segments 用 asdict 已經完整複製；這個迴圈只是把同樣的值再寫一次"
+ },
  "e84bf8a595311332": {
   "where": "twobyteasr/recognition/task_journal.py:177 TaskJournal.create [dict_field_dropped] \"created_epoch\": time.time(), -> ",
   "reason": "created_epoch 只寫入、沒有任何地方讀取"
