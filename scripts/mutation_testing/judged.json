@@ -7,6 +7,14 @@
   "where": "twobyteasr/caption_style/caption_layer_transform.py:194 LayerEditCommand.mergeWith [guard_disabled] not isinstance(other, LayerEditCommand) or not getattr(self,'merge_to… -> False",
   "reason": "這個指令關閉了合併，Qt 不會呼叫合併，識別碼不影響結果"
  },
+ "a2465a30a2dd96db": {
+  "where": "twobyteasr/caption_style/style_field_patch.py:126 style_fields_command [assignment_removed] materialized[cache_key] = (style.id, base_id) -> pass",
+  "reason": "只是同一次操作內的暫存，少了它只會重算一次"
+ },
+ "bc52b528d4cc1909": {
+  "where": "twobyteasr/glossary/smart_glossary.py:59 <module> [last_item_dropped] CATEGORY_LABELS.items() -> list(CATEGORY_LABELS.items())[:-1]",
+  "reason": "少了「其它」的對照時，後面的推測分類同樣得到「其它」"
+ },
  "1adca112f20ad0c2": {
   "where": "twobyteasr/playback/audio_graph.py:38 _stream_start_ms [operand_dropped] getattr(asset, 'audio_metadata', None) or {} -> ((getattr(asset, 'audio_metadata', None)))",
   "reason": "少了 or {} 時 None.get 引發的 AttributeError 由同一個 except 接住，結果一樣是 0"
@@ -23,9 +31,21 @@
   "where": "twobyteasr/studio/studio_translation_edit.py:314 TranslationTextEdit.bind [operand_dropped] self.dirty or self.composing -> ((self.dirty))",
   "reason": "輸入法組字時 Qt 也會發出 textChanged，dirty 已是真，composing 這一項不影響結果"
  },
+ "05b2bbf48b876ff7": {
+  "where": "twobyteasr/subtitle_rules/cue_cleanup.py:446 merge_consecutive_short_repeated_cues [operand_dropped] current.timing_locked and following.timing_locked -> ((current.timing_locked))",
+  "reason": "進入這個分支時兩句都沒有鎖定，兩種寫法結果相同"
+ },
  "0c2504b383e737c3": {
   "where": "twobyteasr/subtitle_rules/subtitle_translation.py:2358 translate [operand_dropped] hit and validate_translation(result.sources[cue_id], hit, target, sou… -> ((validate_translation(result.sources[cue_id], hit, target, source_la…",
   "reason": "空字串本來就通不過後面的驗證，結果相同"
+ },
+ "3bff7829f10ba140": {
+  "where": "twobyteasr/timeline/clip_time_mapper.py:136 source_to_project [operand_dropped] mapped < clip.timeline_in_ms or mapped >= clip.timeline_out_ms -> ((mapped >= clip.timeline_out_ms))",
+  "reason": "素材時間已先檢查過，換算結果不可能小於片段起點"
+ },
+ "39e43db740cce35a": {
+  "where": "twobyteasr/timeline/media_clipboard.py:131 paste_command [operand_dropped] dest_lane is None or dest_lane.locked -> ((dest_lane is None))",
+  "reason": "後面的 _finalize_edit 仍會以「已锁定」拒絕"
  },
  "83b13e59dfaeda9e": {
   "where": "twobyteasr/timeline/parenting.py:652 baked_in_space.moved [boundary] >= -> >",
@@ -34,6 +54,10 @@
  "17f42ee1b48d62f3": {
   "where": "twobyteasr/timeline/parenting.py:652 baked_in_space.moved [index_shifted] enumerate(movement[:15]) -> enumerate(movement[:15], 1)",
   "reason": "矩陣只取方向與縮放；第 11 個元素本來就是 0，多清掉它結果相同"
+ },
+ "aff48dec7b7ac069": {
+  "where": "twobyteasr/timeline/source_selection.py:106 plan_source_insert [guard_disabled] video_track_locked(project, video) -> False",
+  "reason": "前一步 _available 已經用同一個鎖擋下"
  },
  "0c6d7628e893aee2": {
   "where": "twobyteasr/timeline/studio_clip_edit.py:1062 clip_edit_command [guard_disabled] audio is not None and audio.locked -> False",
