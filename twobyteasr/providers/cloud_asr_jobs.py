@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ..half_characters import whole
 from .qwen31_asr import ASRProtocolError, FLASH, FLASH_MODELS, FILETRANS  # noqa: F401
 from .spark_asr import MODEL as SPARK
 
@@ -522,7 +523,7 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
                     result=client.get(url,timeout=(10,60),allow_redirects=False)
                     if result.status_code!=200:
                         raise ASRProtocolError(f'结果获取HTTP {result.status_code}；保留原task_id','result_fetch_failed')
-                    payload=result.json()
+                    payload=whole(result.json())
                     save(raw_path,payload)
                     # The finished task reports its billed usage (audio duration).
                     from .api_usage import record_api_call

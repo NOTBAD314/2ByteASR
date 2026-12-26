@@ -48,6 +48,7 @@ import json
 import re
 import uuid
 
+from ..half_characters import whole
 from .content_shapes import (KEY, MAX_KEYS, _choice, _color, _curve, _keys, _number, _rgba, clean_source, sample_number,
                              sample_path, shutter_of)
 
@@ -129,7 +130,7 @@ def clean_text(value) -> str:
     if not isinstance(value, str):
         raise ValueError('文字不是字符串')
     value = value.replace('\r\n', '\n').replace('\r', '\n').replace(' ', '\n').replace(' ', '\n')
-    value = _CONTROL.sub('', value.encode('utf-16', 'surrogatepass').decode('utf-16', 'ignore'))
+    value = _CONTROL.sub('', whole(value))
     if len(value) > MAX_TEXT:
         from ..i18n import tr
         raise ValueError(tr('一个文字图层最多 {count} 个字', count=MAX_TEXT))

@@ -6,6 +6,7 @@ Diagnostics contain identities, sizes and termination metadata, never prompts.
 from __future__ import annotations
 
 from . import network_policy
+from ..half_characters import whole, whole_reply
 from .api_usage import normalize_usage
 
 import codecs
@@ -145,7 +146,7 @@ class _NativeCalls:
                     or part.get('type') != 'function'):
                 raise StreamProtocolError('工具编号、名称或标识缺失或重复')
             ids.add(part['id'])
-            arguments = ''.join(part['arguments'])
+            arguments = whole_reply(''.join(part['arguments']))
             try:
                 if not isinstance(json.loads(arguments), dict):
                     raise ValueError
@@ -259,7 +260,7 @@ def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None, tool
         raise StreamProtocolError('流式请求已取消', 'cancelled')
     if not done or finish not in finals:
         raise StreamProtocolError('Provider连接结束但未收到完整终态', 'structured_output_truncated')
-    body = ''.join(parts)
+    body = whole(''.join(parts))  # an emoji may be split between two deltas
     reply = native.finish(finish, body or None) if native else None
     if reply and reply.get('tool_calls'):
         body = '[tool_calls]'
@@ -309,7 +310,7 @@ def responses_final(packet, diagnostics):
                 if not isinstance(block.get('text'), str):
                     raise StreamProtocolError('Responses正文必须为字符串')
                 parts.append(block['text'])
-    content = ''.join(parts) or packet.get('output_text') or ''
+    content = whole(''.join(parts) or packet.get('output_text') or '')
     if not isinstance(content, str) or not content.strip():
         diagnostics['body_empty'] = True
         category = 'reasoning_only' if diagnostics.get('reasoning_content_present') or (diagnostics.get('reasoning_tokens') or 0)>0 else 'provider_no_body'
@@ -360,7 +361,7 @@ def responses_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None)
             if not summary_received:
                 emit_public_summaries(response,emit)
             content = responses_final(response, diagnostics)
-            if parts and content != ''.join(parts):
+            if parts and content != whole(''.join(parts)):
                 raise StreamProtocolError('Responses终态与流式正文不一致', 'conflicting_final')
             if not parts:
                 emit('delta', content)
@@ -534,10 +535,10 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                         raise StreamProtocolError('单候选请求收到多个choice', 'conflicting_final')
                     else:
                         choice = choices[0]
-                        content = choice['message'].get('content')
+                        content = whole(choice['message'].get('content'))
                         reason = choice['finish_reason']
                         if tool_name:
-                            content = _tool_arguments(choice['message'].get('tool_calls') or [], tool_name)
+                            content = whole(_tool_arguments(choice['message'].get('tool_calls') or [], tool_name))
                             reason = 'stop' if reason in ('stop', 'tool_calls') else reason
                         from .reasoning_adapter import has_reasoning
                         diagnostics['reasoning_content_present'] = has_reasoning(choice['message'])

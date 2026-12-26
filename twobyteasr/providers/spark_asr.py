@@ -11,6 +11,7 @@ import time
 from email.utils import formatdate
 from urllib.parse import urlencode, urlsplit
 
+from ..half_characters import loads
 from .qwen31_asr import ASRProtocolError
 
 URL = 'wss://iat.cn-huabei-1.xf-yun.com/v1'
@@ -45,7 +46,7 @@ class DynamicTranscript:
         result = (packet.get('payload') or {}).get('result') or {}
         if result.get('text'):
             try:
-                content = json.loads(base64.b64decode(result['text'], validate=True).decode('utf8'))
+                content = loads(base64.b64decode(result['text'], validate=True).decode('utf8'))
             except (ValueError, UnicodeError) as exc:
                 raise ASRProtocolError('Spark业务结果不是有效base64 JSON') from exc
             if content.get('ret', 0) not in (0, '0'):

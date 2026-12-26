@@ -22,6 +22,7 @@ import hashlib
 import json
 import time
 
+from ..half_characters import whole
 from .api_usage import normalize_usage
 from .provider_stream import StreamProtocolError, sse_data
 
@@ -249,7 +250,7 @@ def messages_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None):
     if not stopped:
         raise StreamProtocolError("Provider连接结束但未收到完整终态", "structured_output_truncated")
     _finish(diagnostics, stop_reason, stop_details)
-    body = "".join(parts)
+    body = whole("".join(parts))  # an emoji may be split between two deltas
     if not body.strip():
         raise StreamProtocolError("Claude 已结束但没有正文", "provider_no_body")
     diagnostics.update(completed=True, content_sha256=hashlib.sha256(body.encode("utf-8")).hexdigest())
@@ -268,8 +269,8 @@ def messages_final(packet, diagnostics):
     _usage(diagnostics, packet.get("usage"))
     from .reasoning_adapter import has_reasoning
     diagnostics["reasoning_content_present"] = has_reasoning(packet)
-    text = "".join(block.get("text") or "" for block in packet.get("content") or []
-                   if isinstance(block, dict) and block.get("type") == "text")
+    text = whole("".join(block.get("text") or "" for block in packet.get("content") or []
+                         if isinstance(block, dict) and block.get("type") == "text"))
     diagnostics["content_chars"] = len(text)
     _finish(diagnostics, packet.get("stop_reason"), packet.get("stop_details"))
     if not text.strip():

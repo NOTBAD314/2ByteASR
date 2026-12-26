@@ -9,6 +9,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..half_characters import loads
 from ..i18n import tr
 from .studio_project import StudioCue, StudioSpeaker, parse_ass_dialogue_line, parse_subtitle_timecode_ms
 from ..exports.srt_codec import SIDECAR_FORMAT, sidecar_path
@@ -153,7 +154,7 @@ def _legacy_companion(result: ParsedSubtitles) -> None:
             continue
         try:
             raw = candidate.read_bytes()
-            metadata = json.loads(raw.decode("utf-8-sig"))
+            metadata = loads(raw.decode("utf-8-sig"))
             if metadata.get("kind") != "2byteasr-subtitle-export" or metadata.get("schema_version") != 1:
                 continue
             entries = metadata["cues"]
@@ -201,7 +202,7 @@ def read_subtitles(path: Path) -> ParsedSubtitles:
         text = raw.decode("utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "gb18030")
     speaker, language = filename_metadata(path)
     if path.suffix.lower() == ".json":
-        metadata = json.loads(text)
+        metadata = loads(text)
         if (not isinstance(metadata, dict) or metadata.get("kind") != "2byteasr-subtitle-export"
                 or metadata.get("schema_version") != 1 or not isinstance(metadata.get("cues"), list)):
             raise ValueError("请选用 2ByteASR 导出的字幕 JSON。")
@@ -250,7 +251,7 @@ def read_subtitles(path: Path) -> ParsedSubtitles:
     companion = sidecar_path(path)
     if companion.is_file():
         try:
-            metadata = json.loads(companion.read_text("utf-8"))
+            metadata = loads(companion.read_text("utf-8"))
             entries = metadata["rows"]
             if (metadata.get("format") != SIDECAR_FORMAT or metadata.get("version") != 1
                     or metadata.get("sha256") != result.sha256 or len(entries) != len(rows)):

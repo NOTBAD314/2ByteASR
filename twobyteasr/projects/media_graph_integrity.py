@@ -2,6 +2,8 @@
 import hashlib
 import json
 
+from ..half_characters import AS_JSON
+
 GRAPH_FIELDS = ("media_pool", "video_tracks", "audio_tracks", "av_track_groups")
 
 
@@ -26,7 +28,7 @@ def graph_counts(payload):
 def graph_integrity(payload):
     encoded = json.dumps({key: payload.get(key, []) for key in GRAPH_FIELDS},
                          ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return {"counts": graph_counts(payload), "sha256": hashlib.sha256(encoded.encode("utf-8")).hexdigest()}
+    return {"counts": graph_counts(payload), "sha256": hashlib.sha256(encoded.encode("utf-8", AS_JSON)).hexdigest()}
 
 
 def validate_autosave_integrity(payload):

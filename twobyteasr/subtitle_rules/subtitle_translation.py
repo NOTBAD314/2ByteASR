@@ -34,6 +34,7 @@ import time
 import threading
 import unicodedata
 from ..diagnostics.text_work import measured, count
+from ..half_characters import AS_JSON, whole
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Mapping, MutableMapping, Sequence
@@ -166,8 +167,8 @@ def _now() -> str:
 
 
 def normalize_source(text: Any) -> str:
-    """Line endings unified and outer whitespace stripped (sha basis)."""
-    return str(text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    """Line endings unified, no half characters, outer whitespace stripped (sha basis)."""
+    return whole(str(text or "")).replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
 def source_sha(text: Any) -> str:
@@ -176,7 +177,7 @@ def source_sha(text: Any) -> str:
 
 def _digest(value: Any) -> str:
     raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(raw.encode("utf-8", AS_JSON)).hexdigest()[:16]
 
 
 def clean_translation(text: Any) -> str:
@@ -1659,7 +1660,7 @@ def build_messages(batch: TranslationBatch, *, target: str = DEFAULT_TARGET, gam
     if target in ('pt-BR','pt-PT'):system+='\nUse the selected Portuguese locale '+target+' without changing source spelling.'
     return [
         {"role": "system", "content": system},
-        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        {"role": "user", "content": whole(json.dumps(payload, ensure_ascii=False))},
     ]
 
 
@@ -1901,6 +1902,7 @@ def _payload_items(payload: Any) -> list | None:
             payload = json.loads(_strip_fences(payload.decode("utf-8") if isinstance(payload, bytes) else payload))
         except (ValueError, UnicodeDecodeError):
             return None
+    payload = whole(payload)
     if isinstance(payload, list):
         return payload
     if not isinstance(payload, Mapping):
