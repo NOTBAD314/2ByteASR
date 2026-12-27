@@ -1,4 +1,5 @@
-# TEMPORARY: who frees the memory that random crashes on Windows read? Removed after it has run.
+# TEMPORARY: how often does a Studio page crash on Windows while it opens a project, before and after the watchdog fix?
+# Removed after it has run.
 name: crash-check
 on:
   push:
@@ -9,29 +10,21 @@ permissions:
   actions: read
 jobs:
   check:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.code }}, ${{ matrix.part }}
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # light page heap fills freed memory and keeps the stack that freed it; full page heap crashes at the first use
-          - {name: "fix, puppet_bake 1", code: fix, heap: light, tests: "test_puppet_bake"}
-          - {name: "fix, puppet_bake 2", code: fix, heap: light, tests: "test_puppet_bake"}
-          - {name: "fix, puppet_bake plain", code: fix, heap: none, tests: "test_puppet_bake"}
-          - {name: "fix, parenting", code: fix, heap: light, tests: "test_parenting_ui"}
-          - {name: "fix, others", code: fix, heap: light, tests: "test_picture_mask_follows_playhead test_caption_editor_find_shortcut test_bunny_readback test_object_mask_on_pictures test_nested_sequences"}
-          - {name: "fix, full page heap", code: fix, heap: full, tests: "test_p25_3e test_picture_mask_follows_playhead test_caption_editor_find_shortcut test_bunny_readback"}
-          - {name: "before the fix, readback", code: before, heap: light, tests: "test_bunny_readback test_picture_mask_follows_playhead test_caption_editor_find_shortcut"}
-          - {name: "before the fix, parenting", code: before, heap: light, tests: "test_parenting_ui"}
+        code: [before, after]
+        part: [1, 2, 3, 4]
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ matrix.code == 'before' && 'afad1fbdffb7166f40285f364ced24d81e4463f3' || github.sha }}
+          ref: ${{ matrix.code == 'before' && '3f03a1eeca210628b9a989554268d48adf8d6e44' || github.sha }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.10"
@@ -81,109 +74,86 @@ jobs:
           $on = 0
           $read = [Win32.User]::SystemParametersInfoW(0x1042, 0, [ref]$on, 0)
           if (-not ($set -and $read -and $on)) { throw "Window animations are still off" }
-      - name: Find the debugger
+      - name: Write the two helpers
         run: |
-          $cdb = "C:/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
-          if (-not (Test-Path $cdb)) {
-            $setup = Get-ChildItem "C:/ProgramData/Package Cache" -Recurse -Filter winsdksetup.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-            "No cdb yet; installer: $($setup.FullName)"
-            if ($setup) { Start-Process $setup.FullName -ArgumentList "/features OptionId.WindowsDesktopDebuggers /quiet /norestart" -Wait }
-          }
-          if (-not (Test-Path $cdb)) { throw "There is no cdb.exe on this runner" }
-          "CDB=$cdb" >> $env:GITHUB_ENV
-      - name: Switch on page heap
-        if: matrix.heap != 'none'
-        run: |
-          $key = "HKLM:/SOFTWARE/Microsoft/Windows NT/CurrentVersion/Image File Execution Options/python.exe"
-          New-Item -Force $key | Out-Null
-          New-ItemProperty -Force $key GlobalFlag -PropertyType DWord -Value 0x02000000 | Out-Null
-          New-ItemProperty -Force $key PageHeapFlags -PropertyType DWord -Value $(if ("${{ matrix.heap }}" -eq "full") { 3 } else { 2 }) | Out-Null
-      - name: Run the tests in the debugger
+          New-Item -ItemType Directory -Force plug, runs | Out-Null
+          @'
+          """HOLD: held = the watchdog keeps the GUI thread's frames 30 ms longer; waits = it lets go of them first and waits the same 30 ms. Normal thread switching, normal garbage collection, no extra painting."""
+          import os, sys, time
+          import pytest
+          from twobyteasr.diagnostics import gui_stall_watchdog as w
+          real = w._frame_chain; n = [0]
+          def chain(frame):
+              n[0] += 1; found = real(frame)
+              if os.environ['HOLD'] == 'held': time.sleep(.03)
+              return found
+          w._frame_chain = chain
+          if os.environ['HOLD'] == 'waits':
+              class Sys:
+                  def __getattr__(self, name):
+                      if name != '_current_frames': return getattr(sys, name)
+                      def frames(): time.sleep(.03); n[0] += 1; return {}
+                      return frames
+              w.sys = Sys()
+          @pytest.fixture(autouse=True, scope='session')
+          def _count():
+              yield
+              print('SAMPLES', n[0])
+          '@ | Set-Content -Encoding utf8 plug/hold.py
+          @'
+          import faulthandler, sys, tempfile, threading, time
+          from pathlib import Path
+          ev = threading.Event()
+          def deep(n): return ev.wait() if n == 0 else deep(n - 1)
+          for _ in range(25): threading.Thread(target=deep, args=(12,), daemon=True).start()
+          main = threading.get_ident(); time.sleep(.2)
+          def work(n):
+              if n: return work(n - 1)
+              f = tempfile.TemporaryFile(buffering=0); a = []
+              for _ in range(200):
+                  t = time.perf_counter(); f.seek(0); f.truncate(); faulthandler.dump_traceback(f, all_threads=True); size = f.tell(); f.seek(0); data = f.read(); a.append((time.perf_counter() - t) * 1000)
+              a.sort(); print('median ms', round(a[100], 2), 'max', round(a[-1], 2), 'bytes', size, 'lines', data.count(b'\n'))
+          work(30)
+          '@ | Set-Content -Encoding utf8 plug/cost.py
+          "RESULT cost of one reading: $(python plug/cost.py)"
+      - name: The watchdog keeps what it holds for 30 ms longer
+        if: matrix.part == 1
         env:
           PYTHONUTF8: "1"
-          PYTHONFAULTHANDLER: "1"
           QT_QPA_PLATFORM: offscreen
-          _NO_DEBUG_HEAP: "1"
-          _NT_SYMBOL_PATH: srv*C:/symbols*https://msdl.microsoft.com/download/symbols
-          PYTHONPATH: watch
+          PYTHONPATH: plug
+          HOLD: held
         run: |
-          New-Item -ItemType Directory -Force watch | Out-Null
-          @'
-          """After every garbage collection: does Qt still have its screen and its main thread object, and who asked last?"""
-          import gc, os, threading, traceback
-          import pytest
-          log = open(os.environ['WATCH_LOG'], 'w', buffering=1, encoding='utf8')
-          state = {'test': '', 'app': None, 'ok': True, 'last': {}}
-          def look(what, _info):
-              if what != 'stop' or not state['ok'] or state['app'] is None or threading.current_thread() is not threading.main_thread(): return
-              from PySide6.QtCore import QThread
-              screens, main = len(state['app'].screens()), type(QThread.currentThread()).__name__
-              if not screens or main != 'QThread':
-                  state['ok'] = False
-                  log.write(f"LOST in {state['test']}: screens {screens}, main thread {main}; last asked: {state['last']}\n")
-          def pytest_runtest_logstart(nodeid, location): state['test'] = nodeid
-          def pytest_runtest_logfinish(nodeid, location):
-              from PySide6.QtWidgets import QApplication
-              state['app'] = QApplication.instance()
-              log.write(f"done {nodeid}; last asked: {state['last']}\n")
-          def pytest_sessionfinish(session):
-              log.write('end of the tests\n')
-              state['app'] = None      # from here on Qt is taken down on purpose
-          def note(cls, name):
-              real = getattr(cls, name)
-              def ask(self):
-                  at = traceback.extract_stack(limit=2)[0]
-                  state['last'][name] = f"{type(self).__name__} at {os.path.basename(at.filename)}:{at.lineno}"
-                  return real(self)
-              setattr(cls, name, ask)
-          def pytest_sessionstart(session):
-              from PySide6.QtWidgets import QWidget
-              note(QWidget, 'screen'); note(QWidget, 'thread')
-              gc.callbacks.append(look)
-          '@ | Set-Content -Encoding utf8 watch/qtwatch.py
-          @'
-          g
-          .echo ===== FIRST BREAK
-          .lastevent
-          .exr -1
-          r
-          k 50
-          .echo ===== WHO FREED IT
-          !heap -p -a @rcx
-          !heap -p -a @rax
-          !heap -p -a @rdx
-          !heap -p -a @rbx
-          !heap -p -a @rsi
-          !heap -p -a @rdi
-          !heap -p -a @r8
-          .echo ===== AND THEN
-          gn
-          .lastevent
-          k 15
-          q
-          '@ | Set-Content -Encoding ascii commands.txt
-          $python = (Get-Command python).Source
-          $end = (Get-Date).AddMinutes(38)
-          $try = 0
-          $found = 0
-          while ((Get-Date) -lt $end -and $found -lt 2 -and $try -lt 12) {
-            $try++
-            foreach ($t in "${{ matrix.tests }}".Split(" ")) {
-              if ((Get-Date) -gt $end) { break }
-              $env:WATCH_LOG = "$PWD/watch/$t.$try.txt"
-              $started = Get-Date
-              & $env:CDB -G -logo "$t.$try.cdb.log" -cf commands.txt $python scripts/isolated_pytest.py -p qtwatch "tests/$t.py" --tb=line > "$t.$try.out" 2>&1
-              $code = $LASTEXITCODE
-              $log = @(Get-Content "$t.$try.cdb.log" -ErrorAction SilentlyContinue)
-              $at = [array]::FindIndex([string[]]$log, [Predicate[string]]{ param($l) $l -match "^===== FIRST BREAK" })
-              "RESULT $t try $try exit $code, $([int]((Get-Date) - $started).TotalSeconds) s, broke: $($at -ge 0)"
-              Get-Content $env:WATCH_LOG -ErrorAction SilentlyContinue | Where-Object { $_ -match "^LOST" } | ForEach-Object { "RESULT    $_" }
-              Get-Content $env:WATCH_LOG -Tail 1 -ErrorAction SilentlyContinue | ForEach-Object { "RESULT    $_" }
-              Select-String -Path "$t.$try.out" -Pattern "^(FAILED|ERROR)| passed| failed|^[.FEsx]+ +\[" | Select-Object -Last 6 | ForEach-Object { "RESULT    " + $_.Line }
-              if ($at -ge 0) {
-                $found++
-                $log[$at..([Math]::Min($at + 330, $log.Count - 1))] | ForEach-Object { "CDB $_" }
-              } elseif ($try -eq 1) { $log | Select-Object -Last 8 | ForEach-Object { "CDBEND $_" } }
-            }
+          $codes = 1..12 | ForEach-Object -ThrottleLimit 2 -Parallel {
+            python scripts/isolated_pytest.py -p hold -s --tb=line "tests/test_parenting_ui.py::test_a_clip_gets_a_parent_from_the_list_and_loses_it_again" > "runs/held$_.txt" 2>&1
+            $code = $LASTEXITCODE
+            $said = @(Select-String -Path "runs/held$_.txt" -Pattern "Cannot destroy paint device|active painter").Count
+            $samples = (Select-String -Path "runs/held$_.txt" -Pattern "SAMPLES").Line
+            Write-Host "RESULT held $_ exit $code, Qt complained $said times, $samples"
+            if ($code -notin 0, 1) { Select-String -Path "runs/held$_.txt" -Pattern '^  File ".*twobyteasr' | Select-Object -First 3 | ForEach-Object { Write-Host "RESULT    $($_.Line)" } }
+            $code
           }
+          $codes | Group-Object | ForEach-Object { "RESULT held, exit $($_.Name): $($_.Count) runs" }
+          exit 0
+      - name: Open Studio pages again and again, as they are
+        env:
+          PYTHONUTF8: "1"
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $end = (Get-Date).AddMinutes(35)
+          $tests = "tests/test_picture_mask_follows_playhead.py",
+                   "tests/test_parenting_ui.py::test_a_clip_gets_a_parent_from_the_list_and_loses_it_again",
+                   "tests/test_video_panel_redesign_20261205.py::test_video_page_is_one_list_with_keys_and_a_motion_style_ease_editor"
+          $codes = 1..5000 | ForEach-Object -ThrottleLimit 4 -Parallel {
+            if ((Get-Date) -gt $using:end) { return }
+            $test = ($using:tests)[$_ % 3]
+            python scripts/isolated_pytest.py $test --tb=line > "runs/$_.txt" 2>&1
+            $code = $LASTEXITCODE
+            if ($code -notin 0, 1) {
+              Write-Host "RESULT run $_ exit $code $test"
+              Select-String -Path "runs/$_.txt" -Pattern '^  File ".*twobyteasr' | Select-Object -First 4 | ForEach-Object { Write-Host "RESULT    $($_.Line)" }
+            }
+            $code
+          }
+          $codes | Group-Object | ForEach-Object { "RESULT all, exit $($_.Name): $($_.Count) runs" }
           exit 0
