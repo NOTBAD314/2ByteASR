@@ -2592,6 +2592,7 @@ def _project_autosave_snapshots(
     *,
     newer_than_ns: int | None = None,
 ) -> list[tuple[Path, SubtitleProject]]:
+    from .declined_recovery import is_declined
     autosave_dir = project_path.resolve().parent / "autosave"
     try:
         paths = sorted(
@@ -2610,7 +2611,7 @@ def _project_autosave_snapshots(
         # 2026-09-19：官方保存成功后其内容总是 autosave 的超集；恢复链
         # (recoverable_autosave) 也只考虑 mtime 更新的候选。旧于官方的
         # autosave 在 Library 富化里永远不提供增量，跳过免掉重复全量解析。
-        if newer_than_ns is not None and mtime_ns <= newer_than_ns:
+        if newer_than_ns is not None and mtime_ns <= newer_than_ns or is_declined(path):
             continue
         try:
             snapshots.append((path, load_project(path)))
@@ -3125,12 +3126,34 @@ def discard_autosave(candidate: Path) -> None:
     candidate = Path(candidate)
     with _AUTOSAVE_TEXT_CACHES_LOCK:
         _forget_autosave(str(candidate))
+        _AUTOSAVE_SOURCES.pop(str(candidate), None)
     for path in (candidate, _autosave_overlay_path(candidate),
                  candidate.with_name(f"{candidate.stem}.fingerprint.json")):
         try:
             path.unlink()
         except FileNotFoundError:
             pass
+    from .declined_recovery import forget
+    forget(candidate)
+
+
+def continue_autosave_from(target: Path, source: Path) -> None:
+    """The session that writes ``target`` starts from the recovery file ``source``."""
+    from .declined_recovery import lineage, stamp
+    rows = [stamp(source), *lineage(source)]
+    with _AUTOSAVE_TEXT_CACHES_LOCK:
+        _AUTOSAVE_SOURCES[str(target)] = rows
+        while len(_AUTOSAVE_SOURCES) > 64:
+            _AUTOSAVE_SOURCES.pop(next(iter(_AUTOSAVE_SOURCES)))
+
+
+def decline_autosave(candidate: Path) -> None:
+    """Delete a recovery point nobody wants, and stop offering the older ones it went on from."""
+    from .declined_recovery import decline, lineage
+    with _AUTOSAVE_TEXT_CACHES_LOCK:
+        older = _AUTOSAVE_SOURCES.get(str(candidate))
+    decline(Path(candidate).parent, older if older is not None else lineage(candidate))
+    discard_autosave(candidate)
 
 
 def _prefetch_evidence(cache, revision, *, caption_state: bool = False, wait: bool = False) -> None:
@@ -3349,6 +3372,9 @@ def _autosave_text_cache(target: Path):
 
 # Highest autosave generation this process wrote to each per-session target.
 _AUTOSAVE_GENERATIONS: dict[str, int] = {}
+# Own recovery file -> the ones its session went on from (declined_recovery). A closing window
+# drops its other caches before its last write, which still has to note these.
+_AUTOSAVE_SOURCES: dict[str, list] = {}
 
 
 def _autosave_generation_on_disk(target: Path) -> int | None:
@@ -3460,6 +3486,10 @@ def _write_autosave_fingerprint_sidecar(
         }
         if generation is not None:
             sidecar["generation"] = int(generation)
+        with _AUTOSAVE_TEXT_CACHES_LOCK:
+            sources = _AUTOSAVE_SOURCES.get(str(target))
+        if sources:
+            sidecar["continues"] = sources
         _atomic_json_write(
             target.with_name(f"{target.stem}.fingerprint.json"),
             sidecar,
@@ -3494,8 +3524,9 @@ def recoverable_autosave(
     canonical = autosave_path(project, target, base)
     candidates = [canonical, *canonical.parent.glob(f"{canonical.stem}.*{PROJECT_SUFFIX}")]
     candidates = sorted((x for x in candidates if x.is_file()), key=autosave_effective_mtime_ns, reverse=True)
+    from .declined_recovery import is_declined
     for candidate in candidates:
-        if autosave_effective_mtime_ns(candidate) <= target.stat().st_mtime_ns:
+        if autosave_effective_mtime_ns(candidate) <= target.stat().st_mtime_ns or is_declined(candidate):
             continue
         # 新鲜边车可直接校验身份，免去候选全量解析。
         sidecar = autosave_fingerprint_sidecar(candidate)
