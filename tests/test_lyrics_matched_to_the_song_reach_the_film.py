@@ -1,13 +1,15 @@
 """對齊好的歌詞要真的進到工程裡；之後不管字幕搬到哪裡，每個字的時間都要跟著走。"""
+import time
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtWidgets import QDialog, QPlainTextEdit
+from PySide6.QtWidgets import QApplication, QDialog, QPlainTextEdit
 
 from tests.studio_layers import studio
 from tests.test_w2e_object_mask_and_tracking import await_gui
 from twobyteasr.projects.project_range import set_range
 from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject, load_project, save_project
+from twobyteasr.projects.studio_runtime_state import state_for
 from twobyteasr.studio import studio_lyrics_alignment as lyrics
 from twobyteasr.subtitle_rules import karaoke_timing
 from twobyteasr.timeline.studio_clip_edit import ripple_ranges_command
@@ -66,9 +68,25 @@ def test_the_window_puts_the_lyrics_on_the_timeline(tmp_path, monkeypatch):
     monkeypatch.setattr(QDialog, "exec", accept)
     with studio(tmp_path, monkeypatch) as page:
         set_range(page.project, 0, 800)
+        settle(page)
+        told = []
+        monkeypatch.setattr(page, "_show_studio_hint", lambda *message, **_kwargs: told.append(message))
         lyrics.show(page)
         await_gui(lambda: not page._local_lyrics_busy, lambda: "still working", seconds=20)
+        if told:
+            pytest.fail(f"沒有走到加入歌詞那一步：{told}")
         assert [cue.text for cue in page.project.cues if cue.text == LINE] == [LINE]
+
+
+def settle(page):
+    """等開啟工程後的背景更新停下來；對齊途中工程有變化，視窗會要求重新對齊。"""
+    seen, since = None, time.monotonic()
+    while time.monotonic() - since < 1:
+        QApplication.processEvents()
+        time.sleep(.01)
+        now = state_for(page.project).playback_revision
+        if now != seen:
+            seen, since = now, time.monotonic()
 
 
 def with_lyrics():
