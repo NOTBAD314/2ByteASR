@@ -13647,6 +13647,7 @@
   "选中的图层太长了": "The chosen layers are too long",
   "关键帧上的回弹、摆动或循环：按每帧取点写成了普通关键帧": "Bounce, swing or loop on keyframes was written as ordinary keyframes, one per frame",
   "跟随跟踪物体的移动没有导出": "Following a tracked object was not exported",
+  "父级被剪成了几段，只导出了跟随第一段的移动": "The parent was cut into pieces; only the movement of the first piece was exported",
   "3D 没有导出，按平面放置": "3D was not exported; the layer is placed flat",
   "混合模式 Lottie 里没有，按正常导出": "Lottie does not have this blend mode; exported as normal",
   "这些没有导出：{names}": "Not exported: {names}",

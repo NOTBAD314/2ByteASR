@@ -186,7 +186,10 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     family = parenting.Family.of(working)
     for _index, _track, clip in found:
         ref = family.parent_of(clip.id)
-        if ref is not None and ref["clip_id"] not in ids:
+        inside = [one for one in parenting.each_of(ref) if one["clip_id"] in ids] if ref is not None else []
+        if inside and ref != parenting.one_of(inside):
+            clip.effects = {**clip.effects, parenting.KEY: parenting.one_of(inside)}
+        elif ref is not None and not inside:
             parenting.release(working, clip.id, playhead_ms)        # a parent outside the nest: stay where it is
     for _index, _track, clip in mattes["bring"]:
         ref = parenting.ref_of((clip.effects or {}).get(parenting.KEY))

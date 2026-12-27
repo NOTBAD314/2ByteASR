@@ -426,6 +426,8 @@ class _Exporter:
             return count
         if parent is None:
             return count
+        if ref.get('pieces'):           # a Lottie layer has one parent for its whole life
+            self.notes.changed(space.name, '父级被剪成了几段，只导出了跟随第一段的移动')
         rest = ref['rest']
         pose = {**vars(parent.clip.transform), **GEOMETRY, **rest['transform']}
         matrix = self._matrix(parent, pose, {**(parent.clip.effects or {}), 'crop': rest.get('crop')}, rest.get('carried'))

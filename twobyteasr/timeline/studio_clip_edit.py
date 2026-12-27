@@ -221,7 +221,13 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
             setattr(sequence, name, min(max(0, value), duration))
     if sequence.in_point_ms is not None and sequence.out_point_ms is not None and sequence.out_point_ms <= sequence.in_point_ms:
         sequence.in_point_ms = sequence.out_point_ms = None
-    return ClipEditCommand(project, working, label, page, playhead_after, changed, rigid_shifts=rigid_shifts)
+    from ..caption_style.caption_parents import hand_over
+    from .parenting import hand_over as hand_over_layers
+    working._handover = hand_over_layers(working, project)
+    hand_over(working, working._handover)
+    command = ClipEditCommand(project, working, label, page, playhead_after, changed, rigid_shifts=rigid_shifts)
+    command.handed = working._handover.handed
+    return command
 
 
 def playhead_edit_command(project, action, time_ms, *, page=None, locked_speakers=(), target_track_id=''):
@@ -419,6 +425,8 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
                                                label=label, empty_project_gap=empty_project_gap,
                                                include_independent_audio=include_independent_audio,
                                                video_ids=video_ids)
+        from ..caption_style.caption_parents import handed_over
+        after = handed_over(after, draft._handover)
         command.project = project
         command.caption_roots = before, after
         command.before_cues, command.after_cues = before.tree, after.tree
@@ -860,6 +868,7 @@ class ClipEditCommand(QUndoCommand):
         self.before_state = {key: encode_snapshot(project.studio_state[key]) for key in snapshot_keys if key in project.studio_state}
         self.after_state = {key: encode_snapshot(after.studio_state[key]) for key in snapshot_keys if key in after.studio_state}
         self.skipped_caption_speakers = frozenset()
+        self.handed = frozenset()       # clips that are gone while pieces of them play on (parenting.Handover)
         self.selection = {name: copy.deepcopy(getattr(page.timeline, name)) for name in (
             'selected_video_track_id', 'selected_video_clip_id', 'selected_segment_id', 'selected_segment_ids',
             'selected_audio_track_id', 'selected_audio_clip_ids', '_unified_selection') if hasattr(page.timeline, name)} if page else {}
