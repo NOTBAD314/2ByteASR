@@ -1,5 +1,5 @@
-# TEMPORARY: why loading the Chinese dictionaries takes 1.3 s alone and more than 10 s beside an open Studio page on
-# Windows. Removed after it has run. No key and no AI service.
+# TEMPORARY: the same tests of pull request 39 with the wait of the tests as it is, and with an event loop that lets other
+# threads run. Removed after it has run. No key and no AI service.
 name: batch1-windows
 on:
   push:
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [holders, plain, fine-timer, no-warm-up, long-switch]
+        what: [event-loop, plain, every-test-event-loop]
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
@@ -42,13 +42,12 @@ jobs:
           import os, sys, time, ctypes
           what = os.environ["WHAT"]
           def pytest_collection_finish(session):
-              if what == "fine-timer":
-                  ctypes.windll.winmm.timeBeginPeriod(1)
-              if what == "no-warm-up":
-                  from twobyteasr.subtitle_rules import stutter_cleanup
-                  stutter_cleanup.warm_text_analysis = lambda: None
-              if what == "long-switch":
-                  sys.setswitchinterval(.05); sys.setswitchinterval = lambda value: None
+              if "event-loop" in what:        # wait like the application does: the event loop lets other threads run
+                  from PySide6.QtCore import QEventLoop, QTimer
+                  from PySide6.QtTest import QTest
+                  def wait(ms):
+                      loop = QEventLoop(); QTimer.singleShot(ms, loop.quit); loop.exec()
+                  QTest.qWait = staticmethod(wait)
               import twobyteasr.studio.studio_sentence_refine_ui as ui
               run = ui.SentenceRefineWorker.run
               def timed(self):
@@ -60,20 +59,5 @@ jobs:
           export PYTHONPATH="$(cygpath -w "$RUNNER_TEMP/extra")"
           T=tests/test_batch_tools_keep_locked_captions.py; K=test_line_breaking_leaves_out_the_locked_caption
           run() { "$@" -m pytest -q -s -p no:cacheprovider -p lab_plugin --durations=3 $T -k $K 2>&1 | grep -E "WORKER|passed|failed|s call" | cut -c1-150; }
-          if [ $WHAT = holders ]; then
-            run py-spy record -d 90 -r 50 --gil --threads -f raw -o spy.txt -- python
-            python - <<'P'
-          import collections, re
-          own = collections.Counter(); where = collections.defaultdict(collections.Counter); begin = None
-          rows = [line.rstrip().rpartition(" ") for line in open("spy.txt", encoding="utf-8", errors="replace")]
-          for stack, _, count in rows:
-              frames = stack.split(";"); own[frames[0]] += int(count)
-              for f in set(re.sub(r"^(\S+) \(.*?([^\\/]+:\d+)\)$", r"\1@\2", f) for f in frames[1:]): where[frames[0]][f] += int(count)
-          for who, n in own.most_common(8):
-              print(f"-- {who} holds {n/50:.1f} s")
-              for f, c in where[who].most_common(400):
-                  if c >= 25 and not f.split("@")[1].startswith(("python.py", "runner.py", "_callers", "_manager", "_hooks", "main.py", "__init__.py:1", "<frozen")): print(f"   {c/50:6.1f} {f}")
-          P
-          else
-            for turn in 1 2 3; do run python; done
-          fi
+          if [ $WHAT = every-test-event-loop ]; then K=test; fi
+          for turn in 1 2; do run python; done
