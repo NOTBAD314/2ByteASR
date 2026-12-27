@@ -154,6 +154,34 @@ def test_a_process_that_dies_only_once_is_not_a_kill(mini, tmp_path, kind, spawn
     assert os.path.exists(mark) and results[row["id"]]["status"] == "unstable", results
 
 
+NEIGHBOURS = '''from twobyteasr import calc
+
+
+def test_expects_a_clean_start():
+    assert not hasattr(calc, "left_behind")
+
+
+def test_leaves_something_behind():
+    calc.left_behind = True
+'''
+
+
+@pytest.mark.parametrize("kind, spawn", MODES)
+def test_failing_because_of_the_test_before_it_is_not_a_kill(mini, kind, spawn):
+    """前面的測試留下狀態，後面的測試才失敗：和變異無關，要改看其他測試。"""
+    (mini / "tests" / "test_neighbours.py").write_text(NEIGHBOURS, "utf-8")
+    tidy, messy = (f"tests/test_neighbours.py::test_{name}" for name in ("expects_a_clean_start", "leaves_something_behind"))
+    missed = mutant("boundary nobody checks", "value > LIMIT", "value >= LIMIT", "test_low")
+    caught = mutant("wrong comparison", "value > LIMIT", "value < LIMIT", "test_cap")
+    missed["tests"], caught["tests"] = [messy, tidy, *missed["tests"]], [messy, tidy, *caught["tests"]]
+    job = {"job": 1, "kind": kind, "files": ["tests/test_calc.py", "tests/test_neighbours.py"], "timeout": 300, "floor": 6.0,
+           "tests": {name: 0.05 for name in (tidy, messy, *missed["tests"][2:], *caught["tests"][2:])}, "mutants": [missed, caught]}
+    results = {}
+    Pool([mini], 1, spawn=spawn).run([job], lambda _job, event: results.__setitem__(event.get("id"), event))
+    assert results[missed["id"]]["status"] == "survived", results
+    assert (results[caught["id"]]["status"], results[caught["id"]]["killer"]) == ("killed", caught["tests"][2]), results
+
+
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="熱替換需要 fork")
 def test_one_stuck_test_is_noticed_without_waiting_for_the_time_of_all(mini):
     """選了上百個測試時，卡在其中一個不必等所有測試的時間加總。"""

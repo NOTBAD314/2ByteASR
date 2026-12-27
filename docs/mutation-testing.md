@@ -64,7 +64,7 @@ python -m scripts.mutation_testing try twobyteasr/timeline/studio_selection.py -
 
 | 分類 | 意思 | 算進分數嗎 |
 |---|---|---|
-| `killed` | 測試因為這個錯誤而失敗，而且同一個測試在沒有錯誤時重跑兩次都通過 | 是 |
+| `killed` | 測試因為這個錯誤而失敗。同一個測試在沒有錯誤時重跑兩次都通過，而且不是靠前面的測試留下的東西才失敗 | 是 |
 | `survived` | 選中的測試全部照常通過 | 是 |
 | `no_coverage` | 沒有任何測試執行到這一行 | 是，算沒抓到 |
 | `equivalent` | 位元組碼完全相同，或人工確認行為相同 | 否 |
