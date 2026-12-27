@@ -16,6 +16,14 @@ ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Docker 版只在 Linux 上跑")
 
 
+# As the program itself leaves (quick_start.py). Taking a window apart while Python shuts down can hang or crash.
+LEAVE = """
+import os, sys
+sys.stdout.flush()
+os._exit(0)
+"""
+
+
 def ask(folder, code, *, container=True, **named):
     """What a fresh program answers: the last line it prints, as JSON."""
     env = {key: value for key, value in os.environ.items() if not key.startswith(("TWOBYTEASR_", "2BYTEASR_"))}
@@ -25,7 +33,7 @@ def ask(folder, code, *, container=True, **named):
                 "2BYTEASR_RUNTIME_ROOT": str(folder / "config" / "runtimes"), **named})
     if container:
         env["TWOBYTEASR_CONTAINER"] = "1"
-    run = subprocess.run([sys.executable, "-c", "import json\n" + code], env=env, cwd=ROOT, capture_output=True, text=True, timeout=120)
+    run = subprocess.run([sys.executable, "-c", "import json\n" + code + LEAVE], env=env, cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert run.returncode == 0, run.stderr[-2000:]
     return json.loads(run.stdout.strip().splitlines()[-1])
 
