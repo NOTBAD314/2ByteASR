@@ -1,0 +1,53 @@
+# TEMPORARY: checks pull requests 35 and 39 on Windows in a merged copy of the first batch that only exists on the runner.
+# Removed after it has run. No key and no AI service.
+name: batch1-windows
+on:
+  push:
+    branches: [claude/trusting-volta-bydtkq]
+    paths: [.github/workflows/batch1-windows.yml]
+permissions:
+  contents: read
+jobs:
+  merged:
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: "39 captions", python: "3.10", what: captions}
+          - {name: "35 on Python 3.10", python: "3.10", what: laboratory}
+          - {name: "35 on Python 3.12", python: "3.12", what: laboratory}
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Merge the batch here
+        run: |
+          git config user.name runner && git config user.email runner@localhost
+          for n in 38 57 75 54 53 55 56 60 61 41 36 37 49 29 64 67 63 68 66 76 39 35; do
+            git fetch -q origin refs/pull/$n/head && git merge -q --no-edit FETCH_HEAD || { echo "conflict $n"; exit 1; }
+            echo "merged $n $(git rev-parse --short FETCH_HEAD)"
+          done
+      - name: Install what these tests need, in the versions of ci.yml
+        run: |
+          python -m pip install -q -U pip
+          python -m pip install -q pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2 psutil==7.2.2 Pillow==12.3.0 av==17.1.0 jsonschema==4.26.0 opencv-python-headless==4.11.0.86 websockets==16.1.1 mcp==2.3.0 pycaw==20251023 comtypes==1.4.16 PyYAML==6.0.3 regex==2026.9.29
+      - name: Tests
+        run: |
+          python --version
+          if [ ${{ matrix.what }} = laboratory ]; then cd labs/project_migration; T=tests; else T=tests/test_batch_tools_keep_locked_captions.py; fi
+          for turn in 1 2; do echo "== turn $turn"; python -m pytest -q -p no:cacheprovider --durations=4 $T || bad=1; done
+          exit ${bad:-0}
