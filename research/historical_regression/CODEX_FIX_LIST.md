@@ -3,22 +3,49 @@
 每一項都在 1.3.3（`4d3ca878`）重現過。編號對應 [defects.json](data/defects.json)，成因與證據見 [REPORT.md](REPORT.md)。
 補丁都**沒有套用**，只在 Linux、無視窗環境測過；套用後請在 Windows 主環境再跑一次。
 
-## 目前狀態（2026-12-27，main `d0267256`）
+## 目前狀態（2026-12-27 21:40 UTC，main `d0267256`）
 
-全部反例在這個提交和當時 17 個開著的 PR 的最新提交上各跑了一次，逐項數字在 [main_status.csv](data/main_status.csv)。1.3.3 仍開著的 27 個裡：
+1.3.3 仍開著的 27 個裡，D7 已由 [NOTBAD314/2ByteASR#68](https://github.com/NOTBAD314/2ByteASR/pull/68) 在 main 修好；**其餘 26 個都有開著的修復 PR，請不要重做**，這份清單下面的「修法」留作審查對照。
 
-| 狀態 | 項目 |
-|---|---|
-| **已修好** | D7：[NOTBAD314/2ByteASR#68](https://github.com/NOTBAD314/2ByteASR/pull/68) |
-| **有開著的 PR，反例全部通過** | R6：[NOTBAD314/2ByteASR#70](https://github.com/NOTBAD314/2ByteASR/pull/70)（[NOTBAD314/2ByteASR#72](https://github.com/NOTBAD314/2ByteASR/pull/72) 的內容也在裡面）；R10：[NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59) |
-| **有開著的 PR，只修好一部分** | D3：[NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59) 修好 20 個反例裡的 7 個，其餘仍要用時間軸補丁 01～03 |
-| **處理中，會各開一個草稿 PR，請不要重做** | R4、R5、R7、D1、D2、D8、P1，以及產品剛決定的 D4、D5、R14 |
-| **還在，沒有人處理，補丁在新 main 上仍有效** | R3（補丁範圍內）、R8、R9、R12、D10、D11；D9 只修前一種 |
-| **還在，沒有人處理，沒有能直接套用的補丁** | R11、R13、D6、P2、S1、S2 |
+| 項目 | PR | 使用者會遇到的問題 |
+|---|---|---|
+| R5 | [NOTBAD314/2ByteASR#86](https://github.com/NOTBAD314/2ByteASR/pull/86) | 1.3.1 以前的版本打不開新工程；真的用了英文字型的工程仍打不開，這是使用者的決定 |
+| D1 | [NOTBAD314/2ByteASR#92](https://github.com/NOTBAD314/2ByteASR/pull/92) | 口語數字寫錯 |
+| R7、D2 | [NOTBAD314/2ByteASR#98](https://github.com/NOTBAD314/2ByteASR/pull/98) | 刪掉或切開有聲音的片段後不能復原 |
+| R6 | [NOTBAD314/2ByteASR#72](https://github.com/NOTBAD314/2ByteASR/pull/72) | 波紋刪除後譯文配錯字幕 |
+| R4 | [NOTBAD314/2ByteASR#90](https://github.com/NOTBAD314/2ByteASR/pull/90) | AI 樣式的動效被換成內建彈出 |
+| D3 | [NOTBAD314/2ByteASR#94](https://github.com/NOTBAD314/2ByteASR/pull/94) | 復原後歷史打不開較早的狀態；疊在 59 上 |
+| R10 | [NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59) | 長工程拆分字幕後歷史退不回去 |
+| R3 | [NOTBAD314/2ByteASR#95](https://github.com/NOTBAD314/2ByteASR/pull/95) | Docker／Linux 容器無法啟動 |
+| P1 | [NOTBAD314/2ByteASR#97](https://github.com/NOTBAD314/2ByteASR/pull/97) | 檔案被短暫占用就失敗 |
+| D8 | [NOTBAD314/2ByteASR#93](https://github.com/NOTBAD314/2ByteASR/pull/93) | 清空的譯文被填回、重複譯文 |
+| R12 | [NOTBAD314/2ByteASR#102](https://github.com/NOTBAD314/2ByteASR/pull/102) | 遮罩追蹤的結果一閃就沒 |
+| R13 | [NOTBAD314/2ByteASR#108](https://github.com/NOTBAD314/2ByteASR/pull/108) | 當掉兩次後「不保存」又帶回更早那份 |
+| D4 | [NOTBAD314/2ByteASR#96](https://github.com/NOTBAD314/2ByteASR/pull/96) | 晚到的結果寫進鎖定的字幕 |
+| D5 | [NOTBAD314/2ByteASR#99](https://github.com/NOTBAD314/2ByteASR/pull/99) | 「手動文字」保護遺失 |
+| R14 | [NOTBAD314/2ByteASR#91](https://github.com/NOTBAD314/2ByteASR/pull/91) | 兩種譯名都沒用到也不提醒 |
+| R8、D10 | [NOTBAD314/2ByteASR#103](https://github.com/NOTBAD314/2ByteASR/pull/103) | 鎖定的軌被改動 |
+| R9 | [NOTBAD314/2ByteASR#104](https://github.com/NOTBAD314/2ByteASR/pull/104) | 音量關鍵幀跟著最後一段畫面消失 |
+| D6 | [NOTBAD314/2ByteASR#107](https://github.com/NOTBAD314/2ByteASR/pull/107) | 變速片段修剪後漂移 |
+| D9 | [NOTBAD314/2ByteASR#105](https://github.com/NOTBAD314/2ByteASR/pull/105) | 合併後逐字時間遺失；**只修前一種** |
+| D11 | [NOTBAD314/2ByteASR#106](https://github.com/NOTBAD314/2ByteASR/pull/106) | 貼上、複製與空軌的邊界 |
+| R11、S1、S2 | [NOTBAD314/2ByteASR#100](https://github.com/NOTBAD314/2ByteASR/pull/100) | 對話裡一直推；兩處重複定義 |
+| P2 | [NOTBAD314/2ByteASR#101](https://github.com/NOTBAD314/2ByteASR/pull/101) | 字幕交界處留下空白 |
 
-- 「補丁仍有效」的驗法：把 `patches/01`～`06` 與時間軸補丁 01～03、05～19 依序套在 `d0267256` 上，重跑反例。時間軸補丁要**依編號順序**套；14 號單獨套會失敗。
-- 時間軸補丁 04 不必再套（D7 已修好）；20 號（D6）和 [NOTBAD314/2ByteASR#68](https://github.com/NOTBAD314/2ByteASR/pull/68) 改到同一段，要重做。
-- `d0267256` 的完整反例裡，沒有任何一個從通過變成失敗。
+驗證方式：全部反例在 `d0267256` 上跑一次，在每個 PR 的最新提交上跑一次，再把這 22 個 PR 一起合到 `d0267256` 上跑一次。逐項數字與測試時的提交在 [main_status.csv](data/main_status.csv)。全部合在一起時沒有任何反例從通過變成失敗，還剩兩個沒過：
+
+- **D9 的後一種**：相鄰兩個字先後各改一次，逐字時間仍會遺失。[NOTBAD314/2ByteASR#105](https://github.com/NOTBAD314/2ByteASR/pull/105) 寫明還沒有好的作法，**這是目前唯一沒有人修的行為**。
+- **D3 的一個反例**（`test_going_back_past_a_join_can_be_undone`）：只差內部的重繪計數 `appearance_generation`，文字、時間與其他欄位都相同。每次復原、重做本來就會讓這個數字增加，所以推定不影響使用者；反例維持原樣，不為了通過而改。
+
+單獨看時，[NOTBAD314/2ByteASR#94](https://github.com/NOTBAD314/2ByteASR/pull/94) 過 D3 的 16／20，另外 3 個要等 [NOTBAD314/2ByteASR#98](https://github.com/NOTBAD314/2ByteASR/pull/98)、[NOTBAD314/2ByteASR#104](https://github.com/NOTBAD314/2ByteASR/pull/104)、[NOTBAD314/2ByteASR#106](https://github.com/NOTBAD314/2ByteASR/pull/106)；[NOTBAD314/2ByteASR#106](https://github.com/NOTBAD314/2ByteASR/pull/106) 過 D11 的 5／6，另外 1 個要等 [NOTBAD314/2ByteASR#94](https://github.com/NOTBAD314/2ByteASR/pull/94)。
+
+合併時要知道：
+
+- **[NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59) 要在 [NOTBAD314/2ByteASR#94](https://github.com/NOTBAD314/2ByteASR/pull/94) 之前合併。** 兩個目前都和 main 衝突，只卡在 `tests/test_history_returns_to_every_step.py`：main 那份把幾項標成已知缺陷（`xfail`），修好後標記要拿掉。
+- **R6 建議用 [NOTBAD314/2ByteASR#72](https://github.com/NOTBAD314/2ByteASR/pull/72)**：它能直接合進 main。[NOTBAD314/2ByteASR#70](https://github.com/NOTBAD314/2ByteASR/pull/70) 也能修好 R6，但目前和 main 有多處衝突。
+- 實際合過的順序：86、90～93、95～108、94（含 59）、72。除了上面那一個測試檔，沒有文字衝突。
+- **既有測試**：22 個 PR 裡只有 [NOTBAD314/2ByteASR#72](https://github.com/NOTBAD314/2ByteASR/pull/72) 改到既有測試檔，內容是拿掉兩個已修好的「已知缺陷」標記，斷言沒有改。全部合在一起時，main 上其他嚴格的已知缺陷標記（`strict=True`，共 9 個檔）沒有一個因為缺陷修好而變紅。
+- 重播只在 Linux 執行，合併後請在 Windows 主環境再跑一次。
 
 開始前：
 
@@ -64,7 +91,7 @@ python research/historical_regression/replay/replay.py --cases research/historic
 | **P1** | 防毒或同步軟體短暫占用檔案時，匯出字幕、詞庫、辨識歷史與辨識結果立刻失敗；工程檔不會 | 產品端改用既有的 `storage.atomic_files.replace_atomic`，參考 [patches/04](patches/04-shared-file-writes.patch)；六個辨識工作程序在另一個環境，各自的 `_atomic_write` 要加上同樣的等待 | `case_shared_file_writes.py`；Windows 用 `windows/share_lock.py` |
 | **R3** | 從現行原始碼建不出可用的 Linux 容器，也存不了 API 金鑰 | 啟動與金鑰見 [patches/05](patches/05-linux-container.patch)。`quick_setup`、`model_workshop`、`platform_mpv` 的容器分支也在 0.8.2 消失，要對照 `d892ffe8` 補回，補丁沒有包含 | `case_container.py`，加 `--no-compat` |
 | **R12** | 物件遮罩追蹤完成後，寫著用時與範圍的結果卡片和「再追一次」等按鈕一閃就沒 | 遮罩面板記住自己最後寫入的歷史位置，不要只看「正在寫入」旗標。參考 [patches/06](patches/06-mask-tracking-result.patch)。套用後，專案裡三個沒改過、目前失敗的遮罩測試也會通過 | `case_mask_tracking.py` |
-| **R13** | 連續兩次當掉後選「不保存」，下次開啟又自動帶回更早那次的內容 | 從復原檔開啟後，第一次成功寫出自己的復原檔時，把來源那份刪掉（先確認內容沒變），別的視窗的檔案不動。會刪使用者的復原檔，所以只寫作法、沒有附補丁；`test_dont_save_takes_the_recovery_point_with_it` 目前失敗，它還要求一併清掉別的檔案，與 1.3.1 的決定衝突，要先決定以哪個為準 | `case_discarded_recovery.py` |
+| **R13** | 連續兩次當掉後選「不保存」，下次開啟又自動帶回更早那次的內容 | 規則已決定，見下面「產品已決定的規則」 | `case_discarded_recovery.py` |
 | **R8**、**D10** | 更換來源檔、拆出聲音會改動已鎖定的軌 | 時間軸補丁 07、06 | `-k replacing_a_file_leaves`、`-k detaching_sound_leaves` |
 | **R9** | 沒有聲音的軌，最後一段畫面消失時音量關鍵幀一起不見 | 時間軸補丁 14 | `-k volume_key` |
 | **R10** | 64 句以上的工程拆分有譯文的字幕後，歷史不能再往回走 | 時間軸補丁 17 | `-k divided_translated_caption_in_a_longer` |
@@ -78,7 +105,7 @@ python research/historical_regression/replay/replay.py --cases research/historic
 
 ## 產品已決定的規則
 
-使用者在 2026-12-27 決定了下面三項。三項在 main `d0267256` 上都還沒改，正在處理中。
+使用者在 2026-12-27 決定了下面五項，修復 PR 見上表。
 
 - **D4：鎖定的字幕不能被晚到的結果改動。** 字幕鎖定後才回來的背景翻譯或聽校，一律不寫入。修法：時間軸補丁 10。重現：`case_editing_core.py -k locked_captions_alone`。
 - **D5：保留「手動文字」保護。** 手動改過的字幕拆分、合併、複製或被波紋切斷後，新字幕都要繼承保護；一句手動、一句自動的合併後也算手動。目前沒有補丁：保護記在舊字幕編號上（`studio_commands.py` 寫入 `manual_caption_text`，`studio_reasr.py::protected_reasr_ids` 讀取），要讓新編號繼承。重現：`case_editing_core.py -k "stay_protected or stays_protected"`。
@@ -86,6 +113,8 @@ python research/historical_regression/replay/replay.py --cases research/historic
   - 修法：每一筆都有備註、而且備註互不相同時，不要略過。在 `d0267256` 上試過，`test_translation_name_contract.py` 原本失敗的 `test_context_notes_cannot_silently_waive_name_validation` 轉為通過，`test_term_window.py` 與 `test_multilingual_terms.py` 的衝突測試也都照樣通過。
   - 範圍：兩個詞庫互相衝突又**沒有備註**時維持不提醒，`test_multilingual_terms.py::test_multi_library_conflict_and_visible_priority` 明確要求這樣，不要改那個測試。
   - 重現：`case_same_name_terms.py`。
+- **R13：選「不保存」後，不能再帶回更早那份。** 可以刪復原檔，但只刪使用者剛拒絕的那一份，而且要先確認內容沒變；別的視窗的復原檔不動。`test_candy_prompts.py::test_dont_save_takes_the_recovery_point_with_it` 要求連別的檔案一起清掉，和這個決定不同，所以仍會失敗；不要為了讓它通過而多刪檔案，也不要改那個測試。
+- **R5：真的用了英文字型的工程，1.3.1 以前打不開是可以接受的。** 讓舊版打開再存檔會默默丟掉英文字型。沒有用到的工程必須能打開。
 
 ## 第三優先：小問題
 

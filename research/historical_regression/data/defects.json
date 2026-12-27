@@ -60,7 +60,8 @@
   "repaired": "0.8.1-docker",
   "fixed": "",
   "priority": 2,
-  "patch": "patches/05-linux-container.patch"
+  "patch": "patches/05-linux-container.patch",
+  "fix_pr": 95
  },
  {
   "id": "R4",
@@ -83,7 +84,8 @@
   "repaired": "0.8.0",
   "fixed": "",
   "priority": 1,
-  "patch": "patches/02-ai-graph-motion.patch"
+  "patch": "patches/02-ai-graph-motion.patch",
+  "fix_pr": 90
  },
  {
   "id": "R5",
@@ -103,7 +105,8 @@
   "replay": "case_older_program_opens.py；project_formats.py --step-back",
   "fixed": "",
   "priority": 1,
-  "patch": "patches/01-older-program-opens.patch"
+  "patch": "patches/01-older-program-opens.patch",
+  "fix_pr": 86
  },
  {
   "id": "R6",
@@ -125,7 +128,8 @@
   "replay": "replay/cases/case_editing_core.py -k ripple_cut_never_gives",
   "fixed": "",
   "priority": 1,
-  "patch": "native/timeline_lab/patches/09-ripple-foreign-translation.patch"
+  "patch": "native/timeline_lab/patches/09-ripple-foreign-translation.patch",
+  "fix_pr": 72
  },
  {
   "id": "R7",
@@ -147,7 +151,8 @@
   "replay": "replay/cases/case_editing_core.py -k removing_the_last_clip_with_sound",
   "fixed": "",
   "priority": 1,
-  "patch": "native/timeline_lab/patches/12-last-sound-of-a-lane.patch"
+  "patch": "native/timeline_lab/patches/12-last-sound-of-a-lane.patch",
+  "fix_pr": 98
  },
  {
   "id": "R8",
@@ -167,7 +172,8 @@
   "replay": "replay/cases/case_editing_core.py -k replacing_a_file_leaves",
   "fixed": "",
   "priority": 2,
-  "patch": "native/timeline_lab/patches/07-locked-lane-relink.patch"
+  "patch": "native/timeline_lab/patches/07-locked-lane-relink.patch",
+  "fix_pr": 103
  },
  {
   "id": "R9",
@@ -189,7 +195,8 @@
   "replay": "replay/cases/case_editing_core.py -k volume_key",
   "fixed": "",
   "priority": 2,
-  "patch": "native/timeline_lab/patches/14-volume-key-lane.patch"
+  "patch": "native/timeline_lab/patches/14-volume-key-lane.patch",
+  "fix_pr": 104
  },
  {
   "id": "R10",
@@ -210,7 +217,8 @@
   "replay": "replay/cases/case_editing_core.py -k divided_translated_caption_in_a_longer",
   "fixed": "",
   "priority": 2,
-  "patch": "native/timeline_lab/patches/17-history-split-log.patch"
+  "patch": "native/timeline_lab/patches/17-history-split-log.patch",
+  "fix_pr": 59
  },
  {
   "id": "R11",
@@ -229,7 +237,8 @@
   "fix": "把第二個動作改名（例如 strain），兔白跑腿那邊改用新名",
   "replay": "case_chat_push_move.py",
   "fixed": "",
-  "priority": 3
+  "priority": 3,
+  "fix_pr": 100
  },
  {
   "id": "R12",
@@ -251,7 +260,8 @@
   "replay": "case_mask_tracking.py",
   "fixed": "",
   "priority": 2,
-  "patch": "patches/06-mask-tracking-result.patch"
+  "patch": "patches/06-mask-tracking-result.patch",
+  "fix_pr": 102
  },
  {
   "id": "R13",
@@ -268,10 +278,11 @@
   "evidence": "函式替換",
   "impact": "使用者明確丟掉的修改自己跑回來，而且不會詢問",
   "why": "1.3.1 為了不刪掉別的視窗的復原檔，改成只刪這次工作與這次載入的那兩份；更早一次當掉留下的檔案沒有人負責",
-  "fix": "從復原檔開啟後，第一次成功寫出自己的復原檔時，就把來源那份刪掉（內容沒變才刪），別的視窗的不動",
+  "fix": "2026-12-27 已決定：只刪使用者剛拒絕的那一份復原檔，先確認內容沒變；別的視窗的不動",
   "replay": "case_discarded_recovery.py",
   "fixed": "",
-  "priority": 2
+  "priority": 2,
+  "fix_pr": 108
  },
  {
   "id": "R14",
@@ -291,7 +302,8 @@
   "fix": "備註互不相同時恢復 1.0.1 的檢查：兩種譯名都沒出現就提醒；2026-12-27 已決定。沒有備註的詞庫衝突維持不提醒",
   "replay": "case_same_name_terms.py",
   "fixed": "",
-  "priority": 2
+  "priority": 2,
+  "fix_pr": 91
  },
  {
   "id": "D1",
@@ -313,7 +325,8 @@
   "replay": "case_number_values.py",
   "fixed": "",
   "priority": 1,
-  "patch": "patches/03-spoken-numbers.patch"
+  "patch": "patches/03-spoken-numbers.patch",
+  "fix_pr": 92
  },
  {
   "id": "D2",
@@ -334,7 +347,8 @@
   "replay": "replay/cases/case_editing_core.py -k split_over_other_sound",
   "fixed": "",
   "priority": 1,
-  "patch": "native/timeline_lab/patches/11-undo-split-over-sound.patch"
+  "patch": "native/timeline_lab/patches/11-undo-split-over-sound.patch",
+  "fix_pr": 98
  },
  {
   "id": "D3",
@@ -356,7 +370,8 @@
   "replay": "replay/cases/case_editing_core.py -k \"history or going_back_past or same_switch\"",
   "fixed": "",
   "priority": 1,
-  "patch": "native/timeline_lab/patches/01、02、03"
+  "patch": "native/timeline_lab/patches/01、02、03",
+  "fix_pr": 94
  },
  {
   "id": "D4",
@@ -378,7 +393,8 @@
   "replay": "replay/cases/case_editing_core.py -k locked_captions_alone",
   "fixed": "",
   "priority": 2,
-  "patch": "native/timeline_lab/patches/10-locked-captions-results.patch"
+  "patch": "native/timeline_lab/patches/10-locked-captions-results.patch",
+  "fix_pr": 96
  },
  {
   "id": "D5",
@@ -396,7 +412,8 @@
   "fix": "讓拆分、合併、複製後的新編號繼承保護；2026-12-27 已決定：一句手動、一句自動的合併後也算手動",
   "replay": "replay/cases/case_editing_core.py -k \"stay_protected or stays_protected\"",
   "fixed": "",
-  "priority": 2
+  "priority": 2,
+  "fix_pr": 99
  },
  {
   "id": "D6",
@@ -418,7 +435,8 @@
   "replay": "replay/cases/case_editing_core.py -k \"another_speed or fast_clip or forty_times or both_edges\"",
   "fixed": "",
   "priority": 2,
-  "patch": "native/timeline_lab/patches/20-trim-drift.patch"
+  "patch": "native/timeline_lab/patches/20-trim-drift.patch",
+  "fix_pr": 107
  },
  {
   "id": "D7",
@@ -459,7 +477,8 @@
   "replay": "replay/cases/case_editing_core.py -k \"took_away or repeats_no or leaves_out\"",
   "fixed": "",
   "priority": 2,
-  "patch": "native/timeline_lab/patches/16、19"
+  "patch": "native/timeline_lab/patches/16、19",
+  "fix_pr": 93
  },
  {
   "id": "D9",
@@ -480,7 +499,8 @@
   "replay": "replay/cases/case_editing_core.py -k \"word_times or neighbouring\"",
   "fixed": "",
   "priority": 2,
-  "patch": "native/timeline_lab/patches/08-joined-word-times.patch"
+  "patch": "native/timeline_lab/patches/08-joined-word-times.patch",
+  "fix_pr": 105
  },
  {
   "id": "D10",
@@ -502,7 +522,8 @@
   "fixed": "",
   "priority": 2,
   "patch": "native/timeline_lab/patches/06-locked-sound-lane.patch",
-  "note": "0.8.5～1.2.1 也失敗，但失敗方式不同，不能確認是同一個缺陷"
+  "note": "0.8.5～1.2.1 也失敗，但失敗方式不同，不能確認是同一個缺陷",
+  "fix_pr": 103
  },
  {
   "id": "D11",
@@ -524,7 +545,8 @@
   "replay": "replay/cases/case_editing_core.py -k \"paste or copying_beside or unlocking or middle_lane\"",
   "fixed": "",
   "priority": 2,
-  "patch": "native/timeline_lab/patches/05、13、15、18"
+  "patch": "native/timeline_lab/patches/05、13、15、18",
+  "fix_pr": 106
  },
  {
   "id": "P1",
@@ -551,7 +573,8 @@
   "replay": "case_shared_file_writes.py；windows/share_lock.py",
   "fixed": "",
   "priority": 2,
-  "patch": "patches/04-shared-file-writes.patch"
+  "patch": "patches/04-shared-file-writes.patch",
+  "fix_pr": 97
  },
  {
   "id": "P2",
@@ -571,7 +594,8 @@
   "replay": "tests/test_whitespace_recognition.py（現行版仍失敗）",
   "repaired": "0.7.0",
   "fixed": "",
-  "priority": 3
+  "priority": 3,
+  "fix_pr": 101
  },
  {
   "id": "S1",
@@ -590,7 +614,8 @@
   "fix": "合併成一個 showEvent：先套用延後的尺寸，再呼叫 _queue_owner_columns",
   "replay": "history/structure.py",
   "fixed": "",
-  "priority": 3
+  "priority": 3,
+  "fix_pr": 100
  },
  {
   "id": "S2",
@@ -610,6 +635,7 @@
   "fix": "刪除檔案中較前面的兩個定義",
   "replay": "history/structure.py",
   "fixed": "",
-  "priority": 3
+  "priority": 3,
+  "fix_pr": 100
  }
 ]
