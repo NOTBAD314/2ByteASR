@@ -913,6 +913,8 @@ def _splice_split(
     right.id = f"{cue.id}-split-{uuid.uuid4().hex[:8]}"
     right.start_ms = int(split_ms)
     right.text = str(right_text)
+    from ..caption_style.caption_keyframes import start_later
+    start_later(right, right.start_ms - cue.start_ms)
     from ..caption_style.text_marks import remap_marks, layer_marks, with_marks
     left_marks = ([dict(m,end=min(len(left.text),m['end'])) for m in layer_marks(cue) if m['start']<len(left.text)]
                   if cue.text.startswith(left.text) else remap_marks(cue.text,left.text,layer_marks(cue)))
