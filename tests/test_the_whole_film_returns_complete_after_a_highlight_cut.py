@@ -299,11 +299,8 @@ def test_a_cut_saved_by_an_earlier_version_can_still_be_left(tmp_path, how):
         do(project, ConvertChineseScriptCommand(project, "zh-Hant"))
     elif how != "nothing":
         GONE[how][0](project)
-    stash = project.studio_state[STASH_KEY]
-    stash.pop("speakers")
-    for entry in stash["entries"]:
-        for key in ("translation", "scripts", "status"):
-            entry.pop(key)
+    project.studio_state[STASH_KEY] = {"version": 1, "entries": [
+        {key: entry[key] for key in ("cue", "receipt", "anchor", "parts")} for entry in project.studio_state[STASH_KEY]["entries"]]}
     project = SubtitleProject.from_dict(content(project))
     back(project)
     sound(project)
