@@ -46,9 +46,11 @@ jobs:
           python -m pip install -q -U pip
           python -m pip install -q pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2 psutil==7.2.2 Pillow==12.3.0 av==17.1.0 jsonschema==4.26.0 opencv-python-headless==4.11.0.86 websockets==16.1.1 mcp==2.3.0 pycaw==20251023 comtypes==1.4.16 PyYAML==6.0.3
       - name: Only on this runner, unpack the old versions without the newer argument, to see what is left
+        shell: bash
         run: |
-          python -c "import pathlib; p=pathlib.Path('labs/project_migration/pmlab/sources.py'); t=p.read_text(encoding='utf-8'); n=t.replace(', filter=\"data\")', ')'); assert n!=t; p.write_text(n, encoding='utf-8')"
-          git diff --stat
+          sed -i 's/, filter="data")/)/' labs/project_migration/pmlab/sources.py
+          git diff --stat | cat
+          ! grep -n 'filter="data"' labs/project_migration/pmlab/sources.py
       - name: Tests
         working-directory: ${{ matrix.folder }}
         run: |
