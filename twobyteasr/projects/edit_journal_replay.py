@@ -1,7 +1,7 @@
 """Going to a recorded step of the edit history: check it against the project, then apply it.
 
 A jump first checks that the project still holds what the step recorded, so that nothing done
-outside the history is lost. Six things change without anybody editing the project, and a
+outside the history is lost. Seven things change without anybody editing the project, and a
 difference in them alone is no such edit:
   * ``appearance_generation`` counts repaints: every undo and redo raises it again;
   * a caption can end a little early to give way to the next speaker (``display_handoff``).
@@ -14,7 +14,10 @@ difference in them alone is no such edit:
   * moving a caption, and moving it back, leaves its last interval in its word receipt
     (``display_interval``, a trace no rule goes by) and writes out a clock offset of zero;
   * an opening finds the words of a caption that has none in the recognition evidence
-    (``studio_caption_timeline.recover_caption_words``) and says so in ``word_recovery``.
+    (``studio_caption_timeline.recover_caption_words``) and says so in ``word_recovery``;
+  * an opening takes the words of a caption that was cut through away again where an older version
+    had laid them on one clock (``_forget_one_clock_words`` there), and marks the caption. The step
+    is then taken without its words: they were on the wrong side of the cut.
 
 No Qt here. ``edit_journal`` makes and stores the records.
 """
@@ -30,8 +33,11 @@ TRANSLATIONS = ['generation_metadata', 'translation_records']
 RECEIPTS = ['studio_state', 'caption_timeline', 'instances']
 INTERVAL, CLOCK = 'display_interval', 'word_clock_offset_ms'
 RECOVERY, WORDS = 'word_recovery', ('words', 'word_base_words')
+MATCHED = ('word_alignment', 'word_base_alignment')
 # Where the words of a caption stand. An opening that finds them writes these anew.
-PLACED = (CLOCK, 'evidence_clock_offset_ms', 'word_base_interval')
+EVIDENCE_CLOCK = 'evidence_clock_offset_ms'
+PLACED = (CLOCK, EVIDENCE_CLOCK, 'word_base_interval')
+CUT_MARK = 'evidence_clock_spliced'
 
 
 def _observed(context):
@@ -94,10 +100,18 @@ def _same_translations(path, now, then):
         _same_translations([*path, key], now[key], then[key]) for key in now.keys() & then.keys())
 
 
+def _known_cut(receipt):
+    """Whether a word receipt says without the mark that a deletion went through its caption."""
+    from ..timeline.studio_caption_timeline import cut_through
+    return cut_through({key: value for key, value in receipt.items() if key != CUT_MARK})
+
+
 def _own_receipt(receipt):
     if not isinstance(receipt, dict):
         return receipt
-    return {key: value for key, value in receipt.items() if key != INTERVAL and (key != CLOCK or value)}
+    marked = CUT_MARK in receipt and _known_cut(receipt)
+    return {key: value for key, value in receipt.items()
+            if key != INTERVAL and (key != CLOCK or value) and not (marked and key == CUT_MARK)}
 
 
 def _wordless(receipt):
@@ -107,16 +121,29 @@ def _wordless(receipt):
             'word_alignment': before, 'word_base_alignment': before, CLOCK: 0}
 
 
+def _silenced(receipt):
+    """Whether a caption stands as an opening leaves it that took the words of an older version away."""
+    from ..timeline.studio_caption_timeline import CLIP_EDIT, NO_WHOLE_WORD
+    return (not receipt.get('words') and receipt.get('word_alignment') in (NO_WHOLE_WORD, CLIP_EDIT)
+            and _known_cut(receipt))
+
+
 def _same_receipt(now, then):
     if now == then or _own_receipt(now) == _own_receipt(then):
         return True
-    if not isinstance(now, dict) or not isinstance(then, dict) or bool(now.get(RECOVERY)) == bool(then.get(RECOVERY)):
+    if not isinstance(now, dict) or not isinstance(then, dict):
         return False
-    found, bare = (now, then) if now.get(RECOVERY) else (then, now)
-    apart = {INTERVAL, *PLACED, *WORDS, 'word_base_alignment'}
-    found = _wordless(found)
-    return not bare.get('words') and all(found.get(key, '') == bare.get(key, '')
-                                         for key in found.keys() | bare.keys() if key not in apart)
+
+    def agree(first, second, *more):
+        first, second = _own_receipt(first), _own_receipt(second)
+        apart = {*PLACED, *WORDS, 'word_base_alignment', *more}
+        return all(first.get(key, '') == second.get(key, '') for key in first.keys() | second.keys() if key not in apart)
+    if bool(now.get(RECOVERY)) != bool(then.get(RECOVERY)):
+        found, bare = (now, then) if now.get(RECOVERY) else (then, now)
+        if not bare.get('words') and agree(_wordless(found), bare):
+            return True
+    now = _wordless(now) if now.get(RECOVERY) else now
+    return bool(then.get('words')) and CUT_MARK not in then and _silenced(now) and agree(now, then, *MATCHED, RECOVERY)
 
 
 def _same_receipts(now, then):
@@ -205,13 +232,21 @@ def replay_step(data, records, reverse, find_words=None):
         if kind == 'cues':
             run = _meet_caption(data['cues'][key], run, reverse)
         elif kind == 'instances':
-            run = _meet_receipt(data[RECEIPTS[0]][RECEIPTS[1]][RECEIPTS[2]][key], run, reverse)
+            receipt = data[RECEIPTS[0]][RECEIPTS[1]][RECEIPTS[2]][key]
+            # Older versions cut a caption without marking it. Before that cut there is nothing to mark.
+            marked = (reverse and CUT_MARK in receipt and _known_cut(receipt)
+                      and all(record[0][4] != CUT_MARK for record in run))
+            run = _meet_receipt(receipt, run, reverse)
         elif kind == 'records':
             _meet_translation(data[TRANSLATIONS[0]][TRANSLATIONS[1]]['records'][key], run, reverse)
         elif kind == 'history' and not _fits(data[TRANSLATIONS[0]][TRANSLATIONS[1]].get('history'), 3, run, reverse):
             continue        # a log of the last fifty translation runs, and adoptions are among them
         for record in run:
             replay(data, record, reverse)
+        if kind == 'cues' and any(_changes_look(record[0]) for record in run):
+            data['cues'][key][COUNTER] = int(data['cues'][key].get(COUNTER) or 0) + 1
+        if kind == 'instances' and marked and not _known_cut(receipt):
+            del receipt[CUT_MARK]
         if kind == 'records':
             _drop_nameless_context(data[TRANSLATIONS[0]][TRANSLATIONS[1]]['records'][key])
 
@@ -291,14 +326,20 @@ def _recorded_timing(records, side, start):
     return {**known, 'own': own}
 
 
-def _wants_words(data, record, reverse):
-    """Whether the step was made on words that this caption does not have (now)."""
+def _asks_words(record, reverse):
+    """Whether this record about a word receipt was made on words."""
     path = record[0]
-    if path[:3] != RECEIPTS or len(path) < 5 or path[4] not in WORDS:
+    if path[4] not in WORDS:
         return False
     then = record[2] if reverse else record[1]
     listed = len(path) == 5 and len(record) == 3
-    if not (then and then[0] if listed else then or len(path) > 5 or record[3]):
+    return bool(then and then[0] if listed else then or len(path) > 5 or record[3])
+
+
+def _wants_words(data, record, reverse):
+    """Whether the step was made on words that this caption does not have (now)."""
+    path = record[0]
+    if path[:3] != RECEIPTS or len(path) < 5 or not _asks_words(record, reverse):
         return False
     receipt = ((data[RECEIPTS[0]].get(RECEIPTS[1]) or {}).get(RECEIPTS[2]) or {}).get(path[3])
     return receipt is not None and not receipt.get(path[4])
@@ -320,7 +361,11 @@ def _meet_receipt(receipt, run, reverse):
             if path[0] == PLACED[2]:
                 _set(receipt, path, then)   # where words stood that there are none of
     fields = {record[0][4] for record in run}
-    if not run or not receipt.get(RECOVERY) or RECOVERY in fields:
+    if not run:
+        return run
+    if not receipt.get(RECOVERY) or RECOVERY in fields:
+        if CUT_MARK not in fields and _silenced(receipt) and not _fits(receipt, 4, run, reverse):
+            return _meet_silenced(receipt, run, asked, reverse)
         return run
     # Words are recorded when their caption moves. If they are not, it had none at that step.
     if 'words' not in fields and _moves(run) or not _fits(receipt, 4, run, reverse):
@@ -331,10 +376,31 @@ def _meet_receipt(receipt, run, reverse):
             if path[0] in PLACED or path[0] == 'word_base_alignment':
                 _set(bare, path, then)
         if not _fits(bare, 4, run, reverse):
-            raise ValueError('字幕的逐字时间已在历史之外改变，未覆盖当前内容')
+            if CUT_MARK in fields or not _silenced(bare):
+                raise ValueError('字幕的逐字时间已在历史之外改变，未覆盖当前内容')
+            run = _meet_silenced(bare, run, asked, reverse)
         receipt.clear()
         receipt.update(bare)
     return run
+
+
+def _meet_silenced(receipt, run, asked, reverse):
+    """The records of ``run`` still to be applied to the receipt of a cut caption whose words an opening
+    took away: all but those about words it no longer has, and about a clock taken away with them."""
+    words = any(_asks_words(record, reverse) for record in run)
+    ends_bare = any(record[0][4:] == ['words'] and not (record[1] if reverse else record[2]) for record in run)
+    gone = {*WORDS, RECOVERY} if words else set()
+    if words and not ends_bare:
+        gone.update(MATCHED)
+    if EVIDENCE_CLOCK not in receipt and asked.get((EVIDENCE_CLOCK,)):
+        gone.add(EVIDENCE_CLOCK)
+    if words and ends_bare and not reverse:
+        # The way back brings those words again. They must still say that an opening found them.
+        receipt.setdefault(RECOVERY, {'source': 'project_asr_evidence', 'previous_alignment': receipt[MATCHED[0]]})
+    for path, then in asked.items():
+        if path[0] not in gone and path[0] in (*PLACED, *(MATCHED if words else ())):
+            _set(receipt, path, then)
+    return [record for record in run if record[0][4] not in gone]
 
 
 def _moves(run):
@@ -393,12 +459,23 @@ def _drop_nameless_context(translation):
             translation.pop(key, None)
 
 
+def _look(row):
+    """What the picture of a caption depends on. Giving way to the next speaker only ends it earlier."""
+    transform = {key: value for key, value in (row.get('transform') or {}).items() if key != NOTE}
+    return {**{key: value for key, value in row.items() if key not in (COUNTER, 'start_ms', 'end_ms')}, 'transform': transform}
+
+
+def _changes_look(path):
+    return path[2] not in (COUNTER, 'start_ms', 'end_ms') and path[2:4] != ['transform', NOTE]
+
+
 def raise_counters(rows, before):
-    """Every caption of ``rows`` that looks different from ``before`` (by id) is to be painted again."""
-    apart = {COUNTER, 'start_ms', 'end_ms'}
+    """Every caption of ``rows`` that looks different from ``before`` (by id) is to be painted again.
+
+    One that comes back whole looks as it did when it was recorded, and keeps the count of that time."""
     for row in rows:
         previous = before.get(row['id'])
         if previous is None:
-            row[COUNTER] = int(row.get(COUNTER) or 0) + 1
-        elif any(previous.get(key) != value for key, value in row.items() if key not in apart):
-            row[COUNTER] = max(int(row.get(COUNTER) or 0), int(previous.get(COUNTER) or 0)) + 1
+            continue
+        count = int(previous.get(COUNTER) or 0)
+        row[COUNTER] = count if _look(row) == _look(previous) else max(int(row.get(COUNTER) or 0), count) + 1

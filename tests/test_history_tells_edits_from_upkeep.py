@@ -1,9 +1,11 @@
 """跳到歷史某一步之前會先核對內容。程式自己會改的東西不算「在歷史之外改過」，真正的內容仍然算。
 
 程式自己會改的有：重畫計數、讓位給下一位說話人而提早的收尾、打開工程時補上的譯文上下文、
-移動字幕後留在逐字記錄裡的顯示區間、打開時找回的逐字時間，還有只改了顯示文字、後來才寫進譯文記錄的翻譯。
+移動字幕後留在逐字記錄裡的顯示區間、打開時找回的逐字時間、舊版放錯而在打開時拿掉的逐字時間，
+還有只改了顯示文字、後來才寫進譯文記錄的翻譯。
 """
 import copy
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +18,7 @@ from twobyteasr.projects.document_read import read_cue_by_id
 from twobyteasr.projects.studio_project import load_project, save_project
 from twobyteasr.subtitle_rules import subtitle_translation as translation
 from twobyteasr.studio.studio_bilingual import ManualTranslationCommand
+from twobyteasr.timeline import studio_caption_timeline as timeline
 from twobyteasr.timeline import studio_commands as commands
 from twobyteasr.timeline.studio_clip_edit import ripple_ranges_command
 
@@ -77,6 +80,28 @@ def test_only_captions_that_look_different_are_painted_again(tmp_path):
     stack.checkout(start)
     now = {cue.id: cue.appearance_generation for cue in project.cues}
     assert now.pop("c3") > counts.pop("c3") and now == counts
+
+
+def test_a_caption_that_comes_back_whole_keeps_its_count(tmp_path):
+    """和復原一樣：刪掉的一句回來，樣子就是當時的樣子；只有回來之後又換了樣子才重畫。"""
+    project, stack = prepared(tmp_path, False)
+    start = head(project)
+    stack.push(text(project, "c3", "改過的文字"))
+    changed, count = head(project), {cue.id: cue.appearance_generation for cue in project.cues}
+    stack.push(commands.delete_cues_command(project, {"c3"}))
+    deleted = head(project)
+    assert stack.checkout(changed)
+    assert {cue.id: cue.appearance_generation for cue in project.cues} == count
+    assert stack.checkout(deleted) and stack.checkout(start)
+    assert {cue.id: cue.appearance_generation for cue in project.cues} == {**count, "c3": count["c3"] + 1}
+
+
+def test_ending_earlier_for_the_next_speaker_is_no_reason_to_paint_again():
+    row = {"id": "a", "text": "a", "start_ms": 0, "end_ms": 900, "appearance_generation": 4,
+           "transform": {NOTE: {"version": "editorial-handoff-v1"}}}
+    rows = [{**row, "end_ms": 1000, "transform": {}, "appearance_generation": 0}, {**row, "id": "b", "transform": {"scale": 2}}]
+    edit_journal_replay.raise_counters(rows, {"a": row, "b": {**row, "id": "b"}})
+    assert [item["appearance_generation"] for item in rows] == [4, 5]
 
 
 # ---- 讓位給下一位說話人 ----------------------------------------------------------
@@ -286,15 +311,33 @@ def moved(project, key, by):
         start_ms=cue.start_ms + by, end_ms=cue.end_ms + by, speaker_id=cue.speaker_id)})
 
 
-def test_words_found_at_an_opening_do_not_lock_the_steps_before_it(tmp_path):
-    """剪掉一句的大半之後，剩下的部分沒有完整的字；打開工程時又從識別結果找回來。"""
-    project, stack = prepared(tmp_path, True)
-    seen = {head(project): content(project)}
-    cue = read_cue_by_id(project, "c7")
-    for command in (lambda: ripple_ranges_command(project, [(cue.start_ms + 150, cue.end_ms + 600)]), lambda: moved(project, "c7", 40)):
-        stack.push(command())
-        seen[head(project)] = content(project)
-        assert not word_receipt(project, "c7")["words"]
+def rewritten(path, change):
+    """同一個工程檔，內容改成舊版會寫下的樣子。"""
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    change(saved)
+    path.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def without_words(folder, monkeypatch):
+    """更早的版本存下的工程：c7 的逐字時間是空的，識別結果還在（見 ``recover_caption_words``）。那一版打開時也不會去找。"""
+    def empty(saved):
+        saved["studio_state"]["caption_timeline"]["instances"]["c7"].update({key: "text_changed_or_inside_multi_character_token" for key in (
+            "word_alignment", "word_base_alignment")}, words=[], word_base_words=[])
+    monkeypatch.setattr(timeline, "recover_caption_words", lambda *_args, **_options: 0)
+    project = opened(rewritten(save_project(prepared(folder, True)[0], folder / "older.2byteproj"), empty))
+    return project, workspace(project)[1]
+
+
+def test_words_found_at_an_opening_do_not_lock_the_steps_before_it(tmp_path, monkeypatch):
+    """舊版沒有逐字時間的一句，移動過兩次；打開工程時才從識別結果找回來。"""
+    with monkeypatch.context() as older:
+        project, stack = without_words(tmp_path, older)
+        seen = {head(project): content(project)}
+        for by in (-30, 40):
+            stack.push(moved(project, "c7", by))
+            seen[head(project)] = content(project)
+            assert not word_receipt(project, "c7")["words"]
     project, stack = reopened(project, tmp_path, True)
     assert word_receipt(project, "c7")["words"] and word_receipt(project, "c7")["word_recovery"]
     start, cut, later = seen
@@ -302,11 +345,11 @@ def test_words_found_at_an_opening_do_not_lock_the_steps_before_it(tmp_path):
         assert stack.checkout(node) and content(project) == seen[node]
 
 
-def test_a_step_made_with_found_words_gets_them_back(tmp_path):
-    project, stack = prepared(tmp_path, True)
-    start, before = head(project), content(project)
-    cue = read_cue_by_id(project, "c7")
-    stack.push(ripple_ranges_command(project, [(cue.start_ms + 150, cue.end_ms + 600)]))
+def test_a_step_made_with_found_words_gets_them_back(tmp_path, monkeypatch):
+    with monkeypatch.context() as older:
+        project, stack = without_words(tmp_path, older)
+        start, before = head(project), content(project)
+        stack.push(moved(project, "c7", -30))
     project, stack = reopened(project, tmp_path, True)
     stack.push(moved(project, "c7", 40))
     end, after = head(project), content(project)
@@ -326,6 +369,119 @@ def test_words_changed_elsewhere_are_not_taken_for_found_ones(tmp_path):
     with pytest.raises(ValueError):
         stack.checkout(start)
     assert content(project) == kept
+
+
+# ---- 舊版放錯、打開時拿掉的逐字時間 ------------------------------------------------
+
+MARK, C7 = "evidence_clock_spliced", ["studio_state", "caption_timeline", "instances", "c7"]
+
+
+def unmarked(value):
+    """2026-12-26 以前的版本不會記下哪一句被剪穿過。"""
+    if isinstance(value, dict):
+        return {key: unmarked(part) for key, part in value.items() if key != MARK}
+    if isinstance(value, list):
+        return [unmarked(part) for part in value if not (isinstance(part, list) and part and isinstance(part[0], list) and MARK in part[0])]
+    return value
+
+
+def one_clock(saved):
+    """那些版本再打開時，把被剪穿的整句字用同一個時鐘放回去。"""
+    state = saved["studio_state"] = unmarked(saved["studio_state"])
+    row, journal = state["caption_timeline"]["instances"]["c7"], state["editor_branch_journal_v1"]
+    whole = next(record[1] for record in journal["nodes"][journal["head"]]["delta"] if record[0] == [*C7, "words"])
+    row.update({"evidence_clock_offset_ms": 0, "words": copy.deepcopy(whole), "word_base_words": copy.deepcopy(whole)},
+               word_alignment="exact_token_text", word_base_alignment="exact_token_text", word_recovery=dict(
+                   source="project_asr_evidence", clock_offset_ms=0, previous_alignment="no_complete_surviving_token"))
+
+
+def cut_by_an_older_version(folder, monkeypatch):
+    monkeypatch.setattr(timeline, "recover_caption_words", lambda *_args, **_options: 0)
+    monkeypatch.setattr(timeline, "_heard_after_cut", lambda *_: ([], "no_complete_surviving_token"))
+    project, stack = prepared(folder, True)
+    seen = {head(project): content(project)}
+    cue = read_cue_by_id(project, "c7")
+    stack.push(ripple_ranges_command(project, [(cue.start_ms + 150, cue.end_ms + 600)]))
+    seen[head(project)] = content(project)
+    assert word_receipt(project, "c7")["words"] == []
+    project = opened(rewritten(save_project(project, folder / "older.2byteproj"), one_clock))
+    assert len(word_receipt(project, "c7")["words"]) == 6
+    return project, workspace(project)[1], seen
+
+
+def opened_now(path, change=lambda saved: None):
+    """舊版存下的工程（可以再在歷史之外改一處），用這一版打開。"""
+    def older(saved):
+        saved["studio_state"] = unmarked(saved["studio_state"])
+        change(saved)
+    project = opened(rewritten(path, older))
+    return project, workspace(project)[1]
+
+
+def shifted(project):
+    at = read_cue_by_id(project, "c3").start_ms
+    return ripple_ranges_command(project, [(at - 250, at - 50)])
+
+
+def cut_again(project):
+    at = read_cue_by_id(project, "c7").start_ms
+    return ripple_ranges_command(project, [(at + 60, at + 110)])
+
+
+def apart_from_c7s_words(payload):
+    """c7 和切開後的另一半，逐字記錄只比文字、來源和待檢查的提示：字已經拿掉，放在哪裡就沒有意義。"""
+    receipts = payload["studio_state"]["caption_timeline"]["instances"]
+    for key in [key for key in receipts if key == "c7" or key.startswith("c7-")]:
+        receipts[key] = {name: receipts[key].get(name) for name in (
+            "text", "source_cue_id", "source_start_ms", "source_end_ms", "evidence_refs", "needs_review")}
+    return payload
+
+
+@pytest.mark.parametrize("step", [lambda p: text(p, "c30", "別的一句"), lambda p: moved(p, "c7", 40), shifted, cut_again,
+                                  lambda p: split(p, "c7")], ids=["another caption", "move", "shift", "cut again", "split"])
+def test_words_taken_away_at_an_opening_do_not_lock_the_history(tmp_path, monkeypatch, step):
+    with monkeypatch.context() as older:
+        project, stack, seen = cut_by_an_older_version(tmp_path, older)
+        stack.push(step(project))
+        seen[head(project)] = content(project)
+        stack.push(text(project, "c31", "最後一句"))
+        seen[head(project)] = content(project)
+        path = save_project(project, tmp_path / "saved.2byteproj")
+    project, stack = opened_now(path)
+    assert not word_receipt(project, "c7")["words"]
+    start, cut, later, end = seen
+    for node in (later, cut, start, cut, later, end, start, later, cut, end, cut, start):
+        assert stack.checkout(node)
+        assert apart_from_c7s_words(content(project)) == apart_from_c7s_words(copy.deepcopy(seen[node]))
+    whole = word_receipt(project, "c7")
+    assert whole["words"] == seen[start]["studio_state"]["caption_timeline"]["instances"]["c7"]["words"]
+    assert MARK not in whole        # 還沒剪，沒有什麼要記
+
+
+@pytest.mark.parametrize("change", [
+    lambda saved: saved["studio_state"]["caption_timeline"]["instances"]["c7"].update(needs_review="別的提示"),
+    lambda saved: next(cue for cue in saved["cues"] if cue["id"] == "c7").update(end_ms=17030)], ids=["note", "time"])
+def test_a_cut_caption_changed_elsewhere_is_still_not_overwritten(tmp_path, monkeypatch, change):
+    with monkeypatch.context() as older:
+        project, stack, seen = cut_by_an_older_version(tmp_path, older)
+        stack.push(moved(project, "c7", 40))
+        path = save_project(project, tmp_path / "saved.2byteproj")
+    project, stack = opened_now(path, change)
+    kept = content(project)
+    with pytest.raises(ValueError):
+        stack.checkout(next(iter(seen)))
+    assert content(project) == kept
+
+
+@pytest.mark.parametrize("now", [dict(word_alignment="exact_token_text"), dict(word_alignment="exact_token_text", needs_review="別的提示"),
+                                 dict(word_alignment="no_complete_surviving_token", words=[2])])
+def test_words_missing_for_another_reason_are_not_stepped_over(now):
+    """只有剪穿過、又被打開時拿掉的才算；別的句子少了字、或放著別的字，照舊擋下。"""
+    out, then = [], dict(word_alignment="exact_token_text", needs_review=now.get("needs_review", ""))
+    edit_journal.changes(receipt(**then), receipt(**{**then, "words": [3]}), [], out)
+    data = receipt(**{"words": [], "needs_review": "", **now})
+    with pytest.raises((ValueError, IndexError)):       # 歷史面板把兩種都當成「不能跳」
+        edit_journal_replay.replay_step(data, out, False)
 
 
 # ---- 只改了顯示文字的翻譯 ----------------------------------------------------------
