@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import marshal
 import uuid
+from dataclasses import replace
 from fractions import Fraction
 
 from PySide6.QtGui import QUndoCommand
@@ -321,6 +322,11 @@ def _close(value, a, b):
     return value if value < a else a if value < b else value - (b - a)
 
 
+def _ripple_markers(sequence, a, b):
+    """A marker goes with the picture it points at; one inside ``[a, b)`` ends up at the cut."""
+    sequence.markers = [replace(mark, time_ms=_close(mark.time_ms, a, b)) if mark.time_ms > a else mark for mark in sequence.markers]
+
+
 def _rippled_sound(project, video_ids, independent, gap):
     """``(moving, apart)``: the audio lanes that move with a ripple, and those whose stand-alone clips it slices.
 
@@ -448,6 +454,7 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
     # each rigidly shifted row. A compound or legacy edit uses the full diff.
     rigid_shifts = {} if shared_cues and len(ranges) == 1 else None
     moving, apart = _rippled_sound(project, track_ids, include_independent_audio, empty_project_gap)
+    main_clips = [clip for track in project.video_tracks if track.id == primary_video_track_id(project) for clip in track.clips]
     # Descending original-time intervals keep every yet-to-apply timestamp valid.
     for a, b in reversed(ranges):
         skipped.update(ripple_caption_range(working, a, b, locked=locked, shared_cues=shared_cues,
@@ -484,6 +491,9 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
                 value = getattr(sequence, name)
                 if value is not None:
                     setattr(sequence, name, _close(value, a, b))
+        # Markers stay only with a main picture that stays: a locked one that goes on after the cut.
+        if primary_video_track_id(working) in track_ids or not any(clip.timeline_out_ms > a for clip in main_clips):
+            _ripple_markers(sequence, a, b)
     command = _finalize_edit(project, working, label, page=page, playhead_after=point,
                              locked_speakers=locked_speakers, rigid_shifts=rigid_shifts)
     command.skipped_caption_speakers = frozenset(skipped)

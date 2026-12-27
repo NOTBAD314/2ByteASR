@@ -249,15 +249,10 @@ def rough_cut_apply_command(
     removed = sum(b-a for a,b in ordered)
     command_label = label or f"文稿粗剪（{len(ordered)} 段，共 {removed / 1000:.1f} 秒）"
 
-    def remap_markers(sequence):
-        for marker in sequence.markers:
-            marker.time_ms -= sum(max(0, min(marker.time_ms,b)-a) for a,b in ordered)
-
     if project.video_tracks:
         command = ripple_ranges_command(project, ordered, page=page, label=command_label)
         command.changed = changed
         _rough_cut_audio(command, project, ordered)
-        remap_markers(command._after[3])
         for key in keys:
             if key not in before:
                 continue
@@ -274,7 +269,8 @@ def rough_cut_apply_command(
         raise ValueError("视频轨已锁定，无法粗剪")
     for a,b in reversed(ordered):
         sequence = delete_timeline_range(sequence, a, b)
-    remap_markers(sequence)
+    for marker in sequence.markers:             # the multitrack ripple above moves them itself
+        marker.time_ms -= sum(max(0, min(marker.time_ms,b)-a) for a,b in ordered)
     after_cues = None
     if project.render_settings.get("_cue_domain") == "timeline":
         from ..timeline.studio_caption_timeline import ripple_caption_range
