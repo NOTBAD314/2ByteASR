@@ -87,8 +87,11 @@ def apply_caption_keys(lines, keyed, rate):
         style = styles[parts[3]]
         base = dict(scale_x=float(style[11]), scale_y=float(style[12]),
                     rotation=float(transform.get('rotation', -float(style[14]))), opacity=transform.get('caption_opacity', 1.))
+        turned = 0.
         if plate:
-            # The plate keeps the size of the words in the picture: only a parent scales it.
+            # The plate lies straight and keeps the size of the words in the picture. The angle the caption
+            # has anyway and its scale are not for the plate, only what turns it on the way and its parents.
+            turned = base['rotation']
             base.update(scale_x=100., scale_y=100.)
             curves = {key: points for key, points in curves.items() if key not in ('scale_x', 'scale_y')}
             plate = False
@@ -119,7 +122,7 @@ def apply_caption_keys(lines, keyed, rate):
             for key, tag, sign in (('scale_x','fscx',1),('scale_y','fscy',1),('rotation','frz',-1)):
                 if key in curves or carrier is not None:
                     content = re.sub(r'\\'+tag+r'[-+.\d]+', '', content)
-                    tags += '\\'+tag+_ass_number(sign*pose[key])
+                    tags += '\\'+tag+_ass_number(sign*(pose[key] - (turned if key == 'rotation' else 0.)))
             if abs(pose.get('grown', 1.)-1.) > 1e-6:
                 content = _thickness(content, pose['grown'])
                 tags += _thickness(rf'\bord{style[16]}\shad{style[17]}', pose['grown'])

@@ -321,7 +321,7 @@ class SceneRasterizer:
                        position=[snapshot.position_x, snapshot.position_y-offset],
                        base_position=[snapshot.position_x, snapshot.position_y],
                        collision_offset_y=offset, layout_warnings=list(layout.warnings), local_ms=float(relative))
-            gesture = getattr(prepared, 'interaction_transform', None)
+            gesture = drag = getattr(prepared, 'interaction_transform', None)
             follow = getattr(prepared, 'follow', None)
             detail = 1
             plate_waits = cue_id in plated and not under_original(cue_id, plated)
@@ -330,7 +330,7 @@ class SceneRasterizer:
                 nonlocal plate_waits
                 if plate_waits:
                     plate_waits = False
-                    paint_plate(canvas(), snapshot, offset, follow, relative, milliseconds, width, height)
+                    paint_plate(canvas(), snapshot, offset, follow, relative, milliseconds, width, height, drag)
             if follow or getattr(snapshot, 'caption_keys', None) or getattr(snapshot, 'caption_opacity', 1.) != 1.:
                 from ..caption_style.caption_keyframes import snapshot_pose
                 gesture = own = {**snapshot_pose(snapshot, relative), **(gesture or {})}
@@ -446,12 +446,12 @@ class SceneRasterizer:
         self.layouts.clear()
 
 
-def paint_plate(painter, snapshot, offset, follow, relative, milliseconds, width, height):
+def paint_plate(painter, snapshot, offset, follow, relative, milliseconds, width, height, drag=None):
     """The plate of an on-screen-text caption, as the ASS compiler writes it.
 
-    It follows what the export moves it with (the caption's own keyframes, its parents, the collision
-    offset), not a drag in progress: the plate belongs to the words in the picture. For the same reason it
-    keeps its size when the caption is scaled; only a parent scales it."""
+    It follows what the export moves it with: the caption's own keyframes, its parents, the collision
+    offset. Otherwise it belongs to the words in the picture and stays there, with its size, when the
+    caption is put elsewhere, turned or scaled. During a ``drag`` it is where it will be afterwards."""
     from PySide6.QtCore import QRectF
     from PySide6.QtGui import QColor
     left, top, wide, high, colour = snapshot.onscreen_plate
@@ -461,9 +461,12 @@ def paint_plate(painter, snapshot, offset, follow, relative, milliseconds, width
         if follow or snapshot.caption_keys or snapshot.caption_opacity != 1.:
             from ..caption_style.caption_keyframes import snapshot_pose
             from .caption_pose import apply_pose
-            pose = snapshot_pose(snapshot, relative)
-            pose.update(scale_x=snapshot.scale_x*100, scale_y=snapshot.scale_y*100)
-            apply_pose(painter, snapshot, follow.pose(pose, milliseconds) if follow else pose, width, height, offset)
+            pose = {**snapshot_pose(snapshot, relative), **(drag or {}),
+                    'scale_x': snapshot.scale_x*100, 'scale_y': snapshot.scale_y*100}
+            # A drag sets a key where the caption has keys, and elsewhere its new resting place.
+            rest = replace(snapshot, **{name: drag[name] for name in ('position_x', 'position_y', 'rotation')
+                                        if name in (drag or {}) and name not in (snapshot.caption_keys or {})})
+            apply_pose(painter, rest, follow.pose(pose, milliseconds) if follow else pose, width, height, offset)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         colour = QColor(colour)
         colour.setAlpha(255)

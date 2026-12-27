@@ -320,6 +320,72 @@ def test_a_plate_shrinks_with_a_parent(app, tmp_path, scale):
     assert_plate(lambda x, y: shown(*half(x, y)), 'preview')
 
 
+def plate_corners(at):
+    """The outermost points of the plate: leftmost, topmost, rightmost, lowest, each as (x, y)."""
+    hit = [(x, y) for y in range(0, HEIGHT, 2) for x in range(0, WIDTH, 2) if close(at(x, y), PLATE, 16)]
+    return [pick(hit, key=lambda point: point[axis])[axis] for pick in (min, max) for axis in (0, 1)]
+
+
+@pytest.mark.parametrize('effect', ['entry-none', 'entry-char_pop'])
+def test_the_plate_of_a_turned_caption_with_keys_for_its_angle_lies_straight(app, tmp_path, effect):
+    """The file turned it by the whole angle of the caption, off the words; the preview did not."""
+    project = project_with(effect, rotation=30, caption_keys=dict(rotation=[[0, 30, 'linear'], [2000, 30, 'linear']]))
+    burned, _ = libass_picture(compile_ass(project), tmp_path, 1000)
+    assert_plate(lambda x, y: burned((x, y)), 'libass')
+    at, _ = preview_picture([('sign', prepared(project, project.cues[0]))], 1000)
+    assert_plate(at, 'preview')
+
+
+def test_a_plate_turns_only_as_far_as_the_keys_turn_the_caption(app, tmp_path):
+    turned = project_with('entry-char_pop', rotation=15, caption_keys=dict(rotation=[[0, 15, 'linear'], [2000, 35, 'linear']]))
+    straight = project_with('entry-char_pop', caption_keys=dict(rotation=[[0, 0, 'linear'], [2000, 20, 'linear']]))
+    corners = []
+    for project in (turned, straight):
+        burned, _ = libass_picture(compile_ass(project), tmp_path, 1000)
+        at, _ = preview_picture([('sign', prepared(project, project.cues[0]))], 1000)
+        corners += [plate_corners(lambda x, y: burned((x, y))), plate_corners(at)]
+    assert all(row == pytest.approx(corners[0], abs=4) for row in corners[1:]), corners
+
+
+def test_a_turned_parent_turns_the_plate_of_a_turned_caption_as_far_as_itself(app, tmp_path):
+    from twobyteasr.caption_style import caption_parents
+    from twobyteasr.projects.studio_project import VideoTransform
+    from tests.test_caption_parents import film, null
+    corners = []
+    for rotation in (0, 15):
+        project = film(project_with(rotation=rotation).cues[0], size=(WIDTH, HEIGHT))
+        project.effects['fx'] = validate_effect(EFFECTS['entry-none'])
+        caption_parents.bind(project, ['sign'], 'null', 0)
+        null(project).transform = VideoTransform(rotation=20.)
+        burned, _ = libass_picture(compile_ass(project), tmp_path, 1000)
+        carrier = caption_parents.Carriers(project).of('sign')
+        shown, _ = preview_picture([('sign', prepared(project, project.cues[0], follow=carrier))], 1000)
+        corners += [plate_corners(lambda x, y: burned((x, y))), plate_corners(shown)]
+    assert all(row == pytest.approx(corners[0], abs=4) for row in corners[1:]), corners
+
+
+@pytest.mark.parametrize('keys, change', [
+    (dict(position_x=[[0, 260, 'linear'], [2000, 260, 'linear']]), dict(position_x=330.)),
+    (dict(rotation=[[0, 0, 'linear'], [2000, 40, 'linear']]), dict(position_x=330.)),
+    (dict(rotation=[[0, 0, 'linear'], [2000, 40, 'linear']]), dict(rotation=5.)),
+    (dict(position_x=[[0, 260, 'linear'], [2000, 260, 'linear']]), dict(scale_x=60., scale_y=60.))],
+    ids=['place with keys', 'place of a turning caption', 'angle with keys', 'size'])
+def test_a_plate_does_not_jump_when_a_dragged_caption_is_let_go(app, keys, change):
+    """What has keyframes gets one more where the drag ends, everything else is simply set."""
+    from twobyteasr.caption_style.caption_keyframes import put, snapshot_pose
+    project = project_with(caption_keys=keys)
+    item = prepared(project, project.cues[0])
+    drag = {**snapshot_pose(item.snapshot, 1000), **change}
+    dragged, _ = preview_picture([('sign', replace(item, interaction_transform=drag))], 1000)
+    after = copy.deepcopy(keys)
+    plain = {}
+    for name, value in change.items():
+        put(after, name, 1000, value) if name in after else plain.update({name: value})
+    released = project_with(caption_keys=after, **plain)
+    let_go, _ = preview_picture([('sign', prepared(released, released.cues[0]))], 1000)
+    assert plate_corners(dragged) == pytest.approx(plate_corners(let_go), abs=2)
+
+
 def test_preview_and_libass_agree_about_the_plate_of_a_caption_with_a_parent(app, tmp_path):
     from twobyteasr.caption_style import caption_parents
     from twobyteasr.projects.studio_project import VideoTransform
