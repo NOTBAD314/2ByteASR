@@ -642,7 +642,7 @@ class SubtitleExportDialog(QDialog):
         formats = self._selected_formats()
         layers = self._selected_layers()
         mode = self.selected_speaker_mode()
-        self.text_options.refresh(self.project, formats, mode)
+        self.text_options.refresh(self.project, formats, mode, layers=layers)
         try:
             directory, _reason = self.selected_destination()
         except (ValueError, PermissionError):

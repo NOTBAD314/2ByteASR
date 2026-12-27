@@ -237,8 +237,13 @@ def _track_cue(cue, owners):
     if successor is not None and successor != "" and successor != cue.speaker_id:
         end = reference_display_end_ms(cue)
         if end != cue.end_ms:
+            from ..subtitle_rules import karaoke_timing
+            sung = karaoke_timing.status(cue) == "ok"
             cue = copy.copy(cue)
             cue.end_ms = end
+            if sung:            # still the caption that was timed, without the tail
+                timing = karaoke_timing.cut_tail(karaoke_timing.timing_of(cue), end - cue.start_ms)
+                cue.transform = dict(cue.transform, **{karaoke_timing.KEY: timing})
     return cue
 
 
@@ -813,6 +818,8 @@ def export_subtitle_artifacts(
     project = _with_export_punctuation(copy.copy(owned_export_project(project)), options.punctuation_mode)
     from ..caption_style.export_caption_metrics import ExportCaptionMetrics
     project._export_caption_metrics = ExportCaptionMetrics()
+    # Before any scope is laid out: a large one is compiled ahead of its turn (ExportDisplayProjection.start).
+    project._export_karaoke_tag = options.karaoke_tag
     target_dir = Path(directory).resolve()
     # The base is shared with video naming. Speaker-label normalization would
     # replace intentional spaces and truncate a long confirmed affix/base.
@@ -860,11 +867,7 @@ def export_subtitle_artifacts(
                     content = ((labels[c.speaker_id] + "：" if labeled_txt else "") +
                                txt_body(c, labeled=labeled_txt) + "\n" for c in plain)
                 elif format_name == "ass":
-                    ass_project = scoped_project
-                    if options.karaoke_tag:
-                        ass_project = copy.copy(scoped_project)
-                        ass_project._export_karaoke_tag = options.karaoke_tag
-                    content = _compile_positioned_ass(ass_project, cues=styled, display_cues=expected.cues,
+                    content = _compile_positioned_ass(scoped_project, cues=styled, display_cues=expected.cues,
                                                       validated=True, stream=True)
                 else:
                     content = _json_chunks(scoped_project, _ordered(scoped_project._export_raw_view))
