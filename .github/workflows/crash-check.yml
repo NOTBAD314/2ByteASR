@@ -1,5 +1,5 @@
-# TEMPORARY, second round. busy: the threads take turns far more often, which makes the painting crash common; code before and
-# after the watchdog fix. plain: the fixed code as it is; Windows keeps a dump of each crash. Removed after it has run.
+# TEMPORARY, third round. The fixed code, run again and again in the debugger, to see what the crashes without a call stack are.
+# (Windows keeps no crash dumps on this runner.) Removed after it has run.
 name: crash-check
 on:
   push:
@@ -10,29 +10,18 @@ permissions:
   actions: read
 jobs:
   check:
-    name: ${{ matrix.kind }}, ${{ matrix.code }}, ${{ matrix.part }}
+    name: debugger, ${{ matrix.part }}
     runs-on: windows-latest
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        kind: [busy]
-        code: [before, after]
-        part: [1, 2]
-        include:
-          - {kind: plain, code: after, part: 1}
-          - {kind: plain, code: after, part: 2}
-          - {kind: plain, code: after, part: 3}
-          - {kind: plain, code: after, part: 4}
-          - {kind: plain, code: after, part: 5}
-          - {kind: plain, code: after, part: 6}
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ matrix.code == 'before' && '3f03a1eeca210628b9a989554268d48adf8d6e44' || github.sha }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.10"
@@ -82,83 +71,57 @@ jobs:
           $on = 0
           $read = [Win32.User]::SystemParametersInfoW(0x1042, 0, [ref]$on, 0)
           if (-not ($set -and $read -and $on)) { throw "Window animations are still off" }
-      - name: Write the helper
-        run: |
-          New-Item -ItemType Directory -Force plug, runs, D:/dumps | Out-Null
-          @'
-          """BUSY=1: threads take turns every 0.2 ms, and the picture of the page is taken 30 times instead of once."""
-          import os, sys
-          import pytest
-          if os.environ.get('BUSY') == '1':
-              sys.setswitchinterval(0.0002)
-              @pytest.fixture(autouse=True, scope='session')
-              def _busy():
-                  from twobyteasr.design import transitions as t
-                  real = t.capture_region
-                  def capture(widget, **k):
-                      for _ in range(30): widget.grab()
-                      return real(widget, **k)
-                  t.capture_region = capture
-                  yield
-          '@ | Set-Content -Encoding utf8 plug/busy.py
-      - name: Let Windows keep a dump of each crash
-        if: matrix.kind == 'plain'
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          New-Item -ItemType Directory -Force D:/dumps | Out-Null
-          $key = "HKLM:/SOFTWARE/Microsoft/Windows/Windows Error Reporting/LocalDumps/python.exe"
-          New-Item -Force $key | Out-Null
-          New-ItemProperty -Force $key DumpFolder -PropertyType ExpandString -Value "D:\dumps" | Out-Null
-          New-ItemProperty -Force $key DumpType -PropertyType DWord -Value 2 | Out-Null
-          New-ItemProperty -Force $key DumpCount -PropertyType DWord -Value 5 | Out-Null
-          # A crash on purpose, started like the tests: without a dump of it the rest would be for nothing.
-          "import faulthandler", "def test_crash():", "    faulthandler._read_null()" | Set-Content tests/test_zz_crash.py
-          python scripts/isolated_pytest.py tests/test_zz_crash.py > control.txt 2>&1
-          "control exit $LASTEXITCODE"
-          Start-Sleep 10
-          Get-ChildItem D:/dumps | ForEach-Object { "control dump $($_.Name) $([int]($_.Length / 1MB)) MB" }
-          if (-not (Get-ChildItem D:/dumps -Filter *.dmp)) { Get-Content control.txt -Tail 15; throw "Windows kept no dump" }
-          Get-ChildItem D:/dumps -Filter *.dmp | Move-Item -Destination { "D:/control-" + $_.Name }
-      - name: Open Studio pages again and again
+      - name: Open Studio pages again and again in the debugger
         env:
           PYTHONUTF8: "1"
-          QT_QPA_PLATFORM: offscreen
-          PYTHONPATH: plug
           PYTHONFAULTHANDLER: "1"
-          BUSY: ${{ matrix.kind == 'busy' && '1' || '0' }}
+          QT_QPA_PLATFORM: offscreen
+          _NO_DEBUG_HEAP: "1"
+          _NT_SYMBOL_PATH: srv*C:\symbols*https://msdl.microsoft.com/download/symbols
         run: |
-          $end = (Get-Date).AddMinutes(${{ matrix.kind == 'busy' && '20' || '45' }})
+          New-Item -ItemType Directory -Force runs | Out-Null
+          @'
+          sxd av
+          g
+          .echo ===== BREAK
+          .lastevent
+          .exr -1
+          r
+          k 60
+          .echo ===== ALL THREADS
+          ~*k 30
+          .echo ===== UNLOADED
+          lmu
+          .echo ===== END
+          q
+          '@ | Set-Content -Encoding ascii commands.txt
+          $env:CDB = "C:/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
+          $env:PY = (Get-Command python).Source
+          "import faulthandler", "def test_crash():", "    faulthandler._read_null()" | Set-Content tests/test_zz_crash.py
+          & $env:CDB -G -logo runs/control.log -cf commands.txt $env:PY scripts/isolated_pytest.py tests/test_zz_crash.py > runs/control.txt 2>&1
+          if (-not (Select-String -Path runs/control.log -Pattern "^===== BREAK")) { Get-Content runs/control.log -Tail 20; throw "The debugger does not see a crash" }
+          "control: the debugger saw it"
+          Remove-Item tests/test_zz_crash.py
+          $end = (Get-Date).AddMinutes(45)
           $tests = "tests/test_picture_mask_follows_playhead.py",
                    "tests/test_parenting_ui.py::test_a_clip_gets_a_parent_from_the_list_and_loses_it_again",
                    "tests/test_video_panel_redesign_20261205.py::test_video_page_is_one_list_with_keys_and_a_motion_style_ease_editor"
-          $codes = 1..5000 | ForEach-Object -ThrottleLimit 4 -Parallel {
-            if ((Get-Date) -gt $using:end -or @(Get-ChildItem D:/dumps -Filter *.dmp).Count -ge 4) { return }
+          $seen = 1..5000 | ForEach-Object -ThrottleLimit 4 -Parallel {
+            if ((Get-Date) -gt $using:end -or @(Get-ChildItem runs -Filter *.crash).Count -ge 4) { return }
             $test = ($using:tests)[$_ % 3]
-            python scripts/isolated_pytest.py -p busy $test --tb=line > "runs/$_.txt" 2>&1
+            & $env:CDB -G -logo "runs/$_.log" -cf commands.txt $env:PY scripts/isolated_pytest.py $test --tb=line > "runs/$_.txt" 2>&1
             $code = $LASTEXITCODE
-            if ($code -notin 0, 1) {
-              $log = @(Get-Content "runs/$_.txt")
-              $lines = @("RESULT run $_ exit $code $test, $($log.Count) lines, tests done: $([bool]($log -match '100%'))")
-              $at = 0..($log.Count) | Where-Object { $log[$_] -match "^Current thread" } | Select-Object -First 1
-              if ($null -ne $at) { $lines += $log[$at..($at + 9)] | ForEach-Object { "RESULT    $_" } }
-              $lines += $log | Select-Object -First 4 | ForEach-Object { "RESULT    first: $_" }
-              $lines += $log | Select-Object -Last 4 | ForEach-Object { "RESULT    last: $_" }
-              Write-Host ($lines -join "`n")
-            }
-            $code
+            $log = @(Get-Content "runs/$_.log")
+            $at = [array]::FindIndex([string[]]$log, [Predicate[string]]{ param($l) $l -match "^===== BREAK" })
+            if ($at -lt 0) { Remove-Item "runs/$_.log"; "exit $code"; return }
+            Rename-Item "runs/$_.log" "$_.crash"
+            $out = @(Get-Content "runs/$_.txt")
+            $lines = @("CRASH $_ $test, tests done: $([bool]($out -match '100%'))")
+            $python = [array]::FindIndex([string[]]$out, [Predicate[string]]{ param($l) $l -match "^Windows fatal exception" })
+            if ($python -ge 0) { $lines += $out[$python..([Math]::Min($python + 45, $out.Count - 1))] | ForEach-Object { "P$($_)" } }
+            $lines += $log[$at..([Math]::Min($at + 900, $log.Count - 1))] | Where-Object { $_ -notmatch "NatVis|DBGHELP|^\*\*\*" } | ForEach-Object { "D $_" }
+            Write-Host ($lines -join "`n")
+            "crash"
           }
-          $codes | Group-Object | ForEach-Object { "RESULT all, exit $($_.Name): $($_.Count) runs" }
-          exit 0
-      - name: What each thread was doing
-        if: matrix.kind == 'plain'
-        run: |
-          $cdb = "C:/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
-          $n = 0
-          foreach ($dump in Get-ChildItem D:/dumps -Filter *.dmp) {
-            $n++
-            "DUMP $n $($dump.Name) $([int]($dump.Length / 1MB)) MB"
-            & $cdb -z $dump.FullName -y "srv*C:\symbols*https://msdl.microsoft.com/download/symbols" -c ".ecxr; .exr -1; r; k 45; ub @rip L12; u @rip L3; .echo ===== ALL THREADS; ~*k 24; q" 2>&1 |
-              Where-Object { $_ -notmatch "NatVis|DBGHELP|^\*\*\*|^ModLoad" } | Select-Object -First 900 | ForEach-Object { "D$n $_" }
-          }
+          $seen | Group-Object | ForEach-Object { "RESULT all, $($_.Name): $($_.Count) runs" }
           exit 0
