@@ -1,5 +1,5 @@
-# TEMPORARY: how often does a Studio page crash on Windows while it opens a project, before and after the watchdog fix?
-# Removed after it has run.
+# TEMPORARY, second round. busy: the threads take turns far more often, which makes the painting crash common; code before and
+# after the watchdog fix. plain: the fixed code as it is; Windows keeps a dump of each crash. Removed after it has run.
 name: crash-check
 on:
   push:
@@ -10,14 +10,22 @@ permissions:
   actions: read
 jobs:
   check:
-    name: ${{ matrix.code }}, ${{ matrix.part }}
+    name: ${{ matrix.kind }}, ${{ matrix.code }}, ${{ matrix.part }}
     runs-on: windows-latest
-    timeout-minutes: 70
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
+        kind: [busy]
         code: [before, after]
-        part: [1, 2, 3, 4]
+        part: [1, 2]
+        include:
+          - {kind: plain, code: after, part: 1}
+          - {kind: plain, code: after, part: 2}
+          - {kind: plain, code: after, part: 3}
+          - {kind: plain, code: after, part: 4}
+          - {kind: plain, code: after, part: 5}
+          - {kind: plain, code: after, part: 6}
     defaults:
       run:
         shell: pwsh
@@ -74,86 +82,83 @@ jobs:
           $on = 0
           $read = [Win32.User]::SystemParametersInfoW(0x1042, 0, [ref]$on, 0)
           if (-not ($set -and $read -and $on)) { throw "Window animations are still off" }
-      - name: Write the two helpers
+      - name: Write the helper
         run: |
-          New-Item -ItemType Directory -Force plug, runs | Out-Null
+          New-Item -ItemType Directory -Force plug, runs, D:/dumps | Out-Null
           @'
-          """HOLD: held = the watchdog keeps the GUI thread's frames 30 ms longer; waits = it lets go of them first and waits the same 30 ms. Normal thread switching, normal garbage collection, no extra painting."""
-          import os, sys, time
+          """BUSY=1: threads take turns every 0.2 ms, and the picture of the page is taken 30 times instead of once."""
+          import os, sys
           import pytest
-          from twobyteasr.diagnostics import gui_stall_watchdog as w
-          real = w._frame_chain; n = [0]
-          def chain(frame):
-              n[0] += 1; found = real(frame)
-              if os.environ['HOLD'] == 'held': time.sleep(.03)
-              return found
-          w._frame_chain = chain
-          if os.environ['HOLD'] == 'waits':
-              class Sys:
-                  def __getattr__(self, name):
-                      if name != '_current_frames': return getattr(sys, name)
-                      def frames(): time.sleep(.03); n[0] += 1; return {}
-                      return frames
-              w.sys = Sys()
-          @pytest.fixture(autouse=True, scope='session')
-          def _count():
-              yield
-              print('SAMPLES', n[0])
-          '@ | Set-Content -Encoding utf8 plug/hold.py
-          @'
-          import faulthandler, sys, tempfile, threading, time
-          from pathlib import Path
-          ev = threading.Event()
-          def deep(n): return ev.wait() if n == 0 else deep(n - 1)
-          for _ in range(25): threading.Thread(target=deep, args=(12,), daemon=True).start()
-          main = threading.get_ident(); time.sleep(.2)
-          def work(n):
-              if n: return work(n - 1)
-              f = tempfile.TemporaryFile(buffering=0); a = []
-              for _ in range(200):
-                  t = time.perf_counter(); f.seek(0); f.truncate(); faulthandler.dump_traceback(f, all_threads=True); size = f.tell(); f.seek(0); data = f.read(); a.append((time.perf_counter() - t) * 1000)
-              a.sort(); print('median ms', round(a[100], 2), 'max', round(a[-1], 2), 'bytes', size, 'lines', data.count(b'\n'))
-          work(30)
-          '@ | Set-Content -Encoding utf8 plug/cost.py
-          "RESULT cost of one reading: $(python plug/cost.py)"
-      - name: The watchdog keeps what it holds for 30 ms longer
-        if: matrix.part == 1
+          if os.environ.get('BUSY') == '1':
+              sys.setswitchinterval(0.0002)
+              @pytest.fixture(autouse=True, scope='session')
+              def _busy():
+                  from twobyteasr.design import transitions as t
+                  real = t.capture_region
+                  def capture(widget, **k):
+                      for _ in range(30): widget.grab()
+                      return real(widget, **k)
+                  t.capture_region = capture
+                  yield
+          '@ | Set-Content -Encoding utf8 plug/busy.py
+      - name: Let Windows keep a dump of each crash
+        if: matrix.kind == 'plain'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          New-Item -ItemType Directory -Force D:/dumps | Out-Null
+          $key = "HKLM:/SOFTWARE/Microsoft/Windows/Windows Error Reporting/LocalDumps/python.exe"
+          New-Item -Force $key | Out-Null
+          New-ItemProperty -Force $key DumpFolder -PropertyType ExpandString -Value "D:\dumps" | Out-Null
+          New-ItemProperty -Force $key DumpType -PropertyType DWord -Value 2 | Out-Null
+          New-ItemProperty -Force $key DumpCount -PropertyType DWord -Value 5 | Out-Null
+          # A crash on purpose, started like the tests: without a dump of it the rest would be for nothing.
+          "import faulthandler", "def test_crash():", "    faulthandler._read_null()" | Set-Content tests/test_zz_crash.py
+          python scripts/isolated_pytest.py tests/test_zz_crash.py > control.txt 2>&1
+          "control exit $LASTEXITCODE"
+          Start-Sleep 10
+          Get-ChildItem D:/dumps | ForEach-Object { "control dump $($_.Name) $([int]($_.Length / 1MB)) MB" }
+          if (-not (Get-ChildItem D:/dumps -Filter *.dmp)) { Get-Content control.txt -Tail 15; throw "Windows kept no dump" }
+          Get-ChildItem D:/dumps -Filter *.dmp | Move-Item -Destination { "D:/control-" + $_.Name }
+      - name: Open Studio pages again and again
         env:
           PYTHONUTF8: "1"
           QT_QPA_PLATFORM: offscreen
           PYTHONPATH: plug
-          HOLD: held
+          PYTHONFAULTHANDLER: "1"
+          BUSY: ${{ matrix.kind == 'busy' && '1' || '0' }}
         run: |
-          $codes = 1..12 | ForEach-Object -ThrottleLimit 2 -Parallel {
-            python scripts/isolated_pytest.py -p hold -s --tb=line "tests/test_parenting_ui.py::test_a_clip_gets_a_parent_from_the_list_and_loses_it_again" > "runs/held$_.txt" 2>&1
-            $code = $LASTEXITCODE
-            $said = @(Select-String -Path "runs/held$_.txt" -Pattern "Cannot destroy paint device|active painter").Count
-            $samples = (Select-String -Path "runs/held$_.txt" -Pattern "SAMPLES").Line
-            Write-Host "RESULT held $_ exit $code, Qt complained $said times, $samples"
-            if ($code -notin 0, 1) { Select-String -Path "runs/held$_.txt" -Pattern '^  File ".*twobyteasr' | Select-Object -First 3 | ForEach-Object { Write-Host "RESULT    $($_.Line)" } }
-            $code
-          }
-          $codes | Group-Object | ForEach-Object { "RESULT held, exit $($_.Name): $($_.Count) runs" }
-          exit 0
-      - name: Open Studio pages again and again, as they are
-        env:
-          PYTHONUTF8: "1"
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          $end = (Get-Date).AddMinutes(35)
+          $end = (Get-Date).AddMinutes(${{ matrix.kind == 'busy' && '20' || '45' }})
           $tests = "tests/test_picture_mask_follows_playhead.py",
                    "tests/test_parenting_ui.py::test_a_clip_gets_a_parent_from_the_list_and_loses_it_again",
                    "tests/test_video_panel_redesign_20261205.py::test_video_page_is_one_list_with_keys_and_a_motion_style_ease_editor"
           $codes = 1..5000 | ForEach-Object -ThrottleLimit 4 -Parallel {
-            if ((Get-Date) -gt $using:end) { return }
+            if ((Get-Date) -gt $using:end -or @(Get-ChildItem D:/dumps -Filter *.dmp).Count -ge 4) { return }
             $test = ($using:tests)[$_ % 3]
-            python scripts/isolated_pytest.py $test --tb=line > "runs/$_.txt" 2>&1
+            python scripts/isolated_pytest.py -p busy $test --tb=line > "runs/$_.txt" 2>&1
             $code = $LASTEXITCODE
             if ($code -notin 0, 1) {
-              Write-Host "RESULT run $_ exit $code $test"
-              Select-String -Path "runs/$_.txt" -Pattern '^  File ".*twobyteasr' | Select-Object -First 4 | ForEach-Object { Write-Host "RESULT    $($_.Line)" }
+              $log = @(Get-Content "runs/$_.txt")
+              $lines = @("RESULT run $_ exit $code $test, $($log.Count) lines, tests done: $([bool]($log -match '100%'))")
+              $at = 0..($log.Count) | Where-Object { $log[$_] -match "^Current thread" } | Select-Object -First 1
+              if ($null -ne $at) { $lines += $log[$at..($at + 9)] | ForEach-Object { "RESULT    $_" } }
+              $lines += $log | Select-Object -First 4 | ForEach-Object { "RESULT    first: $_" }
+              $lines += $log | Select-Object -Last 4 | ForEach-Object { "RESULT    last: $_" }
+              Write-Host ($lines -join "`n")
             }
             $code
           }
           $codes | Group-Object | ForEach-Object { "RESULT all, exit $($_.Name): $($_.Count) runs" }
+          exit 0
+      - name: What each thread was doing
+        if: matrix.kind == 'plain'
+        run: |
+          $cdb = "C:/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
+          $n = 0
+          foreach ($dump in Get-ChildItem D:/dumps -Filter *.dmp) {
+            $n++
+            "DUMP $n $($dump.Name) $([int]($dump.Length / 1MB)) MB"
+            & $cdb -z $dump.FullName -y "srv*C:\symbols*https://msdl.microsoft.com/download/symbols" -c ".ecxr; .exr -1; r; k 45; ub @rip L12; u @rip L3; .echo ===== ALL THREADS; ~*k 24; q" 2>&1 |
+              Where-Object { $_ -notmatch "NatVis|DBGHELP|^\*\*\*|^ModLoad" } | Select-Object -First 900 | ForEach-Object { "D$n $_" }
+          }
           exit 0
