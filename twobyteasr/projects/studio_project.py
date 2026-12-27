@@ -851,7 +851,9 @@ def _audio_track_number(track_id: str) -> int:
 
 
 def _next_audio_track_id(project: SubtitleProject, preferred: int = 0) -> str:
-    used = {track.id for track in project.audio_tracks}
+    from .settings_by_id import audio_ids_with_settings
+    # A project saved before 2026-12-27 can still hold the curve of a deleted lane: its number is not given again.
+    used = {track.id for track in project.audio_tracks} | audio_ids_with_settings(project)
     if preferred > 0 and f"A{preferred}" not in used:
         return f"A{preferred}"
     index = max([_audio_track_number(item) for item in used] + [0]) + 1
