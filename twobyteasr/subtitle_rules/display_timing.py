@@ -495,7 +495,9 @@ def apply_project_editorial_handoffs(project, *, editorial_only=False):
         if end!=cue.end_ms:
             cue.end_ms=end
             cue.transform=dict(cue.transform)
-            cue.transform.pop('display_handoff',None)
+            covered=cue.transform.pop('display_handoff').get('covered_handoff')
+            if covered:
+                cue.transform['display_handoff']=covered
     ends,report=project_display_tail_plan(project,editorial_only=editorial_only)
     by_id={c.id:c for c in project.cues}
     for pair in report['pairs_before']:
@@ -504,11 +506,17 @@ def apply_project_editorial_handoffs(project, *, editorial_only=False):
         cue=by_id[pair['left']]
         before=[cue.start_ms,cue.end_ms]
         cue.end_ms=ends[cue.id]
-        # The caller may share this dictionary with the document it plans for.
-        cue.transform=dict(cue.transform,display_handoff=dict(version='editorial-handoff-v1',
+        mark=dict(version='editorial-handoff-v1',
             base_display_interval_ms=before,display_interval_ms=[cue.start_ms,cue.end_ms],
             reason='bounded_tail_handoff',adjustment_ms=cue.end_ms-before[1],
-            acoustic_overlap_claim='unchanged',successor_id=pair['right']))
+            acoustic_overlap_claim='unchanged',successor_id=pair['right'])
+        # The full length may have a note of its own (the end was drawn out over a short
+        # pause). It is true again as soon as the caption no longer gives way.
+        earlier=cue.transform.get('display_handoff') or {}
+        if earlier.get('version')!=mark['version'] and earlier.get('display_interval_ms')==before:
+            mark['covered_handoff']=earlier
+        # The caller may share this dictionary with the document it plans for.
+        cue.transform=dict(cue.transform,display_handoff=mark)
     if any(p['classification']=='editorial_handoff' for p in report['pairs_before']):
         project.generation_metadata['display_overlap_audit']=report
     return report

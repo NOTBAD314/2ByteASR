@@ -96,3 +96,30 @@ def test_a_large_project_stays_quick_after_an_edit(tmp_path, kind):
         for turn in (command.redo, command.undo, command.redo):
             turn()
             assert current(project) is not None
+
+
+@pytest.mark.parametrize("managed", [True, False], ids=["quick", "ordinary"])
+@pytest.mark.parametrize("kind", ["undo", "delete"])
+def test_a_note_about_a_filled_pause_survives_giving_way(tmp_path, kind, managed):
+    """結尾曾延長來填補短空隙的句子，讓位時不能弄丟那筆記錄；不再讓位時，長度和記錄都要回到原樣。"""
+    project = film()
+    rows = {cue.id: cue for cue in project.cues}
+    giving, taking = next((rows[key], rows[f"c{int(key[1:]) + 1}"])
+                          for key in sorted(shortened(opened(save_project(project, tmp_path / "first.2byteproj"))), key=lambda key: int(key[1:]))[3:])
+    late = giving.end_ms - taking.start_ms                  # 後一句先往後移到剛好接上，讓位還沒發生
+    taking.start_ms += late
+    note = {"version": "display-half-open-gap500-v3", "base_display_interval_ms": [giving.start_ms, giving.end_ms - 60],
+            "display_interval_ms": [giving.start_ms, giving.end_ms], "successor_id": taking.id, "reason": "bounded_display_continuity"}
+    giving.transform = {**giving.transform, "display_handoff": note}
+    full = giving.end_ms
+    project = opened(save_project(project, tmp_path / "work.2byteproj"), managed=managed)
+    shown = lambda: (lambda cue: (cue.end_ms, cue.transform.get("display_handoff")))(read_cue_by_id(project, giving.id))
+    assert shown() == (full, note)
+    earlier = commands.SetCueFieldsCommand(project, taking.id, {"start_ms": taking.start_ms - late}, "時間")
+    earlier.redo()
+    assert shown()[0] == full - late
+    if kind == "undo":
+        earlier.undo()
+    else:
+        commands.delete_cues_command(project, [taking.id]).redo()
+    assert shown() == (full, note)
