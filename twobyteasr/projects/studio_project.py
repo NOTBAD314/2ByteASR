@@ -967,6 +967,8 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
                     and not audio_track.clips and audio_track.stream_ordinal < 0
                     and audio_track.id != project.studio_state.get("audio_master_track_id")
                     and audio_track.id not in (project.studio_state.get("audio_track_gain_db") or {})
+                    # A person has drawn volume keys on this lane (timeline.audio_keyframes.KEY).
+                    and audio_track.id not in (project.studio_state.get("audio_keyframes") or {})
                     and audio_track.name == audio_track.id and audio_track.enabled
                     and not (audio_track.muted or audio_track.locked or audio_track.soloed)
                     and sum(g.audio_track_id == audio_track.id for g in project.av_track_groups) == 1):
