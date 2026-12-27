@@ -187,6 +187,16 @@ def track_language(project):
     return SetSubtitleTrackMetadataCommand(project, "S01", "乙", "en")
 
 
+def empty_people(project):
+    """重新識別一段後留下、沒有任何字幕的人物。這個命令自己記下錯誤，不會丟出來。"""
+    from twobyteasr.projects.range_speakers import register_range_speakers
+    from twobyteasr.timeline.speaker_cleanup import CleanRangeSpeakersCommand
+    left_over = StudioSpeaker("range-S09", "局部识别 · S09（待确认）")
+    project.speakers.append(left_over)
+    register_range_speakers(project, [left_over])
+    return CleanRangeSpeakersCommand(project)
+
+
 def end_of(project, key):
     return read_cue_by_id(project, key).end_ms
 
@@ -204,6 +214,7 @@ EDITS = {
     "term libraries": term_libraries,
     "stay on ripple": stay_on_ripple,
     "language of a track": track_language,
+    "empty people": empty_people,
 }
 
 
