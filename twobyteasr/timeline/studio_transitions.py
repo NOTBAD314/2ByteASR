@@ -219,6 +219,28 @@ def rename_sound(project, old_id, new_id):
     project.studio_state[KEY] = changed
 
 
+def part_sounds(project, lane_id, new_lane_id, clip_ids):
+    """These sounds moved from one lane to another without moving in time: their fades go along. A crossing with a
+    sound that stayed cannot reach across lanes, so each side keeps its half of it as a fade."""
+    records = project.studio_state.get(KEY)
+    if not isinstance(records, list):
+        return
+    changed, graph = [], _graph(project)
+    for item in records:
+        sides = [side for side in ('left', 'right') if isinstance(item, dict) and item.get(side+'_clip_id')]
+        moved = [side for side in sides if item[side+'_clip_id'] in clip_ids]
+        if not moved or item.get('media') != 'audio' or item.get('track_id') != lane_id:
+            changed.append(item)
+        elif moved == sides:
+            changed.append({**item, 'track_id': new_lane_id})
+        else:
+            for side, other, edge in (('left', 'right', 'out'), ('right', 'left', 'in')):
+                changed.append(_constraint(graph, {**item, 'id': 'transition-'+uuid.uuid4().hex[:12], 'edge': edge,
+                    'track_id': new_lane_id if side in moved else lane_id, other+'_clip_id': '',
+                    'duration_ms': max(1, int(item.get('duration_ms', 500))//2)}))
+    project.studio_state[KEY] = changed
+
+
 def set_transition(project, media, track_id, left_clip_id='', right_clip_id='', edge='seam', duration_ms=500,
                    look=_KEEP, *, notices=None):
     """Create or update one transition. ``look`` applies to video transitions;

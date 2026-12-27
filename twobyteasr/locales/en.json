@@ -11422,6 +11422,7 @@
   "编辑嵌套序列": "Edit nested sequence",
   "先选中要嵌套的视频片段": "Select the video clips to nest first",
   "有片段已经不在时间轴上了": "Some clips are no longer on the timeline",
+  "声音轨 {value0} 已锁定，上面还有其他片段的声音；请先解锁再嵌套": "Audio track {value0} is locked and also holds the sound of other clips. Unlock it before nesting.",
   "主录像轨上的片段决定字幕时间，不能嵌套；请先把它们移到其他轨道": "Clips on the main recording track set the caption timing and can't be nested; move them to another track first",
   "嵌套序列里没有片段了": "The nested sequence has no clips left",
   "把选中的片段合成一个嵌套序列片段，双击它可以打开继续剪": "Combine the selected clips into one nested sequence clip; double-click it to keep editing",
