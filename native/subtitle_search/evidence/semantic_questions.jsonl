@@ -1,0 +1,30 @@
+{"ask": "观众送了东西", "cues": ["thanks"]}
+{"ask": "快要下播了", "cues": ["quit", "bye", "bye2", "dimo_last"]}
+{"ask": "价格太高了", "cues": ["money2", "money"]}
+{"ask": "敌人生命值剩一半", "cues": ["hp50", "hp50b"]}
+{"ask": "等级不够高", "cues": ["lv15"]}
+{"ask": "不小心落水了", "cues": ["joke"]}
+{"ask": "先保存进度", "cues": ["comma"]}
+{"ask": "怪物血条很长", "cues": ["boss2"]}
+{"ask": "跟直播间的人打招呼", "cues": ["open"]}
+{"ask": "等了半个小时", "cues": ["trad"]}
+{"ask": "长得很萌", "cues": ["cute", "dimo2", "eous"]}
+{"ask": "后面的部分会很困难", "cues": ["split1", "split2"]}
+{"ask": "让敌人看不见", "cues": ["tone"]}
+{"ask": "问队友能不能开始", "cues": ["kaidan1", "kaidan2", "kaidan3"]}
+{"ask": "是哪一招", "cues": ["what"]}
+{"ask": "宠物升级后变厉害", "cues": ["confirmed"]}
+{"ask": "有多少人正在玩", "cues": ["number"]}
+{"ask": "告诉大家一件没人知道的事", "cues": ["quietly"]}
+{"ask": "游戏什么时候上线", "cues": ["zhongmo", "zhongmo2"]}
+{"ask": "眼睛很好", "cues": ["homo2"]}
+{"ask": "发现奖励箱", "cues": ["variant", "variant2"]}
+{"ask": "困住敌人", "cues": ["skill_err"]}
+{"ask": "询问位置", "cues": ["near2"]}
+{"ask": "打出会心一击", "cues": ["eng", "eng2"]}
+{"ask": "捕捉一只宠物", "cues": ["grass"]}
+{"ask": "大头目就在前方", "cues": ["bossin"]}
+{"ask": "觉得非常好笑", "cues": ["laugh2", "laugh1", "laugh3", "self"]}
+{"ask": "不够聪明的手机", "cues": ["tone2"]}
+{"ask": "角色的新服装", "cues": ["catgirl"]}
+{"ask": "攻击力怎么计算", "cues": ["math"]}

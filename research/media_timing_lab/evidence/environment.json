@@ -1,0 +1,24 @@
+{
+ "lab": "1.0",
+ "system": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+ "python": "3.13.18",
+ "ffmpeg": "ffmpeg version 9.0.1 Copyright (c) 2000-2026 the FFmpeg developers",
+ "ffprobe": "ffprobe version 9.0.1 Copyright (c) 2007-2026 the FFmpeg developers",
+ "mpv": "mpv v0.41.0 Copyright © 2000-2025 mpv/MPlayer/mplayer2 projects",
+ "encoders": {
+  "libx264": "可用",
+  "libx265": "可用",
+  "libvpx-vp9": "可用",
+  "libsvtav1": "可用",
+  "mpeg4": "可用",
+  "mpeg2video": "可用",
+  "ffv1": "可用",
+  "prores_ks": "可用",
+  "h264_nvenc": "Cannot load libcuda.so.1",
+  "hevc_nvenc": "Cannot load libcuda.so.1",
+  "av1_nvenc": "Cannot load libcuda.so.1",
+  "h264_qsv": "Error creating a MFX session: -9.",
+  "h264_amf": "Unknown encoder 'h264_amf'",
+  "h264_mf": "Unknown encoder 'h264_mf'"
+ }
+}

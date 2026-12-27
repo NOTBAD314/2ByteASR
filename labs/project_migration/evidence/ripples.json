@@ -1,0 +1,472 @@
+{
+ "stage": "ripples",
+ "title": "600 句字幕整段平移，工程檔大小",
+ "trials": 4,
+ "seconds": 21.0,
+ "outcomes": {
+  "歷史持續增長": 3,
+  "沒有增長": 1
+ },
+ "groups": [
+  {
+   "version": "v1.2.1",
+   "turns": 6,
+   "outcome": "沒有增長",
+   "before": {
+    "content": 688826,
+    "journal": 2,
+    "nodes": 0,
+    "attachments": 0,
+    "attachment_bytes": 0,
+    "files": 2,
+    "edit_history": 0,
+    "cues": 600,
+    "media": 1,
+    "turn": 0
+   },
+   "after": {
+    "content": 724913,
+    "journal": 2,
+    "nodes": 0,
+    "attachments": 0,
+    "attachment_bytes": 0,
+    "files": 2,
+    "edit_history": 0,
+    "cues": 600,
+    "media": 1,
+    "turn": 6
+   },
+   "series": [
+    {
+     "content": 688826,
+     "journal": 2,
+     "nodes": 0,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 0
+    },
+    {
+     "content": 724913,
+     "journal": 2,
+     "nodes": 0,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 1
+    },
+    {
+     "content": 724913,
+     "journal": 2,
+     "nodes": 0,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 2
+    },
+    {
+     "content": 724913,
+     "journal": 2,
+     "nodes": 0,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 3
+    },
+    {
+     "content": 724913,
+     "journal": 2,
+     "nodes": 0,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 4
+    },
+    {
+     "content": 724913,
+     "journal": 2,
+     "nodes": 0,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 5
+    },
+    {
+     "content": 724913,
+     "journal": 2,
+     "nodes": 0,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 6
+    }
+   ]
+  },
+  {
+   "version": "v1.2.2",
+   "turns": 6,
+   "outcome": "歷史持續增長",
+   "before": {
+    "content": 688826,
+    "journal": 2,
+    "nodes": 0,
+    "attachments": 0,
+    "attachment_bytes": 0,
+    "files": 2,
+    "edit_history": 0,
+    "cues": 600,
+    "media": 1,
+    "turn": 0
+   },
+   "after": {
+    "content": 724943,
+    "journal": 3370870,
+    "nodes": 12,
+    "attachments": 0,
+    "attachment_bytes": 0,
+    "files": 2,
+    "edit_history": 0,
+    "cues": 600,
+    "media": 1,
+    "turn": 6
+   },
+   "series": [
+    {
+     "content": 688826,
+     "journal": 2,
+     "nodes": 0,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 0
+    },
+    {
+     "content": 724943,
+     "journal": 511760,
+     "nodes": 2,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 1
+    },
+    {
+     "content": 724943,
+     "journal": 1083582,
+     "nodes": 4,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 2
+    },
+    {
+     "content": 724943,
+     "journal": 1655404,
+     "nodes": 6,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 3
+    },
+    {
+     "content": 724943,
+     "journal": 2227226,
+     "nodes": 8,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 4
+    },
+    {
+     "content": 724943,
+     "journal": 2799048,
+     "nodes": 10,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 5
+    },
+    {
+     "content": 724943,
+     "journal": 3370870,
+     "nodes": 12,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 6
+    }
+   ]
+  },
+  {
+   "version": "v1.3.1",
+   "turns": 6,
+   "outcome": "歷史持續增長",
+   "before": {
+    "content": 688826,
+    "journal": 2,
+    "nodes": 0,
+    "attachments": 0,
+    "attachment_bytes": 0,
+    "files": 2,
+    "edit_history": 0,
+    "cues": 600,
+    "media": 1,
+    "turn": 0
+   },
+   "after": {
+    "content": 724943,
+    "journal": 3370870,
+    "nodes": 12,
+    "attachments": 0,
+    "attachment_bytes": 0,
+    "files": 2,
+    "edit_history": 0,
+    "cues": 600,
+    "media": 1,
+    "turn": 6
+   },
+   "series": [
+    {
+     "content": 688826,
+     "journal": 2,
+     "nodes": 0,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 0
+    },
+    {
+     "content": 724943,
+     "journal": 511760,
+     "nodes": 2,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 1
+    },
+    {
+     "content": 724943,
+     "journal": 1083582,
+     "nodes": 4,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 2
+    },
+    {
+     "content": 724943,
+     "journal": 1655404,
+     "nodes": 6,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 3
+    },
+    {
+     "content": 724943,
+     "journal": 2227226,
+     "nodes": 8,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 4
+    },
+    {
+     "content": 724943,
+     "journal": 2799048,
+     "nodes": 10,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 5
+    },
+    {
+     "content": 724943,
+     "journal": 3370870,
+     "nodes": 12,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 6
+    }
+   ]
+  },
+  {
+   "version": "v1.3.3",
+   "turns": 6,
+   "outcome": "歷史持續增長",
+   "before": {
+    "content": 688849,
+    "journal": 2,
+    "nodes": 0,
+    "attachments": 0,
+    "attachment_bytes": 0,
+    "files": 2,
+    "edit_history": 0,
+    "cues": 600,
+    "media": 1,
+    "turn": 0
+   },
+   "after": {
+    "content": 724966,
+    "journal": 3370870,
+    "nodes": 12,
+    "attachments": 0,
+    "attachment_bytes": 0,
+    "files": 2,
+    "edit_history": 0,
+    "cues": 600,
+    "media": 1,
+    "turn": 6
+   },
+   "series": [
+    {
+     "content": 688849,
+     "journal": 2,
+     "nodes": 0,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 0
+    },
+    {
+     "content": 724966,
+     "journal": 511760,
+     "nodes": 2,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 1
+    },
+    {
+     "content": 724966,
+     "journal": 1083582,
+     "nodes": 4,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 2
+    },
+    {
+     "content": 724966,
+     "journal": 1655404,
+     "nodes": 6,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 3
+    },
+    {
+     "content": 724966,
+     "journal": 2227226,
+     "nodes": 8,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 4
+    },
+    {
+     "content": 724966,
+     "journal": 2799048,
+     "nodes": 10,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 5
+    },
+    {
+     "content": 724966,
+     "journal": 3370870,
+     "nodes": 12,
+     "attachments": 0,
+     "attachment_bytes": 0,
+     "files": 2,
+     "edit_history": 0,
+     "cues": 600,
+     "media": 1,
+     "turn": 6
+    }
+   ]
+  }
+ ]
+}

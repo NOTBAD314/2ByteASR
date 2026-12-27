@@ -1,0 +1,436 @@
+{
+ "stage": "duplicates",
+ "title": "重複 ID",
+ "trials": 112,
+ "seconds": 4.1,
+ "outcomes": {
+  "拒絕開啟": 80,
+  "一致": 30,
+  "遺失或改變": 2
+ },
+ "groups": [
+  {
+   "case": "重複 ID：字幕",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "duplicate cue id cue-0000#clip-a",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：說話人",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "duplicate speaker id S01",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：樣式",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "duplicate style id default",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：素材",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "duplicate media asset id asset-main",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：視訊軌",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "duplicate video track id V1",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：視訊片段",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "duplicate video clip id clip-a",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：音訊片段",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "duplicate audio clip id sound-a",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：音訊軌",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "duplicate audio track id A1",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：軌道分組",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "duplicate AV track group id group-V1",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：轉場",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：標記",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "沒有改動的同一檔案也有的差異": 13,
+    "空值沒有寫出或補成空值": 2,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：來源段落",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {
+    "沒有改動的同一檔案也有的差異": 13,
+    "空值沒有寫出或補成空值": 2,
+    "存檔時間": 1
+   },
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：精彩片段",
+   "outcome": "遺失或改變",
+   "lost": 13,
+   "added": 0,
+   "areas": {
+    "畫面片段": 13
+   },
+   "explained": {
+    "空值沒有寫出或補成空值": 4,
+    "沒有改動的同一檔案也有的差異": 13,
+    "存檔時間": 1
+   },
+   "rows": [
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/boundary_refs/0",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"cue-0000\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/boundary_refs/1",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"cue-0003\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/clip_reason",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"節奏好\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/event_summary",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"合成事件\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/evidence/0/kind",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"caption\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/evidence/0/ref",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"cue-0001\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/evidence/0/text",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"證據\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/key_moment_ms",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "15500",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/key_moment_ref",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"cue-0001\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/range_status",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "\"manual\"",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/source_duration_ms",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "0",
+     "after": "null"
+    },
+    {
+     "path": "edit_sequence/clip_candidates/cand-1#2/user_adjusted",
+     "area": "畫面片段",
+     "kind": "lost",
+     "before": "true",
+     "after": "null"
+    }
+   ],
+   "trials": 2,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5"
+   ]
+  },
+  {
+   "case": "重複 ID：兩句不同的字幕",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "duplicate cue id cue-0000#clip-a",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.9.8→v0.6.5",
+    "v0.9.8→v0.7.5",
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  },
+  {
+   "case": "重複 ID：精彩片段",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "trials": 6,
+   "versions": [
+    "v0.9.8→v0.8.8",
+    "v0.9.8→v0.9.8",
+    "v0.9.8→v1.0.2",
+    "v0.9.8→v1.1.5",
+    "v0.9.8→v1.2.3",
+    "v0.9.8→v1.3.3"
+   ]
+  }
+ ]
+}

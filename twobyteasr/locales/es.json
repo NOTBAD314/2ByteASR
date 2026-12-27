@@ -9937,5 +9937,13 @@
   "这个选择没能存下来，请看看磁盘空间够不够。": "No se pudo guardar la elección. Comprueba si queda espacio en el disco.",
   "检查中": "Comprobando",
   "① 分章：AI 读字幕分章，或用本机分析（不用 AI，还会列出重点，点一条就跳过去）、时间轴标记、主轨切点、均分；在稿子里两句之间点一下分章，再点一下取消，小标题直接改。\n② 外观：点一套先在大画面里看，「套用」才换；也可以一句话或一张参考图让 AI 设计 3 套。\n③ 位置与检查：条放哪、压没压字幕（压住的画红框），每个分界前后各播 3 秒看一眼；每章的标题、时间、颜色在这里改。外观细调在第 ② 步的「更多细调」。\n改分界、改标题马上写进工程，每一步都能撤销；整套生成的章节和外观先预览，点「采用」/「套用」才写入。": "① Capítulos: la IA lee los subtítulos y divide en capítulos, o usa el análisis en este PC (sin IA; también lista los momentos clave, haz clic en uno para ir allí), marcadores de la línea de tiempo, cortes de la pista principal o una división uniforme; haz clic entre dos líneas del guion para dividir, otra vez para deshacer, y edita los títulos ahí mismo.\n② Apariencia: haz clic en un estilo para verlo en la vista previa grande; «Aplicar» lo pone. La IA también puede diseñar 3 estilos a partir de una frase o una imagen de referencia.\n③ Posición y comprobación: ajusta posición, altura de la barra y colores; con «Evitar subtítulos automáticamente» la barra nunca tapa los subtítulos.\nLos cambios de límites y títulos se escriben en el proyecto al momento y se pueden deshacer uno a uno; los capítulos y estilos generados se previsualizan primero y solo se escriben con «Adoptar» / «Aplicar».",
-  "还没有设置文字 AI 的 API Key：在「设置 → AI 服务」里填写（字幕校对 / 润色用的那个），填好回来再点。不用 AI 也行：本机分析、时间轴标记、主轨切点、均分、手动。": "Aún no hay clave API de la IA de texto: introdúcela en «Ajustes → Servicio de IA» (la de revisión / pulido de subtítulos), vuelve y haz clic otra vez. Sin IA: análisis en este PC, marcadores, cortes de la pista principal, división uniforme, manual."
+  "还没有设置文字 AI 的 API Key：在「设置 → AI 服务」里填写（字幕校对 / 润色用的那个），填好回来再点。不用 AI 也行：本机分析、时间轴标记、主轨切点、均分、手动。": "Aún no hay clave API de la IA de texto: introdúcela en «Ajustes → Servicio de IA» (la de revisión / pulido de subtítulos), vuelve y haz clic otra vez. Sin IA: análisis en este PC, marcadores, cortes de la pista principal, división uniforme, manual.",
+  "字幕已锁定，请先解锁": "El subtítulo está bloqueado. Desbloquéalo primero.",
+  "译文轨已锁定，合并会改到译文，请先解锁": "La pista de traducción está bloqueada y combinar cambiaría las traducciones. Desbloquéala primero.",
+  "译文轨已锁定，拆分会改到译文，请先解锁": "La pista de traducción está bloqueada y dividir cambiaría las traducciones. Desbloquéala primero.",
+  "整稿替换会重写全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Sustituir todo el guion reescribe todos los subtítulos; hay {count} subtítulos o traducciones bloqueados. Desbloquéalos primero.",
+  "重新识别整片会替换全部字幕；有 {count} 条字幕或译文已锁定，请先解锁": "Volver a reconocer todo el vídeo sustituye todos los subtítulos; hay {count} subtítulos o traducciones bloqueados. Desbloquéalos primero.",
+  "跳过锁定的字幕 {count} 条": "{count} subtítulos bloqueados sin cambios",
+  "；跳过锁定的字幕 {count} 条": "; {count} subtítulos bloqueados sin cambios",
+  "锁定的字幕里还有 {count} 处「{word}」，没有改。": "Quedan {count} «{word}» en subtítulos bloqueados; no se han cambiado."
 }

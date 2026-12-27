@@ -1,0 +1,86 @@
+diff --git a/twobyteasr/caption_style/motion_application.py b/twobyteasr/caption_style/motion_application.py
+index 5140049c..c85c5ee1 100644
+--- a/twobyteasr/caption_style/motion_application.py
++++ b/twobyteasr/caption_style/motion_application.py
+@@ -67,6 +67,29 @@ def motion_command(project, cue_ids, *, motion=None, words=None, changed=None, l
+         text='应用字幕动效',changed=changed,merge_token=merge_token)
+ 
+ 
++def authored_motion_tracks(visual_graph):
++    """The motion tracks a style's visual graph authors itself (AI / custom motion)."""
++    motion = visual_graph.get('motionGraph') if isinstance(visual_graph, dict) else None
++    return list(motion.get('tracks') or []) if isinstance(motion, dict) else []
++
++
++def overrides_style_motion(effect, authored_tracks=()):
++    """Whether a cue effect replaces the motion its style already carries.
++
++    A choice made on the motion page is marked ``motion_override`` and always wins. An
++    unmarked effect never displaces authored graph motion: applying an AI graph recipe also
++    stores a compat entrance (``pop``) for interchange, which is not a choice.
++    """
++    effect = validate_effect(effect)
++    if effect.get('motion_override'):
++        return True
++    if authored_tracks:
++        return False
++    return (effect['entry']['type'] not in WORD_MODES | {'none', 'emphasis'}
++            or effect['exit']['type'] != 'none'
++            or effect.get('loop', {}).get('type', 'none') != 'none')
++
++
+ def native_motion_graph(effect, duration_ms):
+     """One cue-relative graph for native effects on raster/advanced renderers."""
+     effect = validate_effect(effect)
+diff --git a/twobyteasr/caption_style/motion_controls_ui.py b/twobyteasr/caption_style/motion_controls_ui.py
+index 1cc8e4a0..13f04198 100644
+--- a/twobyteasr/caption_style/motion_controls_ui.py
++++ b/twobyteasr/caption_style/motion_controls_ui.py
+@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QSizePolicy, QTo
+ from ..design.studio_theme import StudioComboBox
+ from ..i18n import tr
+ from .effect_dsl import builtin_effects, validate_effect
+-from .motion_application import motion_command
++from .motion_application import authored_motion_tracks, motion_command, overrides_style_motion
+ from .word_animation import WORD_MODES, word_part, build_word_animation
+ 
+ 
+@@ -520,8 +520,9 @@ class MotionWorkflow:
+         from .caption_layer_transform import layer_values
+         recipe_id=layer_values(cue,'translation').get('style_id',cue.style_id) if language=='translation' else cue.style_id
+         recipe = page.project.style_recipes.get(recipe_id, {})
+-        authored = recipe.get('visualGraph', {}).get('motionGraph', {}).get('tracks')
+-        if authored and not effect.get('motion_override') and entry in WORD_MODES | {'none'}:
++        authored = authored_motion_tracks(recipe.get('visualGraph'))
++        # Same rule as preview and export: a compat entrance is not a choice.
++        if authored and not overrides_style_motion(effect, authored):
+             page._set_combo_data(page.effect_preset, 'visual_graph')
+         else:
+             page._set_combo_data(page.effect_preset, 'none' if entry in WORD_MODES else entry)
+diff --git a/twobyteasr/caption_style/visual_snapshot.py b/twobyteasr/caption_style/visual_snapshot.py
+index 935a6a70..1dab6627 100644
+--- a/twobyteasr/caption_style/visual_snapshot.py
++++ b/twobyteasr/caption_style/visual_snapshot.py
+@@ -454,8 +454,8 @@ def build_visual_cue_snapshot(
+     glow = normalize_glow_contract(effects.get("glow", {}))
+     from .style_recipe import MOTION_SOURCE_NONE, motion_source
+     from .effect_dsl import validate_effect
+-    from .motion_application import native_motion_graph
+-    from .word_animation import WORD_MODES, build_word_animation, needs_word_plan
++    from .motion_application import authored_motion_tracks, native_motion_graph, overrides_style_motion
++    from .word_animation import build_word_animation, needs_word_plan
+     from .glyph_sheet import caption_sheet
+     from .caption_font_faces import effective_text_marks
+     effect = validate_effect(project.effects.get(cue.effect_id, {}))
+@@ -464,9 +464,8 @@ def build_visual_cue_snapshot(
+         sheet=caption_sheet(caption, text_marks) if needs_word_plan(effect) else None)
+     # Cue effects are the inspector's explicit motion choice. The raster
+     # preview previously consumed only recipes, silently dropping this choice.
+-    override_motion = effect.get('motion_override') or (
+-        effect['entry']['type'] not in WORD_MODES | {'none', 'emphasis'}
+-        or effect['exit']['type'] != 'none' or effect.get('loop', {}).get('type', 'none') != 'none')
++    # An AI graph recipe's compat entrance is not a choice (overrides_style_motion).
++    override_motion = overrides_style_motion(effect, authored_motion_tracks(recipe.visual_graph))
+     if override_motion and not recipe.web_theme:
+         from ..caption_design.visual_design_graph import graph_from_style_recipe
+         graph = copy.deepcopy(recipe.visual_graph) if recipe.visual_graph else graph_from_style_recipe(recipe).to_dict()
