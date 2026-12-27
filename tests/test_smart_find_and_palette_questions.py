@@ -318,6 +318,28 @@ def test_a_late_answer_never_moves_the_line_the_user_went_to(palette):
     assert palette.current_index() == 1 and palette.hits[1].title == chosen and len(palette.hits) == 2
 
 
+@pytest.mark.parametrize('late', ['answer', 'library'])
+def test_what_comes_late_never_takes_a_reason_away(engine, late):
+    """Return on something that does not fit says what to select first; that has to stay readable."""
+    page = Page(make_project())
+    page.show()
+    palette = open_palette(page, [Hit('画面效果', '迪莫滤镜', '', lambda: None, check=lambda: '先选中视频片段')])
+    try:
+        palette.query.setText('迪莫滤镜')
+        QTest.keyClick(palette.query, Qt.Key.Key_Return)
+        assert palette.isVisible() and palette.details.text() == '先选中视频片段'
+        if late == 'answer':
+            palette.heard('迪莫滤镜', [('字幕', '', [Hit('字幕', '底墨回来了', '', lambda: None)])])
+        else:
+            palette.vault_ready(SimpleNamespace(search=lambda *_args, **_more: []))
+        assert palette.details.text() == '先选中视频片段' and len(palette.hits) == 1
+        palette.query.setText('迪莫')
+        assert palette.details.text() == ''
+    finally:
+        palette.reject()
+        page.close()
+
+
 def test_closing_cancels_the_question(palette):
     _page, palette = palette
     palette.query.setText('迪莫')

@@ -607,16 +607,19 @@ class QuickPalette(QDialog):
 
     def vault_ready(self, vault):
         self.catalog.vault = vault
-        if (self.isVisible() and not QApplication.mouseButtons() and
-                self.query.text().strip() and self.current_index() <= 0):
-            self.refresh(self.query.text())
+        self._list_late(self.query.text())
+
+    def _list_late(self, text):
+        """What was found later joins the list, unless the user already went to a line, or reads why one cannot run."""
+        if (self.isVisible() and not QApplication.mouseButtons() and text.strip() and self.current_index() <= 0 and
+                not (self.hits and self.details.text())):
+            self.refresh(text)
 
     def heard(self, text, groups):
         """The search engine's ``groups`` for ``text`` (palette_ask): they come later and go below what is listed."""
         self.more = (text, groups)
-        if (text == self.query.text() and self.isVisible() and not QApplication.mouseButtons() and
-                self.current_index() <= 0):
-            self.refresh(text)
+        if text == self.query.text():
+            self._list_late(text)
 
     def current_index(self):
         item = self.results.currentItem()
