@@ -2276,6 +2276,9 @@ def _publish_json(temporary, target):
     import time
     from ..diagnostics.save_trace import phase
     from .project_disk import before_replace
+    if _formal_target.get() == target:
+        from . import before_upgrade
+        before_upgrade.written(temporary)       # its size and time stay as they are when it is renamed
     if _formal_target.get() != target or not target.is_file():
         if _formal_target.get() == target:
             before_replace(temporary, target)
@@ -2283,6 +2286,7 @@ def _publish_json(temporary, target):
         return 0.0
     started = time.perf_counter()
     _finish_previous(target)
+    before_upgrade.keep(target)
     backup = project_backup_path(target)
     pending = _pending_previous(target, temporary)
     staged = False

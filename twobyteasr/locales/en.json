@@ -14281,6 +14281,7 @@
   "字幕救援…": "Caption rescue…",
   "没有换成，原文件没有改动：{reason}": "It was not replaced. The original file was not changed: {reason}",
   "上一次保存": "previous save",
+  "升级之前": "copy from before the upgrade",
   "兔白处理之前": "copy from before Tubai's changes",
   "点「重试」会改用 CPU 编码重做，时间会长一些，画质和文件大小可能略有不同。": "\"Retry\" will redo it with CPU encoding. It takes longer, and quality and file size may differ slightly.",
   "效果压制失败，已改用逐帧合成重新压制。": "Encoding with effects failed, so the video was redone frame by frame.",

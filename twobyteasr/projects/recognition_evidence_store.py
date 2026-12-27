@@ -104,10 +104,11 @@ def publish_staged(staging, path):
 
 def _saved_copies(path, project_id):
     """Other complete saves of this project that may still hold its evidence, newest first."""
+    from .before_upgrade import copies
     from .studio_project import PROJECT_SUFFIX, studio_data_root
     path = Path(path)
     found = [path.with_name(path.name + '.bak'),
-             path.parent / 'backup' / f'{path.stem}.previous{path.suffix}']
+             path.parent / 'backup' / f'{path.stem}.previous{path.suffix}', *copies(path)]
     name = str(project_id or '')
     if name and Path(name).name == name and name not in ('.', '..'):
         found += sorted((studio_data_root() / 'ai-repair' / name).glob('*/before' + PROJECT_SUFFIX), reverse=True)
