@@ -23,6 +23,7 @@ from __future__ import annotations
 import copy
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from functools import cache
 from types import SimpleNamespace
 
@@ -284,15 +285,17 @@ def come_back(project, cues, count, *, label, track, mine=()):
     # One that still has a piece on the timeline, with somebody else, went through the edits there.
     absent = [entry for entry in mine if present.isdisjoint(entry.get('parts') or ())]
     if edits and (cues or absent):
-        ids = {cue.id for cue in cues} | {key for entry in absent for key in (entry['cue']['id'], *entry.get('parts', ()))}
+        names = {entry['cue']['id']: entry['cue']['speaker_id'] for entry in absent}
+        ids = {cue.id for cue in cues} | names.keys() | {part for entry in absent for part in entry.get('parts') or ()}
         film = _film(project, cues, ids, absent, track, edits)
         _replay(film, edits, track)
         cues = film.cues
         _merge(project, film, ids)
-        names = {entry['cue']['id']: entry['cue']['speaker_id'] for entry in absent}
-        scripts = (film.studio_state.get(STASH_KEY) or {}).get('scripts')
-        returned = [dict(entry, scripts=entry.get('scripts') or scripts, cue=dict(
-            entry['cue'], speaker_id=names.get(entry['cue']['id'], label))) for entry in left_out(film)]
+        # Those merged into ``label`` keep their own name.
+        returned = [dict(entry, cue=dict(entry['cue'], speaker_id=names.get(_PIECE.sub('', key), names.get(key, label))))
+                    for entry in left_out(film) for key in (entry['cue']['id'],)]
+        if scripts := (film.studio_state.get(STASH_KEY) or {}).get('scripts'):
+            returned = [{'scripts': scripts, **entry} for entry in returned]
         others = [entry for entry in left_out(project) if not any(entry is own for own in absent)]
         keep_left_out(project.studio_state, [*others, *returned])
         mine = [entry for entry in mine if not any(entry is own for own in absent)] + returned
@@ -302,18 +305,18 @@ def come_back(project, cues, count, *, label, track, mine=()):
 
 def _film(project, cues, ids, entries, track, edits):
     """A film of nothing but these captions, with their own copies of everything the edits touch."""
-    from ..projects.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject
+    from ..projects.studio_project import StudioMedia, StudioSpeaker, SubtitleProject
     from ..subtitle_rules.subtitle_translation import RECORDS_KEY, RENDER_KEY
-    state, metadata = project.studio_state, project.generation_metadata
+    state, metadata, marked = project.studio_state, project.generation_metadata, _marked(ids)
     own = lambda bank: {key: copy.deepcopy(bank[key]) for key in ids if key in (bank or {})}
     film = SubtitleProject(StudioMedia(project.media.path, duration_ms=project.media.duration_ms),
-                           cues=[StudioCue(**dict(vars(cue), speaker_id=track)) for cue in cues],
+                           cues=[replace(cue, speaker_id=track) for cue in cues],
                            speakers=[StudioSpeaker(track)], asr_evidence=project.asr_evidence,
                            render_settings={'_cue_domain': 'timeline'})
     film.studio_state = {TIMELINE: {'version': 1, 'instances': own((state.get(TIMELINE) or {}).get('instances'))},
                          'term_word_overrides': own(state.get('term_word_overrides')),
                          'cue_statuses': {key: value for key, value in (state.get('cue_statuses') or {}).items()
-                                          if key in _marked(ids)}}
+                                          if key in marked}}
     if entries:
         film.studio_state[STASH_KEY] = dict(state[STASH_KEY], entries=[
             dict(entry, cue=dict(entry['cue'], speaker_id=track)) for entry in copy.deepcopy(entries)])

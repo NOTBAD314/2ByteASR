@@ -437,7 +437,7 @@ def _settle(project, original, entry, live, family, before, after, away):
     for piece in pieces:
         if piece.home is None or piece.adrift:
             leave |= _left_of(project, original, piece, entry, family, before)
-    return _uncovered(original, covered, {key for key in alone_ids if key in live}), stay, leave
+    return _uncovered(original, covered, {key for key in alone_ids if key in live or key in away}), stay, leave
 
 
 def _left_of(project, original, piece, entry, family, before):
