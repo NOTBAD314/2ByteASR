@@ -5,6 +5,7 @@
 還有只改了顯示文字、後來才寫進譯文記錄的翻譯。
 """
 import copy
+import itertools
 import json
 from types import SimpleNamespace
 
@@ -20,6 +21,7 @@ from twobyteasr.subtitle_rules import subtitle_translation as translation
 from twobyteasr.studio.studio_bilingual import ManualTranslationCommand
 from twobyteasr.timeline import studio_caption_timeline as timeline
 from twobyteasr.timeline import studio_commands as commands
+from twobyteasr.timeline.caret_split import caret_split_command, plan_caret_cut
 from twobyteasr.timeline.studio_clip_edit import ripple_ranges_command
 
 NOTE = "display_handoff"
@@ -182,6 +184,48 @@ def test_a_caption_whose_own_end_was_changed_elsewhere_is_not_overwritten(now, t
     assert data == {"cues": [now]}
 
 
+def undone_after_a_ripple(tmp_path):
+    """剪掉一段再復原，後面讓位的字幕回到原長、沒有註記。剪掉那一步的紀錄也沒提到註記。
+
+    復原會這樣留下字幕，舊檔案裡也存著，所以這裡直接擺成那個樣子。"""
+    project, stack = prepared(tmp_path, True, True)
+    seen = {head(project): content(project)}
+    stack.push(ripple_ranges_command(project, [(15000, 17500)]))
+    ripple = head(project)
+    seen[ripple] = content(project)
+    assert "c16" in giving_way(project)
+    stack.undo()
+    for cue in (read_cue_by_id(project, key) for key in giving_way(project)):
+        if cue.start_ms > 17500:
+            cue.end_ms = cue.transform.pop(NOTE)["base_display_interval_ms"][1]
+    assert "c16" not in giving_way(project)
+    return project, stack, seen, ripple
+
+
+def test_a_ripple_that_was_undone_can_be_reached_again(tmp_path):
+    project, stack, seen, ripple = undone_after_a_ripple(tmp_path)
+    stack.push(text(project, "c37", "後來改的字"))
+    for node in [ripple, *seen, ripple]:
+        assert head(project) == node or stack.checkout(node)
+        assert content(project) == seen[node]
+
+
+@pytest.mark.parametrize("key, field, value", [
+    ("c16", "end_ms", 41200),       # 拉長到超過讓位的上限
+    ("c17", "text", "嗯"),           # 對短短的一聲附和不讓位
+    ("c17", "speaker_id", None),    # 同一個人接著說，也不讓位
+], ids=["end", "text", "speaker"])
+def test_a_caption_that_would_not_give_way_is_not_shortened(tmp_path, key, field, value):
+    """按現在的內容不會讓位，就是有人在別處改過，不能照紀錄縮短。"""
+    project, stack, _, ripple = undone_after_a_ripple(tmp_path)
+    stack.push(text(project, "c37", "後來改的字"))
+    setattr(read_cue_by_id(project, key), field, value or read_cue_by_id(project, "c16").speaker_id)
+    kept = content(project)
+    with pytest.raises(ValueError):
+        stack.checkout(ripple)
+    assert content(project) == kept
+
+
 # ---- 譯文的上下文 ---------------------------------------------------------------
 
 CONTEXT = edit_journal_replay.CONTEXT
@@ -231,6 +275,58 @@ def test_a_context_filled_in_by_an_older_version_does_not_lock_the_history(tmp_p
     assert stack.checkout(start) and content(project) == before
     assert stack.checkout(end)
     assert stack.checkout(start) and content(project) == before
+
+
+def split_at_the_cursor(project, key):
+    cue = read_cue_by_id(project, key)
+    return caret_split_command(project, cue, cue.text, plan_caret_cut(project, cue, cue.text, 6))
+
+
+@BOTH
+@pytest.mark.parametrize("typed", [True, False], ids=["typed first", "only split"])
+def test_a_split_at_the_cursor_keeps_the_context_of_its_translation(tmp_path, managed, typed):
+    """在游標處切開只改寫原來的譯文紀錄。跳回去之後，看前後文有沒有變的依據要還在。"""
+    project, stack = prepared(tmp_path, managed)
+    if typed:
+        stack.push(text(project, "c10", "今天我們瞧瞧這個遊戲真的"))
+    whole, before = head(project), content(project)
+    stack.push(split_at_the_cursor(project, "c10"))
+    halves, after = head(project), content(project)
+    assert all((CONTEXT[0] in records(project)[key]) == managed for key in records(project) if key.startswith("c10"))
+    assert stack.checkout(whole) and content(project) == before
+    assert stack.checkout(halves) and content(project) == after
+    project, stack = reopened(project, tmp_path, managed)
+    assert stack.checkout(whole) and records(project)["c10"] == before["generation_metadata"]["translation_records"]["records"]["c10"]
+
+
+@BOTH
+def test_halves_that_were_joined_again_keep_the_context_of_their_translation(tmp_path, monkeypatch, managed):
+    """切開又併回來，文字和原句一樣，前後文也就一樣，紀錄裡看不到有變。"""
+    clock = itertools.count()
+    monkeypatch.setattr(translation, "_now", lambda: f"2027-01-01T00:00:{next(clock):02}+00:00")
+    project, stack = prepared(tmp_path, managed)
+    seen = {head(project): content(project)}
+    stack.push(split_at_the_cursor(project, "c10"))
+    seen[head(project)] = content(project)
+    stack.push(commands.merge_cues_command(project, sorted(cue.id for cue in project.cues if cue.id.startswith("c10"))))
+    seen[head(project)] = content(project)
+    whole, halves, joined = seen
+    for node in (halves, whole, joined, whole, halves, joined):
+        assert stack.checkout(node) and content(project) == seen[node]
+
+
+@pytest.mark.parametrize("copied, result", [({}, {}), (None, None)], ids=["had none", "had one"])
+def test_the_other_half_says_whether_there_was_a_context(copied, result):
+    """打開時才補上的前後文，切開那一步的另一半會說明當時還沒有。"""
+    given = OBSERVED if copied is None else copied
+    def project(*halves):
+        return {"generation_metadata": {"translation_records": {"records": {
+            key: {"text": words, "updated_at": "then", **more} for key, words, more in halves}}}}
+    out = []
+    edit_journal.changes(project(("a", "whole", given)), project(("a", "wh", given), ("b", "ole", given)), [], out)
+    data = project(("a", "wh", OBSERVED), ("b", "ole", OBSERVED))
+    edit_journal_replay.replay_step(data, out, True)
+    assert data == project(("a", "whole", OBSERVED if result is None else result))
 
 
 def translated(**context):

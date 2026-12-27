@@ -227,10 +227,12 @@ def replay_step(data, records, reverse, find_words=None):
     records = list(reversed(records)) if reverse else records
     if find_words is not None and any(_wants_words(data, record, reverse) for record in records):
         find_words(data)
+    standing = [dict(row) for row in data['cues']] if any(record[0][2:] == ['end_ms'] for record in records) else ()
+    whole = _whole_translations(records)
     for (kind, key), run in groupby(records, _subject):
         run = list(run)
         if kind == 'cues':
-            run = _meet_caption(data['cues'][key], run, reverse)
+            run = _meet_caption(data['cues'][key], run, reverse, standing)
         elif kind == 'instances':
             receipt = data[RECEIPTS[0]][RECEIPTS[1]][RECEIPTS[2]][key]
             # Older versions cut a caption without marking it. Before that cut there is nothing to mark.
@@ -238,7 +240,7 @@ def replay_step(data, records, reverse, find_words=None):
                       and all(record[0][4] != CUT_MARK for record in run))
             run = _meet_receipt(receipt, run, reverse)
         elif kind == 'records':
-            _meet_translation(data[TRANSLATIONS[0]][TRANSLATIONS[1]]['records'][key], run, reverse)
+            _meet_translation(data[TRANSLATIONS[0]][TRANSLATIONS[1]]['records'][key], run, reverse, whole)
         elif kind == 'history' and not _fits(data[TRANSLATIONS[0]][TRANSLATIONS[1]].get('history'), 3, run, reverse):
             continue        # a log of the last fifty translation runs, and adoptions are among them
         for record in run:
@@ -277,7 +279,15 @@ def _fits(value, depth, records, reverse):
     return True
 
 
-def _meet_caption(row, run, reverse):
+def _successor(row, end, standing):
+    """The next speaker's caption that ``row`` gives way to when it ends at ``end``, by the rule that shortens captions."""
+    from ..subtitle_rules.display_timing import editorial_handoff_reason
+    left = {**row, 'speaker': row['speaker_id']}
+    return next((other for other in standing if other['start_ms'] == end and other['id'] != row['id'] and editorial_handoff_reason(
+        left, {**other, 'speaker': other['speaker_id']}) == 'bounded_tail_handoff'), None)
+
+
+def _meet_caption(row, run, reverse, standing):
     """The records of ``run`` still to be applied to ``row``, once its repaints and its giving way are settled."""
     run = [record for record in run if record[0][2] != COUNTER]
     showing = [record for record in run if record[0][2] == 'end_ms' or record[0][2:4] == ['transform', NOTE]]
@@ -289,7 +299,17 @@ def _meet_caption(row, run, reverse):
     then = _recorded_timing(timing[::-1], 2 if reverse else 1, start)
     later = _recorded_timing(timing, 1 if reverse else 2, start)
     if then['own'] not in (None, _own_end(start, end, note)):
-        raise ValueError('字幕时间已在历史之外改变，未覆盖当前内容')
+        # A ripple moves a caption that gives way and leaves its note behind, so the step names no note.
+        # Undoing that puts the caption back at its full length. Let it give way again as the step found it.
+        successor = _successor(row, then['own'], standing) if note is None and then['start'] == start else None
+        if successor is None:
+            raise ValueError('字幕时间已在历史之外改变，未覆盖当前内容')
+        row['end_ms'] = then['own']
+        row['transform'][NOTE] = dict(
+            version='editorial-handoff-v1', base_display_interval_ms=[start, end], display_interval_ms=[start, then['own']],
+            reason='bounded_tail_handoff', adjustment_ms=then['own'] - end, acoustic_overlap_claim='unchanged',
+            successor_id=successor['id'])
+        return run
     if later['own'] is not None:
         row['transform'].pop(NOTE, None)
         row['end_ms'] = later['own']
@@ -424,7 +444,26 @@ def _set(receipt, path, value):
         receipt[path[0]] = [value[0] if index == path[1] else item for index, item in enumerate(receipt[path[0]])]
 
 
-def _meet_translation(translation, run, reverse):
+def _whole_translations(records):
+    """The translation records that a step wrote down whole, because it added them or took them away."""
+    return [value for path, *sides in records if path[:3] == [*TRANSLATIONS, 'records'] and len(path) == 4
+            and [] in sides[:2] for side in sides[:2] for value in side if isinstance(value, dict)]
+
+
+def _kept_context(translation, changed, whole):
+    """Whether a step that changed the text of a translation, and names no context, left the one it had.
+
+    What the step wrote down whole tells. A split at the cursor changes the record in place, and the
+    other half is a copy of it. Every other step writes a new record, with its own time, origin or
+    earlier texts, and that has the same context only where the halves of such a split are joined again:
+    the half that was taken in had one too."""
+    anew = changed & {'updated_at', 'origin', 'previous'}
+    if not anew:
+        whole = [record for record in whole if record.get('updated_at') == translation.get('updated_at')]
+    return bool(whole or not anew) and all(record.get('source_context_identity') for record in whole)
+
+
+def _meet_translation(translation, run, reverse, whole=()):
     """Undo an adoption the step does not know, and put the context it recorded in place of one
     that only an opening filled in, or left out."""
     recorded = {record[0][4]: (record[2] if reverse else record[1]) for record in reversed(run)
@@ -440,8 +479,8 @@ def _meet_translation(translation, run, reverse):
         translation.update(before)
     recorded = {key: value for key, value in recorded.items() if key in CONTEXT}
     now = {key: translation[key] for key in CONTEXT if key in translation}
-    # A new text comes in a new record. If the step names no context, neither record had one.
-    then = {} if not recorded and {record[0][4] for record in others} & {'text', 'source_sha'} else dict(now)
+    changed = {record[0][4] for record in others}
+    then = {} if not recorded and changed & {'text', 'source_sha'} and not _kept_context(translation, changed, whole) else dict(now)
     for key, value in recorded.items():
         then.pop(key, None)
         then.update({key: value[0]} if value else {})
