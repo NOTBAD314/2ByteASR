@@ -1,11 +1,13 @@
 r"""Half characters: a lone UTF-16 surrogate, such as the ``\ud83d`` left when an emoji is cut in two.
 
 JSON can write one (``json.loads('"\\ud83d"')`` returns it), UTF-8 cannot. One of them in an AI reply used
-to make every later save and every export of the project fail (2026-12-26). Three rules keep that from
+to make every later save and every export of the project fail (2026-12-26). Four rules keep that from
 coming back:
 
 * text from outside goes through ``whole``, ``loads`` or ``whole_reply`` on its way in, so it holds none;
 * a project file is written with ``errors=AS_JSON``, so one that is there all the same never stops a save;
+* the Studio opens a project without them (``load_project_to_edit``): there the caption with one could not
+  be edited, drawn or copied (2026-12-27);
 * an export works on a copy without them (``whole``, ``make_whole``): no subtitle format can hold one.
 
 Plain Python, imports nothing of the program: workers and the project writer both use it.

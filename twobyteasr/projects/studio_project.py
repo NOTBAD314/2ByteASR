@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-from ..half_characters import AS_JSON
+from ..half_characters import AS_JSON, whole
 from ..storage.atomic_files import replace_atomic
 from .field_flags import flag
 from .project_snapshot import copy_json_value
@@ -2431,8 +2431,22 @@ def save_project_revision(
     return target, phases
 
 
+# These records name files and the media made from them; a name has to stay what it is on the disk.
+_FILE_FIELDS = frozenset(("media", "media_pool", "video_tracks", "audio_tracks", "av_track_groups",
+                          "edit_sequence", "report_path"))
+
+
+def load_project_to_edit(path: str | os.PathLike[str]) -> SubtitleProject:
+    """``load_project`` for the Studio: its text holds no half character (see ``half_characters``).
+
+    The editor hashes, draws, searches and sends caption text in many places, and each of them needs
+    text that UTF-8 can express. The file itself only changes with the next save.
+    """
+    return load_project(path, whole_text=True)
+
+
 @project_io("load")
-def load_project(path: str | os.PathLike[str], *, apply_annotations=True) -> SubtitleProject:
+def load_project(path: str | os.PathLike[str], *, apply_annotations=True, whole_text=False) -> SubtitleProject:
     project_path = Path(path)
     try:
         from .project_read_cache import identity, read_payload
@@ -2458,6 +2472,8 @@ def load_project(path: str | os.PathLike[str], *, apply_annotations=True) -> Sub
     from .media_graph_integrity import validate_autosave_integrity, graph_counts
     try:
         expected = validate_autosave_integrity(payload)
+        if whole_text:
+            payload = {key: value if key in _FILE_FIELDS else whole(value) for key, value in payload.items()}
         # 2026-10-21: projects saved after a 「已选」 batch style edit carry one
         # dead derived style per subtitle; every later commit paid for all of them.
         # Drop them from the raw data: building them first cost seconds per open.

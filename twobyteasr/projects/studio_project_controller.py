@@ -35,7 +35,7 @@ from .studio_project import (
     StudioMedia,
     SubtitleProject,
     hydrate_media_contract,
-    load_project,
+    load_project_to_edit as load_project,      # every project this module reads is opened in the Studio
     project_content_fingerprint,
     project_library_root,
     recoverable_autosave,

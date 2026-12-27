@@ -4,6 +4,7 @@ JSON 寫得出半個字元，UTF-8 寫不出。一則 AI 回覆帶了它，之�
 """
 import base64
 import json
+import os
 import re
 import sys
 import threading
@@ -16,8 +17,8 @@ import pytest
 from tests.test_native_asr_backends import FILETRANS, FLASH, MODEL as SPARK, Response, Storage, URL as SPARK_URL, sentence, spark_packet
 from twobyteasr import half_characters
 from twobyteasr.projects.studio_project import (
-    StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, load_project, project_content_fingerprint, save_autosave_revision, save_project,
-    save_project_revision,
+    StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, load_project, load_project_to_edit, project_content_fingerprint,
+    save_autosave_revision, save_project, save_project_revision,
 )
 from twobyteasr.projects.studio_revisions import StudioRevisionStore
 from twobyteasr.projects.studio_runtime_state import state_for
@@ -590,3 +591,183 @@ def test_a_float_whose_bytes_look_like_a_half_is_no_half():
     value = {"start": odd, "rows": [{"end": odd, "text": KEPT}]}
     assert half_characters.whole(value) is value
     assert half_characters.whole({"start": odd, "text": f"字{HALF}"}) == {"start": odd, "text": "字"}
+
+
+# ---------------------------------------------------------------- 工作台：打開來編輯
+
+def opened_in_the_studio(tmp_path, monkeypatch, p):
+    """真正的工作台頁面打開 ``p`` 的檔案；``errors`` 收下介面事件裡丟出的每個錯誤。"""
+    import tests.test_review_replay_and_window_bounds as studio
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda kind, error, trace: errors.append(error))
+    monkeypatch.setattr(studio, "SubtitleProject", lambda **_fields: p)
+    app, page = studio._page(tmp_path, monkeypatch, p.cues)
+    page.ass_failed_signal.connect(lambda _generation, message: errors.append(message))
+    return app, page, errors
+
+
+@pytest.mark.parametrize("captions", [2, 70], ids=["few", "many"])
+@pytest.mark.parametrize("spot", SPOTS)
+def test_a_caption_with_half_an_emoji_can_be_typed_in_and_copied_in_the_studio(tmp_path, monkeypatch, spot, captions):
+    from PySide6.QtTest import QTest
+    from twobyteasr.studio.caption_clipboard import copy_captions, paste_captions
+    p = film(spot)
+    p.media.duration_ms = p.media_pool[0].duration_ms = 100_000
+    p.cues += [StudioCue(f"m{n}", n * 1000, n * 1000 + 900, f"第{n}句") for n in range(2, captions)]
+    app, page, errors = opened_in_the_studio(tmp_path, monkeypatch, p)
+    saved = page.project_path
+    try:
+        assert page.undo_stack.isClean(), "只是打開，不算改過"
+        first = page.project.cues[0].id
+        for layer, before in (("original", f"好耶{EMOJI}"), ("translation", f"yes{EMOJI}")):
+            page.select_cue(first)
+            page._open_caption_editor(first, layer)
+            page.subtitle_edit_input.setFocus()
+            QTest.qWait(200)
+            draft = page._caption_draft
+            assert page.subtitle_edit_input.toPlainText() == before
+            QTest.keyClicks(page.subtitle_edit_input, "ok")
+            assert set(page._live_edit_text_overrides.values()) == {before + "ok"}, "預覽跟著打的字走"
+            page._flush_edit_preview()
+            page._refresh_ass_preview()
+            QTest.qWait(400)
+            assert page._caption_trigger_commit("button")
+            assert draft.target.read(page.project) == before + "ok"
+            QTest.qWait(200)
+        page.select_cue(first)
+        assert copy_captions(page) and app.clipboard().text() == f"好耶{EMOJI}ok"
+        page.timeline.set_playhead(90_000)
+        assert paste_captions(page)
+        assert [cue.text for cue in page.project.cues].count(f"好耶{EMOJI}ok") == 2
+        QTest.qWait(200)
+        assert errors == []
+        assert not halves(page.project.to_dict())
+        assert halves(json.loads(saved.read_text("utf-8"))), "檔案要等下一次存檔才會變"
+    finally:
+        app.clipboard().clear()
+        page.close_page()
+        page.deleteLater()
+        app.processEvents()
+
+
+def test_only_text_is_cleaned_when_a_project_is_opened_to_edit(tmp_path):
+    p = film("translation")
+    p.media.path = p.media_pool[0].canonical_source = str(tmp_path / f"檔{HALF}.mp4")
+    p.cues[1].text, p.studio_state["筆記"] = KEPT, [f"記{HALF}", 0.5]
+    path = save_project(p, tmp_path / "工程.2byteproj")
+    raw, plain = path.read_bytes(), load_project(path)
+    opened = load_project_to_edit(path)
+    assert opened.generation_metadata["translations"]["c0"] == f"yes{EMOJI}"
+    assert opened.cues[1].text == KEPT and opened.studio_state["筆記"] == ["記", 0.5]
+    assert opened.media.path == p.media.path and opened.media_pool[0].canonical_source == p.media.path, "檔名要和磁碟上的一樣"
+    assert path.read_bytes() == raw and content(load_project(path)) == content(plain)
+
+
+def test_a_project_without_one_opens_to_edit_as_it_always_did(tmp_path):
+    p = film("none")
+    p.cues += [StudioCue(f"m{n}", 2000 + n, 2001 + n, KEPT) for n in range(70)]
+    p.asr_evidence = {f"e{n}": {"text": KEPT, "words": [{"word": EMOJI, "start": n / 7}]} for n in range(70)}
+    path = save_project(p, tmp_path / "工程.2byteproj")
+    assert content(load_project_to_edit(path)) == content(load_project(path))
+
+
+def test_an_autosave_that_only_differs_by_the_half_is_no_newer_version(tmp_path):
+    """正式檔與自動保存都要用同一種方式讀，否則每次打開都會說有較新的內容。"""
+    from twobyteasr.projects.project_recovery_inspection import inspect_recovery
+    from twobyteasr.projects.studio_project import save_autosave
+    p = film("caption")
+    path = save_project(p, tmp_path / "工程.2byteproj")
+    (tmp_path / "autosave").mkdir()
+    autosaved = save_autosave(p, path)
+    found = path.stat()
+    os.utime(path, ns=(found.st_atime_ns, found.st_mtime_ns - 1_000_000_000))
+    for sidecar in autosaved.parent.glob("*.fingerprint.json"):
+        sidecar.unlink()
+    inspection = inspect_recovery(path, load_project_to_edit(path))
+    assert inspection is not None and inspection.equivalent
+    p.cues[1].text = "真的改過"
+    save_autosave(p, path)
+    changed = inspect_recovery(path, load_project_to_edit(path))
+    assert not changed.equivalent and changed.recovered.cues[1].text == "真的改過"
+    assert not halves(changed.recovered.to_dict()), "恢復的內容也會拿來編輯"
+
+
+def test_the_history_still_goes_back_to_the_step_before_the_half_came_in(tmp_path):
+    """歷史會核對現在的內容和當時記的一樣才跳；只清其中一邊，它就會拒絕。"""
+    from PySide6.QtWidgets import QApplication, QWidget
+    from twobyteasr.studio import history_drawer_ui as history
+    from twobyteasr.timeline.studio_commands import SetCueFieldsCommand
+    app = QApplication.instance() or QApplication([])
+
+    def workspace(p):
+        page = QWidget()
+        page.project, page._revision_store = p, StudioRevisionStore(p)
+        state_for(p).subscribe(page._revision_store.consume)
+        return page, history.HistoryStack(page)
+    p = film("none")
+    page, stack = workspace(p)
+    start = history.journal(p)["head"]
+    for text in (f"壞{HALF}了{EMOJI}", f"又壞{OTHER_HALF}一次"):
+        stack.push(SetCueFieldsCommand(p, "c0", {"text": text}, "字幕"))
+    end = history.journal(p)["head"]
+    path = save_project(p, tmp_path / "工程.2byteproj")
+    again = load_project_to_edit(path)
+    reopened, stack = workspace(again)
+    middle = history.journal(again)["nodes"][end]["parent"]
+    for node, text in ((middle, f"壞了{EMOJI}"), (start, f"好耶{EMOJI}"), (end, "又壞一次")):
+        assert stack.checkout(node) and again.cues[0].text == text
+    assert not halves(again.to_dict())
+    for widget in (page, reopened):
+        widget.deleteLater()
+    app.processEvents()
+
+
+@pytest.fixture
+def desk():
+    """只有複製貼上要用到的部分；工程直接在記憶體裡，沒有經過打開檔案。"""
+    from PySide6.QtGui import QUndoStack
+    from PySide6.QtWidgets import QApplication, QLabel
+    app = QApplication.instance() or QApplication([])
+
+    def make(p, layer="original"):
+        timeline = SimpleNamespace(active_subtitle_layer=layer, translation_selected_ids={"c0"}, playhead_ms=2000,
+                                   set_subtitle_layer=lambda _layer: None, _publish_clip_selection=lambda _ids: None)
+        return SimpleNamespace(project=p, timeline=timeline, selected_cue_ids=lambda: ["c0"], undo_stack=QUndoStack(),
+                               save_state=QLabel(), clipboard=app.clipboard())
+    yield make
+    app.clipboard().clear()
+    app.processEvents()
+
+
+@pytest.mark.parametrize("spot, layer, text", [
+    ("caption", "original", f"好耶{EMOJI}"), ("translation", "original", f"好耶{EMOJI}"), ("translation", "translation", f"yes{EMOJI}")])
+def test_a_copied_caption_holds_none(desk, spot, layer, text):
+    from twobyteasr.studio.caption_clipboard import copy_captions, paste_captions
+    p = film(spot)
+    page, before = desk(p, layer), content(p)
+    assert copy_captions(page) and page.clipboard.text() == text
+    assert content(p) == before, "複製不能改動工程"
+    assert paste_captions(page), page.save_state.text()
+    pasted = next(cue for cue in p.cues if cue.start_ms == 2000)
+    assert pasted.text == text
+    if layer == "original":
+        assert p.generation_metadata["translations"][pasted.id] == f"yes{EMOJI}"
+
+
+def test_a_copied_translation_holds_none(desk):
+    from twobyteasr.studio.studio_translation_edit import MIME, copy_translation
+    page = desk(film("translation"))
+    assert copy_translation(page) and page.clipboard.text() == f"yes{EMOJI}"
+    assert json.loads(bytes(page.clipboard.mimeData().data(MIME)))["entries"][0]["text"] == f"yes{EMOJI}"
+
+
+def test_captions_pasted_from_elsewhere_hold_none(desk):
+    from PySide6.QtCore import QMimeData
+    from twobyteasr.studio.caption_clipboard import MIME, paste_captions
+    from twobyteasr.timeline.caption_copy_command import capture_captions
+    page = desk(film("none"))
+    mime = QMimeData()
+    mime.setData(MIME, json.dumps(capture_captions(film("caption"), ["c0"])).encode("ascii"))
+    page.clipboard.setMimeData(mime)
+    assert paste_captions(page), page.save_state.text()
+    assert next(cue for cue in page.project.cues if cue.start_ms == 2000).text == f"好耶{EMOJI}"
