@@ -1,0 +1,122 @@
+diff --git a/twobyteasr/exports/export_validation.py b/twobyteasr/exports/export_validation.py
+index 3e5c3c8a..b91badca 100644
+--- a/twobyteasr/exports/export_validation.py
++++ b/twobyteasr/exports/export_validation.py
+@@ -9,6 +9,7 @@ from functools import wraps
+ from inspect import signature
+ from pathlib import Path
+ from ..system.processes import popen_hidden_subprocess, run_hidden_subprocess
++from ..storage.atomic_files import replace_atomic
+ 
+ 
+ def positive_number(value):
+@@ -181,7 +182,7 @@ def publish_output(staged, output, job, metadata, *, cancelled=None):
+         raise InterruptedError('render cancelled before publication')
+     overwrite = bool(job.overwrite_existing)
+     if overwrite:
+-        os.replace(staged, output)
++        replace_atomic(staged, output)
+     elif os.name == 'nt':
+         # On Windows rename fails atomically if another export created output.
+         os.rename(staged, output)
+diff --git a/twobyteasr/exports/studio_subtitle_export.py b/twobyteasr/exports/studio_subtitle_export.py
+index 7a7a6fd1..e1823d35 100644
+--- a/twobyteasr/exports/studio_subtitle_export.py
++++ b/twobyteasr/exports/studio_subtitle_export.py
+@@ -24,6 +24,7 @@ from .export_consistency import require_consistent_view, SubtitleDataError
+ from ..projects.subtitle_consistency import validate_export_view, ValidationResult
+ from .subtitle_metadata import write_srt_metadata, track_language
+ from ..projects.subtitle_import import sidecar_path
++from ..storage.atomic_files import replace_atomic
+ 
+ 
+ SUPPORTED_SUBTITLE_FORMATS = frozenset({"srt", "ass", "txt", "json", "vtt", "bcc", "fcpxml", "jianying"})
+@@ -667,7 +668,7 @@ def _atomic_text_write(path: Path, content: str | Iterable[str]) -> None:
+                 stream.writelines(content)
+             stream.flush()
+             os.fsync(stream.fileno())
+-        os.replace(temporary, path)
++        replace_atomic(temporary, path)
+     finally:
+         try:
+             os.unlink(temporary)
+@@ -893,14 +894,14 @@ def export_subtitle_artifacts(
+             checkpoint(artifacts)
+             try:
+                 artifact.path.parent.mkdir(parents=True, exist_ok=True)
+-                os.replace(candidate, artifact.path)
++                replace_atomic(candidate, artifact.path)
+             except OSError as exc:
+                 raise SubtitlePublicationError(artifact.path, artifacts, exc) from exc
+             artifacts.append(artifact)
+             if companion is not None:
+                 source, destination = companion
+                 try:
+-                    os.replace(source, destination)
++                    replace_atomic(source, destination)
+                 except OSError as exc:
+                     raise SubtitlePublicationError(destination, artifacts, exc) from exc
+     return tuple(artifacts)
+diff --git a/twobyteasr/glossary/glossary_learning.py b/twobyteasr/glossary/glossary_learning.py
+index 0741c797..03c54d3a 100644
+--- a/twobyteasr/glossary/glossary_learning.py
++++ b/twobyteasr/glossary/glossary_learning.py
+@@ -16,6 +16,7 @@ from functools import wraps
+ 
+ from .learning_review import storage_lock
+ from .silent_term_harvester import project_tokens, selection_stamp, settle, term_sound_score
++from ..storage.atomic_files import replace_atomic
+ 
+ 
+ SCHEMA_VERSION = 4
+@@ -62,7 +63,7 @@ def _atomic_write(path: Path, payload: dict[str, Any]) -> None:
+             json.dump(payload, stream, ensure_ascii=False, indent=2)
+             stream.flush()
+             os.fsync(stream.fileno())
+-        os.replace(temporary, path)
++        replace_atomic(temporary, path)
+     except Exception:
+         try:
+             os.unlink(temporary)
+diff --git a/twobyteasr/glossary/knowledge_base.py b/twobyteasr/glossary/knowledge_base.py
+index 7ecee925..7e3e71bf 100644
+--- a/twobyteasr/glossary/knowledge_base.py
++++ b/twobyteasr/glossary/knowledge_base.py
+@@ -43,6 +43,7 @@ import unicodedata
+ from dataclasses import dataclass, field, replace
+ from pathlib import Path
+ from typing import Any, Callable, Iterable, Sequence
++from ..storage.atomic_files import replace_atomic
+ 
+ KINDS = {'streamer': '主播', 'project': '游戏或项目', 'general': '通用'}
+ KIND_ORDER = ('streamer', 'project', 'general')
+@@ -207,7 +208,7 @@ def _atomic_write(path: Path, text: str) -> None:
+     try:
+         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
+             handle.write(text)
+-        os.replace(temp, path)
++        replace_atomic(temp, path)
+     except BaseException:
+         Path(temp).unlink(missing_ok=True)
+         raise
+diff --git a/twobyteasr/recognition/recognition_history.py b/twobyteasr/recognition/recognition_history.py
+index 0a8cbea6..8e179506 100644
+--- a/twobyteasr/recognition/recognition_history.py
++++ b/twobyteasr/recognition/recognition_history.py
+@@ -62,6 +62,7 @@ from .recognition_outcome import (
+ from .report_stream import INLINE_BYTES, ReportPages, save_redacted_report, search_report
+ from ..system.resident_worker import ResidentWorker
+ from ..design.typography import emphasis_qss, emphasized, weighted_font
++from ..storage.atomic_files import replace_atomic
+ 
+ 
+ _SENSITIVE_KEY_PARTS = (
+@@ -796,7 +797,7 @@ class RecognitionHistoryIndex:
+         temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+         try:
+             temporary.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+-            os.replace(temporary, path)
++            replace_atomic(temporary, path)
+             snapshot = RecognitionHistoryIndex(path)
+             if len(payload.get('entries', {})) <= 256:
+                 snapshot._decode(payload)
