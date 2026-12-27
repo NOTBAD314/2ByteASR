@@ -308,7 +308,7 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
     state = thaw_json(revision.studio_state) if getattr(revision, "studio_state", "") else {}
     metadata = thaw_json(revision.generation_metadata) if getattr(revision, "generation_metadata", "") else {}
     from ..caption_style.bilingual_layout import display_cues, settings_from_state, translations_of
-    from ..subtitle_rules.punctuation_style import style_cues_for_state, style_translations, styling_active, protected_terms_of
+    from ..subtitle_rules.punctuation_style import StyledTranslations, style_cues_for_state, styling_active, protected_terms_of
     settings = settings_from_state(state)
     from dataclasses import replace
     # Visibility reads the transform as a mapping. Keep the revision immutable.
@@ -333,7 +333,7 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
         from ..projects.studio_project import StudioCue
         from types import SimpleNamespace
         cues = display_cues([StudioCue(**cue.to_dict()) if hasattr(cue, "to_dict") else cue for cue in cues],
-                            translations=style_translations(state, translations_of(metadata), metadata=metadata,
+                            translations=StyledTranslations(state, translations_of(metadata), metadata=metadata,
                                 protected_terms=protected_terms_of(SimpleNamespace(generation_metadata=metadata))),
                             settings=settings, styles=revision.styles, speakers=revision.speakers,
                             show_speaker_names=enabled(state),

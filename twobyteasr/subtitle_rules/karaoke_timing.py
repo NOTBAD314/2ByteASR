@@ -233,12 +233,33 @@ def make_timing(text: str, duration_ms: int, split: str, spans, marks, source: s
             "spans": [[int(a), int(b)] for a, b in spans], "marks": [int(m) for m in marks]}
 
 
+def on_shown_text(timing: dict, styled) -> dict:
+    """The same timing on the caption as its punctuation style shows it.
+
+    ``styled`` is the ``punctuation_style.StyledText`` of ``timing["text"]``. The style changes no
+    letter, so units and times stay; a mark or space it adds rides with the unit before it, as in
+    ``split_units``. Units of one converted formula (``$x^2$`` → x²) have no text of their own any
+    more: they become one unit that lasts as long as they did together.
+    """
+    starts, marks = [0], [timing["marks"][0]]
+    for (a, b), mark in zip(timing["spans"][1:], timing["marks"][1:]):
+        place = styled.shown_range(a, b)
+        if place is not None and place[0] > starts[-1]:
+            starts.append(place[0])
+            marks.append(mark)
+    return {**timing, "text": styled.text, "marks": [*marks, timing["marks"][-1]],
+            "spans": [[a, b] for a, b in zip(starts, [*starts[1:], len(styled.text)])]}
+
+
 def status(cue) -> str:
-    """"none", "ok", "text_changed" or "duration_changed"."""
+    """"none", "ok", "text_changed" or "duration_changed".
+
+    A display copy with the speaker's name in front is judged by its caption text alone.
+    """
     timing = timing_of(cue)
     if timing is None:
         return "none"
-    if timing.get("text") != cue.text:
+    if timing.get("text") != getattr(cue, "_speaker_name_body", cue.text):
         return "text_changed"
     if int(timing.get("duration_ms", -1)) != cue.end_ms - cue.start_ms or timing["marks"][-1] > cue.end_ms - cue.start_ms:
         return "duration_changed"

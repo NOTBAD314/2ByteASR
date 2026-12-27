@@ -309,10 +309,17 @@ def formula_to_unicode(body: str) -> str | None:
 def convert(text: str) -> tuple[str, list, bool]:
     """``(converted, index_map, changed)``: ``index_map[i]`` is where character
     ``i`` of ``text`` ended up, ``None`` inside a converted formula."""
+    return convert_located(text)[:3]
+
+
+def convert_located(text: str) -> tuple[str, list, bool, list]:
+    """:func:`convert` and where each converted formula went:
+    ``(start, end, converted start, converted end)``, ends exclusive."""
     text = str(text or '')
     out: list[str] = []
     length = 0  # characters written so far (a converted formula is one multi-character piece)
     mapping: list = [None] * len(text)
+    formulas: list[tuple[int, int, int, int]] = []
     cursor = 0
     changed = False
 
@@ -334,11 +341,12 @@ def convert(text: str) -> tuple[str, list, bool]:
                 keep(start, end)
             else:
                 out.append(converted)
+                formulas.append((start, end, length, length + len(converted)))
                 length += len(converted)
                 changed = True
         cursor = end
     keep(cursor, len(text))
-    return ''.join(out), mapping, changed
+    return ''.join(out), mapping, changed, formulas
 
 
 def caption_text(text: str) -> str:
@@ -388,6 +396,7 @@ def has_placeholders(text: str) -> bool:
     return bool(PLACEHOLDER.search(str(text or '')))
 
 
-__all__ = ['FORMULA_RULE', 'NBSP', 'PLACEHOLDER', 'STATE_KEY', 'caption_text', 'convert', 'enabled_from_state',
+__all__ = ['FORMULA_RULE', 'NBSP', 'PLACEHOLDER', 'STATE_KEY', 'caption_text', 'convert', 'convert_located',
+           'enabled_from_state',
            'formula_to_unicode', 'has_placeholders', 'mask_formulas', 'math_spans', 'project_enabled',
            'protected_mask', 'state_value', 'unmask_formulas']
