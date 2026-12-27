@@ -248,6 +248,7 @@ def test_a_key_frame_is_not_moved_on_top_of_another(project):  # noqa: F811
 
 def test_editing_a_marker_with_an_old_colour_keeps_the_first_choice(app):  # noqa: F811
     """別的版本留下的顏色不在清單裡：視窗要顯示預設的金色，不是隨便一個別的顏色。"""
+    from PySide6.QtCore import QCoreApplication, QEvent
     from PySide6.QtGui import QUndoStack
     from PySide6.QtWidgets import QComboBox, QWidget
     from twobyteasr.timeline.studio_edit_sequence import TimelineMarker
@@ -261,6 +262,7 @@ def test_editing_a_marker_with_an_old_colour_keeps_the_first_choice(app):  # noq
         dialog = add_or_edit(page)
         assert dialog.findChild(QComboBox).currentText() == shown
         dialog.reject()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)   # 關掉的視窗要在它的上層消失前收好
 
 
 # ---- 量過的東西 -----------------------------------------------------------------------------------------

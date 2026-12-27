@@ -221,6 +221,7 @@ def test_a_name_the_user_fixed_is_not_changed_by_importing_it_again(store):  # n
 
 def test_deleting_one_moving_point_ignores_a_time_typed_next_to_it(project):  # noqa: F811
     """選了一個關鍵幀、改過時間欄又決定刪除：刪掉的是選的那一個，不是跳出「已有關鍵幀」。"""
+    from PySide6.QtCore import QCoreApplication, QEvent
     from PySide6.QtGui import QUndoStack
     from PySide6.QtWidgets import QWidget
     from twobyteasr.timeline import pip_keyframes as keys
@@ -237,6 +238,7 @@ def test_deleting_one_moving_point_ignores_a_time_typed_next_to_it(project):  # 
     editor.stamp.setValue(last)
     editor.delete.click()
     assert not hints and [row["source_ms"] for row in clip.effects[keys.EFFECT_KEY]] == [last]
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)   # 關掉的視窗要在它的上層消失前收好
 
 
 @needs_ffmpeg
