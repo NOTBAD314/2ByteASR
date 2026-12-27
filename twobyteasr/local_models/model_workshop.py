@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from twobyteasr.container import in_container
 from twobyteasr.download_sources import (
     classify_error_text,
     user_facing_error,
@@ -1040,6 +1041,9 @@ def model_role_line(model: WorkshopModel, role: str):
     return tr("{languages} · {task}", languages=tr(summary), task=tr(task)) if summary else tr(task)
 
 
+if in_container():
+    MODELS = tuple(replace(model, recommended=model.key in {"mosi_moss_pro", "qwen_aligner"}) for model in MODELS)
+
 MLX_DOWNLOAD_KEYS = frozenset({"mlx_qwen3_asr_0_6b", "mlx_qwen3_asr_1_7b", "mlx_qwen_aligner"})
 # MOSS / FireRed on the Apple GPU (2026-10-14): prepared by
 # macos_model_prepare.prepare_local; an Intel Mac has no Apple GPU.
@@ -1067,6 +1071,10 @@ def model_platform_available(model: WorkshopModel) -> bool:
         from ..system.macos_compatibility import compatibility_problem
         role = 'mlx' if model.download_key in MLX_DOWNLOAD_KEYS else 'moss' if model.download_key == 'moss' else 'main'
         if compatibility_problem(role, system=sys.platform):
+            return False
+    if in_container() and not model.api_preset:
+        from ..container.models import SUPPORTED_MODELS
+        if not set(model.install_keys) <= SUPPORTED_MODELS:
             return False
     return not model.platforms or _host_platform_tag() in model.platforms
 
@@ -4051,6 +4059,11 @@ class ModelDownloadDialog(QDialog):
                     'This macOS build supports SenseVoice CPU, MLX, MOSS and FireRed. Other local models are not yet adapted.',
                     '今回の macOS 版は SenseVoice CPU・MLX・MOSS・FireRed に対応しています。他のローカルモデルは未対応です。'))
                 return
+        elif in_container():
+            from ..container.models import SUPPORTED_MODELS, UNSUPPORTED
+            if not self.download_keys or not set(self.download_keys) <= SUPPORTED_MODELS:
+                self._finish_with_error(tr(UNSUPPORTED))
+                return
         elif os.name != "nt":
             self.log.appendPlainText(
                 "The automatic model workshop installer requires Windows. "
@@ -4106,6 +4119,9 @@ class ModelDownloadDialog(QDialog):
                 self._start_macos_local()
             else:
                 self._start_macos_cpu()
+            return
+        if in_container():
+            self._start_container()
             return
         script = self.root / "scripts" / "download_models.ps1"
         powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
@@ -4196,6 +4212,21 @@ class ModelDownloadDialog(QDialog):
             from .model_state_events import task_transition
             task_transition(self,self.download_keys,self._phase,active=True,operation=self.operation)
             self._refresh_view()  # not "未开始" until the 1-second clock ticks (2026-10-22)
+
+    def _start_container(self):
+        """The CPU models of the Docker image, in the image's own Python."""
+        from ..runtime_paths import get_runtime_paths
+        self.process.setWorkingDirectory(str(self.root))
+        environment = QProcessEnvironment.systemEnvironment()
+        environment.insert('PYTHONUTF8', '1')
+        environment.insert('PYTHONIOENCODING', 'utf-8')
+        self.process.setProcessEnvironment(environment)
+        self.log.appendPlainText(f"[模型工坊] 开始准备 {self.display_name}：{'、'.join(self.download_keys)}")
+        self.process.start(sys.executable, ['-m', 'twobyteasr.container.models', '--keys', ','.join(self.download_keys),
+                                            '--models', str(get_runtime_paths().model_root),
+                                            '--source', str(self.source_combo.currentData() or 'AUTO')])
+        if not self.process.waitForStarted(5000):
+            self._finish_with_error(tr('无法启动 Docker 模型下载器。'))
 
     def _start_macos_mlx(self):
         from twobyteasr.runtime_paths import get_runtime_paths, user_data_root
@@ -6317,8 +6348,8 @@ class ModelWorkshopPage(QWidget):
         self._mac_cpu_probe_running = False
         self._mac_cpu_probe_result = None
         self.mac_cpu_runtime_checked.connect(self._mac_cpu_runtime_checked)
-        self.browser_role = "primary"
-        self.detail_model_key = "moss"
+        self.browser_role = "api" if in_container() else "primary"
+        self.detail_model_key = "mosi_moss_pro" if in_container() else "moss"
         self.api_target_role = "primary"
         stored = QSettings("2ByteASR", "ModelWorkshop")
         self._sort_mode = str(stored.value("sort_mode", "recommended"))

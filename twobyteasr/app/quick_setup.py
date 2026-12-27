@@ -33,6 +33,7 @@ from PySide6.QtCore import QEasingCurve, QObject, QPointF, QRectF, Qt, QTimer, Q
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+from ..container import in_container
 from ..i18n import LANGUAGE_NATIVE_NAMES, bind_text, current_language, save_language, tr
 from ..design.main_ui_dialogs import SpringDialog
 from ..design.typography import emphasis_qss
@@ -156,6 +157,8 @@ WORD_SAMPLE = '今天我们来玩'
 def plans_for_this_computer(platform: str | None = None, apple_silicon: bool | None = None) -> list[str]:
     """Cards this computer can use: no CUDA card on a Mac, no local card on an Intel Mac."""
     platform = platform or sys.platform
+    if in_container(platform):
+        return ['cloud', 'light']   # the image has no graphics card
     if platform == 'darwin':
         if apple_silicon is None:
             from ..recognition.mlx_backend import platform_supported
@@ -178,6 +181,8 @@ def cloud_timeline(inventory=None, platform: str | None = None, apple_silicon: b
             from ..recognition.mlx_backend import platform_supported
             apple_silicon = platform_supported()
         return 'mlx_qwen_aligner' if apple_silicon else 'off'
+    if in_container(platform):
+        return CLOUD_CPU_TIMELINE[0]
     from ..system import vram_check
     if inventory is None:
         inventory = vram_check.read_gpu_inventory()

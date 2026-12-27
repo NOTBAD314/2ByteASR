@@ -13,6 +13,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from ..container import in_container
+
 
 def preview_surface(platform: str | None = None) -> str:
     selected=platform or sys.platform
@@ -60,6 +62,10 @@ def native_video_arguments(window_id: int, *, platform: str | None = None) -> li
         if int(window_id) <= 0:
             raise ValueError("window_id must be a positive native HWND")
         return ["--gpu-api=d3d11", f"--wid={int(window_id)}"]
+    if in_container(platform):
+        if int(window_id) <= 0:
+            raise ValueError("window_id must be a positive X11 window")
+        return ["--vo=x11", "--hwdec=no", f"--wid={int(window_id)}"]
     # A native Qt winId on Cocoa is not a cross-process NSView. Never pass it
     # to --wid. Linux also defaults to a separate window, avoiding the same
     # assumption under Wayland. Studio retains playback/PCM ownership.
