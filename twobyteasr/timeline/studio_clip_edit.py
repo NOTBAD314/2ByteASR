@@ -199,9 +199,11 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
     for original in project.audio_tracks:
         if original.locked and original != sounds.get(original.id):
             raise ValueError(f'关联音轨 {original.name or original.id} 已锁定，请先解锁')
-    # The commit's validation puts every lane in time order. The step's history
-    # record has to describe that order, or it can never be walked back.
-    for track in working.audio_tracks:
+    # The commit's validation numbers the picture lanes and puts every lane in time order.
+    # The step's history record has to describe that, or it can never be walked back.
+    for index, track in enumerate(working.video_tracks):
+        track.z_index = index
+    for track in (*working.video_tracks, *working.audio_tracks):
         track.clips.sort(key=lambda c: (c.timeline_in_ms, c.timeline_out_ms, c.id))
     from .studio_edit_sequence import timeline_duration_ms
     duration = timeline_duration_ms(working)

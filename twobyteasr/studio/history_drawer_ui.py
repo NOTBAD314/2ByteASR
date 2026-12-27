@@ -342,8 +342,10 @@ class HistoryStack(QUndoStack):
         # two deep copies of every caption: 30 ms on 250 captions, more on a long project.
         describe = getattr(command, 'journal_delta', None)
         index, front, label = self.index(), self._front_at_limit(), command.text()
-        spec = local.scope(command) if describe is None else None
-        before = None if describe is not None else local.capture(project,spec) if spec else _capture(project)
+        early = vars(command).pop('_journal_before', None)
+        spec = early[0] if early else local.scope(command) if describe is None else None
+        before = (early[1] if early else None if describe is not None else
+                  local.capture(project,spec) if spec else _capture(project))
         prepare = getattr(command, 'journal_before', None)
         if prepare is not None:
             command._journal_inputs = prepare(project)

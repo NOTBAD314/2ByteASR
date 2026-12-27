@@ -387,6 +387,9 @@ def media_graph_command(
     working.av_track_groups = copy.deepcopy(project.av_track_groups)
     working.studio_state = copy.deepcopy(project.studio_state)
     mutate(working)
+    # In time order, as the commit's validation leaves them: the history step records this list.
+    for track in (*working.video_tracks, *working.audio_tracks):
+        track.clips.sort(key=lambda c: (c.timeline_in_ms, c.timeline_out_ms, c.id))
     return MediaGraphCommand(
         project,
         working.media_pool,
