@@ -21,7 +21,7 @@ def _style(p): p.styles[0].font_size += .5
 def _float(p): p.video_tracks[-1].clips[0].transform.position_x = round(p.video_tracks[-1].clips[0].transform.position_x, 4)
 def _gain(p): p.audio_tracks[0].clips[0].gain_db = 0.0
 def _path(p): p.media_pool[0].canonical_source = p.media_pool[0].canonical_source.replace("\\", "/")
-def _asset(p): p.media_pool[0].display_name = ""
+def _asset(p): p.media_pool[0].display_name = "wrong name"
 def _evidence(p): p.asr_evidence.pop(next(iter(p.asr_evidence)))
 def _history(p): p.edit_history.pop()
 def _state(p): p.studio_state.pop("clip_transitions")
