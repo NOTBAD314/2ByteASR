@@ -636,6 +636,28 @@ class StudioVideoFlowMixin:
         if bar is not None:
             bar.set_note("")
 
+    def _show_rough_cut_cue(self, cue_id: str) -> None:
+        """Go to a marked caption. Paused: playing would jump over it, as it does over everything marked."""
+        from ..timeline.studio_edit_sequence import projected_cues
+        cue = next((row for row in projected_cues(self.project) if row.id == cue_id), None) if self.project else None
+        if cue is None:
+            return
+        self._stop_rough_cut_seam_preview()
+        self.video.set_paused(True)
+        self.select_cue(cue.id)
+        self._seek(cue.start_ms / 1000.0)
+
+    def _keep_rough_cut_cues(self, cue_ids) -> None:
+        """「保留」 of the reminders: these captions are not cut after all."""
+        if self.project is None:
+            return
+        from .ai_rough_cut import set_cues_cut_marks
+        self._stop_rough_cut_seam_preview()
+        kept = edit_marks(self, self.project, set_cues_cut_marks, cue_ids, marked=False, refresh_ids=cue_ids)
+        bar = self._rough_cut_bar()
+        if bar is not None and kept:
+            bar.set_note(tr("已保留 {n} 句 · Ctrl+Z 撤销", n=kept))
+
     def _toggle_rough_cut_gap(self, gap_id, marked):
         if self.project is None:
             return

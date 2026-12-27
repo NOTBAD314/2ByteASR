@@ -1,0 +1,26 @@
+Subject: [PATCH 18/20] Let a pasted sound lane stand alone when it has no pair
+
+A sound lane that came back with a paste still named its former picture lane
+without being paired with it. Once either lane was emptied it stayed behind, and
+the picture lane got one more sound lane.
+
+Defect 27 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/timeline/media_clipboard.py | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/twobyteasr/timeline/media_clipboard.py b/twobyteasr/timeline/media_clipboard.py
+index 929f579..54b5416 100644
+--- a/twobyteasr/timeline/media_clipboard.py
++++ b/twobyteasr/timeline/media_clipboard.py
+@@ -107,6 +107,10 @@ def paste_command(project, data, at, *, target=None, page=None, locked=()):
+                     for g in draft.av_track_groups)
+                 and any(a.id == group.audio_track_id for a in audio)):
+             draft.av_track_groups.append(copy(group))
++    present, paired = {t.id for t in project.audio_tracks}, {g.audio_track_id for g in draft.av_track_groups}
++    for lane in audio:
++        if lane.id not in present and lane.id not in paired and lane.stream_ordinal < 0:
++            lane.linked_video_track_id = ''     # it came back alone: its picture lane has gone or does without
+     kind, dest = target or ('', '')
+     vtarget = dest if kind == 'video' else ''
+     if kind == 'audio' and data.videos:

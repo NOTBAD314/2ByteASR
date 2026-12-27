@@ -1,0 +1,104 @@
+Proposal for the product's CPU export, written for the rule `snap` that the user chose on 2026-12-26.
+NOT applied to the product. Made against main c245b49; the files are the same in 0abb160.
+Measured on 58 scenes: 9 pass before, 55 after. See REPORT.md, section 試改結果, for what is left.
+Try it on a copy:  git apply research/media_timing_lab/proposals/cpu-export-snap.patch
+
+--- a/twobyteasr/exports/export_filtergraph.py
++++ b/twobyteasr/exports/export_filtergraph.py
+@@ -36,6 +36,30 @@
+     return f'{base}+{seconds:.9f}/TB'
+ 
+ 
++def snapped_source(clip, asset, at, fps, rate):
++    """Source time shown at project time ``at``, and how far ahead of it a picture may start.
++
++    Cuts are stored in whole milliseconds, so one within half a millisecond of a frame edge is
++    that edge. Both points are put back on their own grid once; every later frame is exact.
++    """
++    # FFmpeg rounds a seek to half a tick (33 us at 1/15360): an exact tie must not flicker.
++    half, guard = Fraction(1, 2000), Fraction(1, 25000)
++    begin, opens = Fraction(clip['timeline_in_ms'], 1000), Fraction(clip['source_in_ms'], 1000)
++    near = round(begin*fps)/fps
++    near = near if abs(near-begin) <= half else begin
++    edge, ahead = opens, half + guard
++    told = float((asset.get('video_metadata') or {}).get('fps') or 0)
++    grid = Fraction(told).limit_denominator(1001) if told else 0
++    if grid and grid.denominator in (1, 1001) and abs(float(grid)-told) < 1e-4:
++        frame = round(opens*grid)/grid
++        if abs(frame-opens) <= half:
++            edge = frame
++            # Matroska and FLV round every picture to a millisecond.
++            if not str(asset.get('canonical_source')).lower().endswith(('.mkv', '.webm', '.flv')):
++                ahead = guard
++    return edge + max(at-near, 0)*rate, ahead
++
++
+ def overlay_timing_filter(seconds, fps, path=None):
+     """Timestamp filter placing an overlay input on the output frame lattice.
+ 
+@@ -241,7 +265,7 @@
+     fps = Fraction(str(job.settings.fps or graph.get('fps') or 30)).limit_denominator(100100)
+     start = Fraction(str(job.export_context.get('_native_start', job.start_seconds or 0)))
+     duration = Fraction(str(job.duration_seconds or graph['duration_ms']/1000))
+-    count = job.export_context.get('_native_count') or math.ceil(duration * fps)
++    count = job.export_context.get('_native_count') or math.ceil((duration - Fraction(1, 2000)) * fps)
+     width = int(job.settings.width or graph['width'])
+     height = int(job.settings.height or graph['height'])
+     static_cpu = job.export_context.get('static_cpu')
+@@ -267,8 +291,8 @@
+         pieces.append(f'[{label}]')
+ 
+     def frame_window(clip, *, base=True):
+-        first = max(0, math.ceil((Fraction(clip['timeline_in_ms'], 1000)-start)*fps))
+-        last = min(count, math.ceil((Fraction(clip['timeline_out_ms'], 1000)-start)*fps))
++        first = max(0, math.ceil((Fraction(clip['timeline_in_ms'], 1000)-Fraction(1, 2000)-start)*fps))
++        last = min(count, math.ceil((Fraction(clip['timeline_out_ms'], 1000)-Fraction(1, 2000)-start)*fps))
+         # 2026-12-06 first-frame black: a clip that starts a fraction of a
+         # frame after the previous boundary (1-15 ms from grid rounding or a
+         # razor split) used to leave a whole black frame there, at frame 0
+@@ -324,6 +348,7 @@
+             input_count += 1
+             return (f'[{input_count-1}:v:0]trim=end_frame={last-first},'
+                     f'settb=1/({fps}),setpts=N')
++        shown, ahead = snapped_source(clip, assets[clip['asset_id']], start + first/fps, fps, rate)
+         from .video_seek_window import video_seek_window
+         aligned = None
+         if caption_overlays and rate == 1 and any(item.get('sparse') for item in caption_overlays):
+@@ -369,7 +394,7 @@
+         # and exact end_frame bound each isolated piece; no frame can spill into
+         # a gap or the next source, and an input with no frames still fails.
+         prefix = (f'{stream}tpad=stop_mode=clone:stop_duration={float(source_window):.9f},'
+-                f'trim=start={float(trim):.9f},setpts=(PTS-{float(trim):.9f}/TB)/({rate}),fps={fps}:round=up:start_time=0')
++                f'settb=AVTB,setpts=(PTS-{float(shown+ahead-seek):.9f}/TB)/({rate}),fps={fps}:round=up:start_time=0')
+         if id(clip) in phase and not still and not aligned and not boxes:
+             anchor, elapsed_frames = phase[id(clip)]
+             phase_pts = anchor-seek
+@@ -421,7 +446,7 @@
+             continue
+         transform = _transform(clip)
+         from .native_video_effects import layer_steps
+-        steps, x, y = layer_steps(clip, transform, width, height, project_to_source_exact(clip, start+first/fps),
++        steps, x, y = layer_steps(clip, transform, width, height, project_to_source_exact(clip, max(start+first/fps, Fraction(clip['timeline_in_ms'], 1000))),
+                                   first, fps, f'opacity{i}')
+         steps.insert(0, clip_input(clip, first, last))
+         steps.append(f'tpad=stop_mode=clone:stop_duration=0.1,trim=end_frame={last-first},'
+@@ -440,7 +465,7 @@
+         input_count += 1
+     if info and info['shield']:
+         timeline += 'format=yuv444p,'
+-    clock = f'setpts=PTS+{float(start):.9f}/TB'
++    clock = f'setpts=PTS+{float(start)+.0005:.9f}/TB'
+     if job.export_context.get('_roughcut_part'):
+         from .native_frame_windows import _caption_clock
+         clock = _caption_clock(start,fps)
+--- a/twobyteasr/exports/audio_export.py
++++ b/twobyteasr/exports/audio_export.py
+@@ -64,7 +64,7 @@
+             from ..playback.audio_engine import SEEK_PREROLL_MS
+             seek_preroll = min(SEEK_PREROLL_MS / 1000, source_start) if source_start >= .25 else 0.
+             seek = ('-ss', f'{source_start - seek_preroll:.6f}') if source_start >= .25 else ()
+-            span = (b-a)*rate + seek_preroll + (source_start if source_start < .25 else 0)
++            span = (b-a)*rate + seek_preroll + (source_start if source_start < .25 else 0) + (.1 if abs(rate-1.) > .001 else 0)
+             input_args = (*seek, '-t', f'{span:.6f}', '-i', source)
+         if input_args not in input_indices:
+             input_indices[input_args] = input_offset + len(input_indices)

@@ -1,0 +1,164 @@
+[
+ {
+  "id": "ms-cut-shows-deleted-frame",
+  "title": "毫秒取整讓切點早於影格邊緣，露出已刪除的一格",
+  "why": "30 fps 第 10 格開始於 333.333 ms，專案存成 333 ms。333 ms 時畫面還是第 9 格，直接照算就會多顯示它一格。",
+  "remedy": "切點距離影格邊緣不到半個儲存單位（0.5 ms）時，視為就在邊緣上（規則 snap）。",
+  "expected": [30, 31, 32, 33, 34, 35, 10, 11, 12, 13, 14, 15],
+  "observed": [30, 31, 32, 33, 34, 35, 9, 10, 11, 12, 13, 14],
+  "reproduced": true
+ },
+ {
+  "id": "trim-loses-first-frame",
+  "title": "trim=start 丟掉切點上正在顯示的那一格",
+  "why": "FFmpeg 的 trim 只保留「開始時間不早於切點」的影格。567 ms 晚於第 17 格的 566.667 ms，整格被丟掉，改顯示第 18 格。",
+  "remedy": "trim 前先把切點對到影格邊緣，或以影格編號（start_frame）裁切。",
+  "expected": [30, 31, 32, 33, 34, 35, 17, 18, 19, 20, 21, 22],
+  "observed": [30, 31, 32, 33, 34, 35, 18, 18, 19, 20, 21, 22],
+  "reproduced": true
+ },
+ {
+  "id": "mpv-ms-edl",
+  "title": "mpv 播放毫秒 EDL：接縫多留一格、少一格，甚至露出已刪除畫面",
+  "why": "mpv 只顯示「開始時間落在片段內」的影格。起點 567 ms 時第 17 格不算，前一段的最後一格就多停留一格。",
+  "remedy": "EDL 起點對到影格邊緣後再提前約 2 ms（本實驗室的護欄 EDL）。",
+  "expected": [30, 31, 32, 33, 34, 35, 17, 18, 19, 20, 21, 22, 60, 61, 62, 63, 64, 65],
+  "observed": [30, 31, 32, 33, 34, 35, 35, 18, 19, 20, 21, 22, 60, 61, 62, 63, 64, 65],
+  "with_guard": [30, 31, 32, 33, 34, 35, 17, 18, 19, 20, 21, 22, 60, 61, 62, 63, 64, 65],
+  "reproduced": true
+ },
+ {
+  "id": "mpv-seek-shows-neighbour",
+  "title": "mpv 精確跳轉會取到目標前 5 ms 內的影格",
+  "why": "mpv 用浮點數累加片段長度（0.1+0.2+0.133+0.167 秒 ＝ 0.6000000000000001 秒），跳到 0.6 秒會落在前一段；前一段尾端多帶到的第 86 格開始於 0.5997 秒，在 5 ms 容許範圍內，暫停畫面就是這個已刪除的一格。",
+  "remedy": "使用護欄 EDL，讓接縫前 5 ms 內沒有前一段的影格。",
+  "expected": 9,
+  "observed": 86,
+  "with_guard": 9,
+  "mpv_time": 0.599674,
+  "reproduced": true
+ },
+ {
+  "id": "aac-concat-gaps",
+  "title": "分段編碼 AAC 再串接，每個接縫多出約 21 ms 的空隙",
+  "why": "每段 AAC 都有自己的起始填充（1024 樣本）與尾端補齊；直接串接封包時，這些填充留在成品中間。",
+  "remedy": "整條聲音一次編碼；影片可以分段，聲音不要分段。",
+  "expected": "接縫沒有空隙",
+  "observed": ["✗ 音訊整體偏移｜0.500 秒｜+33.31 ms｜原因：真正時間錯誤｜只有第 1 段聲音平移", "✗ 音訊斷裂｜0.500 秒｜22.5 ms｜原因：真正時間錯誤｜應該有聲音的地方是靜音", "✗ 音訊整體偏移｜1.000 秒｜+66.65 ms｜原因：真正時間錯誤｜只有第 2 段聲音平移", "✗ 音訊斷裂｜1.036 秒｜20.5 ms｜原因：真正時間錯誤｜應該有聲音的地方是靜音"],
+  "reproduced": true
+ },
+ {
+  "id": "copy-cut-brings-earlier-pictures",
+  "title": "不重新編碼的剪輯只能從關鍵影格開始",
+  "why": "切點不在關鍵影格時，直接複製封包會帶進切點之前的畫面與聲音。",
+  "remedy": "非關鍵影格的切點必須重新編碼該段 GOP。",
+  "expected": "第一段從第 30 格開始",
+  "observed": ["✗ 音訊殘留｜0.000 秒｜約 410 ms｜原因：真正時間錯誤｜聽到來源 A 音軌 0 從 0.0000 秒起的聲音（屬於已刪除的部分），相關係數 0.97", "✗ 接縫已刪除畫面 ×30｜0.000 秒（第 0 格）｜多 1 格｜原因：真正時間錯誤｜看到 來源 110 第 0 格", "✗ 音訊殘留｜1.000 秒｜+2114.6 ms｜原因：真正時間錯誤｜計畫結束後還有聲音", "✗ 接縫已刪除畫面 ×32｜1.500 秒（第 45 格）｜多 1 格｜原因：真正時間錯誤｜看到 來源 110 第 46 格"],
+  "reproduced": true
+ },
+ {
+  "id": "opus-moves-time-zero",
+  "title": "MKV 內的 Opus 讓來源時間零點提前 7 ms",
+  "why": "Opus 有 6.5 ms 預跳樣本，MKV 以毫秒記成 -7 ms，播放器與 ffmpeg -ss 都把它當成檔案起點，第一格畫面因此在 7 ms。",
+  "remedy": "來源時間換算一律扣掉容器起點，不可假設第一格在 0。",
+  "expected": "第一格在 0 ms",
+  "observed": "容器起點 0 ms，第一格在 0 ms",
+  "reproduced": false
+ },
+ {
+  "id": "mp4-edit-list-rounds",
+  "title": "MP4 編輯清單只有毫秒精度，延後開始的聲音會早到最多 1 ms",
+  "why": "FFmpeg 寫 MP4 時，音軌延後量以影片總時脈（預設 1/1000 秒）記錄並捨去，AAC 107 ms 的延後會少掉 0.67 ms。",
+  "remedy": "屬於容器容許誤差；需要更精確時以 -movie_timescale 提高時脈。",
+  "expected": "聲音從 107 ms 開始",
+  "observed": "107.000 ms",
+  "reproduced": false
+ },
+ {
+  "id": "vfr-last-frame-dropped",
+  "title": "VFR 影片寫進 MP4/MOV 時，最後一格可能沒有時長而被解碼器丟掉",
+  "why": "最後一格沒有「下一格」可推算時長。編碼端沒有提供時長時，編輯清單正好結束在它的開始時間，解碼器就把它丟掉。",
+  "remedy": "編碼時明確給出最後一格的結束時間；匯出後核對「封包數＝解碼格數」。",
+  "expected": "19 格",
+  "observed": "19 個封包，解出 18 格",
+  "reproduced": true
+ },
+ {
+  "id": "startpts-eats-late-audio",
+  "title": "atrim 後用 PTS-STARTPTS 歸零，會吃掉延後開始的聲音前面的安靜",
+  "why": "來源聲音晚 107 ms 開始時，atrim 取到的第一個樣本不在切點上；把它的時間歸零，整段聲音就提早。",
+  "remedy": "以切點歸零（PTS-切點/TB），或先用 aresample=first_pts=0 補上安靜。",
+  "expected": "聲音從 107 ms 開始",
+  "observed": ["✗ 音訊整體偏移｜0.000 秒｜-85.67 ms｜原因：真正時間錯誤｜只有第 0 段聲音平移"],
+  "reproduced": true
+ },
+ {
+  "id": "subtitle-one-frame-late",
+  "title": "字幕檔時間取整後，字幕晚一格出現",
+  "why": "23.976 fps 第 31 格開始於 1292.958 ms，SRT 四捨五入成 1293 ms，播放器在第 31 格時還不到 1293 ms，要到第 32 格才顯示。",
+  "remedy": "寫檔時向下取整到毫秒，或寫入影格時間前 0.5 ms。",
+  "expected": 31,
+  "observed": 32,
+  "with_floor": 31,
+  "reproduced": true
+ },
+ {
+  "id": "ceil-adds-tail-frame",
+  "title": "總長毫秒取整後用 ceil 算格數，片尾多一格",
+  "why": "60 fps 的 50 格是 833.333 ms，存成 833 ms 沒事；但 46 格的 766.667 ms 存成 767 ms，ceil(0.767×60) = 47。",
+  "remedy": "先扣掉半個儲存單位再取 ceil（規則 snap）。",
+  "expected": 46,
+  "observed": 47,
+  "with_snap": 46,
+  "reproduced": true
+ },
+ {
+  "id": "round-trips-walk-backwards",
+  "title": "時間反覆換算：影格取整方向不一致，每來回一次就少一格",
+  "why": "影格轉毫秒向下取整，毫秒轉影格也向下取整時，29.97 fps 每一輪都退一格；兩次都用四捨五入則不變。",
+  "remedy": "影格編號與毫秒之間只用四捨五入，或根本只保存其中一種。",
+  "expected": 100,
+  "observed": 90,
+  "with_nearest": 100,
+  "reproduced": true
+ },
+ {
+  "id": "ts-picture-only-moves-zero",
+  "title": "MPEG-TS 只取畫面時，畫面自己的起點被當成 0，聲畫錯開",
+  "why": "TS 的畫面常比聲音晚一點開始。同一個檔案開成兩個輸入（一個只用畫面、一個只用聲音）時，FFmpeg 會把每個輸入的時間歸零到「用到的串流」的起點，兩邊減掉的量不同。",
+  "remedy": "讀 TS 時把畫面起點和容器起點的差加回去，或用 -copyts 後自己減去容器起點，不要依賴自動歸零。",
+  "expected": 0.021333,
+  "observed": 0.0,
+  "with_sound": 0.0213333,
+  "reproduced": true
+ },
+ {
+  "id": "atempo-ends-in-silence",
+  "title": "放慢的聲音在每段結尾變成靜音",
+  "why": "atempo 的輸出比輸入落後一個拉伸視窗。來源只讀到出點、後面補靜音時，每段最後約 15～21 ms 放出來的是補上去的靜音。",
+  "remedy": "多讀 0.1 秒「出點之後的真實聲音」再拉伸，最後才裁到正確長度。",
+  "expected": "0 ms 靜音",
+  "observed": "14.7 ms 靜音",
+  "with_real_sound": "0.0 ms 靜音",
+  "reproduced": true
+ },
+ {
+  "id": "overlay-enable-counts-wrong-input",
+  "title": "FFmpeg 6 的 overlay enable 讀錯影格編號，上層影片整段消失",
+  "why": "FFmpeg 6.1 用「剛到的那個輸入」的編號計算 enable='gte(n,…)'；上層的編號從 0 開始，條件永遠不成立。新版只看主畫面。",
+  "remedy": "驗收時用和產品隨附相同主版本的 FFmpeg；舊版的結果不能拿來判定產品對錯。",
+  "expected": "10 格上層畫面",
+  "observed": "10 格上層畫面",
+  "reproduced": false
+ },
+ {
+  "id": "burnt-caption-one-frame-late",
+  "title": "燒錄字幕晚一格：專案時間四捨五入，字幕濾鏡卻把影格時間向下取整",
+  "why": "FFmpeg 的 ass 濾鏡把影格時間換成整數毫秒時直接捨去小數。30 fps 第 14 格是 466.667 ms，專案存成 467 ms，濾鏡卻拿 466 ms 去查字幕，要到第 15 格才出現；只有一格長的字幕可能整句消失。",
+  "remedy": "燒字幕前把影格時間加 0.5 ms，濾鏡的捨去就等於四捨五入，之後再換回原本的時間。",
+  "expected": [14, 22],
+  "observed": [15, 23],
+  "with_half_ms": [14, 22],
+  "reproduced": true
+ }
+]

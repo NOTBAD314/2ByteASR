@@ -611,6 +611,9 @@ def _organize_speakers(window, args):
         category='game' if operation=='game' else None, label=label, refreshed=page._populate_speakers)
     if command is None:
         raise ToolError('当前工程已经是该状态，没有产生新的修改')
+    from ..studio.studio_text_tools import moves_refused
+    if reason := moves_refused(page.project, command.moves, getattr(page, 'timeline', None)):
+        raise ToolError(f'没有合并：{reason}')
     before = page.undo_stack.index()
     page.undo_stack.push(command)
     if command.error or page.undo_stack.index() == before:
@@ -919,8 +922,9 @@ def _shift_timing(window, args):
         raise ToolError((f'第 {n} 条锁定了' if 'number' in args else f'这 {len(locked)} 条字幕都锁定了')
                         + '，没有移动；要移请小兔纸先解锁字幕或它的轨道')
     from .bunny_readback import checked
+    from ..projects.project_range import captions_end_ms
     wanted = set(ids)
-    limit = int(page.project.media.duration_ms or 0)
+    limit = captions_end_ms(page.project)
     clipped = sum(c.start_ms + ms < 0 or bool(limit and c.end_ms+ms > limit)
                   for c in page.project.cues if c.id in wanted)
     expected = {c.id: (max(0, c.start_ms + ms), min(limit,c.end_ms+ms) if limit else c.end_ms+ms)
@@ -1102,10 +1106,10 @@ def _ai_refine(window, args):
     if started is None or not started.isRunning():
         hint = getattr(getattr(page, 'save_state', None), 'text', lambda: '')()
         raise ToolError(f'AI 断句没开始{"：" + hint if hint else ""}')
-    from .bunny_subtitle_tools import watch_refine
+    from .bunny_subtitle_tools import refine_skipped, watch_refine
     watch_refine(page, 'full', [])
     what = {'failed': '上次失败的', 'all': '整个工程的', 'selected': '选中的'}[scope]
-    return f'已派发 AI 重新断句：{what}范围，任务 ID {task_id}'
+    return f'已派发 AI 重新断句：{what}范围，任务 ID {task_id}' + refine_skipped(page)
 
 
 def _refine_status(window, args):

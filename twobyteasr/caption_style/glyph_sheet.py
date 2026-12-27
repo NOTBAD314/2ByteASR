@@ -143,12 +143,17 @@ def caption_sheet(caption, marks=None):
     return _shaped(caption.text, _face_of(caption), json.dumps(marks or [], sort_keys=True))
 
 
+def joined_emoji(part):
+    """An emoji joined from several (a family) stands in these characters."""
+    return '\u200d' in part and any(unicodedata.category(char) == 'So' for char in part)
+
+
 def emoji_outline(caption, start, end):
     """The outline of an emoji joined from several (a family), else None: libass draws its members side by side.
     In ``EM`` units, from the row's left end on the baseline."""
-    part = caption.text[start:end]
-    if '\u200d' not in part or not any(unicodedata.category(char) == 'So' for char in part):
-        return None
+    from PySide6.QtGui import QGuiApplication
+    if not joined_emoji(caption.text[start:end]) or QGuiApplication.instance() is None:
+        return None                                     # asked for a font without an application, Qt ends the process
     from PySide6.QtGui import QPainterPath
     from ..rendering.marked_glyphs import shape_rows
     whole = QPainterPath()

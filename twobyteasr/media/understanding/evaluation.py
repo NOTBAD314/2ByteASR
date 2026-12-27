@@ -9,6 +9,7 @@ hundredths between strategies mean nothing.
 from __future__ import annotations
 
 from .contract import Understanding
+from .rough_cut import reminders
 from .titles import empty_title
 
 NEAR_CUES, NEAR_MS = 3, 15_000
@@ -181,6 +182,34 @@ def _repeats(result, stream, position):
     found = sum(any(any(abs(at - index) <= 4 for index in row) and any(abs(places[0] - index) <= 4 for index in row) for row in rows)
                 for places in stream.gold.repeats.values() for at in places[1:])
     return {'found': found, 'wanted': sum(len(places) - 1 for places in stream.gold.repeats.values()), 'claimed': len(rows)}
+
+
+def reminded(result: Understanding, stream) -> dict:
+    """What ``rough_cut.reminders`` says when half of an annotated goal or joke is cut: ``(reminded, cut)`` for each half.
+
+    ``idle``: reminders, and captions cut, when every other short caption outside the annotated ones goes.
+    """
+    ids = [cue.id for cue in stream.source.cues]
+    halves = {'goal': [], 'result': [], 'set_up': [], 'punch': [], 'old_joke': []}
+    used = {at for places in stream.gold.repeats.values() for at in places}
+    for steps in stream.gold.arcs.values():
+        used |= {at for _phase, at in steps}
+        said, ends = [at for phase, at in steps if phase in ('goal', 'challenge')], [at for phase, at in steps if phase in ('success', 'abandon')]
+        if said and ends:
+            halves['goal'].append(said)
+            halves['result'].append(ends[-1:])
+    for joke in stream.gold.jokes.values():
+        parts = [joke.get(role, []) for role in ('setup', 'punch', 'callback')]
+        used |= {at for part in parts for at in part}
+        if parts[0] and parts[1]:
+            halves['set_up'].append(parts[0])
+            halves['punch'].append(parts[1])
+        if parts[2]:
+            halves['old_joke'].append([*parts[0], *parts[1]])
+    numbers = {kind: (sum(bool(reminders(result, [ids[at] for at in cut])) for cut in rows), len(rows)) for kind, rows in halves.items()}
+    short = [ids[at] for at, cue in enumerate(stream.source.cues) if at not in used and len(cue.text) <= 8]
+    numbers['idle'] = (sum(len(reminders(result, short[first::2])) for first in (0, 1)), len(short))
+    return numbers
 
 
 def average(rows: list[dict]) -> dict:

@@ -140,7 +140,7 @@ def _link(rows, arcs, relations, reading):
                 kind = 'result_of' if step.phase in ('success', 'abandon', 'review') else 'retry' if step.phase in ('retry', 'attempt', 'fail') else 'continues'
                 story.setdefault((here, before), (kind, f'同一个目标：{spoken(arc.goal, 16)}'))
         said = next((at for at, step in places if step.phase in ('goal', 'challenge')), None)
-        end = next((at for at, step in reversed(places) if step.phase in ('success', 'abandon')), None)
+        end = owner[arc.ending.cue_ids[0]] if arc.ending else None
         if said is not None and end is not None and said != end:
             story.setdefault((end, said), ('result_of', f'目标在那一章提出：{spoken(arc.goal, 16)}'))
     for rel in relations:

@@ -1,0 +1,38 @@
+{
+ "skip_locked_on": true,
+ "locked_speakers_in_project": [
+  "S02"
+ ],
+ "offered_and_ticked": [
+  "confirmed",
+  "free",
+  "manual",
+  "track_locked"
+ ],
+ "text_after": {
+  "free": "迪摩来了",
+  "cue_locked": "迪莫来了",
+  "track_locked": "迪摩来了",
+  "confirmed": "迪摩来了",
+  "manual": "迪摩来了"
+ }
+}
+{
+ "skip_locked_on": true,
+ "locked_speakers_in_project": [
+  "S02"
+ ],
+ "offered_and_ticked": [
+  "confirmed",
+  "free",
+  "manual",
+  "track_locked"
+ ],
+ "text_after": {
+  "free": "迪摩来了",
+  "cue_locked": "迪莫来了",
+  "track_locked": "迪摩来了",
+  "confirmed": "迪摩来了",
+  "manual": "迪摩来了"
+ }
+}

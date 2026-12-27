@@ -7,6 +7,7 @@ User (2026-11-26): the 文稿粗剪 buttons were too many and too mixed to under
     只留高光, 剪背景人声 (game background by default, the ▾ picks a speaker). One button,
     「标记要剪的句子」, marks the subtitles; nothing is cut yet.
   ② 试听剪口 — one chip per reason (重录废稿 12, 口癖水话 5 …); a click holds that kind back for now.
+    「这 N 处先别剪」 lists marked captions something kept depends on (``rough_cut_reminders``).
     ▶ plays every seam with 1.5 s either side.
   ③ 剪掉 — the one filled button, 「剪掉 N 句 · −X 秒」, and 「全部还原」.
 
@@ -59,6 +60,7 @@ from .ai_rough_cut import (
     plan_project_rough_cut,
     reason_summary,
 )
+from .rough_cut_reminders import CutReminders
 
 # The reason chips' dots (the draft's colours; pale enough to read on both themes).
 REASON_COLORS = {
@@ -382,6 +384,9 @@ class RoughCutControlBar(QWidget):
         self.gap_list.setUniformItemSizes(True)
         self.gap_list.itemChanged.connect(self._gap_changed)
         self.step_listen.body.addWidget(self.gap_list)
+        self.reminders = CutReminders()
+        self.reminders.changed.connect(self._reminders_changed)
+        self.step_listen.body.addWidget(self.reminders)
         seam_bar = QFrame()
         seam_bar.setObjectName("roughCutSeamBar")
         seam_row = QHBoxLayout(seam_bar)
@@ -665,7 +670,6 @@ class RoughCutControlBar(QWidget):
         self.step_pick.set_state("done" if any_marks else "on", tr("可以多选"))
         self.step_listen.set_state("on" if any_marks else "off",
                                    tr("点原因可暂时不剪这类") if any_marks else tr("标记后才会亮"))
-        self.step_cut.set_state("on" if self._marked else "off")
         self.seam_button.setEnabled(has_project and (cut_count > 0 or self._seam_active))
         self.apply_button.setEnabled(has_project and cut_count > 0 and not self._busy)
         self.clear_button.setEnabled(has_project and any_marks and not self._busy)
@@ -673,6 +677,20 @@ class RoughCutControlBar(QWidget):
             self.set_seam_preview_active(False)
         self._sync_buttons()
         self._refresh_seam_bar()
+        self._check_marks(cut_count > 0)
+
+    def _check_marks(self, cutting: bool) -> None:
+        """Look for marks that should be reconsidered, while there is something to cut and somebody to see it."""
+        self.reminders.rest(self._busy)
+        self.reminders.refresh(self._project if cutting and self.isVisible() else None)
+
+    def _reminders_changed(self, count: int) -> None:
+        self.step_cut.set_state("on" if self._marked else "off",
+                                tr("上面还有 {n} 处提醒", n=count) if self._marked and count else "")
+
+    def showEvent(self, event):  # noqa: N802 - Qt override
+        super().showEvent(event)
+        self._check_marks(self._cut_ms > 0)
 
     def _sync_buttons(self) -> None:
         """「标记要剪的句子」 is the filled button until there are marks; then it is 「重新标记」."""
@@ -806,6 +824,19 @@ class RoughCutControlBar(QWidget):
             QPushButton#roughCutGhostBtn {{ background: transparent; color: {t.text_secondary}; }}
             QPushButton#roughCutGhostBtn:hover {{ background: {k.fill}; color: {t.text}; }}
             QPushButton#roughCutGhostBtn:disabled {{ color: {t.disabled}; }}
+            QLabel#roughCutRemindTitle {{ color: {t.warning}; font-family: {TITLE_FONT_STACK}; font-size: 13px;
+                font-weight: 700; background: transparent; }}
+            QFrame#roughCutRemindRow {{ background: {k.fill}; border: 1px solid transparent; border-radius: 9px; }}
+            QFrame#roughCutRemindRow:hover {{ background: {k.fill_hover}; }}
+            QFrame#roughCutRemindRow:focus {{ border-color: {t.accent}; }}
+            QLabel#roughCutRemindText {{ color: {t.text}; font-size: 13px; background: transparent; }}
+            QLabel#roughCutRemindWhy {{ color: {t.text_secondary}; font-size: 12px; background: transparent; }}
+            QPushButton#roughCutKeepBtn {{ background: {k.chip}; color: {t.accent_text}; border: 0; border-radius: 8px;
+                min-height: 24px; max-height: 24px; padding: 0 9px; font-size: 12px; }}
+            QPushButton#roughCutKeepBtn:hover {{ background: {k.chip_hover}; }}
+            QPushButton#roughCutKeepBtn:disabled {{ background: {k.fill_disabled}; color: {t.disabled}; }}
+            QPushButton#roughCutMoreBtn {{ background: transparent; color: {t.accent_text}; border: 0;
+                min-height: 22px; padding: 0 2px; font-size: 12px; }}
             QPushButton#roughCutReasonChip {{ background: {k.fill}; color: {t.text}; border: 1px solid {t.border};
                 border-radius: 13px; min-height: 26px; max-height: 26px; padding: 0 10px; font-size: 12px; }}
             QPushButton#roughCutReasonChip:hover {{ background: {k.fill_hover}; }}

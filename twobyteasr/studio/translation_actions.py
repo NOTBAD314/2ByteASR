@@ -84,6 +84,16 @@ def _canonical_cue_id(project, cue_id: str) -> str:
     return mapped if any(cue.id == mapped for cue in project.cues) else ''
 
 
+def _locked(page, project, cue_id: str) -> bool:
+    """Whether this translation stays as it is because the caption or its track is locked; the page says so."""
+    from .studio_text_tools import locked_reason, split_locked
+    timeline = getattr(page, 'timeline', None)
+    _free, locked = split_locked(project, [cue_id], timeline, translation=True)
+    if locked:
+        _set_status(page, locked_reason(project, locked, timeline, translation=True))
+    return bool(locked)
+
+
 def _apply_single_retranslation(page, project, session_generation, cue_id: str, result) -> bool:
     _set_cue_retranslating(page, cue_id, False)
     if (getattr(page, '_close_requested', False)
@@ -95,6 +105,9 @@ def _apply_single_retranslation(page, project, session_generation, cue_id: str, 
         hint = failure_hint(getattr(result, 'category', ''))
         detail = str(redact_diagnostics(str(result)))[:120]
         _set_status(page, hint or tr('重翻此句失败：{error}', error=detail))
+        _refresh_cue_row(page, cue_id)
+        return False
+    if _locked(page, project, cue_id):                       # locked while the request was running
         _refresh_cue_row(page, cue_id)
         return False
     from ..subtitle_rules.subtitle_translation import apply_translation_result
@@ -147,6 +160,8 @@ def _retranslate_single_cue(page, cue_id: str, *, provider=None, sync: bool = Fa
     cue = next((item for item in project.cues if item.id == canonical), None)
     if cue is None or not str(cue.text or '').strip():
         _set_status(page, tr('当前字幕原文为空，无需重翻'))
+        return False
+    if _locked(page, project, canonical):
         return False
     inflight = getattr(page, '_retranslating_cue_ids', None)
     if isinstance(inflight, set) and canonical in inflight:

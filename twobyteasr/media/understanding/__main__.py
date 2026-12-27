@@ -121,6 +121,8 @@ def _evaluate(args):
             rows = [evaluation.evaluate(outcome.result, stream, args.detail) for outcome, stream in zip(outcomes, streams)]
             numbers = evaluation.average(rows)
             print(name + '\t' + '\t'.join('-' if numbers[key] is None else f'{numbers[key]:.3f}' for key in keys))
+            halves = [evaluation.reminded(outcome.result, stream) for outcome, stream in zip(outcomes, streams)]
+            print('  粗剪提醒\t' + '\t'.join(f'{key} {sum(row[key][0] for row in halves)}/{sum(row[key][1] for row in halves)}' for key in halves[0]))
             if args.json:
                 print(json.dumps({stream.source.project_id: row for stream, row in zip(streams, rows)}, ensure_ascii=False))
             if missing := sum(outcome.bill.failed for outcome in outcomes):

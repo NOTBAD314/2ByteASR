@@ -22,7 +22,8 @@ from ..i18n import bind_text, tr
 from ..playback import chapter_progress_bar as bar
 from . import chapter_content as content
 from . import chapter_plan_ai as plan
-from .chapter_wizard import AiJob, FramePreview, error_text, open_ai_settings, small_button, text_ai_missing
+from .background_job import BackgroundJob
+from .chapter_wizard import FramePreview, error_text, open_ai_settings, small_button, text_ai_missing
 
 SOURCES = (('ai', '✨ AI 读字幕分章'), ('content', '本机分析'), ('markers', '时间轴标记'), ('cuts', '主轨切点'), ('even', '均分'),
            ('manual', '手动'))
@@ -49,7 +50,7 @@ class SplitStep(QWidget):
         self.result = None
         self._missing = False                   # no text-AI key (read once per refresh)
         self.kept: set[str] = set()             # chapters whose note was answered 「保留」
-        self._job = None                        # the AI run (AiJob) while it runs
+        self._job = None                        # the AI run (BackgroundJob) while it runs
         self.progress = (0, 0)                  # (chunk, chunks) of the AI run
         self.content = None                     # what 本机分析 found in the wizard's captions (they do not change)
         self._content_job = None
@@ -341,7 +342,7 @@ class SplitStep(QWidget):
         except Exception as exc:  # noqa: BLE001 - said in the window; the other sources still work
             self.message = tr('没有分析成：{error}', error=error_text(exc))
             return
-        self._content_job = AiJob(self, lambda _cancelled, _report: content.analyze(source), self._content_read,
+        self._content_job = BackgroundJob(self, lambda _cancelled, _report: content.analyze(source), self._content_read,
                                   name='chapter-wizard-content')
 
     def _content_read(self, kind, value):
@@ -413,7 +414,7 @@ class SplitStep(QWidget):
                                       progress=lambda index, count: report((index, count)), cancel_check=cancelled)
 
         self.progress = (0, 0)
-        self._job = AiJob(self, work, self._finished, on_progress=self._progressed, name='chapter-wizard-ai-plan')
+        self._job = BackgroundJob(self, work, self._finished, on_progress=self._progressed, name='chapter-wizard-ai-plan')
         self.refresh()
 
     def _progressed(self, value):

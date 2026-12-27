@@ -13,6 +13,9 @@ BACK, BASE, FRONT = 0, 1, 2
 FAX_SIGN = -1.
 #: Curated modes that own their whole glyph construction (no generic wipe).
 GLYPH_MODES = frozenset({'word_sweep', 'word_pulse', 'word_echo'})
+#: Comment lines that say what a caption in pieces is made of: how many characters it has, then before the
+#: events of every piece the characters that piece shows. ``exports.ass_letter_readback`` reads them.
+LETTERS_MARK, PIECE_MARK = '; CaptionLetters=', '; CaptionPiece='
 
 
 def _drawing(path, scale):
@@ -93,13 +96,14 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
     rate=Fraction(str(frame_rate or 30)).limit_denominator(100_100)
     times=sorted({Fraction(0),Fraction(duration),*(max(Fraction(0),min(Fraction(duration),Fraction(k*1000)/rate-cue.start_ms))
         for k in range(math.floor(cue.start_ms*rate/1000),math.ceil(cue.end_ms*rate/1000)+1))})
-    result=[];char_offset=0
+    pieces=[];drawn=False;char_offset=0
     mode=plan['mode']
     layered=bool(plan.get('layered'))
     for row_index,row in enumerate(rows):
         for index,unit in enumerate(plan['units']):
             a,b=max(char_offset,unit['char_start']),min(char_offset+len(row),unit['char_end'])
             if a>=b:continue
+            events=[];pieces.append((a,b,events))
             content=row[a-char_offset:b-char_offset]
             content_marks=[dict(m,start=max(a,m['start'])-a,end=min(b,m['end'])-a)
                            for m in marks if m['start']<b and m['end']>a]
@@ -114,6 +118,7 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
             # A family of emoji is drawn as a picture: libass would set its members side by side.
             picture,origin=emoji_outline(caption,a,b),(0.,0.)
             if picture is not None:
+                drawn=True
                 at=picture.boundingRect().center()
                 origin=((at.x()/EM-(box[0]+box[1])/2)*em,
                         (at.y()/EM+(face.win_ascent-face.win_descent)/face.units_per_em/2)*em)
@@ -122,7 +127,7 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
             left,right=-span_width/2,span_width/2
             upper,lower=bbox[1]/1000*em-line_height/2,bbox[3]/1000*em-line_height/2
             middle=(upper+lower)/2
-            saved={};pending=[];last=None;touched=[]
+            saved={};pending=[];last=None;touched=[];written=False
             for start,stop in zip(times,times[1:]):
                 st=composed(unit,start)
                 if max(st['opacity'],st['dust'],st['caret'])<.001:
@@ -164,6 +169,7 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
                     touched.append(previous)
                 def text(opacity=1.,dx=0.,dy=0.,rect=None,outline=False,factor=1.,color=None,
                          plain=False,layer=BASE,polygon=None,glow=0.,absolute=False):
+                    nonlocal written
                     alpha=max(0,min(1,opacity if absolute else st['opacity']*opacity))
                     if alpha<.001:return
                     x,y=point(*origin,dx,dy,factor)
@@ -179,6 +185,7 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
                     elif plain:tags+=r'\bord0\shad0'
                     if color:tags+=rf'\1c{color}'
                     if rect or polygon:tags+=clip_tag(rect,dx,dy,factor,polygon)
+                    written=True
                     if picture is not None:
                         emit('{'+tags+'}'+picture,layer)
                         return
@@ -262,9 +269,18 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
                     for k,(x,y,r,alpha) in enumerate(particles(unit['char_start'],st['dust'])):
                         x=left+span_width*(k+.5)/8+x*em;y=middle+y*em;r*=em
                         vector([(x-r,y),(x,y-r),(x+r,y),(x,y+r)],alpha*st['group_opacity'])
+            if not written:
+                # Too short for any frame to show this piece. The file still holds its text, unseen.
+                pending.append([times[0],times[-1],rf'{{\an5\q2\pos({px:.3f},{py:.3f})\alpha&HFF&}}'+escape_ass_text(content),BASE])
             for start,stop,body,layer in pending:
-                result.append(_dialogue_line(start_ms=cue.start_ms+start,end_ms=cue.start_ms+stop,
+                events.append(_dialogue_line(start_ms=cue.start_ms+start,end_ms=cue.start_ms+stop,
                     style_id=ass_style.id,speaker=speaker,text=body,frame_rate=frame_rate,
                     layer=layer if layered else 0))
         char_offset+=len(row)+1
-    return result
+    whole=len(caption.text)
+    if len(pieces)==1 and pieces[0][:2]==(0,whole) and not drawn:
+        return pieces[0][2]             # every event holds the whole caption, as an ordinary line does
+    lines=[f'{LETTERS_MARK}{whole}']
+    for a,b,events in pieces:
+        lines.append(f'{PIECE_MARK}{a}-{b}');lines.extend(events)
+    return lines
