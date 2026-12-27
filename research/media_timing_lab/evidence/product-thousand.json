@@ -1,0 +1,15 @@
+{
+ "ffmpeg": "ffmpeg version 9.0.1 Copyright (c) 2000-2026 the FFmpeg developers",
+ "mpv": "mpv v0.41.0 Copyright © 2000-2025 mpv/MPlayer/mplayer2 projects",
+ "product_tree": "ec0f1d5",
+ "encoder": "libx264",
+ "python": "3.13.18",
+ "table": {
+  "export": {"fail": 1},
+  "symptoms": {"FRAME_WRONG": 744, "FRAME_REPEATED": 229, "FRAME_EXTRA": 106, "FRAME_MISSING": 106, "SEAM_DELETED_PICTURE": 3},
+  "preview": {"差一格以上": 2, "對": 2484, "已刪除的畫面": 820, "場景": 1}
+ },
+ "rows": [
+  {"id": "thousand-cuts", "project": "project.2byteproj", "edl": "b825bfe1efd84caba3a3b005f8c1dd38.edl", "export": "export.mp4", "seconds": 1288.15, "encoder": "libx264", "ass": null, "settings": {"container": "mp4", "codec": "h264", "encoder": "libx264", "quality_mode": "cq", "quality": 18, "bitrate_kbps": 8000, "max_bitrate_kbps": 12000, "width": 320, "height": 180, "fps": 60.0, "audio_codec": "aac", "audio_bitrate_kbps": 192, "audio_sample_rate": 0, "audio_channels": 0, "preset": "ultrafast", "profile": "", "level": "", "pixel_format": "yuv420p", "gop": 0, "b_frames": -1, "font_directory": "", "output_kind": "video", "audio_bit_depth": 16}, "route": {"actual_encoder": "libx264"}, "group": "long", "clips": 1200, "fps": "60", "project_reads_back": true, "verdict": "fail", "symptoms": {"FRAME_WRONG": 744, "FRAME_REPEATED": 229, "FRAME_EXTRA": 106, "FRAME_MISSING": 106, "SEAM_DELETED_PICTURE": 3}, "causes": {"rule": 878, "quantization": 310}, "stats": {"影格數": "3306（應為 3306）", "影格差異": 1272, "最弱辨識餘裕": 0.96, "相符的規則": "trim", "片尾畫面位移": "+0 格", "影格時間最大偏差": "+0.000 ms（容器刻度 0.065 ms）", "音訊取樣數": "2644800（應為 2644800）", "音訊開頭時間": "+0.000 ms", "音訊位置偏移中位數": "-0.0000 ms", "音訊位置最大離差": "+0.0005 ms", "音訊接縫": "1196 處，最大偏差 +0.021 ms"}, "notes": [], "findings": ["△ 來源影格錯誤｜0.000 秒（第 0 格）｜1 格｜原因：取樣規則不同｜看到 來源 101 第 53 格，應為 來源 101 第 52 格", "△ 來源影格錯誤｜0.050 秒（第 3 格）｜1 格｜原因：取樣規則不同｜看到 來源 100 第 32 格，應為 來源 100 第 31 格", "△ 來源影格錯誤｜0.083 秒（第 5 格）｜1 格｜原因：取樣規則不同｜看到 來源 101 第 145 格，應為 來源 101 第 144 格", "△ 來源影格錯誤｜0.150 秒（第 9 格）｜1 格｜原因：取樣規則不同｜看到 來源 102 第 21 格，應為 來源 102 第 20 格", "△ 畫面重複｜0.167 秒（第 10 格）｜1 格｜原因：取樣規則不同｜看到 來源 102 第 21 格，應為 來源 102 第 20 格", "△ 來源影格錯誤｜0.183 秒（第 11 格）｜1 格｜原因：取樣規則不同｜看到 來源 102 第 67 格，應為 來源 102 第 66 格", "△ 畫面重複｜0.200 秒（第 12 格）｜1 格｜原因：取樣規則不同｜看到 來源 102 第 67 格，應為 來源 102 第 66 格", "△ 畫面重複｜0.317 秒（第 19 格）｜1 格｜原因：時間量化｜看到 來源 101 第 50 格，應為 來源 101 第 51 格", "△ 多一格｜0.367 秒（第 22 格）｜多 1 格｜原因：時間量化｜看到 來源 102 第 26 格", "△ 來源影格錯誤｜0.383 秒（第 23 格）｜1 格｜原因：取樣規則不同｜看到 來源 101 第 33 格，應為 來源 101 第 32 格", "△ 來源影格錯誤｜0.433 秒（第 26 格）｜1 格｜原因：取樣規則不同｜看到 來源 100 第 139 格，應為 來源 100 第 138 格", "△ 少一格｜0.483 秒（第 29 格）｜少 1 格｜原因：取樣規則不同｜應有 來源 101 第 59 格"], "preview": {"frames": 3306, "playing": {"差一格以上": 2, "對": 2484, "已刪除的畫面": 820}}}
+ ]
+}

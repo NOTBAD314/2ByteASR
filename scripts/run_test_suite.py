@@ -35,11 +35,21 @@ def stop_test_process(child):
         return child.poll()
 
 
+def shard_of(files, shard):
+    """Every Nth file from the Kth, for 'K/N'. The N shards together hold each file once."""
+    match=re.fullmatch(r'(\d+)/(\d+)',shard)
+    index,total=map(int,match.groups()) if match else (0,0)
+    if not 1<=index<=total:raise ValueError('--shard needs K/N with 1 <= K <= N')
+    return files[index-1::total]
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--output',type=Path)
     parser.add_argument('--timeout',type=int,default=300)
     parser.add_argument('--files',nargs='+')
+    parser.add_argument('--shard',metavar='K/N',help='run only the Kth of N equal parts of the test files')
+    parser.add_argument('--skip-hygiene',action='store_true',help='leave out the release hygiene check, for CI, which runs it as its own step')
     args=parser.parse_args()
     out=(args.output or ROOT/'tmp'/('tests-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))).resolve()
     if not out.is_relative_to(ROOT/'tmp') or out.exists():raise ValueError('fresh repository tmp directory required')
@@ -57,6 +67,7 @@ def main():
     flags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0
     result={'files':[],'checks':[],'counts':dict(passed=0,failed=0,errors=0,skipped=0),'out':str(out)}
     files=args.files or sorted(p.relative_to(ROOT).as_posix() for p in (ROOT/'tests').glob('test_*.py'))
+    if args.shard:files=shard_of(files,args.shard)
     sys.path.insert(0,str(ROOT))
     from twobyteasr.diagnostics.build_identity import source_snapshot_sha256
     def identity():
@@ -120,15 +131,19 @@ def main():
             receipt_error = 'MissingJUnit'
         if receipt_error and not code:
             code = 125
+        # A file that skips itself on import has no tests left; pytest then exits 5, not 0.
+        if code==5 and counts['skipped'] and not (counts['passed'] or counts['failed'] or counts['errors']):
+            code = 0
         row=dict(file=file,artifact_dir=str(folder),exit_code=code,timed_out=timeout,seconds=round(time.monotonic()-began,3),counts=counts)
         if receipt_error:
             row['receipt_error'] = receipt_error
         result['files'].append(row)
         for key,value in counts.items():result['counts'][key]+=value
         save();print(json.dumps(dict(progress=f'{index+1}/{len(files)}',**row)),flush=True)
-    with (out/'hygiene.log').open('wb') as log:
-        check=subprocess.run([sys.executable,'scripts/check_release_hygiene.py'],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,creationflags=flags)
-    result['checks'].append(dict(name='release_hygiene',exit_code=check.returncode))
+    if not args.skip_hygiene:
+        with (out/'hygiene.log').open('wb') as log:
+            check=subprocess.run([sys.executable,'scripts/check_release_hygiene.py'],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,creationflags=flags)
+        result['checks'].append(dict(name='release_hygiene',exit_code=check.returncode))
     result['identity_end']=identity()
     # A documentation-only commit can change HEAD; runtime and test bytes
     # must remain identical for this to count as one final-version run.

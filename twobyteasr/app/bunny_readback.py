@@ -172,8 +172,14 @@ def assign(page, cue, value):
         import re
         if re.fullmatch(r'S\d+', value.strip(), re.I):
             raise ToolError('找不到该说话人编号。')
-        occupied = {s.id for s in page.project.speakers} | {c.speaker_id for c in page.project.cues}
-        key = next(f'S{i:02}' for i in range(len(occupied)+1) if f'S{i:02}' not in occupied)
+        from itertools import count
+        from ..projects.settings_by_id import speaker_setting_paths
+        project = page.project
+        # A number that still means someone is not given to a new person: one merged into another speaker, or
+        # one whose settings stayed behind (a merged speaker's, or a project saved before 2026-12-27).
+        merged = (project.generation_metadata.get('speaker_organization') or {}).get('current_speaker_ids') or {}
+        occupied = {s.id for s in project.speakers} | {c.speaker_id for c in project.cues} | {*merged, *merged.values()}
+        key = next(key for key in (f'S{i:02}' for i in count()) if key not in occupied and not speaker_setting_paths(project, [key]))
         target = StudioSpeaker(id=key, name=value.strip())
         updated = [replace(c, speaker_id=key) if c.id == cue.id else c for c in page.project.cues]
         operation = SpeakerStateCommand(page.project, [*page.project.speakers,target], updated,

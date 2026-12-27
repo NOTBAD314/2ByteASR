@@ -1,0 +1,196 @@
+{
+ "stage": "encodings",
+ "title": "檔案編碼",
+ "trials": 64,
+ "seconds": 1.4,
+ "outcomes": {
+  "一致": 37,
+  "拒絕開啟": 27
+ },
+ "groups": [
+  {
+   "case": "UTF-8 有 BOM",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.6.5→v0.6.5",
+    "v0.6.5→v0.7.5",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.0.2",
+    "v0.6.5→v1.1.5",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "UTF-8 CRLF 換行",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.6.5→v0.6.5",
+    "v0.6.5→v0.7.5",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.0.2",
+    "v0.6.5→v1.1.5",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "全部以 \\u 轉義",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.6.5→v0.6.5",
+    "v0.6.5→v0.7.5",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.0.2",
+    "v0.6.5→v1.1.5",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "單行緊密 JSON",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "trials": 8,
+   "versions": [
+    "v0.6.5→v0.6.5",
+    "v0.6.5→v0.7.5",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.0.2",
+    "v0.6.5→v1.1.5",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "UTF-16",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "could not read project scripts.2byteproj: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 3,
+   "versions": [
+    "v0.6.5→v0.6.5",
+    "v0.6.5→v0.7.5",
+    "v0.6.5→v0.8.8"
+   ]
+  },
+  {
+   "case": "GB18030",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "could not read project scripts.2byteproj: 'utf-8' codec can't decode byte 0xb7 in position 1146: invalid start byte",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.6.5→v0.6.5",
+    "v0.6.5→v0.7.5",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.0.2",
+    "v0.6.5→v1.1.5",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "Big5（以 ? 取代無法表示的字）",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "could not read project scripts.2byteproj: 'utf-8' codec can't decode byte 0xc1 in position 1146: invalid start byte",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.6.5→v0.6.5",
+    "v0.6.5→v0.7.5",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.0.2",
+    "v0.6.5→v1.1.5",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "夾雜無效位元組",
+   "outcome": "拒絕開啟",
+   "error": "ProjectValidationError",
+   "message": "could not read project scripts.2byteproj: 'utf-8' codec can't decode byte 0xff in position 11484: invalid start byte",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "original_untouched": true,
+   "trials": 8,
+   "versions": [
+    "v0.6.5→v0.6.5",
+    "v0.6.5→v0.7.5",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.0.2",
+    "v0.6.5→v1.1.5",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "UTF-16",
+   "outcome": "一致",
+   "lost": 0,
+   "added": 0,
+   "areas": {},
+   "explained": {},
+   "rows": [],
+   "trials": 5,
+   "versions": [
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.0.2",
+    "v0.6.5→v1.1.5",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3"
+   ]
+  }
+ ]
+}

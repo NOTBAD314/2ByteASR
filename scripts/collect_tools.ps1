@@ -1,11 +1,12 @@
 ﻿[CmdletBinding()]
-param([string]$ToolsDir = "")
+param([string]$ToolsDir = "", [switch]$MpvOnly)
 
 # 收集内置工具（tools/）：ffmpeg、mpv（及其 Vulkan 运行库兜底）、minGit、Python 安装器、uv —— 离线安装依赖。
 # 便携包构建与 Setup 安装包共用；目标目录已就绪时跳过（下载一次多包复用）。
 #
 # 用法：powershell -ExecutionPolicy Bypass -File scripts/collect_tools.ps1 [-ToolsDir <dir>]
 # 默认输出：项目根 tools/（Setup 与便携包共享的本地缓存）
+# -MpvOnly：只收集 mpv 和 Vulkan 运行库兜底（CI 跑测试用）。
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -171,6 +172,15 @@ function Install-YtDlpTool {
     }
     Move-Item -LiteralPath $partial -Destination $target -Force
     Write-Host "[工具] yt-dlp $($spec.version)（含 EJS $($spec.ejs_version)）校验通过。"
+}
+
+if ($MpvOnly) {
+    $mpvDownload = Join-Path $env:TEMP "2byteasr-tools"
+    New-Item -ItemType Directory -Path $mpvDownload -Force | Out-Null
+    Install-MpvTool $mpvDownload
+    Install-VulkanLoader $mpvDownload
+    Remove-Item $mpvDownload -Recurse -Force -ErrorAction SilentlyContinue
+    exit 0
 }
 
 Install-YtDlpTool

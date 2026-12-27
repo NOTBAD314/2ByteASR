@@ -532,10 +532,14 @@ class SetCueTranslationCommand(QUndoCommand):
                 | DirtyDomain.NATIVE_SUBTITLE
                 | DirtyDomain.QC
                 | DirtyDomain.AUTOSAVE
+                # The render snapshot reads translations again only for this domain.
+                | DirtyDomain.PROJECT_METADATA
             ),
             cue_ids=(self.cue_id,),
             mutate=mutate,
             changed=self.changed,
+            studio_state_keys=(),
+            generation_metadata_keys=("translations",),
         )
 
     def redo(self) -> None:
@@ -545,7 +549,8 @@ class SetCueTranslationCommand(QUndoCommand):
         self._apply(self.before)
 
     def mergeWith(self, other: QUndoCommand) -> bool:
-        if not isinstance(other, SetCueTranslationCommand) or self.cue_id != other.cue_id:
+        if (not isinstance(other, SetCueTranslationCommand) or self.cue_id != other.cue_id
+                or getattr(self, '_merge_sealed', False)):
             return False
         self.after = other.after
         return True
@@ -735,12 +740,13 @@ class SpliceCuesCommand(QUndoCommand):
 
     A subclass that changes more in the same step (a deleted track also removes its
     speaker) sets ``also(forward)``, run inside the transaction after the splice, with
-    ``also_dirty``, ``also_cue_ids`` and ``also_state_keys``.
+    ``also_dirty``, ``also_cue_ids``, ``also_state_keys`` and ``also_generation_keys``.
     """
     also = None
     also_dirty = DirtyDomain.NONE
     also_cue_ids = frozenset()
     also_state_keys = ()
+    also_generation_keys = ()
 
     def __init__(
         self,
@@ -882,7 +888,7 @@ class SpliceCuesCommand(QUndoCommand):
             sync_caption_words=caption_receipts is None, identified_splice=True,
             local_caption_state=True, entries_replaced=caption_receipts is not None,
             studio_state_keys=("caption_timeline","term_word_overrides",*self.also_state_keys),
-            generation_metadata_keys=("translations","translation_records"),
+            generation_metadata_keys=("translations","translation_records",*self.also_generation_keys),
         )
 
     def redo(self) -> None:
@@ -1153,6 +1159,12 @@ class SpeakerStateCommand(QUndoCommand):
         self._before_cues = {key: copy.deepcopy(before[key]) for key in differing if key in before}
         self._after_cues = {key: copy.deepcopy(after_by_id[key]) for key in differing if key in after_by_id}
         self.changed = changed
+
+    @property
+    def moves(self) -> dict[str, str | None]:
+        """The captions this step changes and the speaker each ends up with; None: it is taken away."""
+        after = self._after_cues
+        return {key: after[key].speaker_id if key in after else None for key in dict.fromkeys((*self._before_cues, *after))}
 
     @property
     def before_cues(self) -> list[StudioCue]:
@@ -2407,8 +2419,9 @@ class BatchTimingCommand(QUndoCommand):
 
 
 def set_cues_timing_offset_command(project: SubtitleProject, cue_ids: Iterable[str], offset_ms: int, *, text: str = "Timing offset", changed: ChangedCallback | None = None) -> BatchTimingCommand:
+    from ..projects.project_range import captions_end_ms
     selected = {str(item) for item in cue_ids}
-    duration = int(project.media.duration_ms or 0)
+    duration = captions_end_ms(project)
     changes: dict[str, tuple[int, int]] = {}
     for cue in project.cues:
         if cue.id not in selected:

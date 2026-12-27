@@ -1,7 +1,7 @@
 """A scope click replays only the current user's bound style action."""
 import copy
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QElapsedTimer, QPoint, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from tests.test_presentation_scope_contract import page, values
@@ -32,6 +32,14 @@ def select_one(page):
     page.cue_controller.apply_selection_scope(SelectionScope.explicit(['stable-0'], 'stable-0'))
 
 
+def arrives(condition, milliseconds=2000):
+    """The style preview follows once the edit is done, a moment later."""
+    clock = QElapsedTimer(); clock.start()
+    while not condition() and clock.elapsed() < milliseconds:
+        QTest.qWait(10)
+    return condition()
+
+
 def test_plain_text_edit_keeps_bulk_style_controls_and_updates_the_preview(page, monkeypatch):
     select_one(page)
     click_scope(page, "all")
@@ -46,9 +54,10 @@ def test_plain_text_edit_keeps_bulk_style_controls_and_updates_the_preview(page,
     assert page.cue_controller.set_text(cue.id, "Updated subtitle")
     assert cue.appearance_override["text_alignment"]["status"] == "needs_alignment"
     assert page.style_scope_summary.text() == before
+    assert arrives(lambda: previews[-1:] == ["Updated subtitle"]), previews
     page.undo_stack.undo()
     assert cue.text == original
-    assert previews[-2:] == ["Updated subtitle", original]
+    assert arrives(lambda: previews[-2:] == ["Updated subtitle", original]), previews
     assert reloaded == []
 
 
@@ -131,9 +140,15 @@ def test_mixed_scope_color_is_explicit(page):
     page._set_style_color(page.style_outline_color,'#FF0066FF')
     click_scope(page,'all')  # expand the one explicit field
     page.select_cue('stable-1')
-    page.project.cues[1].appearance_override['outline_color']='#FFFF0000'
     page._load_style_inspector()
     button=page.style_outline_swatch.findChild(page._style_color_button_type())
+    assert '混合' not in button.toolTip()
+    page.style_scope.setCurrentIndex(page.style_scope.findData('current'))
+    page._set_style_color(page.style_outline_color,'#FFFF0000')  # this caption only
+    page.style_scope.setCurrentIndex(page.style_scope.findData('all'))
+    colors=[effective_layer_style(page.project,c,'original').outline_color for c in page.project.cues]
+    assert colors==['#FF0066FF','#FFFF0000']+['#FF0066FF']*(len(colors)-2)
+    page._load_style_inspector()
     assert '混合' in button.toolTip()
 
 

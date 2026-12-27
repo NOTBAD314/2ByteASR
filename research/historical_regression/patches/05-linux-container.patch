@@ -1,0 +1,27 @@
+diff --git a/twobyteasr/container/launch.py b/twobyteasr/container/launch.py
+index c1487210..8942a4b3 100644
+--- a/twobyteasr/container/launch.py
++++ b/twobyteasr/container/launch.py
+@@ -19,7 +19,7 @@ def configure() -> None:
+ 
+ def seed_settings(path: Path | None = None) -> None:
+     from copy import deepcopy
+-    from twobyteasr.settings import DEFAULT_SETTINGS, project_settings_path, save_runtime_settings
++    from twobyteasr.storage.settings import DEFAULT_SETTINGS, project_settings_path, save_runtime_settings
+     path = path if path is not None else project_settings_path()
+     if path.exists():
+         return
+diff --git a/twobyteasr/providers/llm_config.py b/twobyteasr/providers/llm_config.py
+index cdd217b7..254001dd 100644
+--- a/twobyteasr/providers/llm_config.py
++++ b/twobyteasr/providers/llm_config.py
+@@ -235,6 +235,9 @@ def _blob(data: bytes) -> tuple[_DataBlob, ctypes.Array]:
+ 
+ 
+ def _dpapi(operation: str, data: bytes) -> bytes:
++    if sys.platform.startswith("linux") and os.environ.get("TWOBYTEASR_CONTAINER") == "1":
++        from ..container.secrets import transform
++        return transform(operation, data, secrets_path())
+     if os.name != "nt":
+         raise RuntimeError("本机密钥存储只支持 Windows DPAPI。")
+     source, source_buffer = _blob(data)

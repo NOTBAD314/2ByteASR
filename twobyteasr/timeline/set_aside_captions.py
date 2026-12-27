@@ -288,7 +288,8 @@ def _film(project, cues, ids, entries):
                            speakers=[StudioSpeaker(speaker) for speaker in sorted(speakers)],
                            asr_evidence=project.asr_evidence, render_settings={'_cue_domain': 'timeline'})
     film.studio_state = {TIMELINE: {'version': 1, 'instances': own((state.get(TIMELINE) or {}).get('instances', {}))},
-                         'term_word_overrides': own(state.get('term_word_overrides', {}))}
+                         'term_word_overrides': own(state.get('term_word_overrides', {})),
+                         'locked_cue_ids': [key for key in state.get('locked_cue_ids') or () if key in ids]}
     film.media_pool = project.media_pool    # where the files are now; the edits do not touch it
     keep_left_out(film.studio_state, copy.deepcopy(list(entries)))
     if 'language' in metadata:

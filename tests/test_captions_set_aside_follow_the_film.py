@@ -279,6 +279,27 @@ def test_converting_all_translations_includes_whoever_is_ignored():
     assert {project.generation_metadata["translations"][key] for key in owners(project)} == {"這個說話的人"}
 
 
+@pytest.mark.parametrize("lock", [{"locked_cue_ids": ["pass2"]}, {"locked_speakers": ["translation"]}], ids=["caption", "translations"])
+def test_what_is_locked_keeps_its_script_while_its_speaker_is_ignored(lock):
+    """鎖定的字幕與譯文，人被忽略時也不跟著轉簡繁；沒鎖的照樣轉。"""
+    project = film()
+    for cue in project.cues:
+        subtitle_translation.set_manual(project, cue.id, "这里")
+    page, stack = workspace(project)
+    page.undo_stack = stack
+    give(project, ("PASSER", "ignore"))
+    project.studio_state.update(copy.deepcopy(lock))
+    convert_project(page, "zh-Hant", layer="translation")
+    assert convert_project(page, "zh-Hant")
+    give(project, ("PASSER", OWN))
+    kept, lane = "locked_cue_ids" in lock, "locked_speakers" in lock
+    assert {cue.id: cue.text for cue in project.cues if cue.speaker_id == "PASSER"} == {
+        "pass1": "看這邊", "pass2": "等一下说话" if kept else "等一下說話", "pass3": "走了再見"}
+    shown = project.generation_metadata["translations"]
+    assert {key: shown[key] for key in owners(project)} == {
+        key: "这里" if lane or kept and key == "pass2" else "這裡" for key in owners(project)}
+
+
 # ---------------------------------------------------------------- 長工程走的快速路徑
 
 def long_film(path):
