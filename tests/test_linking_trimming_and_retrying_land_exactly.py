@@ -184,11 +184,11 @@ def test_cutting_a_clip_does_not_change_its_picture(brightening, tmp_path):
         save_project_frame(brightening, capture_video_graph(brightening), at, folder, "frame", subtitles=False, ffmpeg=str(FFMPEG))
         return QImage(str(next(folder.iterdir()))).pixelColor(30, 18).red()
     track = brightening.video_tracks[0]
-    before = [brightness("before", at) for at in (2000, 3500, 4500)]
-    assert before == sorted(set(before)), "曝光一路變亮"
-    clip_edit_command(brightening, track.id, "split", clip_id=track.clips[0].id, time_ms=3000).redo()
+    before = [brightness("before", at) for at in (1500, 2500, 3000)]
+    assert before == sorted(set(before)) and before[-1] < 255, "曝光一路變亮，還沒有全白"
+    clip_edit_command(brightening, track.id, "split", clip_id=track.clips[0].id, time_ms=2000).redo()
     assert len(brightening.video_tracks[0].clips) == 2
-    assert [brightness("after", at) for at in (2000, 3500, 4500)] == before
+    assert [brightness("after", at) for at in (1500, 2500, 3000)] == before
 
 
 def test_opening_after_the_last_clip_shows_the_end_and_not_the_start():
