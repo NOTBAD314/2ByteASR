@@ -27,7 +27,8 @@ manuscript can be shown against the styled text.
 
 2026-12-27: a display copy (:func:`style_cues`) carries over everything its cue
 stores by position in the manuscript: the text marks of both languages and the
-karaoke units stay on their characters.
+karaoke units stay on their characters. It also remembers the manuscript, which
+is what the caption's measured words belong to.
 
 2026-10-16 (ADR 0124): when the project's ``studio_state['math_formulas']``
 switch is on, ``$…$`` formulas are protected from every punctuation mode and
@@ -591,6 +592,8 @@ def _style_cue(cue, mode, language, terms, math, state=None, metadata=None):
     copied = copy.copy(cue)
     for key, value in changes.items():
         setattr(copied, key, value)
+    if "text" in changes and not hasattr(copied, "_manuscript_text"):   # an export styles its cues twice
+        copied._manuscript_text = text
     return copied
 
 

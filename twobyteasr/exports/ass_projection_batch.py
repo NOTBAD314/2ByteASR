@@ -13,15 +13,23 @@ import subprocess
 import sys
 
 
+def _row(fields):
+    """A caption row from its ``vars``, with what a styled display copy remembers beside its fields."""
+    from ..projects.studio_project import StudioCue
+    row = object.__new__(StudioCue)
+    vars(row).update(fields)
+    return row
+
+
 def _prepare(data):
     from collections import deque
     from fractions import Fraction
     from ..caption_style.bilingual_layout import project_display_cues
     from ..caption_style.export_caption_metrics import ExportCaptionMetrics
-    from ..projects.studio_project import SubtitleProject, StudioCue, StudioMedia, SubtitleStyle, StudioSpeaker
+    from ..projects.studio_project import SubtitleProject, StudioMedia, SubtitleStyle, StudioSpeaker
     from ..rendering.ass_compiler import _ass_lines, _style_line
     config, inputs = data
-    project = SubtitleProject(media=StudioMedia(**config['media']), cues=[StudioCue(**r) for r in inputs],
+    project = SubtitleProject(media=StudioMedia(**config['media']), cues=[_row(r) for r in inputs],
         styles=[SubtitleStyle(**r) for r in config['styles']], speakers=[StudioSpeaker(**r) for r in config['speakers']],
         effects=config['effects'], style_recipes=config['recipes'], generation_metadata=config['metadata'],
         studio_state=config['state'], render_settings=config['settings'])
@@ -61,7 +69,6 @@ def prepare_large_scope(project, cues, stop=None):
     if any(ref_of(project, c.id) for c in cues):
         return None  # The workers get no video tracks, so no parents.
     from ..timeline.caption_frame_time import project_frame_rate
-    from ..projects.studio_project import StudioCue
     from ..diagnostics.subtitle_export_work import checkpoint
     from ..timeline.studio_edit_sequence import source_cue_id_of
     from ..system.processes import popen_hidden_subprocess
@@ -111,8 +118,7 @@ def prepare_large_scope(project, cues, stop=None):
                 cache.worker_template_count += compiled
                 cache.worker_count += 1
                 for fields, style, events in groups:
-                    row = object.__new__(StudioCue)
-                    vars(row).update(fields)
+                    row = _row(fields)
                     cache.ass_styles[id(row)] = (style, styles[style])
                     cache.ass_events[id(row)] = (row, events)
                     output.append(row)
