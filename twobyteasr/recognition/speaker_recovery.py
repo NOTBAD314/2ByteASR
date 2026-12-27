@@ -409,6 +409,11 @@ def apply_candidate_role(project, snapshot, label, role, *, decision_source='man
         and set_aside_captions.belongs(cue.id, cached, parted))]
     moving = {cue.id for cue in following}
     present = {cue.id for cue in result.cues}
+    # Ignored with the track it was on: that track's rows are the current ones.
+    track = ignored_track(roles, label) or label
+    holder = set_aside_captions.holders(project, {**(state.get("roles") or {}), **roles})
+    left_out = set_aside_captions.claim(result, label, old_destination or track, holder, roles, cached, parted,
+                                        new_destination)
     for cue in following:
         cached[cue.id] = dict(asdict(cue), speaker_id=label)
     seen = None
@@ -417,8 +422,6 @@ def apply_candidate_role(project, snapshot, label, role, *, decision_source='man
             saved[label] = [cached[cue.id] for cue in following]
             result.cues = [cue for cue in result.cues if cue.id not in moving]
     else:
-        # Ignored with the track it was on: that track's rows are the current ones.
-        track = ignored_track(roles, label) or label
         rows = [row for row in saved.get(track, []) if isinstance(row, dict) and row.get("id")]
         if track != label:
             own = {row["id"] for row in rows if set_aside_captions.belongs(row["id"], cached, parted)}
@@ -429,12 +432,15 @@ def apply_candidate_role(project, snapshot, label, role, *, decision_source='man
             saved[label] = [dict(row, speaker_id=label) for row in rows]
         else:
             restored = [StudioCue(**copy.deepcopy(row)) for row in rows if row["id"] not in present]
-            if not restored and not cached and state.get("allow_raw_recovery") is not False:
+            if not restored and not cached and not left_out and state.get("allow_raw_recovery") is not False:
                 # Legacy MOSS labels never had captions: use the raw sentences,
                 # marked for review. API text is never replaced by MOSS text.
                 restored = _raw_cues(result, state, label, set(present))
                 state["newly_restored"] = sorted(set(state.get("newly_restored", [])) | {label})
-            restored = set_aside_captions.come_back(result, restored, seen, label=track, destination=new_destination)
+            away = track not in {speaker.id for speaker in project.speakers}
+            restored, back = set_aside_captions.come_back(
+                result, restored, seen, label=label, track=track, mine=left_out if away else ())
+            left_out = back if away else left_out
             cached = {key: row for key, row in cached.items() if key in present}
             cached.update((cue.id, dict(asdict(cue), speaker_id=label)) for cue in restored)
             moving.update(cue.id for cue in restored)
@@ -443,9 +449,14 @@ def apply_candidate_role(project, snapshot, label, role, *, decision_source='man
         for cue in result.cues:
             if cue.id in moving:
                 cue.speaker_id = new_destination
+        for entry in left_out:              # back on the timeline, they are known by their id alone
+            cached.setdefault(entry["cue"]["id"], dict(entry["cue"], speaker_id=label))
         saved[label] = list(cached.values())
+    others = [cue.id for cue in result.cues if cue.id not in moving]
+    others += [entry["cue"]["id"] for entry in set_aside_captions.left_out(result)
+               if not any(entry is own for own in left_out)]
     elsewhere = [] if new_destination in (None, label) else [
-        cue.id for cue in result.cues if cue.id not in moving and set_aside_captions.belongs(cue.id, cached)]
+        cue_id for cue_id in others if set_aside_captions.belongs(cue_id, cached)]
     if elsewhere or parted:
         state["parted_captions"] = {**state.get("parted_captions", {}), label: elsewhere}
         if not elsewhere:
@@ -453,6 +464,8 @@ def apply_candidate_role(project, snapshot, label, role, *, decision_source='man
     result.cues.sort(key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
 
     organization = result.generation_metadata.setdefault("speaker_organization", {})
+    if moving or left_out:              # these follow the role now, not an earlier merge on the board
+        organization.get("current_speaker_ids", {}).pop(label, None)
     identities = organization.setdefault("original_speakers", {})
     names = result.generation_metadata.get("speaker_names", {}).get("entries", {})
     display = state.setdefault("display_labels", {})
@@ -462,7 +475,9 @@ def apply_candidate_role(project, snapshot, label, role, *, decision_source='man
         display[label] = current[label].name or label
         result.speakers = [speaker for speaker in result.speakers if speaker.id != label]
     if (old_destination == background and new_destination != background
-            and not any(cue.speaker_id == background for cue in result.cues)):
+            and not any(cue.speaker_id == background for cue in result.cues)
+            and background not in map(set_aside_captions.holders(result, new_roles),
+                                      {entry["cue"]["speaker_id"] for entry in set_aside_captions.left_out(result)})):
         result.speakers = [speaker for speaker in result.speakers if speaker.id != background]
     if new_destination is not None and new_destination not in {speaker.id for speaker in result.speakers}:
         identity = identities.get(new_destination)
@@ -478,6 +493,7 @@ def apply_candidate_role(project, snapshot, label, role, *, decision_source='man
                                     style_id=result.styles[0].id)
         speaker.hidden = False
         result.speakers.append(speaker)
+        organization.get("current_speaker_ids", {}).pop(new_destination, None)
     for speaker in result.speakers:
         if speaker.id == label:
             speaker.is_host = role == "main" or (speaker.is_host and not anonymous)

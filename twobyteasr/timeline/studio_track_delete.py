@@ -6,6 +6,8 @@ from PySide6.QtGui import QUndoCommand
 from PySide6.QtWidgets import QApplication
 
 from ..projects.studio_runtime_state import DirtyDomain as D, state_for
+from .set_aside_captions import keep_left_out, left_out, on_the_timeline
+from .studio_caption_timeline import STASH_KEY
 from .studio_commands import SpliceCuesCommand
 from .studio_edit_sequence import sequence_of, replace_runtime_sequence
 
@@ -291,7 +293,7 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
     (0.45 s on 340 captions) and replaced every project setting on undo.
     """
     also_dirty = D.PROJECT_METADATA | D.ADVANCED_PREVIEW | D.CUE_SELECTION
-    also_state_keys = ('speaker_track_order',)
+    also_state_keys = ('speaker_track_order', STASH_KEY)
 
     def __init__(self, project, track_ids, page=None, *, text='删除字幕轨道', refreshed=None):
         ids = set(track_ids)
@@ -310,6 +312,11 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
         self._speakers = project.speakers, [speaker for speaker in project.speakers if speaker.id not in ids]
         order = project.studio_state.get('speaker_track_order')
         self._orders = order, None if order is None else [key for key in order if key not in ids]
+        # Captions a highlight left out go with their track, or a later role would bring them back.
+        waiting = on_the_timeline(project, left_out(project))
+        self._left_out = None
+        if any(track in ids for _entry, track in waiting):
+            self._left_out = [entry for entry, _track in waiting], [entry for entry, track in waiting if track not in ids]
         self._edges = uncovered_display_edges(project, self._before_cues, self._speakers[1])
         self.also_cue_ids = frozenset(self._edges)
         timeline = getattr(page, 'timeline', None)
@@ -322,6 +329,8 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
         twice was most of what a click still cost."""
         removed = [cue.id for cue in self._before_cues]
         paths = {('speakers',), ('studio_state', 'speaker_track_order')}
+        if self._left_out is not None:
+            paths.add(('studio_state', STASH_KEY))
         if self._translations is not None:
             for key in removed:
                 paths.update([('generation_metadata', 'translations', key),
@@ -344,6 +353,8 @@ class DeleteSubtitleTracksCommand(SpliceCuesCommand):
             project.studio_state.pop('speaker_track_order', None)
         else:
             project.studio_state['speaker_track_order'] = list(order)
+        if self._left_out is not None:
+            keep_left_out(project.studio_state, list(self._left_out[forward]))
 
     def _apply(self, *args, **kwargs):
         project, speakers, cues = self.project, self.project.speakers, self.project.cues

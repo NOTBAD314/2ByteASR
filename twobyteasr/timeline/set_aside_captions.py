@@ -13,12 +13,16 @@ that every save would then have to write again.
 ``studio_state[KEY]`` is ``{'version': 1, 'edits': [...], 'since': {label: count}}``. ``count`` is
 how many of the edits came before the label was ignored; a label without one was there for all.
 Somebody merged into an ignored speaker is set aside, and comes back, with that speaker's rows.
+
+A caption that a highlight left out waits elsewhere, in ``studio_state[STASH_KEY]``, with the speaker
+it had then. ``holders`` tells who has that speaker's captions by now.
 """
 from __future__ import annotations
 
 import copy
 import re
 from collections.abc import Mapping
+from functools import cache
 
 KEY = 'set_aside_edits'
 # What ``come_back`` may change besides, in ``studio_state`` and in ``generation_metadata``.
@@ -40,28 +44,121 @@ def belongs(cue_id, own, apart=()):
     return False
 
 
-def _recovery(project):
-    """The speaker inventory, read without making a published project unpack its captions."""
+def _metadata(project, key):
+    """One entry of ``generation_metadata``, read without making a published project unpack its captions."""
     from ..projects.document_read import read_value
     attrs = vars(project)
     root = attrs.get('_caption_revision')
     bank = getattr(attrs.get('_formal_owner'), 'banks', {}).get('generation_metadata')
     if 'generation_metadata' in attrs or root is None:
         try:
-            state = read_value(project, 'generation_metadata', 'speaker_recovery')
+            value = read_value(project, 'generation_metadata', key)
         except (OSError, ValueError):
             return {}                       # its file is gone or damaged: nobody can come back from it
     elif bank is not None:
-        state = bank.peek('speaker_recovery')       # an older project's inventory is added on opening
+        value = bank.peek(key)              # an older project's inventory is added on opening
     else:
         import marshal
         base = getattr(root, 'base', None) or root
-        kept = vars(base)
-        if '_speaker_recovery' not in kept:
-            blob = base.metadata_blobs.get('speaker_recovery')
-            kept['_speaker_recovery'] = marshal.loads(blob) if blob is not None else None
-        state = kept['_speaker_recovery']
-    return state if isinstance(state, Mapping) else {}
+        kept = vars(base).setdefault('_set_aside_metadata', {})
+        if key not in kept:
+            blob = base.metadata_blobs.get(key)
+            kept[key] = marshal.loads(blob) if blob is not None else None
+        value = kept[key]
+    return value if isinstance(value, Mapping) else {}
+
+
+def _recovery(project):
+    """The speaker inventory."""
+    return _metadata(project, 'speaker_recovery')
+
+
+def holders(project, roles=None):
+    """Who has a speaker's captions now. The function returned takes the speaker and gives the track
+    their captions are on, or the label they are ignored under, or None when that track was deleted.
+
+    Merging, game sound and ignoring move the captions on the timeline and take the speaker off the
+    list, but leave a record; captions that waited elsewhere meanwhile follow it here."""
+    from ..recognition.speaker_recovery import anonymous_snapshot
+    listed = {speaker.id for speaker in project.speakers}
+    recovery = _recovery(project)
+    roles = (recovery.get('roles') or {}) if roles is None else roles
+    organization = _metadata(project, 'speaker_organization')
+    merged, decisions = (organization.get(key) or {} for key in ('current_speaker_ids', 'decisions'))
+    # Until 2026-12-27 a batch decision left these captions as they were.
+    batch = {'background': 'GAME_BACKGROUND', 'single': 'SUBTITLES', 'identity_delete': 'SUBTITLES'}
+
+    @cache
+    def holder(speaker):
+        passed = set()
+        while speaker not in listed and speaker not in passed:
+            passed.add(speaker)
+            role = str(roles.get(speaker, ''))
+            if speaker in merged:
+                speaker = merged[speaker]
+            elif role.startswith('merge:'):
+                speaker = role[6:]
+            elif role == 'ignore':
+                return speaker
+            elif role == 'game' or (role == 'unconfirmed' and not anonymous_snapshot(recovery)):
+                speaker = 'GAME_BACKGROUND'
+            elif decisions.get(speaker) in batch:
+                speaker = batch[decisions[speaker]]
+            else:
+                break
+        # A project without a list, or with captions of somebody it does not list, still shows them.
+        shown = speaker in listed or not (listed or roles) or any(cue.speaker_id == speaker for cue in project.cues)
+        return speaker if shown else None
+    return holder
+
+
+def left_out(project):
+    """The captions highlights left out: ``cue`` as it was, and its place in the recording."""
+    from ..projects.document_read import read_value
+    from .studio_caption_timeline import STASH_KEY
+    return (read_value(project, 'studio_state', STASH_KEY) or {}).get('entries', [])
+
+
+def keep_left_out(state, entries):
+    """``entries`` instead of those in ``state``, a draft of ``studio_state``."""
+    from .studio_caption_timeline import STASH_KEY
+    if entries:
+        state[STASH_KEY] = {'version': 1, **(state.get(STASH_KEY) or {}), 'entries': entries}
+    else:
+        state.pop(STASH_KEY, None)
+
+
+def on_the_timeline(project, entries):
+    """Which of these left-out captions have a track to return to: ``[(entry, track or None)]``."""
+    holder = holders(project)
+    ignored = {label for label, role in (_recovery(project).get('roles') or {}).items() if role == 'ignore'}
+    ignored -= {speaker.id for speaker in project.speakers}
+    found = [(entry, holder(entry['cue']['speaker_id'])) for entry in entries]
+    return [(entry, None if track in ignored else track) for entry, track in found]
+
+
+def claim(project, label, place, holder, labels, cached, apart=(), destination=None):
+    """The left-out captions that go where ``label`` goes from ``place``, the track or the ignored
+    label that has its captions now. ``labels`` are all that have a role, ``holder`` is as of before
+    the change. From here on these captions carry the label, and no others do; nor do others carry
+    ``destination``, a label that gets its own track again."""
+    entries, mine = [], []
+    for entry in left_out(project):
+        cue = entry['cue']
+        speaker, now = cue['speaker_id'], holder(cue['speaker_id'])
+        ours = now == place and (label in (place, speaker) or belongs(cue['id'], cached, apart))
+        if ours:                            # those merged into the label keep their own
+            name = speaker if place == label and speaker in labels else label
+        else:
+            name = speaker if speaker in labels and speaker not in (label, destination) else now or speaker
+        if name != speaker:
+            entry = dict(entry, cue=dict(cue, speaker_id=name))
+        if ours:
+            mine.append(entry)
+        entries.append(entry)
+    if entries:
+        keep_left_out(project.studio_state, entries)
+    return mine
 
 
 def waiting(project):
@@ -70,8 +167,14 @@ def waiting(project):
     roles, saved = recovery.get('roles'), recovery.get('cue_cache') or {}
     if not isinstance(roles, Mapping):
         return set()
-    return {label for label, role in roles.items()
-            if role == 'ignore' and (saved.get(label) or recovery.get('allow_raw_recovery') is not False)}
+    ignored = {label for label, role in roles.items() if role == 'ignore'}
+    raw = recovery.get('allow_raw_recovery') is not False
+    people = {label for label in ignored if raw or saved.get(label)}
+    if people != ignored and (entries := left_out(project)):
+        # A label put back on the list by a batch decision keeps its role; its captions are not away.
+        away = ignored.difference(speaker.id for speaker in project.speakers)
+        people |= away.intersection(map(holders(project), {entry['cue']['speaker_id'] for entry in entries}))
+    return people
 
 
 def note(state, people, kind, *, locked=None, **values):
@@ -139,36 +242,46 @@ def captions(project):
             for row in saved.get(label, ()) if row['id'] not in present]
 
 
-def come_back(project, cues, count, *, label, destination):
-    """``cues``, ignored as ``label`` after ``count`` of the noted edits, as the film is now.
-    Those whose part of the film is gone stay away.
+def come_back(project, cues, count, *, label, track, mine=()):
+    """``cues`` and ``mine``, the left-out captions that wait with them, as the film is now. They were
+    ignored on ``track`` after ``count`` of the noted edits and return as ``label``. Those whose part
+    of the film is gone stay away.
 
     ``project`` is the draft of the role change. Word times, review marks, translations and
     captions a highlight left out go into it; its banks are replaced, never changed in place.
     """
     edits = (project.studio_state.get(KEY) or {}).get('edits', [])[count:]
-    ids = {cue.id for cue in cues}
-    if edits and cues:
-        film = _film(project, cues, ids)
-        _replay(film, edits, label)
+    ids = {cue.id for cue in cues} | {entry['cue']['id'] for entry in mine}
+    if edits and (cues or mine):
+        film = _film(project, cues, ids, mine)
+        whole = _replay(film, edits, track)
         cues = film.cues
-        _merge_state(project, film, destination)
+        # Back in one piece: what a highlight had left of it goes, whoever has that by now.
+        project.cues = [cue for cue in project.cues if cue.id not in whole]
+        _merge_state(project, film)
         _merge_records(project, film, ids)
+        others = [entry for entry in left_out(project) if not any(entry is own for own in mine)]
+        mine = [dict(entry, cue=dict(entry['cue'], speaker_id=label)) if entry['cue']['speaker_id'] == track else entry
+                for entry in left_out(film)]
+        keep_left_out(project.studio_state, [*others, *mine])
     _show_translations(project, cues)
-    return cues
+    return cues, mine
 
 
-def _film(project, cues, ids):
+def _film(project, cues, ids, entries):
     """A film of nothing but these captions, with their own copies of everything the edits touch."""
-    from ..projects.studio_project import StudioMedia, SubtitleProject
+    from ..projects.studio_project import StudioMedia, StudioSpeaker, SubtitleProject
     from ..subtitle_rules.subtitle_translation import RECORDS_KEY, records_of
     from .studio_caption_timeline import KEY as TIMELINE
     state, metadata = project.studio_state, project.generation_metadata
     own = lambda bank: {key: copy.deepcopy(bank[key]) for key in ids if key in bank}
+    speakers = {cue.speaker_id for cue in cues} | {entry['cue']['speaker_id'] for entry in entries}
     film = SubtitleProject(StudioMedia(project.media.path, duration_ms=project.media.duration_ms), cues=cues,
+                           speakers=[StudioSpeaker(speaker) for speaker in sorted(speakers)],
                            asr_evidence=project.asr_evidence, render_settings={'_cue_domain': 'timeline'})
     film.studio_state = {TIMELINE: {'version': 1, 'instances': own((state.get(TIMELINE) or {}).get('instances', {}))},
                          'term_word_overrides': own(state.get('term_word_overrides', {}))}
+    keep_left_out(film.studio_state, copy.deepcopy(list(entries)))
     if 'language' in metadata:
         film.generation_metadata['language'] = copy.deepcopy(metadata['language'])
     if records := records_of(project):
@@ -177,11 +290,12 @@ def _film(project, cues, ids):
 
 
 def _replay(film, edits, label):
+    """Put ``film`` through ``edits``; returns the ids that captions back in one piece had or left behind."""
     from .frame_hold import _open_captions
     from .studio_caption_timeline import (remap_captions_to_sequence, restore_generated_edit_captions,
                                           stash_generated_edit_captions)
     from .studio_edit_sequence import EditSequence
-    cuts = []
+    cuts, whole = [], set()
     for edit in edits:
         kind, stays = edit['kind'], label in edit.get('kept', ())
         if stays and not edit.get('restore'):
@@ -198,6 +312,8 @@ def _replay(film, edits, label):
             # Back to the full recording: a track that stays put still gets back what a highlight left out.
             dropped = () if stays else remap_captions_to_sequence(film, before, after)[1]
             if edit['restore']:
+                for entry in left_out(film):
+                    whole.update([entry['cue']['id']], entry.get('parts') or ())
                 restore_generated_edit_captions(film, after.source_path)
             else:
                 stash_generated_edit_captions(film, dropped)
@@ -210,6 +326,7 @@ def _replay(film, edits, label):
         else:
             raise ValueError(f'未知的剪辑记录：{kind}')
     _cut(film, cuts)
+    return whole
 
 
 def _cut(film, cuts):
@@ -240,28 +357,21 @@ def _cut(film, cuts):
     film.cues = sorted(done, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
 
 
-def _merge_state(project, film, destination):
-    from .studio_caption_timeline import KEY as TIMELINE, STASH_KEY
+def _merge_state(project, film):
+    from .studio_caption_timeline import KEY as TIMELINE
     state, own = project.studio_state, film.studio_state
     timeline = state.get(TIMELINE) or {'version': 1}
     state[TIMELINE] = dict(timeline, instances={**timeline.get('instances', {}), **own[TIMELINE]['instances']})
     for key in ('term_word_overrides', 'cue_statuses'):
         if own.get(key):
             state[key] = {**state.get(key, {}), **own[key]}
-    if left_out := (own.get(STASH_KEY) or {}).get('entries'):
-        for entry in left_out:
-            entry['cue']['speaker_id'] = destination
-        stash = state.get(STASH_KEY) or {'version': 1, 'entries': []}
-        state[STASH_KEY] = dict(stash, entries=[*stash['entries'], *left_out])
 
 
 def _merge_records(project, film, ids):
     """Translations as the edits left them; a caption that is gone for good takes its own along."""
     from ..subtitle_rules.subtitle_translation import RECORDS_KEY, RENDER_KEY, records_of
-    from .studio_caption_timeline import STASH_KEY
     metadata = project.generation_metadata
-    stashed = (film.studio_state.get(STASH_KEY) or {}).get('entries', ())
-    gone = ids - {cue.id for cue in film.cues} - {entry['cue']['id'] for entry in stashed}
+    gone = ids - {cue.id for cue in film.cues} - {entry['cue']['id'] for entry in left_out(film)}
     if records := records_of(project):
         records = {**records, **records_of(film)}
         metadata[RECORDS_KEY] = dict(metadata[RECORDS_KEY], records={

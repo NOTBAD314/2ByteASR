@@ -484,7 +484,8 @@ def restore_full_sequence_command(
     locked_speakers=(),
 ):
     """Return to the full recording; ``None`` when it is already shown."""
-    from .studio_caption_timeline import STASH_KEY, independent_captions
+    from .set_aside_captions import left_out, on_the_timeline
+    from .studio_caption_timeline import independent_captions
 
     current = sequence_of(project)
     from ..media.danmaku_binding import analysis_media
@@ -493,7 +494,8 @@ def restore_full_sequence_command(
     after.clip_candidates = copy.deepcopy(current.clip_candidates)
     after.markers = copy.deepcopy(current.markers)
     after.danmaku_path = current.danmaku_path
-    if _mapping_signature(after) == _mapping_signature(current) and not project.studio_state.get(STASH_KEY):
+    if _mapping_signature(after) == _mapping_signature(current) and not any(
+            track is not None for _entry, track in on_the_timeline(project, left_out(project))):
         return None
     info = project.generation_metadata.get("timeline_recognition")
     if independent_captions(project) and not info:

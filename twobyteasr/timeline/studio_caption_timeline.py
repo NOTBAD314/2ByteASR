@@ -667,8 +667,12 @@ def stash_generated_edit_captions(project, dropped):
 
 
 def restore_generated_edit_captions(project, media_path):
-    """Put stashed captions back on the full recording (project time = source time)."""
+    """Put stashed captions back on the full recording (project time = source time).
+
+    Each goes to the track that has its speaker's captions now. Those of an ignored speaker, or
+    of a track that was deleted, stay in the stash."""
     from ..projects.studio_project import StudioCue, _normalized_media_source
+    from .set_aside_captions import keep_left_out, on_the_timeline
     stash = project.studio_state.pop(STASH_KEY, None)
     if not stash:
         return 0
@@ -678,16 +682,20 @@ def restore_generated_edit_captions(project, media_path):
     removed = set()
     restored_rows = []
     last_removal = {}
-    for entry in stash.get('entries', ()):
+    aside = []
+    for entry, track in on_the_timeline(project, stash.get('entries', ())):
         anchor = entry.get('anchor') or {}
         if anchor.get('source_path') != wanted:
+            continue
+        if track is None:
+            aside.append(entry)
             continue
         parts = set(entry.get('parts') or ())
         removed.update(parts)
         last_removal.update((part, restored) for part in parts)
         for part in parts:
             receipts.pop(part, None)
-        original = StudioCue(**entry['cue'])
+        original = StudioCue(**{**entry['cue'], 'speaker_id': track})
         delta = int(anchor['source_start_ms']) - original.start_ms
         original.start_ms += delta
         original.end_ms = int(anchor['source_end_ms'])
@@ -703,6 +711,7 @@ def restore_generated_edit_captions(project, media_path):
             receipts[original.id] = receipt
         restored_rows.append(original)
         restored += 1
+    keep_left_out(project.studio_state, aside)
     cues = [cue for cue in project.cues if cue.id not in removed]
     cues.extend(cue for i, cue in enumerate(restored_rows) if last_removal.get(cue.id, -1) <= i)
     project.cues = sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
