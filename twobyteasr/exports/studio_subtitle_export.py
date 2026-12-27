@@ -24,6 +24,7 @@ from .export_consistency import require_consistent_view, SubtitleDataError
 from ..projects.subtitle_consistency import validate_export_view, ValidationResult
 from .subtitle_metadata import write_srt_metadata, track_language
 from ..projects.subtitle_import import sidecar_path
+from ..storage.atomic_files import replace_atomic
 
 
 SUPPORTED_SUBTITLE_FORMATS = frozenset({"srt", "ass", "txt", "json", "vtt", "bcc", "fcpxml", "jianying"})
@@ -667,7 +668,7 @@ def _atomic_text_write(path: Path, content: str | Iterable[str]) -> None:
                 stream.writelines(content)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        replace_atomic(temporary, path)
     finally:
         try:
             os.unlink(temporary)
@@ -893,14 +894,14 @@ def export_subtitle_artifacts(
             checkpoint(artifacts)
             try:
                 artifact.path.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(candidate, artifact.path)
+                replace_atomic(candidate, artifact.path)
             except OSError as exc:
                 raise SubtitlePublicationError(artifact.path, artifacts, exc) from exc
             artifacts.append(artifact)
             if companion is not None:
                 source, destination = companion
                 try:
-                    os.replace(source, destination)
+                    replace_atomic(source, destination)
                 except OSError as exc:
                     raise SubtitlePublicationError(destination, artifacts, exc) from exc
     return tuple(artifacts)
