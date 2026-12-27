@@ -1,5 +1,5 @@
-# TEMPORARY: runs the tests of pull requests 35 and 39 that did not pass on a Windows computer. Removed after it has run.
-# No key and no AI service.
+# TEMPORARY: shows where the time goes in the sentence splitting tests of pull request 39 on Windows, and whether main
+# is as slow. Removed after it has run. No key and no AI service.
 name: batch1-windows
 on:
   push:
@@ -8,61 +8,65 @@ on:
 permissions:
   contents: read
 jobs:
-  tests:
+  time:
     name: ${{ matrix.name }}
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: 35 laboratory, PYTHONUTF8 on
-            ref: refs/pull/35/head
-            utf8: "1"
-            folder: labs/project_migration
-            files: tests
-          - name: 35 laboratory, Windows default encoding
-            ref: refs/pull/35/head
-            utf8: "0"
-            folder: labs/project_migration
-            files: tests
+          - name: 39 original captions
+            ref: refs/pull/39/head
+            test: test_line_breaking_leaves_out_the_locked_caption
+          - name: 39 translations
+            ref: refs/pull/39/head
+            test: test_translations_are_wrapped_except_the_locked_ones
+          - name: main original captions
+            ref: refs/heads/main
+            test: test_a_caption_locked_during_the_run_keeps_its_line
+          - name: main translations
+            ref: refs/heads/main
+            test: test_translations_are_wrapped_except_the_locked_ones
     env:
       QT_QPA_PLATFORM: offscreen
-      PYTHONUTF8: ${{ matrix.utf8 }}
+      PYTHONUTF8: "1"
     defaults:
       run:
-        shell: pwsh
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ matrix.ref }}
-          fetch-depth: 0
-          fetch-tags: true
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.10"
       - name: Install what these tests need, in the versions of ci.yml
         run: |
           python -m pip install -q -U pip
-          python -m pip install -q pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2 psutil==7.2.2 Pillow==12.3.0 av==17.1.0 jsonschema==4.26.0 opencv-python-headless==4.11.0.86 websockets==16.1.1 mcp==2.3.0 pycaw==20251023 comtypes==1.4.16 PyYAML==6.0.3
-      - name: Only on this runner, unpack the old versions without the newer argument, to see what is left
-        shell: bash
+          python -m pip install -q pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2 psutil==7.2.2 Pillow==12.3.0 av==17.1.0 jsonschema==4.26.0 opencv-python-headless==4.11.0.86 websockets==16.1.1 mcp==2.3.0 pycaw==20251023 comtypes==1.4.16 PyYAML==6.0.3 py-spy==0.4.1
+      - name: Time
         run: |
-          sed -i 's/, filter="data")/)/' labs/project_migration/pmlab/sources.py
-          git diff --stat | cat
-          ! grep -n 'filter="data"' labs/project_migration/pmlab/sources.py
-      - name: Tests
-        working-directory: ${{ matrix.folder }}
-        run: |
-          python --version
-          git tag | Measure-Object -Line
-          foreach ($file in "${{ matrix.files }}".Split(" ")) {
-            python -m pytest -q -p no:cacheprovider --durations=6 $file
-            if ($LASTEXITCODE -ne 0) { $bad = 1 }
-          }
-          if ("${{ matrix.again }}" -eq "true") {
-            echo "== again"
-            python -m pytest -q -p no:cacheprovider --durations=6 ${{ matrix.files }}
-            if ($LASTEXITCODE -ne 0) { $bad = 1 }
-          }
-          exit [int]$bad
+          T=tests/test_batch_tools_keep_locked_captions.py
+          if [ ! -f $T ]; then git fetch -q --depth 1 origin refs/pull/39/head && git show FETCH_HEAD:$T > $T; fi
+          for turn in 1 2; do
+            echo "== turn $turn"
+            py-spy record -d 90 -r 20 --idle --threads -f raw -o spy$turn.txt -- python -m pytest -q -p no:cacheprovider --durations=4 $T -k ${{ matrix.test }} 2>&1 | grep -v -i "qt.multimedia\|samples" | tail -30 | cut -c1-200 || true
+          done
+          python - <<'P'
+          import collections, re
+          for turn in (1, 2):
+              threads = collections.defaultdict(collections.Counter); total = collections.Counter()
+              for line in open(f"spy{turn}.txt", encoding="utf-8", errors="replace"):
+                  stack, _, count = line.rstrip().rpartition(" ")
+                  frames = stack.split(";"); who = frames[0]
+                  if "refine" not in stack.lower(): continue
+                  total[who] += int(count)
+                  short = [re.sub(r"^(\S+) \(.*?([^\\/]+:\d+)\)$", r"\1@\2", f) for f in frames[1:]]
+                  for f in set(short): threads[who][f] += int(count)
+              print(f"== turn {turn}: threads with refine, in seconds")
+              for who, n in total.most_common(4):
+                  print(f"-- {who} {n/20:.1f}")
+                  for f, c in threads[who].most_common(70):
+                      if c >= 10: print(f"   {c/20:6.1f} {f}")
+          P
