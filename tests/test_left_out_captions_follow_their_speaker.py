@@ -54,6 +54,7 @@ WAYS = {
     "batch delete": lambda p: done(organization_command(p, {"PASSER"}, "delete")),
     "delete the track": lambda p: done(DeleteSubtitleTracksCommand(p, {"PASSER"})),
 }
+DELETED = ("batch delete", "delete the track")
 
 
 def lines(project):
@@ -75,7 +76,7 @@ def changed(before, project):
 
 @pytest.mark.parametrize("saved", [False, True], ids=["same session", "saved in between"])
 @pytest.mark.parametrize("cut", CUTS)
-@pytest.mark.parametrize("way", WAYS)
+@pytest.mark.parametrize("way", [way for way in WAYS if way not in DELETED])
 def test_the_whole_recording_is_as_if_no_highlight_was_ever_cut(tmp_path, way, cut, saved):
     straight, project = film(), film()
     WAYS[way](straight)
@@ -87,6 +88,22 @@ def test_the_whole_recording_is_as_if_no_highlight_was_ever_cut(tmp_path, way, c
     assert lines(project) == lines(straight)
     assert set(people(project)) == set(people(straight))
     assert restore_full_sequence_command(project) is None        # 已經是完整錄影，再按一次不該多出一步
+
+
+@pytest.mark.parametrize("saved", [False, True], ids=["same session", "saved in between"])
+@pytest.mark.parametrize("cut, gone", [("left out", {"pass1"}), ("cut in half", {"pass3"}), ("all left out", set())], ids=CUTS)
+@pytest.mark.parametrize("way", DELETED)
+def test_a_deleted_speaker_returns_with_what_the_highlight_did_not_show_whole(tmp_path, way, cut, gone, saved):
+    """刪掉說話人時，只有精華裡整句看得到的字幕跟著刪；沒收進去的、只露出半句的，返回完整錄影時連同說話人一起回來。"""
+    project = film()
+    highlight(project, cut)
+    WAYS[way](project)
+    if saved:
+        project = load_project(save_project(project, tmp_path / "a.2byteproj"))
+    whole(project)
+    assert lines(project) == [row for row in lines(film()) if row[0] not in gone]
+    assert people(project) == people(film())
+    assert restore_full_sequence_command(project) is None
 
 
 @pytest.mark.parametrize("cut", CUTS)
@@ -194,7 +211,7 @@ def test_a_second_highlight_while_away():
 
 
 def test_half_a_caption_given_to_someone_else_does_not_leave_the_words_twice():
-    """精華切剩的半句改給來賓，路人被忽略後返回完整錄影，再恢復路人：整句只能有一份。"""
+    """精華切剩的半句改給來賓，路人被忽略後返回完整錄影，再恢復路人：整句只能有一份，而且是來賓的。"""
     straight, project = film(), film()
     for each in (straight, project):
         highlight(each, "cut in half")
@@ -204,7 +221,8 @@ def test_half_a_caption_given_to_someone_else_does_not_leave_the_words_twice():
     for each in (straight, project):
         whole(each)
     give(project, ("PASSER", OWN))
-    assert lines(project) == lines(straight) == lines(film())
+    assert lines(project) == lines(straight) == [
+        (*row[:4], "GUEST", *row[5:]) if row[0] == "pass2" else row for row in lines(film())]
 
 
 # ---------------------------------------------------------------- 名單裡的人不能太早收掉
@@ -233,14 +251,17 @@ def test_someone_found_in_a_range_is_not_cleaned_away_while_their_captions_wait(
     lines(project)
 
 
-@pytest.mark.parametrize("role", ["game", "ignore", "merge:HOST"])
-def test_a_deleted_track_stays_deleted_whatever_its_speaker_is_set_to_later(role):
+@pytest.mark.parametrize("role, left_out", [
+    ("game", {"pass2": "GAME_BACKGROUND", "pass3": "GAME_BACKGROUND"}), ("ignore", {}), ("merge:HOST", {"pass2": "HOST", "pass3": "HOST"}),
+], ids=["game", "ignore", "merge:HOST"])
+def test_captions_left_out_go_where_their_deleted_speaker_is_set_to_later(role, left_out):
+    """精華裡看得到的那句跟著字幕軌刪掉；沒收進去的兩句還在，照說話人後來的用途回來。"""
     project = film()
     highlight(project, "left out")
     done(DeleteSubtitleTracksCommand(project, {"PASSER"}))
     give(project, ("PASSER", role))
     whole(project)
-    assert not {"pass1", "pass2", "pass3"} & set(owners(project))
+    assert {key: who for key, who in owners(project).items() if key.startswith("pass")} == left_out
     lines(project)
 
 

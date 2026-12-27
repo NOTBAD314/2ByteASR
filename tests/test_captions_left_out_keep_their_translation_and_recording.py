@@ -125,16 +125,15 @@ def test_each_step_goes_back_and_forward_exactly(kind, ranges):
 
 
 def test_a_translation_changed_in_the_highlight_is_kept():
-    """「等一下说话」從中間剪開，剩下的那半句仍是同一句字幕；在精華裡改過的譯文不能被收著的舊譯文蓋掉。"""
+    """「等一下说话」從中間剪開，在精華裡只改了那半句的譯文：整句回來就用整句的譯文，改過的留在舊版本裡。"""
     project = film()
     before = rows(project)
     highlight(project, [(19_000, 20_600)])
     assert [cue.id for cue in project.cues] == ["pass2"]
     subtitle_translation.set_manual(project, "pass2", "changed in the highlight")
     whole(project)
-    assert [row[:5] for row in rows(project)] == [row[:5] for row in before]
-    assert {row[0]: row[5] for row in rows(project)} == {
-        **{row[0]: row[5] for row in before}, "pass2": "changed in the highlight"}
+    assert rows(project) == before
+    assert [old["text"] for old in subtitle_translation.records_of(project)["pass2"]["previous"]].count("changed in the highlight") == 1
 
 
 def test_the_rest_of_a_caption_is_deleted_in_the_highlight():
