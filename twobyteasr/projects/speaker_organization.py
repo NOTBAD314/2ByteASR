@@ -134,7 +134,10 @@ def organization_command(project, selected, action, target=None, changed=None, t
             if changed:changed()
         def redo(self):self.apply(desired)
         def undo(self):self.apply(before)
-    return Command()
+    command=Command()
+    speakers={cue.id:cue.speaker_id for cue in after.cues}
+    command.moves={cue.id:speakers.get(cue.id) for cue in project.cues if speakers.get(cue.id)!=cue.speaker_id}
+    return command
 
 
 def merged_display_edges(project, original, destination, *, protected_cuts=(), decisions=None):
@@ -338,4 +341,7 @@ def speaker_edit_command(project, selected, *, target=None, category=None, renam
         def undo(self):
             self.apply(False)
 
-    return Command(label)
+    command = Command(label)
+    # Captions that change speaker, and those the merge extends to the next one.
+    command.moves = dict.fromkeys((*changes, *edges), target) if target else {}
+    return command

@@ -1155,6 +1155,12 @@ class SpeakerStateCommand(QUndoCommand):
         self.changed = changed
 
     @property
+    def moves(self) -> dict[str, str | None]:
+        """The captions this step changes and the speaker each ends up with; None: it is taken away."""
+        after = self._after_cues
+        return {key: after[key].speaker_id if key in after else None for key in dict.fromkeys((*self._before_cues, *after))}
+
+    @property
     def before_cues(self) -> list[StudioCue]:
         return self._cue_list(False)
 

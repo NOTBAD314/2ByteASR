@@ -258,6 +258,15 @@ def permanent_changes(project, mode: str | None = None) -> list[tuple[str, str, 
     return changes
 
 
+def _free_changes(page, project, mode):
+    """:func:`permanent_changes` without the locked captions, and those captions."""
+    from .studio_text_tools import split_locked
+    changes = permanent_changes(project, mode)
+    free, locked = split_locked(project, [cue_id for cue_id, _old, _new in changes], getattr(page, 'timeline', None))
+    free = set(free)
+    return [change for change in changes if change[0] in free], locked
+
+
 class WritePunctuationCommand(QUndoCommand):
     """The chosen style written into the manuscript: one undo step.
 
@@ -287,14 +296,16 @@ def open_permanent_dialog(page) -> bool:
     if project is None:
         return False
     mode = project_mode(project)
-    changes = permanent_changes(project, mode)
+    changes, locked = _free_changes(page, project, mode)
     dialog = QDialog(page.window() or page)
     dialog.setObjectName('punctuationPermanentDialog')
     dialog.setWindowTitle(tr('把标点写进文稿'))
     dialog.resize(680, 520)
     layout = QVBoxLayout(dialog)
     if not changes:
-        layout.addWidget(QLabel(tr('当前设置不会改变任何字幕的文字。')))
+        from .studio_text_tools import locked_reason
+        layout.addWidget(QLabel(locked_reason(project, locked, getattr(page, 'timeline', None)) if locked
+                                else tr('当前设置不会改变任何字幕的文字。')))
         box = QDialogButtonBox(QDialogButtonBox.Close, parent=dialog)
         box.rejected.connect(dialog.reject)
         box.accepted.connect(dialog.accept)
@@ -302,6 +313,8 @@ def open_permanent_dialog(page) -> bool:
         dialog.exec()
         return False
     summary = QLabel(tr('改写 {count} 条字幕的文字，时间和说话人不变；Ctrl+Z 一步恢复', count=len(changes)))
+    if locked:
+        summary.setText(summary.text() + '\n' + tr('跳过锁定的字幕 {count} 条', count=len(locked)))
     summary.setWordWrap(True)
     layout.addWidget(summary)
     listing = QPlainTextEdit(dialog)
@@ -322,7 +335,7 @@ def open_permanent_dialog(page) -> bool:
     if dialog.exec() != QDialog.Accepted:
         return False
     # The project may have changed while the dialog was open: recompute.
-    fresh = permanent_changes(project, mode)
+    fresh, _locked = _free_changes(page, project, mode)
     if not fresh:
         return False
     page.undo_stack.push(WritePunctuationCommand(project, fresh))

@@ -236,6 +236,8 @@ class CaptionTextTools(QWidget):
             override.pop('translation_group', None)
         if body == self.body(cue) and override == cue.appearance_override:
             return
+        if self.page.cue_controller.keeps_locked(cue, translation=self.layer == 'translation'):
+            return
         stack = self.page.session.undo_stack
         self.page._text_input_in_progress = True
         try:
