@@ -296,6 +296,19 @@ def test_a_line_the_assistant_translated_is_undone_exactly():
     steps.walk()
 
 
+def test_a_first_translation_by_the_assistant_is_undone_exactly():
+    """原本沒有譯文的一句，兔白第一次填上：剪輯後復原，不能憑空多出一筆記錄。"""
+    project = film()
+    for table in (project.generation_metadata["translation_records"]["records"], project.generation_metadata["translations"]):
+        table.pop("host2")
+    steps = Steps(project)
+    steps.add(SetCueTranslationCommand(project, "host2", "let us begin"))
+    steps.cut([(30_000, 31_000)])
+    steps.back()
+    assert translated(project)["我们开始"] == ("let us begin", "manual")
+    steps.walk()
+
+
 # ---------------------------------------------------------------- 存檔與畫面
 
 def test_a_second_cut_can_be_saved_in_between():

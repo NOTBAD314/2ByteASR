@@ -63,9 +63,9 @@ class TranslationSplice:
         self.before_container_present = 'translation_records' in metadata
         self.before_view_present = 'translations' in metadata
         self.before = {key: deepcopy(records.get(key)) for key in self.ids}
-        # A text typed into the view alone is part of ``before``, but not yet of the stored record: undo leaves that.
-        self.stored = ({key: deepcopy(stored['records'].get(key)) for key in self.ids}
-                       if translation._valid_container(stored) else self.before)
+        # A text typed into the view alone is in ``before``, but not in the stored record. Undo puts that one back.
+        kept = stored['records'] if translation._valid_container(stored) else self.before
+        self.stored = {key: deepcopy(kept.get(key)) for key in self.ids if kept.get(key) != self.before[key]}
         self.before_view = {key: metadata.get('translations', {}).get(key) for key in self.ids}
         self.after = deepcopy(self.before)
         self.after_view = deepcopy(self.before_view)
@@ -167,7 +167,7 @@ class TranslationSplice:
             meta['translation_records'] = _json_snapshot(self.template)
         records = meta['translation_records'].setdefault('records', {})
         view = meta.setdefault('translations', {})
-        for key, value in (self.after if forward else self.stored).items():
+        for key, value in (self.after if forward else {**self.before, **self.stored}).items():
             if value is None: records.pop(key, None)
             else: records[key] = deepcopy(value)
         for key, value in (self.after_view if forward else self.before_view).items():
