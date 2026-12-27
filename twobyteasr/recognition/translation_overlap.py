@@ -8,11 +8,28 @@ from dataclasses import replace
 from ..glossary.translation_terms import normalize
 
 
+def _inputs(cues, context, terms):
+    return [context.task_language, context.subtitle_output, context.translation_script, terms,
+            [(str(cue.cue_id), cue.text, str(getattr(cue, 'speaker', 'S00'))) for cue in cues]]
+
+
 def binding(cues, context):
-    material = [context.task_language, context.subtitle_output, context.translation_script,
-                normalize(context.translation_terminology),
-                [(str(cue.cue_id), cue.text, str(getattr(cue, 'speaker', 'S00'))) for cue in cues]]
+    material = _inputs(cues, context, normalize(context.translation_terminology))
     return hashlib.sha256(json.dumps(material,ensure_ascii=False).encode('utf-8')).hexdigest()
+
+
+def stored_binding(cues, context):
+    """What a finished translation was made from, kept beside it for after a restart.
+
+    The task's own options come back from the journal in their public form
+    (no credentials, no URL queries), so the terms are compared in that form.
+    The style is not one of those options: it is the one chosen at the moment.
+    """
+    from .task_journal import digest, public_config
+    from ..subtitle_rules.translation_styles import default_style, style_digest
+    terms = public_config(normalize(context.translation_terminology))
+    style = style_digest(default_style(context.translation_script).get('prompt'))
+    return digest([*_inputs(cues, context, terms), style])
 
 
 class TranslationTask:
