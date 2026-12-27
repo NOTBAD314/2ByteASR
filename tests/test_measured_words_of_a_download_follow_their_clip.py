@@ -174,6 +174,17 @@ def test_words_come_back_with_the_line_when_its_picture_did_not_move(project, re
     assert receipt(project)["evidence_clock_offset_ms"] == 0 and graded(project) == before
 
 
+@pytest.mark.parametrize("removed", [(200, 700), (900, 1040), (2700, 2900)])
+def test_word_times_of_a_replaced_text_stay_with_a_picture_that_did_not_move(project, removed):
+    """只剪到第一句前後的靜音、三個詞都完整：畫面沒動，整批替換的逐字時間也要留在原處。"""
+    replaced(project)
+    above = create_video_track(project)
+    add_video_clip(project, above.id, project.media_pool[0].asset_id, timeline_in_ms=0)
+    project.video_tracks[0].locked = sequence_of(project).video_track_locked = True
+    ripple_ranges_command(project, [removed]).redo()
+    assert project.cues[0].text == TEXT and words(project) == override(project) == later(SAID, 1)
+
+
 def test_words_of_a_locked_caption_go_with_it_when_its_picture_ripples(project):
     before = graded(project)
     ripple_ranges_command(project, [(200, 700)], locked_speakers=("S00",)).redo()
