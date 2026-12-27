@@ -599,6 +599,7 @@ class ReplaceCuesCommand(QUndoCommand):
         self._selection_after = selection_after
 
         self._translation_states = None
+        self._hand_typed = None
 
     def _apply(self, cues: list[StudioCue], selection_override: str | None = None) -> None:
         delta = self._delta if self._delta.owns(cues) else None
@@ -673,6 +674,8 @@ class ReplaceCuesCommand(QUndoCommand):
             for key, value in receipts[1 if cues is self.after else 0].items():
                 if value is None: live.pop(key, None)
                 else: live[key] = copy.deepcopy(value)
+        if self._hand_typed is not None:
+            self._hand_typed.apply(self.project, cues is self.after)
 
     def redo(self) -> None:
         self._apply(self.after, self._selection_after)
@@ -782,6 +785,8 @@ class SpliceCuesCommand(QUndoCommand):
             self._translations=TranslationSplice(project,self._before_cues,self._after_cues,stamp=translation_stamp)
         from .studio_caption_timeline import caption_replacement_receipts
         self._caption_before, self._caption_after = caption_replacement_receipts(project, self._before_cues, self._after_cues)
+        from .hand_typed import HandedOn, families
+        self._hand_typed = HandedOn(project, families(self._before_cues, self._after_cues))
         self.changed = changed
         self.origin = MutationOrigin(origin)
         self._selection_before = state_for(project).selected_cue_id
@@ -863,6 +868,7 @@ class SpliceCuesCommand(QUndoCommand):
                 for key,value in caption_receipts.items():
                     if value is None:receipts.pop(key,None)
                     else:receipts[key]=copy.deepcopy(value)
+            self._hand_typed.apply(self.project, inserted_source is self._after_cues)
             if self.also is not None:
                 self.also(inserted_source is self._after_cues)
 
@@ -887,7 +893,7 @@ class SpliceCuesCommand(QUndoCommand):
             snapshot_cues=False,
             sync_caption_words=caption_receipts is None, identified_splice=True,
             local_caption_state=True, entries_replaced=caption_receipts is not None,
-            studio_state_keys=("caption_timeline","term_word_overrides",*self.also_state_keys),
+            studio_state_keys=("caption_timeline","term_word_overrides",*self._hand_typed.keys,*self.also_state_keys),
             generation_metadata_keys=("translations","translation_records",*self.also_generation_keys),
         )
 
@@ -1761,6 +1767,8 @@ def merge_cues_command(
         command = ReplaceCuesCommand(project, replacement, "Merge subtitles", changed, selection_after=merged.id)
         from .studio_caption_timeline import caption_replacement_receipts
         command._merge_caption_states = caption_replacement_receipts(project, matches, [merged])
+        from .hand_typed import HandedOn
+        command._hand_typed = HandedOn(project, [(matches, [merged])])
     from ..subtitle_rules.subtitle_translation import merged_snapshot
     command._translation_states = merged_snapshot(project, matches, merged)
     command._translations.follow(command._after_cues if hasattr(command, '_after_cues') else command.after,

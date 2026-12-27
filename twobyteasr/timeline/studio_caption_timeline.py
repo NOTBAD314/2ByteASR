@@ -280,6 +280,8 @@ def _remember(project, cue, parent, words, reason, review=None, clock_delta=0):
         statuses = project.studio_state.setdefault('cue_statuses', {})
         statuses[source_cue_id_of(cue.id)] = 'issue'
     receipts[cue.id] = receipt
+    from .hand_typed import hand_on
+    hand_on(project.studio_state, parent, cue)
 
 
 def _shift_term_override(project, cue_id, delta):
@@ -809,6 +811,9 @@ def restore_generated_edit_captions(project, media_path):
             if CLOCK in receipt:
                 receipt[CLOCK] = int(receipt[CLOCK]) + delta
             receipts[original.id] = receipt
+        typed = project.studio_state.get('manual_caption_text')
+        if typed and original.id in typed:
+            project.studio_state['manual_caption_text'] = dict(typed, **{original.id: original.text})
         restored_rows.append(original)
         restored += 1
     cues = [cue for cue in project.cues if cue.id not in removed]

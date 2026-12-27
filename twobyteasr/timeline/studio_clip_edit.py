@@ -372,6 +372,7 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
         command.caption_roots = before, after
         command.before_cues, command.after_cues = before.tree, after.tree
         command.root_ranges = tuple((a, max(b,before.tree.max_end_ms)) for a,b in ranges)
+        _hand_typed_after_cut(command, before, after)
         command.skipped_caption_speakers = frozenset(locked.intersection(before.tree.lanes))
         return command, draft
     shared_cues = _split_preserves_captions(project)
@@ -429,6 +430,30 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
                              locked_speakers=locked_speakers, rigid_shifts=rigid_shifts)
     command.skipped_caption_speakers = frozenset(skipped)
     return command, working if shared_cues else None
+
+
+def _hand_typed_after_cut(command, before, after):
+    """A ripple through a caption with typed text: what is left of it, on either side, stays typed."""
+    from .hand_typed import HandedOn, is_typed, typed_texts, KEY as TYPED
+    manual = typed_texts(command.project)
+    if not manual:
+        return
+    steps, node = [], after
+    while node is not before:
+        steps.append(node)
+        node = node.parent
+    owners = {}             # a caption made by these cuts: the one it was before them
+    for step in reversed(steps):
+        for key, packed in step.wire_geometry.items():
+            for row in marshal.loads(packed):
+                owners[row['id']] = owners.get(key, key)
+    pairs = [((before.tree.get_by_id(origin),), (row,)) for key, origin in owners.items()
+             if is_typed(manual, origin) and (row := after.tree.get_by_id(key)) is not None]
+    typed = HandedOn(command.project, pairs, typed=True)
+    if typed:
+        command.state_keys = command.state_keys | {TYPED}
+        command.before_state[TYPED] = encode_snapshot(dict(manual))
+        command.after_state[TYPED] = encode_snapshot(typed.values(manual, True))
 
 
 def reassign_clips_command(project, source_track_id, target_track_id, clip_ids, *,
@@ -942,6 +967,8 @@ class ClipEditCommand(QUndoCommand):
         if page:
             page._defer_clip_edit_seek = True
             page._resume_after_rolling_edit = False
+        if switch and self.state_keys:
+            project.studio_state, project.generation_metadata       # both banks exist before the switch
         try:
             replacement = state._active is None
             scoped_metadata = self.state_keys | {"intentional_empty_sources"} if self.before_settings == self.after_settings else None
