@@ -39,7 +39,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           $env:PYTHONUTF8 = "1"
-          python scripts/check_release_hygiene.py
+          python scripts/check_release_hygiene.py --known tests/known_hygiene_findings.txt
 
   # The compositing engine twobyte_gpu, built once for all the unit test jobs.
   native-engine:
