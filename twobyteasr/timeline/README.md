@@ -51,7 +51,7 @@
   | `studio_media_commands.py`、`studio_track_delete.py`、`studio_selection.py` | 素材池與多軌、刪除軌道、跨軌選取的移動／複製／刪除 |
   | `range_replace.py` | 「只重新識別這一段字幕」的整段替換（字幕、證據、字級回執、來源快照、譯文一步撤銷） |
 
-- **Q／W**：`trim_start` / `trim_end`。明确选中或指定字幕层仍改字幕边界，只有播放高亮不算明确选择。音视频由 `studio_ripple_target` 确定播放头下的目标与时间范围，再由 `studio_clip_edit.playhead_edit_command` 一次修改可参与波纹的轨道，撤销名为 Q/W 波纹删除。锁定的音画联动保持原位。
+- **Q／W**：`trim_start` / `trim_end`。明确选中或指定字幕层仍改字幕边界，只有播放高亮不算明确选择。时间轴上没有画面片段时，字幕只能剪短，不会被拉长。音视频由 `studio_ripple_target` 确定播放头下的目标与时间范围，再由 `studio_clip_edit.playhead_edit_command` 一次修改可参与波纹的轨道，撤销名为 Q/W 波纹删除。锁定的音画联动保持原位。
 - **拖动磁吸**：`studio_snap_policy` 使用 Qt 逻辑像素。同轨及全局播放头、标记、镜头切点沿用 8 px；跨轨 3 px，吸上后到 4.5 px 释放。同轨或全局目标可优先；Alt 暂时旁路。
 - 吸附：`studio_group_snap.snap_group_delta`（整組移動）；時間軸元件內另有 `_snap_time` 等實作。
 
