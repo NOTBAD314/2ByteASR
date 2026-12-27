@@ -369,11 +369,10 @@ def _inherit_clip_lineage(before: EditSequence, after: EditSequence) -> None:
 
 
 def _replace_primary_sequence(project, after, label, *, page=None, locked_speakers=(),
-                              playhead_after=0, restore_stash=False, primary_track_id="", before_sequence=None):
+                              playhead_after=0, whole_recording=False, primary_track_id="", before_sequence=None):
     """Independent captions: one atomic clip edit moving V1, linked audio and captions."""
-    from .studio_caption_timeline import (
-        locked_caption_speakers, remap_captions_to_sequence,
-        restore_generated_edit_captions, stash_generated_edit_captions)
+    from .generated_cut_captions import carry_captions_through_cut
+    from .studio_caption_timeline import locked_caption_speakers
     from .studio_clip_edit import _finalize_edit, _working_copy
     from .studio_media_pool import sync_primary_video_track_from_sequence
 
@@ -393,11 +392,8 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
     working._edit_sequence_runtime.reindex()
     sync_primary_video_track_from_sequence(working, sequence)
     locked = locked_caption_speakers(project, page, locked_speakers)
-    skipped, dropped = remap_captions_to_sequence(working, before, sequence, locked=locked)
-    if restore_stash:
-        restore_generated_edit_captions(working, after.source_path)
-    else:
-        stash_generated_edit_captions(working, dropped)
+    skipped, dropped = carry_captions_through_cut(working, before, sequence, locked=locked,
+                                                  whole_recording=whole_recording)
     command = _finalize_edit(project, working, label, page=page, playhead_after=playhead_after,
                              locked_speakers=locked_speakers)
     command.skipped_caption_speakers = frozenset(skipped)
@@ -482,7 +478,8 @@ def restore_full_sequence_command(
     locked_speakers=(),
 ):
     """Return to the full recording; ``None`` when it is already shown."""
-    from .studio_caption_timeline import STASH_KEY, independent_captions
+    from .generated_cut_captions import captions_to_return
+    from .studio_caption_timeline import independent_captions, locked_caption_speakers
 
     current = sequence_of(project)
     from ..media.danmaku_binding import analysis_media
@@ -491,7 +488,8 @@ def restore_full_sequence_command(
     after.clip_candidates = copy.deepcopy(current.clip_candidates)
     after.markers = copy.deepcopy(current.markers)
     after.danmaku_path = current.danmaku_path
-    if _mapping_signature(after) == _mapping_signature(current) and not project.studio_state.get(STASH_KEY):
+    if _mapping_signature(after) == _mapping_signature(current) and not captions_to_return(
+            project, after.source_path, locked=locked_caption_speakers(project, page, locked_speakers)):
         return None
     info = project.generation_metadata.get("timeline_recognition")
     if independent_captions(project) and not info:
@@ -503,7 +501,7 @@ def restore_full_sequence_command(
             from .studio_sequence_mapper import timeline_to_source
             mapped = timeline_to_source(current, int(page.timeline.playhead_ms))
         return _replace_primary_sequence(project, after, "返回完整录播", page=page,
-                                         locked_speakers=locked_speakers, restore_stash=True,
+                                         locked_speakers=locked_speakers, whole_recording=True,
                                          playhead_after=mapped.source_ms if mapped is not None else 0)
     # 同上：非破坏式。全集从未离开 project.cues，恢复即切回 identity 视图。
     original_cues = None
