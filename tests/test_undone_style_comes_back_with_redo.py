@@ -142,3 +142,56 @@ def test_an_undo_during_the_preparation_also_drops_what_was_never_written(page, 
         page.style_controller.flush_pending_application()
     assert look(page) == before
     assert BLUE not in look(page, "outline_color").values()
+
+
+def opened(page):
+    """測試頁面沒有顯示在螢幕上；做面板顯示時會做的事：有要求更新才更新。"""
+    page._style_selection_refresh.settle()
+
+
+def outline_tip(page):
+    return page.style_outline_swatch.findChild(page._style_color_button_type()).toolTip()
+
+
+def test_undoing_a_spread_shows_the_colours_as_mixed_again(page):
+    """復原擴大時，選中的那一句沒有變，但範圍裡其他字幕變了：面板要標示「混合」。"""
+    select_one(page)
+    page._set_style_color(page.style_outline_color, BLUE)
+    click_scope(page, "all")
+    opened(page)
+    assert "混合" not in outline_tip(page)
+    page.undo_stack.undo()
+    opened(page)
+    assert len(set(look(page, "outline_color").values())) == 2
+    assert "混合" in outline_tip(page)
+    page.undo_stack.redo()
+    opened(page)
+    assert "混合" not in outline_tip(page)
+
+
+def test_undo_updates_the_panel_when_another_caption_of_the_range_is_picked(page):
+    select_one(page)
+    before = look(page)
+    set_number(page, "style_font_size", 81)
+    click_scope(page, "all")
+    page.undo_stack.undo()
+    page.select_cue("stable-5")
+    opened(page)
+    assert page.style_font_size.lineEdit().text() == "混合"
+    page.undo_stack.undo()
+    opened(page)
+    assert look(page) == before
+    assert page.style_font_size.lineEdit().text() != "混合"
+
+
+def test_undo_outside_the_range_leaves_the_panel_alone(page, monkeypatch):
+    select_one(page)
+    set_number(page, "style_font_size", 81)
+    page.style_scope.setCurrentIndex(page.style_scope.findData("current"))
+    page.select_cue("stable-5")
+    opened(page)
+    loads = []
+    monkeypatch.setattr(page.style_controller.__class__, "_load_style_inspector", lambda *a, **k: loads.append(a))
+    page.undo_stack.undo()
+    opened(page)
+    assert loads == []

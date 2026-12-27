@@ -4140,13 +4140,21 @@ class StudioStyleController:
             self._application.written(self.session.undo_stack.here())
 
     def _history_travelled(self, delta):
-        """Undo and redo change the captions behind the panel: show at once what the selected one has now."""
+        """Undo and redo change the captions behind the panel: show at once what they have now.
+
+        The panel shows the selected caption, and marks what differs within the range as mixed."""
         from ..projects.studio_runtime_state import DirtyDomain
+        from ..studio.presentation_scope import capture_scope
         from ..timeline.studio_edit_sequence import source_cue_id_of
         page = self.page
         if delta is None or not delta.dirty & DirtyDomain.CUE_STYLE:
             return
-        if delta.affected_cue_ids and source_cue_id_of(self.session.selected_cue_id) not in delta.affected_cue_ids:
+        changed = delta.affected_cue_ids
+        if changed and source_cue_id_of(self.session.selected_cue_id) not in changed:
+            # The controls stay right; only the marks can differ. A hidden panel does that when it is shown.
+            refresh = getattr(page, '_style_selection_refresh', None)
+            if refresh is not None and any(cue_id in changed for cue_id in capture_scope(page).cue_ids):
+                refresh.request()
             return
         page._load_style_inspector()
         page._update_style_dirty_label()
