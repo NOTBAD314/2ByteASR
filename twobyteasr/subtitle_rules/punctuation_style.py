@@ -25,6 +25,10 @@ breaks are never changed. Applying a style twice gives the same text.
 the styled text (``None`` when removed), so word timings that point into the
 manuscript can be shown against the styled text.
 
+2026-12-27: a display copy (:func:`style_cues`) carries over everything its cue
+stores by position in the manuscript: the text marks of both languages and the
+karaoke units stay on their characters.
+
 2026-10-16 (ADR 0124): when the project's ``studio_state['math_formulas']``
 switch is on, ``$…$`` formulas are protected from every punctuation mode and
 then shown as Unicode text (``subtitle_rules.math_text``) by the same calls,
@@ -100,6 +104,17 @@ class StyledText:
     text: str
     index_map: list = field(default_factory=list)   # manuscript index -> styled index or None
     changed: bool = False
+    # manuscript index -> (start, end) of the converted formula that shows this character
+    formulas: dict = field(default_factory=dict)
+
+    def shown_range(self, start: int, end: int) -> tuple[int, int] | None:
+        """Where the styled text shows manuscript ``[start:end]``; None when nothing of it is left.
+
+        Marks added or removed at either end stay outside; a formula counts as a whole."""
+        places = [(value, value + 1) if value is not None else self.formulas.get(index)
+                  for index, value in enumerate(self.index_map[start:end], start)]
+        places = [place for place in places if place is not None]
+        return (places[0][0], places[-1][1]) if places else None
 
 
 def _protected_mask(text: str, terms=(), math: bool = False) -> list[bool]:
@@ -313,12 +328,16 @@ def style_text(text: str, mode: str, *, language: str = '', protected_terms=(), 
 
 
 def _with_math(styled: StyledText) -> StyledText:
-    from .math_text import convert
-    text, mapping, changed = convert(styled.text)
+    from .math_text import convert_located
+    text, mapping, changed, located = convert_located(styled.text)
     if not changed:
         return styled
     index_map = [mapping[value] if value is not None else None for value in styled.index_map]
-    return StyledText(text, index_map, True)
+    formulas = {}
+    if located:
+        shown = {index: (a, b) for start, end, a, b in located for index in range(start, end)}
+        formulas = {index: shown[value] for index, value in enumerate(styled.index_map) if value in shown}
+    return StyledText(text, index_map, True, formulas)
 
 
 # ----------------------------------------------------------------- project
@@ -513,27 +532,57 @@ def translation_verbatim(state, metadata, key):
     return record.get('origin') == 'manual' and record.get('manual_punctuation_epoch',0) == punctuation_epoch(state)
 
 
-def _style_cue(cue, mode, language, terms, math, state=None, metadata=None):
-    """Style a display copy, including the shared translation of a split cue."""
-    import dataclasses
+def _own_field(fields, name):
+    """One value of a cue's own (plain or frozen) fields, plain; None when it has none."""
+    from ..projects.studio_revisions import FrozenMap, thaw_json
+    if isinstance(fields, FrozenMap):
+        return next((thaw_json(value) for key, value in fields.items if key == name), None)
+    return (fields or {}).get(name)
+
+
+def _with_fields(fields, updates):
     from ..projects.studio_revisions import FrozenMap, freeze_json, thaw_json
+    updated = dict(thaw_json(fields) or {}, **updates)
+    return freeze_json(updated) if isinstance(fields, FrozenMap) else updated
+
+
+def _style_cue(cue, mode, language, terms, math, state=None, metadata=None):
+    """Style a display copy, including the shared translation of a split cue.
+
+    What the cue stores by position in a text moves with that text. The marks of an
+    ordinary translation move where it is laid out (:meth:`StyledTranslations.shown_marks`):
+    an export styles its cues twice, and the project's translations stay as written."""
+    import dataclasses
     text = str(cue.text or '')
     changes = {}
+    moved = {}
+    appearance = getattr(cue, "appearance_override", None)
     if mode != MODE_ORIGINAL or math or not EXPRESSIVE_MARKS.isdisjoint(text):
         styled = style_text(text, mode, language=language, protected_terms=terms, math=math, verbatim=cue_verbatim(state,cue),
                             end_mark=cue_end_mark(cue))
         if styled.changed:
             changes["text"] = styled.text
-    appearance = getattr(cue, "appearance_override", None)
-    if isinstance(appearance, FrozenMap):
-        group = next((thaw_json(value) for key, value in appearance.items if key == "translation_group"), None)
-    else:
-        group = (appearance or {}).get("translation_group")
+            marks = _own_field(appearance, "text_marks")
+            if marks:
+                from ..caption_style.text_marks import shown_marks
+                moved["text_marks"] = shown_marks(text, styled, marks)
+            transform = getattr(cue, "transform", None)
+            if _own_field(transform, "karaoke"):
+                from .karaoke_timing import KEY, on_shown_text, timing_of
+                timing = timing_of(cue)
+                if timing is not None and timing["text"] == text:
+                    changes["transform"] = _with_fields(transform, {KEY: on_shown_text(timing, styled)})
+    group = _own_field(appearance, "translation_group") if appearance else None
     if group and group.get("text"):
-        translated = style_translation(group["text"], mode, math=math, protected_terms=terms, verbatim=translation_verbatim(state,metadata,cue.id))
-        if translated != group["text"]:
-            updated = dict(thaw_json(appearance), translation_group=dict(group, text=translated))
-            changes["appearance_override"] = freeze_json(updated) if isinstance(appearance, FrozenMap) else updated
+        translated = styled_translation(group["text"], mode, math=math, protected_terms=terms, verbatim=translation_verbatim(state,metadata,cue.id))
+        if translated.text != group["text"]:
+            moved["translation_group"] = dict(group, text=translated.text)
+            layer = _own_field(appearance, "translation")
+            if layer and layer.get("text_marks"):
+                from ..caption_style.text_marks import shown_marks
+                moved["translation"] = dict(layer, text_marks=shown_marks(group["text"], translated, layer["text_marks"]))
+    if moved:
+        changes["appearance_override"] = _with_fields(appearance, moved)
     if not changes:
         return cue
     params = getattr(type(cue), '__dataclass_params__', None)
@@ -604,13 +653,18 @@ def style_cues_for_state(state, cues, *, language: str = '', metadata=None) -> l
 def style_translation(text: str, mode: str, *, math: bool = False, protected_terms=(), verbatim=False) -> str:
     """Translations already come punctuated; only 不加标点 changes them (formulas
     are converted when the math switch is on)."""
+    return styled_translation(text, mode, math=math, protected_terms=protected_terms, verbatim=verbatim).text
+
+
+def styled_translation(text: str, mode: str, *, math: bool = False, protected_terms=(), verbatim=False) -> StyledText:
+    """:func:`style_translation` with the map from the translation as written."""
     if verbatim or mode == MODE_ADD or (mode == MODE_ORIGINAL and EXPRESSIVE_MARKS.isdisjoint(str(text or ""))):
         styled = _identity(str(text or ''))
     else:
         styled = strip_sentence_punctuation(text, math=math, protected_terms=protected_terms,
             marks=PLAIN_MARKS if mode == MODE_NONE else EXPRESSIVE_MARKS,
             preserve_spacing=mode != MODE_NONE)
-    return _with_math(styled).text if math else styled.text
+    return _with_math(styled) if math else styled
 
 
 def style_translations(state, translations, *, protected_terms=(), metadata=None):
@@ -631,11 +685,21 @@ class StyledTranslations(Mapping):
         self.mode, self.math = mode_from_state(state), math_enabled_from_state(state)
         self.known = {}
 
+    def _styled(self, key):
+        return styled_translation(self.source[key], self.mode, math=self.math, protected_terms=self.terms,
+                                  verbatim=translation_verbatim(self.state, self.metadata, key))
+
     def __getitem__(self, key):
         if key not in self.known:
-            self.known[key] = style_translation(self.source[key], self.mode, math=self.math, protected_terms=self.terms,
-                                                verbatim=translation_verbatim(self.state, self.metadata, key))
+            self.known[key] = self._styled(key).text
         return self.known[key]
+
+    def shown_marks(self, key, marks):
+        """``marks`` of the translation as written, on the text this mapping gives for ``key``."""
+        if self[key] == self.source[key]:
+            return marks
+        from ..caption_style.text_marks import shown_marks
+        return shown_marks(self.source[key], self._styled(key), marks)
 
     def __contains__(self, key):
         return key in self.source
