@@ -1008,7 +1008,8 @@ def verify_subtitle_artifact(
         for index, reason in errors:
             mismatch(index, "structure", reason, asdict(rows[index - 1]) if index <= len(rows) else None)
     elif artifact.format == "ass":
-        rows = [line for line in content.splitlines() if line.startswith("Dialogue:")]
+        lines = content.splitlines()
+        rows = [line for line in lines if line.startswith("Dialogue:")]
         cue_count = len(rows)
         timestamps_valid = cue_count >= len(expected)
         speakers = {cue.speaker_id for cue in expected}
@@ -1017,13 +1018,23 @@ def verify_subtitle_artifact(
         # every source character and explicit newline required, while allowing
         # additional visual breaks; text inside override tags is not evidence.
         from ..caption_style.caption_text_layout import normalized_caption_text
-        visible = [_ass_visible_text(row.split(",", 9)[-1]) for row in rows]
+        # A caption animated letter by letter has one row per piece. It is
+        # rebuilt from its own named pieces alone, and those are no evidence
+        # for any other caption.
+        from .ass_letter_readback import read_captions
+        whole, letters = read_captions(lines, _ass_visible_text)
+        visible = [_ass_visible_text(row.split(",", 9)[-1]) for row in whole]
         exact_visible = set(visible)
         for index, cue in enumerate(expected, 1):
             source = normalized_caption_text(cue.text).replace("{", "｛").replace("}", "｝")
             # A hard space is still the source space. Added visual newlines
             # are allowed between characters, while source newlines remain
             # required. Never combine separate Dialogue rows into evidence.
+            if cue.id in letters:
+                if not letters[cue.id].shows(source):
+                    unicode_valid = False
+                    mismatch(index, "text", "ASS 可见文字核对不一致", {"text": letters[cue.id].text()})
+                continue
             if source in exact_visible:
                 continue
             pattern = r"\n*".join(re.escape(char) for char in source)
