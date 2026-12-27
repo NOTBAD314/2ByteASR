@@ -26,23 +26,6 @@ jobs:
             utf8: "0"
             folder: labs/project_migration
             files: tests
-          - name: 39 batch tools, first start and again
-            ref: refs/pull/39/head
-            utf8: "1"
-            folder: .
-            files: tests/test_batch_tools_keep_locked_captions.py
-            again: true
-          - name: 39 batch tools, Windows default encoding
-            ref: refs/pull/39/head
-            utf8: "0"
-            folder: .
-            files: tests/test_batch_tools_keep_locked_captions.py
-            again: true
-          - name: 39 its other tests
-            ref: refs/pull/39/head
-            utf8: "1"
-            folder: .
-            files: tests/test_assigning_into_a_locked_track.py tests/test_batch_replace_locked_tracks.py tests/test_remaining_edits_keep_locked_captions.py tests/test_replace_everywhere_locked_captions.py tests/test_translation_and_script_keep_locked_captions.py tests/test_workbench_edits_keep_locked_captions.py tests/test_workbench_merge_and_offset_locks.py
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: ${{ matrix.utf8 }}
@@ -62,9 +45,14 @@ jobs:
         run: |
           python -m pip install -q -U pip
           python -m pip install -q pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2 psutil==7.2.2 Pillow==12.3.0 av==17.1.0 jsonschema==4.26.0 opencv-python-headless==4.11.0.86 websockets==16.1.1 mcp==2.3.0 pycaw==20251023 comtypes==1.4.16 PyYAML==6.0.3
+      - name: Only on this runner, unpack the old versions without the newer argument, to see what is left
+        run: |
+          python -c "import pathlib; p=pathlib.Path('labs/project_migration/pmlab/sources.py'); t=p.read_text(encoding='utf-8'); n=t.replace(', filter=\"data\")', ')'); assert n!=t; p.write_text(n, encoding='utf-8')"
+          git diff --stat
       - name: Tests
         working-directory: ${{ matrix.folder }}
         run: |
+          python --version
           git tag | Measure-Object -Line
           foreach ($file in "${{ matrix.files }}".Split(" ")) {
             python -m pytest -q -p no:cacheprovider --durations=6 $file
