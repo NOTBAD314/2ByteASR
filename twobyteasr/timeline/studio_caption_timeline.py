@@ -8,8 +8,9 @@ from __future__ import annotations
 import copy
 import marshal
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
+from types import SimpleNamespace
 from PySide6.QtGui import QUndoCommand
 
 KEY = 'caption_timeline'
@@ -506,6 +507,8 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
 
 
 STASH_KEY = 'generated_edit_caption_stash'
+# In a receipt: where the caption began and ended in the recording before a highlight cut its ends off.
+CUT_ENDS = 'cut_ends'
 
 
 def _to_source(sequence, time_ms, *, end=False):
@@ -529,6 +532,54 @@ def _source_of(sequence, segment):
     return _normalized_media_source(segment.source_path or sequence.source_path)
 
 
+def _unbroken(sequence):
+    """The pieces of film, those that play on without a break as one: a mere split takes nothing away."""
+    rate = lambda segment: segment.source_duration_ms / max(1, segment.duration_ms)
+    rows = []
+    for segment in sorted(sequence.segments, key=lambda s: (s.timeline_in_ms, s.id)):
+        last = rows[-1] if rows else None
+        if (last is not None and last.source_out_ms == segment.source_in_ms
+                and last.timeline_out_ms == segment.timeline_in_ms and rate(last) == rate(segment)
+                and _source_of(sequence, last) == _source_of(sequence, segment)):
+            rows[-1] = replace(last, source_out_ms=segment.source_out_ms, timeline_out_ms=segment.timeline_out_ms)
+        else:
+            rows.append(segment)
+    return SimpleNamespace(source_path=sequence.source_path, segments=rows)
+
+
+def _same_moment(a, b):
+    return abs(a - b) <= 4                      # rounded once or twice, on a clip that may run faster
+
+
+def _uncut(receipt, start, end, at):
+    """A caption's receipt, start and end from before a highlight cut its ends off. ``start`` and ``end`` are
+    in the recording, ``at`` is the start on the timeline. An end that was moved since stays where it is."""
+    held = (receipt or {}).get(CUT_ENDS)
+    if not held or start is None or end is None:
+        return receipt, start, end
+    receipt = {key: value for key, value in receipt.items() if key != CUT_ENDS}
+    (first, left), (last, right) = held['ends']
+    begins, ends = _same_moment(start, left), _same_moment(end, right)
+    if begins and ends and 'review' in held:    # the cut's own mark, and what the cut made unusable
+        receipt.pop('needs_review', None)
+        if held['review']:
+            receipt['needs_review'] = held['review']
+        if held['clock'] is not None:
+            receipt[CLOCK] = round(held['clock'] + at - start)
+    return receipt, first if begins else start, last if ends else end
+
+
+def _as_left(project, cues, pieces, original):
+    """Whether nobody has touched the pieces a highlight cut one caption into."""
+    from .caption_translation_splice import records_for
+    rest = lambda cue: dict(asdict(cue), id='', start_ms=0, end_ms=0, text='')
+    found = [cues.get(key) for key, *_ in pieces]
+    return (all(cue is not None and cue.text == text and _same_moment(cue.start_ms, start)
+                and _same_moment(cue.end_ms, end) and rest(cue) == rest(original)
+                for cue, (_key, text, start, end) in zip(found, pieces))
+            and not records_for(project.generation_metadata, [cue for cue in found if cue.id != original.id]))
+
+
 def media_paths(project):
     from ..projects.studio_project import _normalized_media_source
     return {asset.asset_id: _normalized_media_source(asset.canonical_source) for asset in project.media_pool}
@@ -548,6 +599,13 @@ def source_now(paths, path, asset_id=''):
             if len(only) == 1:
                 return only[0]
     return path
+
+
+def cut_short(project):
+    """Whether a highlight has cut the end off a caption that is on the timeline."""
+    from ..projects.document_read import read_value
+    receipts = (read_value(project, 'studio_state', KEY) or {}).get('instances') or {}
+    return any(CUT_ENDS in (receipts.get(cue.id) or {}) for cue in project.cues)
 
 
 def coming_back(project, media_path, entries=None):
@@ -571,13 +629,16 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
     moment now plays. Measured words are indivisible, exactly as in a ripple:
     a cut keeps whole words on each side and never shares text by length.
     A caption without measured words is moved whole when it survives whole,
-    otherwise kept once with a review receipt. Captions with no kept source are
+    otherwise kept once with a review receipt. One that keeps all its text but
+    loses time at an end has that end again as soon as the film there is back
+    (``CUT_ENDS``). Captions with no kept source are
     removed and returned (source anchored) so the full recording can restore
     them. Locked or ripple-disabled caption tracks are not moved.
     """
     ensure_independent_captions(project)
     skipped = caption_ripple_skipped(project, locked)
-    targets = sorted(after.segments, key=lambda s: (s.timeline_in_ms, s.id))
+    before, after = _unbroken(before), _unbroken(after)
+    targets = after.segments
     receipts = project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
     overrides = project.studio_state.get('term_word_overrides') or {}
     assets = {path: asset_id for asset_id, path in media_paths(project).items()}
@@ -596,9 +657,19 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
             words, reason = [], 'independent_caption_requires_acoustic_alignment'
         start_segment, start_source = _to_source(before, cue.start_ms)
         end_segment, end_source = _to_source(before, cue.end_ms, end=True)
-        created = []
+        shown = start_source, end_source
+        created, pieces_left = [], []
         original_receipt = copy.deepcopy(receipts.get(cue.id))
+        known, start_source, end_source = _uncut(receipts.get(cue.id), *shown, cue.start_ms)
+        if known is not None:
+            receipts[cue.id] = known
+        began = cue.start_ms if start_segment is None else _to_time(start_segment, start_source)
         mapped_words = []
+
+        def cut_ends(item, was, left, **more):
+            """Note where the caption was in the recording, if this is less of it."""
+            if was != left:
+                receipts[item.id][CUT_ENDS] = dict(ends=[[round(a), round(b)] for a, b in zip(was, left)], **more)
 
         def follow(item, target):
             """The override goes with a caption that is still whole; its words move as the measured ones do."""
@@ -607,7 +678,7 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
             def at(time_ms, end=False):
                 segment, source = _to_source(before, time_ms, end=end)
                 if segment is None or not target.source_in_ms <= source <= target.source_out_ms:
-                    return time_ms + item.start_ms - cue.start_ms
+                    return time_ms + item.start_ms - began
                 return _to_time(target, source)
             overrides[item.id] = dict(override, words=[
                 dict(word, start_ms=at(word['start_ms']), end_ms=at(word['end_ms'], True))
@@ -649,7 +720,8 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                 touched = any(a < t.source_out_ms and t.source_in_ms < b for t in same)
                 return touched and not inside
             crossed = any(cut_through(origin, a, b) for _word, origin, a, b in mapped_words)
-            kept_words = sum(len(run) for _target, run in pieces)
+            kept = [word['char_start'] for _target, run in pieces for word, *_rest in run]
+            complete = len(kept) == len(set(kept)) == len(words)
             for target, run in pieces:
                 item = copy.deepcopy(cue)
                 if created:
@@ -661,15 +733,16 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                 if last_word:
                     hi = len(cue.text)
                 item.text = cue.text[lo:hi]
-                begin = _to_time(target, run[0][2])
-                finish = _to_time(target, run[-1][3])
-                if (first_word and start_segment is run[0][1]
-                        and target.source_in_ms <= start_source < target.source_out_ms):
-                    begin = _to_time(target, start_source)
-                if (last_word and end_segment is run[-1][1]
-                        and target.source_in_ms < end_source <= target.source_out_ms):
-                    finish = _to_time(target, end_source)
-                item.start_ms, item.end_ms = begin, finish
+                begin, finish = was_begin, was_finish = run[0][2], run[-1][3]
+                if first_word and start_segment is run[0][1]:
+                    was_begin = start_source
+                    if target.source_in_ms <= start_source < target.source_out_ms:
+                        begin = start_source
+                if last_word and end_segment is run[-1][1]:
+                    was_finish = end_source
+                    if target.source_in_ms < end_source <= target.source_out_ms:
+                        finish = end_source
+                item.start_ms, item.end_ms = _to_time(target, begin), _to_time(target, finish)
                 if item.end_ms <= item.start_ms or not item.text.strip():
                     continue
                 adjusted = copy.deepcopy([word for word, _origin, _a, _b in run])
@@ -681,7 +754,11 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                 _remember(project, item, cue, adjusted, reason, review, clock_delta=offset)
                 follow(item, target)
                 output.append(item); created.append(item.id)
-            if pieces and kept_words == len(words):
+                if complete:
+                    cut_ends(item, (was_begin, was_finish), (begin, finish))
+                    pieces_left.append([item.id, item.text, round(was_begin), round(was_finish)])
+            if pieces and complete and len(created) == len(pieces) and (
+                    len(pieces) == 1 or start_segment is not end_segment):
                 continue
         else:
             # Source pieces this caption shows on the old V1 (several after a cut).
@@ -694,6 +771,8 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                     spans.append((segment, segment.source_in_ms + (lo - segment.timeline_in_ms) * rate,
                                   segment.source_in_ms + (hi - segment.timeline_in_ms) * rate))
             whole = len(spans) == 1 and start_segment is end_segment is spans[0][0]
+            if whole:
+                spans = [(start_segment, start_source, end_source)]
             for target in targets:
                 if not whole:
                     break
@@ -703,7 +782,7 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                 if target.source_in_ms <= a and b <= target.source_out_ms:
                     item = copy.deepcopy(cue)
                     item.start_ms, item.end_ms = _to_time(target, a), _to_time(target, b)
-                    _remember(project, item, cue, [], reason, clock_delta=item.start_ms - cue.start_ms)
+                    _remember(project, item, cue, [], reason, clock_delta=item.start_ms - began)
                     follow(item, target)
                     output.append(item); created.append(item.id)
                     pieces.append((target, None))
@@ -726,6 +805,10 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                               'generated_edit_cut_requires_manual_text_review:' + reason,
                               clock_delta=item.start_ms - cue.start_ms)
                     receipts[item.id].pop(CLOCK, None)
+                    if whole:
+                        clock = (known or {}).get(CLOCK)
+                        cut_ends(item, (start_source, end_source), overlaps[0], review=(known or {}).get('needs_review'),
+                                 clock=None if clock is None else round(clock + start_source - began))
                     follow(item, target)
                     output.append(item); created.append(item.id)
                     pieces.append((target, None))
@@ -735,11 +818,14 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
         anchor = None
         if start_segment is not None:
             path = _source_of(before, start_segment)
+            start_source, end_source = shown    # what was cut off before is in the receipt
             anchor = dict(source_path=path, asset_id=assets.get(path, ''), source_start_ms=round(start_source),
                           source_end_ms=round(end_source) if end_segment is start_segment
                           else round(start_source + (cue.end_ms - cue.start_ms)))
         dropped.append(dict(cue=asdict(cue), receipt=original_receipt, anchor=anchor, parts=created,
-                            **({'override': override} if override else {})))
+                            **({'override': override} if override else {}),
+                            # All of the text is still there: one caption again only if nobody changes the pieces.
+                            **({'pieces': pieces_left} if len(pieces_left) == len(pieces) > 1 else {})))
     project.cues = sorted(output, key=lambda c: (c.start_ms, c.end_ms, c.id))
     return skipped, dropped
 
@@ -774,32 +860,31 @@ def restore_generated_edit_captions(project, media_path):
     going = {id(entry) for entry, _track in back}
     keep_left_out(project.studio_state, [entry for entry in entries if entry.get('anchor') and id(entry) not in going])
     shown = {cue.id for cue in project.cues}
+    cues = {cue.id: cue for cue in project.cues}
     receipts = project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
     overrides = project.studio_state.get('term_word_overrides') or {}
-    removed = set()
-    restored_rows = []
-    last_removal = {}
     records = {}
-    for entry, track in back:
-        anchor = entry['anchor']
-        parts = set(entry.get('parts') or ())
-        removed.update(parts)
-        last_removal.update((part, len(restored_rows)) for part in parts)
+    # The last cut first: of two in a row, the second cut what the first had left of the caption.
+    for entry, track in reversed(back):
+        anchor, parts = entry['anchor'], entry.get('parts') or ()
         original = StudioCue(**{**entry['cue'], 'speaker_id': track})
+        if entry.get('pieces') and not _as_left(project, cues, entry['pieces'], original):
+            continue
         override = overrides.pop(original.id, None)
         if 'override' in entry:
             override = entry['override']
         elif override:                          # stashed before entries had their own
             override = None if original.id in parts else _on_the_clock(override, entry.get('receipt'), original)
         for part in parts:
+            cues.pop(part, None)
             receipts.pop(part, None)
             overrides.pop(part, None)
         delta = int(anchor['source_start_ms']) - original.start_ms
         if override:
             overrides[original.id] = _moved_override(override, delta)
-        original.start_ms += delta
-        original.end_ms = int(anchor['source_end_ms'])
-        receipt = copy.deepcopy(entry.get('receipt') or {})
+        receipt, original.start_ms, original.end_ms = _uncut(
+            copy.deepcopy(entry.get('receipt') or {}), int(anchor['source_start_ms']), int(anchor['source_end_ms']),
+            original.start_ms)
         for word in receipt.get('words', ()):
             word['start_ms'] += delta; word['end_ms'] += delta
         if receipt:
@@ -809,14 +894,12 @@ def restore_generated_edit_captions(project, media_path):
             if CLOCK in receipt:
                 receipt[CLOCK] = int(receipt[CLOCK]) + delta
             receipts[original.id] = receipt
-        restored_rows.append(original)
-        records[original.id] = entry.get('translation')
+        cues[original.id] = original
+        records.setdefault(original.id, entry.get('translation'))
     if overrides:
         project.studio_state['term_word_overrides'] = overrides
-    cues = [cue for cue in project.cues if cue.id not in removed]
-    cues.extend(cue for i, cue in enumerate(restored_rows) if last_removal.get(cue.id, -1) <= i)
-    project.cues = sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
-    return {cue.id: records[cue.id] for cue in project.cues if records.get(cue.id) and cue.id not in shown}
+    project.cues = sorted(cues.values(), key=lambda c: (c.start_ms, c.end_ms, c.id))
+    return {key: records[key] for key in cues if records.get(key) and key not in shown}
 
 
 class SetCaptionRippleCommand(QUndoCommand):

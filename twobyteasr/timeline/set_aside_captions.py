@@ -334,13 +334,12 @@ def _replay(film, edits, label):
             dropped = () if stays else remap_captions_to_sequence(film, before, after)[1]
             if edit['restore']:
                 for entry in left_out(film):
-                    whole.update([entry['cue']['id']], entry.get('parts') or ())
+                    if 'pieces' not in entry:
+                        whole.update([entry['cue']['id']], entry.get('parts') or ())
                 if records := restore_generated_edit_captions(film, after.source_path):
                     film.generation_metadata.setdefault(RECORDS_KEY, _empty_container())['records'].update(records)
             else:
                 stash_generated_edit_captions(film, dropped)
-            # A caption two highlights left out comes back twice; ``ClipEditCommand`` keeps the later.
-            film.cues = list({cue.id: cue for cue in film.cues}.values())
         elif kind == 'script':
             from ..studio.studio_chinese_script import ConvertChineseScriptCommand
             command = ConvertChineseScriptCommand(film, edit['script'])

@@ -403,7 +403,7 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
     command = _finalize_edit(project, working, label, page=page, playhead_after=playhead_after,
                              locked_speakers=locked_speakers)
     command.skipped_caption_speakers = frozenset(skipped)
-    command.left_out_captions = len(dropped)
+    command.left_out_captions = sum('pieces' not in entry for entry in dropped)
     return command
 
 
@@ -484,7 +484,7 @@ def restore_full_sequence_command(
     locked_speakers=(),
 ):
     """Return to the full recording; ``None`` when it is already shown."""
-    from .studio_caption_timeline import coming_back, independent_captions
+    from .studio_caption_timeline import coming_back, cut_short, independent_captions
 
     current = sequence_of(project)
     from ..media.danmaku_binding import analysis_media
@@ -493,7 +493,8 @@ def restore_full_sequence_command(
     after.clip_candidates = copy.deepcopy(current.clip_candidates)
     after.markers = copy.deepcopy(current.markers)
     after.danmaku_path = current.danmaku_path
-    if _mapping_signature(after) == _mapping_signature(current) and not coming_back(project, after.source_path):
+    if (_mapping_signature(after) == _mapping_signature(current) and not coming_back(project, after.source_path)
+            and not cut_short(project)):
         return None
     info = project.generation_metadata.get("timeline_recognition")
     if independent_captions(project) and not info:
