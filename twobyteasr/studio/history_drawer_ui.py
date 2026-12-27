@@ -209,15 +209,26 @@ def _apply(project, replacements):
 
 
 class _Checkout(QUndoCommand):
+    arrived = False
+
     def __init__(self, project, graph, target):
         super().__init__('跳转到历史节点')
         self.project, self.graph, self.source, self.target = project, graph, graph['head'], target
         self.prepared = _prepare(project, graph, self.source, self.target)
 
-    def redo(self):
-        data = self.prepared if self.prepared is not None else _prepare(self.project, self.graph, self.source, self.target)
-        _apply(self.project, data)
+    def go(self):
+        """Make the jump before the command is on the stack: Qt swallows an error raised in
+        ``redo`` and counts the step as done, and the history would point at a step the
+        captions are not on. The first ``redo`` then has nothing left to do."""
+        _apply(self.project, self.prepared)
         self.prepared = None
+        self.arrived = True
+
+    def redo(self):
+        if self.arrived:
+            self.arrived = False
+            return
+        _apply(self.project, _prepare(self.project, self.graph, self.source, self.target))
 
     def undo(self):
         _apply(self.project, _prepare(self.project, self.graph, self.target, self.source))
@@ -437,6 +448,7 @@ class HistoryStack(QUndoStack):
         index, front = self.index(), self._front_at_limit()
         self.recording = True
         try:
+            command.go()
             super().push(command)
             self._finish(project, index, front, None, '', target)
         finally:
@@ -520,7 +532,7 @@ class HistoryDrawer(QDialog):
         if self.rows.currentRow() >= 0 and self.stack.page.project is self.project:
             try:
                 self.stack.checkout(self.entries[self.rows.currentRow()][0]); self.refresh()
-            except (ValueError, IndexError, KeyError, TypeError) as error:
+            except (ValueError, IndexError, KeyError, TypeError, OSError) as error:
                 self.info.setText(str(error))
 
 
