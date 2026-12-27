@@ -661,6 +661,7 @@ def trim_video_clip_edges(
     """Trim on the project timeline while keeping source mapping consistent."""
 
     from .clip_time_mapper import clip_timing_from, trimmed_left, trimmed_right
+    from .grade_cut import begin_later
 
     track = track_by_id(project, track_id)
     if track.locked:
@@ -673,6 +674,7 @@ def trim_video_clip_edges(
         timing = trimmed_left(timing, timeline_in_ms)
     if timeline_out_ms is not None:
         timing = trimmed_right(timing, timeline_out_ms)
+    begin_later(project, clip, clip.id, timing.timeline_in_ms - clip.timeline_in_ms)
     clip.timeline_in_ms = timing.timeline_in_ms
     clip.timeline_out_ms = timing.timeline_out_ms
     clip.source_in_ms = timing.source_in_ms
@@ -701,6 +703,8 @@ def trim_video_clip(
     source_out = min(media_edit_limit(asset) or int(source_out_ms), int(source_out_ms))
     if source_out <= source_in:
         raise ValueError("clip source range is empty")
+    from .grade_cut import begin_later, media_time
+    begin_later(project, clip, clip.id, media_time(clip, source_in - clip.source_in_ms))
     clip.source_in_ms = source_in
     clip.source_out_ms = source_out
     clip.timeline_out_ms = clip.timeline_in_ms + source_out - source_in
