@@ -160,7 +160,7 @@
 
 ## 給 Studio 的接法建議
 
-`bridge/studio_rows.py` 的 `ProjectFeed` 就是完整流程，`bridge/test_bridge.py` 用真的 `SubtitleStudioPage` 跑過：
+Studio 現在的接法在 `twobyteasr/studio/caption_search.py`：每次查詢前比對兩份凍結的字幕，只送有變的。要跟著每次編輯更新時，`bridge/studio_rows.py` 的 `ProjectFeed` 就是完整流程，`bridge/test_bridge.py` 用真的 `SubtitleStudioPage` 跑過：
 
 1. 開工程：`reconcile()`，之後 `state_for(project).subscribe(feed.edited)`。`StateDelta.affected_cue_ids` 剛好說明要重列哪些字幕；版本不連續時自動改成整份比對。
 2. 每次查詢帶 `feed.expect()`。收到 `stale` 就補更新再問一次，不要顯示舊結果。
