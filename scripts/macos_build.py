@@ -44,7 +44,7 @@ def native_host_problem() -> str:
 
 def input_paths(root: Path) -> list[Path]:
     selected=[]
-    trees=("twobyteasr","scripts","packaging","renderer","assets","licenses","lexicons","third_party","docs/design","docs/api-setup","installer","native/twobyte_engine")
+    trees=("twobyteasr","scripts","packaging","renderer","assets","licenses","lexicons","third_party","docs/design","docs/api-setup","installer","native/twobyte_engine","native/subtitle_search")
     for directory in trees:
         parent=root/directory
         if not parent.exists(): continue
@@ -296,6 +296,29 @@ def build_native_engine(source: Path,output: Path) -> dict:
     return dict(passed=False,path=str(module),sha256=sha256(module),rustc=rustc)
 
 
+def build_subtitle_search(source: Path,output: Path) -> dict:
+    """The program behind 智能查找, from the sealed snapshot. Optional like the kernel: without it the find card has no such option."""
+    from twobyteasr.system.macos_compatibility import MINIMUM_MACOS
+    log=output/"subtitle-search.log"
+    try:
+        run([sys.executable,"-X","utf8",source/"scripts/build_subtitle_search.py","--target-dir",output/"subtitle-search"],
+            cwd=source,env=dict(os.environ,MACOSX_DEPLOYMENT_TARGET=MINIMUM_MACOS),log=log)
+        program=source/"native/subtitle_search/artifacts/subsearch"
+        return dict(passed=False,path=str(program),sha256=sha256(program))
+    except (OSError,RuntimeError,subprocess.SubprocessError) as exc:
+        return dict(passed=False,error=str(exc),log=log.name)
+
+
+def verify_packaged_search(app: Path,record: dict) -> dict:
+    """The program inside the app answers; PyInstaller signs what it copies, so its bytes differ from the built ones."""
+    if record.get("error"): return record
+    from scripts.build_subtitle_search import check
+    program=app/"Contents/Frameworks/native/subsearch"
+    try: about=check(program)
+    except (OSError,ValueError,subprocess.SubprocessError,SystemExit) as exc: return dict(record,error=str(exc))
+    return dict(record,passed=True,packaged=program.relative_to(app).as_posix(),packaged_sha256=sha256(program),**about)
+
+
 def verify_packaged_engine(app: Path,record: dict) -> dict:
     """The kernel inside the app loads and draws. Without a graphics adapter (a build machine) only the CPU half."""
     if record.get("error"): return record
@@ -324,7 +347,7 @@ def main(argv=None):
         print(json.dumps({"executed":False,"target":"darwin-arm64","lock":lock,
                           "output":str(args.output),"source_sha":args.source_sha,
                           "required_native_actions":["install pinned Python dependencies","verify native media","download hash-locked Node",
-                          "npm ci and native Chromium","compositing kernel (Rust, maturin)","fresh PyInstaller .app","bundle architecture/relocation checks","packaged startup smoke"]},ensure_ascii=False,indent=2))
+                          "npm ci and native Chromium","compositing kernel (Rust, maturin)","subtitle search (Rust)","fresh PyInstaller .app","bundle architecture/relocation checks","packaged startup smoke"]},ensure_ascii=False,indent=2))
         return 0
     problem=native_host_problem()
     if problem: raise SystemExit(problem)
@@ -401,6 +424,7 @@ def main(argv=None):
     receipt["native_tools"]=tools
     receipt["app_icon"]=native_brand_icon(source,output)
     receipt["native_engine"]=build_native_engine(source,output)
+    receipt["subtitle_search"]=build_subtitle_search(source,output)
     receipt["resolved_python_packages"]=subprocess.check_output([sys.executable,"-m","pip","freeze","--all"],text=True).splitlines()
     receipt["native_validation"]["native_dependencies_prepared"]=True
     receipt_path=output/"native-build-inputs.json"
@@ -432,6 +456,7 @@ def main(argv=None):
         raise RuntimeError('Final app has incompatible native dependencies; see binary-compatibility.json')
     receipt['native_validation']['binary_compatibility']={'passed':True,'minimum_macos':MINIMUM_MACOS,'execution_verified':False}
     receipt["native_engine"]=verify_packaged_engine(app,receipt["native_engine"])
+    receipt["subtitle_search"]=verify_packaged_search(app,receipt["subtitle_search"])
     receipt["native_validation"].update(app_built=True,architecture_and_external_linkage_checked=True)
     # Preserve a real built .app before later model/desktop QA. A failed smoke
     # must not discard a usable artifact or turn it into an empty placeholder.

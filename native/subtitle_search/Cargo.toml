@@ -33,6 +33,12 @@ lto = "thin"
 codegen-units = 4
 debug = 1
 
+# What the app ships (scripts/build_subtitle_search.py).
+[profile.ship]
+inherits = "release"
+debug = 0
+strip = true
+
 [profile.wasm]
 inherits = "release"
 opt-level = "s"
