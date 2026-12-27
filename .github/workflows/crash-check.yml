@@ -1,0 +1,189 @@
+# TEMPORARY: who frees the memory that random crashes on Windows read? Removed after it has run.
+name: crash-check
+on:
+  push:
+    branches: [claude/dreamy-goldberg-rdq82s]
+    paths: [.github/workflows/crash-check.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # light page heap fills freed memory and keeps the stack that freed it; full page heap crashes at the first use
+          - {name: "fix, puppet_bake 1", code: fix, heap: light, tests: "test_puppet_bake"}
+          - {name: "fix, puppet_bake 2", code: fix, heap: light, tests: "test_puppet_bake"}
+          - {name: "fix, puppet_bake plain", code: fix, heap: none, tests: "test_puppet_bake"}
+          - {name: "fix, parenting", code: fix, heap: light, tests: "test_parenting_ui"}
+          - {name: "fix, others", code: fix, heap: light, tests: "test_picture_mask_follows_playhead test_caption_editor_find_shortcut test_bunny_readback test_object_mask_on_pictures test_nested_sequences"}
+          - {name: "fix, full page heap", code: fix, heap: full, tests: "test_p25_3e test_picture_mask_follows_playhead test_caption_editor_find_shortcut test_bunny_readback"}
+          - {name: "before the fix, readback", code: before, heap: light, tests: "test_bunny_readback test_picture_mask_follows_playhead test_caption_editor_find_shortcut"}
+          - {name: "before the fix, parenting", code: before, heap: light, tests: "test_parenting_ui"}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ matrix.code == 'before' && 'afad1fbdffb7166f40285f364ced24d81e4463f3' || github.sha }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.10"
+      - name: Install packages
+        run: |
+          python -m pip install -q -U pip
+          python -m pip install pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2 psutil==7.2.2 Pillow==12.3.0 av==17.1.0 jsonschema==4.26.0 opencv-python-headless==4.11.0.86 websockets==16.1.1 mcp==2.3.0 oss2==2.19.1 pylatexenc==2.11 pycaw==20251023 comtypes==1.4.16 PyYAML==6.0.3 soundfile==0.14.0 scipy==1.15.3
+      - name: Install FFmpeg
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Get-Pinned($Url, $Path, $Sha256) {
+            curl.exe -fsSL --retry 5 --retry-all-errors -o $Path $Url
+            if ($LASTEXITCODE -ne 0) { throw "Download failed: $Url" }
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash
+            if ($actual -ne $Sha256) { throw "SHA-256 of $Url is $actual, expected $Sha256" }
+          }
+          New-Item -ItemType Directory -Force tools/ffmpeg/bin, tools/node | Out-Null
+          $build = "ffmpeg-n9.0.2-17-g2a571b6068-win64-gpl-9.0"
+          $zip = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
+          Get-Pinned "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-30-13-08/$build.zip" $zip "a0e45723c72141975f51d8666302e614711745f3102b704ca3f82c897a58d278"
+          Expand-Archive $zip $env:RUNNER_TEMP
+          Copy-Item "$env:RUNNER_TEMP/$build/bin/ffmpeg.exe", "$env:RUNNER_TEMP/$build/bin/ffprobe.exe" tools/ffmpeg/bin
+          (Resolve-Path tools/ffmpeg/bin).Path >> $env:GITHUB_PATH
+          Get-Pinned "https://nodejs.org/dist/v24.13.0/win-x64/node.exe" tools/node/node.exe "d14ba95cdce1ef7dc9ad3ac74949ca5db38b27378ee30f30a23cf26f9e875a11"
+      - name: Install mpv
+        run: |
+          ./scripts/collect_tools.ps1 -MpvOnly
+          $env:PATH += ";$PWD/tools/vulkan-loader"
+          tools/mpv/mpv.com --version
+          if ($LASTEXITCODE -ne 0) { throw "mpv does not start" }
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: native-engine
+          path: native/twobyte_engine/artifacts
+          run-id: 52069615153
+          github-token: ${{ github.token }}
+      - name: Turn on window animations, as on a desktop Windows
+        run: |
+          Add-Type -Namespace Win32 -Name User -MemberDefinition @'
+          [DllImport("user32.dll", SetLastError = true)]
+          public static extern bool SystemParametersInfoW(uint action, uint param, IntPtr value, uint flags);
+          [DllImport("user32.dll", SetLastError = true)]
+          public static extern bool SystemParametersInfoW(uint action, uint param, out int value, uint flags);
+          '@
+          # SPI_SETCLIENTAREAANIMATION, kept for the processes of the next steps; then SPI_GETCLIENTAREAANIMATION.
+          $set = [Win32.User]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 3)
+          $on = 0
+          $read = [Win32.User]::SystemParametersInfoW(0x1042, 0, [ref]$on, 0)
+          if (-not ($set -and $read -and $on)) { throw "Window animations are still off" }
+      - name: Find the debugger
+        run: |
+          $cdb = "C:/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
+          if (-not (Test-Path $cdb)) {
+            $setup = Get-ChildItem "C:/ProgramData/Package Cache" -Recurse -Filter winsdksetup.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            "No cdb yet; installer: $($setup.FullName)"
+            if ($setup) { Start-Process $setup.FullName -ArgumentList "/features OptionId.WindowsDesktopDebuggers /quiet /norestart" -Wait }
+          }
+          if (-not (Test-Path $cdb)) { throw "There is no cdb.exe on this runner" }
+          "CDB=$cdb" >> $env:GITHUB_ENV
+      - name: Switch on page heap
+        if: matrix.heap != 'none'
+        run: |
+          $key = "HKLM:/SOFTWARE/Microsoft/Windows NT/CurrentVersion/Image File Execution Options/python.exe"
+          New-Item -Force $key | Out-Null
+          New-ItemProperty -Force $key GlobalFlag -PropertyType DWord -Value 0x02000000 | Out-Null
+          New-ItemProperty -Force $key PageHeapFlags -PropertyType DWord -Value $(if ("${{ matrix.heap }}" -eq "full") { 3 } else { 2 }) | Out-Null
+      - name: Run the tests in the debugger
+        env:
+          PYTHONUTF8: "1"
+          PYTHONFAULTHANDLER: "1"
+          QT_QPA_PLATFORM: offscreen
+          _NO_DEBUG_HEAP: "1"
+          _NT_SYMBOL_PATH: srv*C:/symbols*https://msdl.microsoft.com/download/symbols
+          PYTHONPATH: watch
+        run: |
+          New-Item -ItemType Directory -Force watch | Out-Null
+          @'
+          """After every garbage collection: does Qt still have its screen and its main thread object, and who asked last?"""
+          import gc, os, threading, traceback
+          import pytest
+          log = open(os.environ['WATCH_LOG'], 'w', buffering=1, encoding='utf8')
+          state = {'test': '', 'app': None, 'ok': True, 'last': {}}
+          def look(what, _info):
+              if what != 'stop' or not state['ok'] or state['app'] is None or threading.current_thread() is not threading.main_thread(): return
+              from PySide6.QtCore import QThread
+              screens, main = len(state['app'].screens()), type(QThread.currentThread()).__name__
+              if not screens or main != 'QThread':
+                  state['ok'] = False
+                  log.write(f"LOST in {state['test']}: screens {screens}, main thread {main}; last asked: {state['last']}\n")
+          def pytest_runtest_logstart(nodeid, location): state['test'] = nodeid
+          def pytest_runtest_logfinish(nodeid, location):
+              from PySide6.QtWidgets import QApplication
+              state['app'] = QApplication.instance()
+              log.write(f"done {nodeid}; last asked: {state['last']}\n")
+          def pytest_sessionfinish(session):
+              log.write('end of the tests\n')
+              state['app'] = None      # from here on Qt is taken down on purpose
+          def note(cls, name):
+              real = getattr(cls, name)
+              def ask(self):
+                  at = traceback.extract_stack(limit=2)[0]
+                  state['last'][name] = f"{type(self).__name__} at {os.path.basename(at.filename)}:{at.lineno}"
+                  return real(self)
+              setattr(cls, name, ask)
+          def pytest_sessionstart(session):
+              from PySide6.QtWidgets import QWidget
+              note(QWidget, 'screen'); note(QWidget, 'thread')
+              gc.callbacks.append(look)
+          '@ | Set-Content -Encoding utf8 watch/qtwatch.py
+          @'
+          g
+          .echo ===== FIRST BREAK
+          .lastevent
+          .exr -1
+          r
+          k 50
+          .echo ===== WHO FREED IT
+          !heap -p -a @rcx
+          !heap -p -a @rax
+          !heap -p -a @rdx
+          !heap -p -a @rbx
+          !heap -p -a @rsi
+          !heap -p -a @rdi
+          !heap -p -a @r8
+          .echo ===== AND THEN
+          gn
+          .lastevent
+          k 15
+          q
+          '@ | Set-Content -Encoding ascii commands.txt
+          $python = (Get-Command python).Source
+          $end = (Get-Date).AddMinutes(38)
+          $try = 0
+          $found = 0
+          while ((Get-Date) -lt $end -and $found -lt 2 -and $try -lt 12) {
+            $try++
+            foreach ($t in "${{ matrix.tests }}".Split(" ")) {
+              if ((Get-Date) -gt $end) { break }
+              $env:WATCH_LOG = "$PWD/watch/$t.$try.txt"
+              $started = Get-Date
+              & $env:CDB -G -logo "$t.$try.cdb.log" -cf commands.txt $python scripts/isolated_pytest.py -p qtwatch "tests/$t.py" --tb=line > "$t.$try.out" 2>&1
+              $code = $LASTEXITCODE
+              $log = @(Get-Content "$t.$try.cdb.log" -ErrorAction SilentlyContinue)
+              $at = [array]::FindIndex([string[]]$log, [Predicate[string]]{ param($l) $l -match "^===== FIRST BREAK" })
+              "RESULT $t try $try exit $code, $([int]((Get-Date) - $started).TotalSeconds) s, broke: $($at -ge 0)"
+              Get-Content $env:WATCH_LOG -ErrorAction SilentlyContinue | Where-Object { $_ -match "^LOST" } | ForEach-Object { "RESULT    $_" }
+              Get-Content $env:WATCH_LOG -Tail 1 -ErrorAction SilentlyContinue | ForEach-Object { "RESULT    $_" }
+              Select-String -Path "$t.$try.out" -Pattern "^(FAILED|ERROR)| passed| failed|^[.FEsx]+ +\[" | Select-Object -Last 6 | ForEach-Object { "RESULT    " + $_.Line }
+              if ($at -ge 0) {
+                $found++
+                $log[$at..([Math]::Min($at + 330, $log.Count - 1))] | ForEach-Object { "CDB $_" }
+              } elseif ($try -eq 1) { $log | Select-Object -Last 8 | ForEach-Object { "CDBEND $_" } }
+            }
+          }
+          exit 0
