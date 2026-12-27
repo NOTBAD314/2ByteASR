@@ -8,6 +8,8 @@ and only the first save after the next upgrade replaces it.
 A project file does not say which version wrote it: older versions carry unknown entries along, so a mark in
 there would survive them. This version remembers what it wrote itself instead; whatever it does not know, it
 keeps. At worst that is one copy too many.
+
+The copy is for a person to open. Repairing a damaged project does not use it: its captions are the oldest there are.
 """
 from __future__ import annotations
 
@@ -20,7 +22,6 @@ import shutil
 import tempfile
 import threading
 
-KIND = '升级之前'
 _log = logging.getLogger(__name__)
 _known: dict[Path, set] = {}
 _lock = threading.Lock()
@@ -67,7 +68,7 @@ def _is_own(path) -> bool:
         return False
 
 
-def _copies(path) -> dict[Path, str]:
+def copies(path) -> dict[Path, str]:
     """The kept files under this project's name, and the version each was kept from."""
     path = Path(path)
     name = re.compile(re.escape(path.stem) + r'\.(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)之前(?:-\d+)?\.backup' + re.escape(path.suffix))
@@ -75,10 +76,6 @@ def _copies(path) -> dict[Path, str]:
         return {item: found[1] for item in path.parent.iterdir() if (found := name.fullmatch(item.name)) and item.is_file()}
     except OSError:
         return {}
-
-
-def copies(path) -> list[Path]:
-    return list(_copies(path))
 
 
 def _free_name(path) -> Path:
@@ -97,7 +94,7 @@ def keep(path) -> Path | None:
             return None
         project = _project_id(path)
         # Another project may have had this name before: its copy is neither ours to count nor to remove.
-        ours = {item: kept_from for item, kept_from in _copies(path).items() if _project_id(item) == project}
+        ours = {item: kept_from for item, kept_from in copies(path).items() if _project_id(item) == project}
         if now in ours.values():
             return None
         kept = _free_name(path)

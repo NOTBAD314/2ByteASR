@@ -12,7 +12,7 @@ import shutil
 
 import pytest
 
-from twobyteasr.projects import before_upgrade, damaged_project
+from twobyteasr.projects import before_upgrade
 from twobyteasr.projects.studio_project import (StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, load_project,
                                                 project_backup_path, save_autosave, save_project, save_project_revision)
 from twobyteasr.projects.studio_revisions import StudioRevisionStore
@@ -259,19 +259,6 @@ def test_another_projects_copy_is_not_removed(use, tmp_path):
         kept = [file.read_bytes() for file in _kept(folder / '片子.2byteproj')]
         assert len(kept) == 2 and originals['片子'] in kept
         assert (other in kept) == (version == '1.4.0')             # its own copy follows the next upgrade
-
-
-def test_it_is_offered_when_nothing_newer_opens(use, tmp_path):
-    path = tmp_path / '工程' / '片子.2byteproj'
-    _by_an_older_version(path)
-    use('1.4.0')
-    _edit(path, '改')
-    _edit(path, '又改')
-    path.write_bytes(path.read_bytes()[:-40])
-    assert damaged_project.newest_readable(path).kind == '上一次保存'
-    project_backup_path(path).write_bytes(b'')
-    found = damaged_project.newest_readable(path)
-    assert found.kind == '升级之前' and found.project.cues[0].text == '旧版写的'
 
 
 def test_tubai_as_the_first_save_after_the_upgrade_keeps_it(use, tmp_path):

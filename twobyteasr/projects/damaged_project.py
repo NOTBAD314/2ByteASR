@@ -52,17 +52,14 @@ def _project_id(path) -> str:
 
 
 def _others(path, project_id):
-    from . import before_upgrade
     from .recognition_evidence_store import _saved_copies
     from .studio_project import PROJECT_SUFFIX, _autosave_path_for_identity, autosave_effective_mtime_ns
     rows = []
     autosave = _autosave_path_for_identity('', path)
     for candidate in {autosave, *autosave.parent.glob(f'{autosave.stem}.*{PROJECT_SUFFIX}')}:
         rows.append((candidate, AUTOSAVE))
-    upgraded = before_upgrade.copies(path)
     for candidate in _saved_copies(path, project_id):
-        rows.append((candidate, before_upgrade.KIND if candidate in upgraded else
-                     BEFORE_REPAIR if candidate.name.startswith('before') else PREVIOUS))
+        rows.append((candidate, BEFORE_REPAIR if candidate.name.startswith('before') else PREVIOUS))
     stamped = []
     for candidate, kind in rows:
         try:
