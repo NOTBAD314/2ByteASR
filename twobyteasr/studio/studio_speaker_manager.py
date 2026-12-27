@@ -2498,6 +2498,8 @@ class SpeakerManagerDialog(QDialog):
             self.page.cue_controller.say_locked(locked)
             self._set_status(self.page.save_state.text())
             return
+        if self._refuses({cue_id: key for cue_id in cue_ids}):
+            return
         try:
             self._push(AssignSpeakerCommand(project, cue_ids, key, self.page._speaker_structure_changed))
         except ValueError as exc:

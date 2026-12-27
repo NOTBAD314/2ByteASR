@@ -1432,7 +1432,7 @@ class StudioCueController:
         cue = self.session._cue_lookup.get(str(cue_id))
         if not project or cue is None or not speaker_id or speaker_id == cue.speaker_id:
             return False
-        if self.keeps_locked(cue):
+        if self.refuses_moves({cue.id: str(speaker_id)}):
             self._restore_fields()
             return False
         self.session.undo_stack.push(
@@ -1572,6 +1572,11 @@ class StudioCueController:
                 self.say_locked(locked)
                 return
             values = {key: values[key] for key in free}
+            lookup = self.session._cue_lookup
+            if self.refuses_moves({key: value.speaker_id for key, value in values.items()
+                                   if key in lookup and value.speaker_id != lookup[key].speaker_id}):
+                self._restore_fields()
+                return
             cmd=prepare_intervals(self.session.project,{k:(v.start_ms,v.end_ms,v.speaker_id) for k,v in values.items()},
                                   "调整字幕时间与轨道",self.model_changed)
             self.session.undo_stack.push(cmd if cmd is not None else EditCueIntervalsCommand(
@@ -1716,7 +1721,7 @@ class StudioCueController:
         cue = self.session._cue_lookup.get(cue_id)
         if cue is None or cue.speaker_id == new_speaker:
             return
-        if self.keeps_locked(cue):
+        if self.refuses_moves({cue.id: new_speaker}):
             self._restore_fields()
             return
         try:
@@ -2108,6 +2113,15 @@ class StudioCueController:
             return False
         self.page._show_studio_hint(locked_reason(project, [cue], timeline, translation=translation))
         return True
+
+    def refuses_moves(self, moves) -> bool:
+        """Whether giving captions to other speakers (caption ID -> speaker) is refused: one of them is locked,
+        or the track it would join is; the page then says so."""
+        from .studio_text_tools import moves_refused
+        reason = moves_refused(self.session.project, moves, getattr(self.page, 'timeline', None))
+        if reason:
+            self.page._show_studio_hint(reason)
+        return bool(reason)
 
     def split_locked(self, cue_ids) -> tuple[list[str], list]:
         from .studio_text_tools import split_locked
