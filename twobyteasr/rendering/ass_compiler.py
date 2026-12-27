@@ -223,7 +223,8 @@ def onscreen_plate_text(cue, play_res_x: int, play_res_y: int) -> str:
     """The plate under an on-screen-text (花字) cue: a rectangle over the original words' box.
 
     Empty without a plate colour. An ASS drawing (``\\p1``) event; the cue's own events follow it
-    and are drawn on top. Its place and size: ``caption_style.onscreen_plate``.
+    and are drawn on top. Its place and size: ``caption_style.onscreen_plate``. A drawing takes the
+    scale of its style, so the scale of the caption is reset.
     """
     from ..caption_style.onscreen_plate import plate_of
     plate = plate_of(cue, play_res_x, play_res_y)
@@ -231,7 +232,7 @@ def onscreen_plate_text(cue, play_res_x: int, play_res_y: int) -> str:
         return ''
     left, top, width, height, colour = plate
     colour = _ass_color(colour, '#000000')[-6:]
-    return (rf'{{\an7\pos({_ass_number(left)},{_ass_number(top)})\bord0\shad0\blur0.8\1c&H{colour}&\1a&H00&\p1}}'
+    return (rf'{{\an7\pos({_ass_number(left)},{_ass_number(top)})\fscx100\fscy100\bord0\shad0\blur0.8\1c&H{colour}&\1a&H00&\p1}}'
             f'm 0 0 l {_ass_number(width)} 0 {_ass_number(width)} {_ass_number(height)} 0 {_ass_number(height)}{{\\p0}}')
 
 
@@ -509,6 +510,8 @@ def _ass_lines(
         # painted in file order, and the letter events below use layer 0 and up.
         plate = '' if under_original(cue.id, plated) else onscreen_plate_text(cue, play_res_x, play_res_y)
         if plate:
+            if lines[-1].startswith('; CaptionPivot='):
+                lines.append('; CaptionPlate')      # for apply_caption_keys, as the pivot is
             lines.append(_dialogue_line(start_ms=cue.start_ms, end_ms=cue.end_ms, style_id=style_id, speaker=speaker,
                                         text=plate, frame_rate=frame_rate))
         if cue.id in plated and cue.transform['onscreen_text'].get(PLATE_ONLY):

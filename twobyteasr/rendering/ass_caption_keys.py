@@ -63,6 +63,7 @@ def apply_caption_keys(lines, keyed, rate):
     target = None
     styles = {}
     pivot = None
+    plate = False
     for line in lines:
         if line.startswith('Style: '):
             cols = line[7:].split(',')
@@ -72,6 +73,9 @@ def apply_caption_keys(lines, keyed, rate):
             pivot = None
         if line.startswith('; CaptionPivot='):
             pivot = tuple(map(float,line.partition('=')[2].split(',')))
+            continue
+        if line == '; CaptionPlate':
+            plate = True        # the next event
             continue
         if not target or not line.startswith('Dialogue:'):
             yield line
@@ -83,6 +87,11 @@ def apply_caption_keys(lines, keyed, rate):
         style = styles[parts[3]]
         base = dict(scale_x=float(style[11]), scale_y=float(style[12]),
                     rotation=float(transform.get('rotation', -float(style[14]))), opacity=transform.get('caption_opacity', 1.))
+        if plate:
+            # The plate keeps the size of the words in the picture: only a parent scales it.
+            base.update(scale_x=100., scale_y=100.)
+            curves = {key: points for key, points in curves.items() if key not in ('scale_x', 'scale_y')}
+            plate = False
         text = parts[-1]
         position = _POSITION.search(text)
         # The compiler positions native events at their measured ink anchor.

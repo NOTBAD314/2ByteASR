@@ -264,6 +264,62 @@ def test_preview_and_libass_agree_about_the_plate(app, tmp_path, effect, transfo
     assert abs(burned_area - shown_area) < .05*burned_area
 
 
+SMALLER = {
+    'made smaller': dict(scale_x=60, scale_y=60),
+    'one side only': dict(scale_x=100, scale_y=40),
+    'smaller and faded': dict(scale_x=60, scale_y=60, caption_opacity=.999),
+    'smaller while moving': dict(scale_x=60, scale_y=60, caption_keys=dict(position_y=[[0, 129, 'linear'], [2000, 129, 'linear']])),
+    'shrinks': dict(caption_keys=dict(scale_x=[[0, 100, 'linear'], [900, 60, 'linear']], scale_y=[[0, 100, 'linear'], [900, 60, 'linear']])),
+    'shrinks elsewhere': dict(position_x=500, position_y=300, caption_keys=dict(
+        scale_x=[[0, 100, 'linear'], [900, 60, 'linear']], scale_y=[[0, 100, 'linear'], [900, 60, 'linear']])),
+    'grows': dict(scale_x=60, scale_y=60, caption_keys=dict(
+        scale_x=[[0, 60, 'linear'], [900, 90, 'linear']], scale_y=[[0, 60, 'linear'], [900, 90, 'linear']])),
+    'made larger': dict(scale_x=160, scale_y=160)}
+
+
+@pytest.mark.parametrize('transform', SMALLER.values(), ids=SMALLER)
+@pytest.mark.parametrize('effect', ['entry-none', 'entry-char_pop', 'loop-loop_sway'])
+def test_a_scaled_caption_still_has_a_plate_as_large_as_the_original_words(app, tmp_path, effect, transform):
+    """A caption at 60% had a plate at 60%, and the words of the picture showed beside it."""
+    project = project_with(effect, **transform)
+    burned, _ = libass_picture(compile_ass(project), tmp_path, 1000)
+    assert_plate(lambda x, y: burned((x, y)), 'libass')
+    at, _ = preview_picture([('sign', prepared(project, project.cues[0]))], 1000)
+    assert_plate(at, 'preview')
+
+
+def test_the_words_of_a_scaled_caption_are_still_scaled(app):
+    def width(**transform):
+        project = project_with(**transform)
+        return preview_picture([('sign', prepared(project, project.cues[0]))], 1000)[1][0]['bounds'][2]
+    assert width(scale_x=50, scale_y=50) == pytest.approx(width()/2, abs=3)
+
+
+def test_a_scaled_advanced_caption_keeps_its_plate_in_the_film(app, tmp_path):
+    from twobyteasr.rendering.advanced_renderer import _native_segment_project
+    segment = _native_segment_project(project_with('entry-char_pop', ADVANCED, scale_x=60, scale_y=60), 0, 2000)
+    burned, _ = libass_picture(compile_ass(segment), tmp_path, 1000)
+    assert_plate(lambda x, y: burned((x, y)), 'advanced')
+
+
+@pytest.mark.parametrize('scale', [100, 60])
+def test_a_plate_shrinks_with_a_parent(app, tmp_path, scale):
+    """The parent can be the clip that holds the words: then they shrink as well."""
+    from twobyteasr.caption_style import caption_parents
+    from twobyteasr.projects.studio_project import VideoTransform
+    from tests.test_caption_parents import film, null
+    project = film(project_with('entry-char_pop', scale_x=scale, scale_y=scale).cues[0], size=(WIDTH, HEIGHT))
+    project.effects['fx'] = validate_effect(EFFECTS['entry-char_pop'])
+    caption_parents.bind(project, ['sign'], 'null', 0)
+    null(project).transform = VideoTransform(scale_x=.5, scale_y=.5)
+    burned, _ = libass_picture(compile_ass(project), tmp_path, 1000)
+    carrier = caption_parents.Carriers(project).of('sign')
+    shown, _ = preview_picture([('sign', prepared(project, project.cues[0], follow=carrier))], 1000)
+    half = lambda x, y: (WIDTH/2 + (x-WIDTH/2)/2, HEIGHT/2 + (y-HEIGHT/2)/2)      # around the middle of the frame
+    assert_plate(lambda x, y: burned(tuple(map(round, half(x, y)))), 'libass')
+    assert_plate(lambda x, y: shown(*half(x, y)), 'preview')
+
+
 def test_preview_and_libass_agree_about_the_plate_of_a_caption_with_a_parent(app, tmp_path):
     from twobyteasr.caption_style import caption_parents
     from twobyteasr.projects.studio_project import VideoTransform

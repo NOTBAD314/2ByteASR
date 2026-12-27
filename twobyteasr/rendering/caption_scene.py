@@ -450,7 +450,8 @@ def paint_plate(painter, snapshot, offset, follow, relative, milliseconds, width
     """The plate of an on-screen-text caption, as the ASS compiler writes it.
 
     It follows what the export moves it with (the caption's own keyframes, its parents, the collision
-    offset), not a drag in progress: the plate belongs to the words in the picture."""
+    offset), not a drag in progress: the plate belongs to the words in the picture. For the same reason it
+    keeps its size when the caption is scaled; only a parent scales it."""
     from PySide6.QtCore import QRectF
     from PySide6.QtGui import QColor
     left, top, wide, high, colour = snapshot.onscreen_plate
@@ -461,12 +462,12 @@ def paint_plate(painter, snapshot, offset, follow, relative, milliseconds, width
             from ..caption_style.caption_keyframes import snapshot_pose
             from .caption_pose import apply_pose
             pose = snapshot_pose(snapshot, relative)
+            pose.update(scale_x=snapshot.scale_x*100, scale_y=snapshot.scale_y*100)
             apply_pose(painter, snapshot, follow.pose(pose, milliseconds) if follow else pose, width, height, offset)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        # An ASS drawing takes the scale of its style, from its top left corner.
         colour = QColor(colour)
         colour.setAlpha(255)
-        painter.fillRect(QRectF(left*px, (top-offset)*py, wide*snapshot.scale_x*px, high*snapshot.scale_y*py), colour)
+        painter.fillRect(QRectF(left*px, (top-offset)*py, wide*px, high*py), colour)
     finally:
         painter.restore()
 

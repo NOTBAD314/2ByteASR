@@ -2,7 +2,7 @@
 
 2026-12-09 (user): 「背景中位色底板遮盖」. The plate has the size of the words that were in the picture
 (``transform['onscreen_text']['box']``, fractions of the frame, plus a margin), not of the caption's own
-text, so a shorter translation still covers the original.
+text, so a shorter translation still covers the original, and so does a caption that is scaled down.
 
 The ASS compiler writes it (subtitle file, burn-in, the player's own subtitle track) and the painter of the
 live preview (``rendering.caption_scene``) paints it, both from ``plate_of``. It stays still while the words
