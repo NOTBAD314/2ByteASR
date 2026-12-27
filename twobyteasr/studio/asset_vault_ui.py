@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, Q
                                QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from ..timeline.history_steps import in_turn
 from .local_asset_vault import AssetVault, VaultWatcher
 
 VAULT_MIME = 'application/x-2byteasr-vault-file'
@@ -79,14 +80,10 @@ class VaultInsert(QUndoCommand):
             clip.transform.position_x = clip.transform.position_y = .73
 
     def redo(self):
-        if self.pool:
-            self.pool.redo()
-        self.insert.redo()
+        in_turn([part for part in (self.pool, self.insert) if part], 'redo')
 
     def undo(self):
-        self.insert.undo()
-        if self.pool:
-            self.pool.undo()
+        in_turn([part for part in (self.insert, self.pool) if part], 'undo')
 
 
 def queue_insert(page, path, pip=False, at=None, track='', selection=None):

@@ -23,6 +23,7 @@ class AddSubtitleTrackCommand(QUndoCommand):
         self.before_header = page.timeline.selected_track_header
 
     def _apply(self, forward):
+        from ..projects.speaker_names import reserve_names, withdraw_names
         page, project = self.page, self.project
         dirty = D.CUE_MODEL | D.CUE_TIMING | D.TIMELINE_INDEX | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW | D.AUTOSAVE | D.TIMELINE_PIXELS
         with state_for(project).transaction(project, action_id=self.text(), dirty=dirty):
@@ -30,9 +31,11 @@ class AddSubtitleTrackCommand(QUndoCommand):
                 # A new list: after undo and redo the current one is held by the previous command.
                 project.speakers = [*project.speakers, copy.deepcopy(self.speaker)]
                 project.studio_state['speaker_track_order'] = self.before_order+[self.speaker.id]
+                reserve_names(project, [self.speaker])
             else:
                 project.speakers = [s for s in project.speakers if s.id != self.speaker.id]
                 project.studio_state['speaker_track_order'] = list(self.before_order)
+                withdraw_names(project, [self.speaker])
         if page.project is project:
             page._populate_speakers()
             page.timeline.reindex_project()

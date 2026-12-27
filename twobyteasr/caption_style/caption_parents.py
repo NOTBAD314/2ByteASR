@@ -20,6 +20,7 @@ from ..timeline import parenting
 from ..timeline.layer_placement import inverse, point
 from ..timeline.studio_caption_timeline import KEY as TIMELINE, locked_caption_speakers
 from ..timeline.video_keyframes import MODIFIERS, MOTION
+from ..timeline.history_steps import in_turn
 
 CLOCK = '_caption_clock_ms'     # on an export segment whose captions start at zero: project time of its start
 _COMPANION = '#tr'
@@ -316,21 +317,21 @@ class KeepChildren(QUndoCommand):
                                        lambda working: release_orphans(working, self.before, self.stamp))
 
     def redo(self):
+        if self.after is not None:
+            return in_turn([self.command, *self.after], 'redo')
         self.command.redo()
-        if self.after is None:
-            self.after = []
+        after = []
+        try:
             for command in self._release():
                 command.redo()
-                self.after.append(command)
-            self.before = None
-        else:
-            for command in self.after:
-                command.redo()
+                after.append(command)
+        except Exception:
+            in_turn([*after[::-1], self.command], 'undo')
+            raise
+        self.after, self.before = after, None
 
     def undo(self):
-        for command in reversed(self.after):
-            command.undo()
-        self.command.undo()
+        in_turn([*self.after[::-1], self.command], 'undo')
 
 
 def keep_children(project, command, project_ms):

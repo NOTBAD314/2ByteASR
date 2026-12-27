@@ -926,6 +926,58 @@ class StudioCueController:
             phases_ms=hydration_phases,
         )
 
+    def _queue_edit_hydration(self, advanced, style, published) -> None:
+        """Rebind secondary controls after the gesture; row and timeline have already committed."""
+        page, project, selected_id = self.page, self.session.project, self.session.selected_cue_id
+        request=(project,selected_id,advanced,style,published)
+        old=getattr(page,'_pending_edit_hydration',None)
+        if old and old[:2]==request[:2]:
+            request=(project,selected_id,old[2] or request[2],old[3] or request[3],old[4] and published)
+        page._pending_edit_hydration=request
+        timer=getattr(page,'_edit_hydration_timer',None)
+        if timer is None:
+            timer=page._edit_hydration_timer=QTimer(page)
+            timer.setSingleShot(True)
+            def deliver():
+                p,key,advance,style,published=page._pending_edit_hydration
+                page._pending_edit_hydration=None
+                if p is self.session.project and key==self.session.selected_cue_id and not page._close_requested:
+                    self._select_cue_ui(key,refresh_advanced=advance,hydrate_style=style,
+                                        timeline_published=published)
+            timer.timeout.connect(deliver)
+        timer.start(0)
+
+    def _fields_outdated(self, delta, was) -> bool:
+        """The panels (words, times, look) no longer show the selected caption as it is.
+
+        It was changed; or this edit took the selected one, ``was``, away and another is selected
+        now; or a jump in the history changed captions without naming them."""
+        selected, ids = self.session.selected_cue_id, delta.affected_cue_ids
+        if selected != was:
+            return True
+        return bool(selected and (selected in ids or not ids and delta.dirty & DirtyDomain.CUE_MODEL))
+
+    def _show_edited_captions(self, project, runtime) -> None:
+        """Point table and timeline at the captions that are edited now.
+
+        In a long project both show one published revision. A reader that needs the ordinary list
+        (the translation window, say) makes the project leave it, and nobody told them: they showed
+        the old words until the revision was taken back, once the user paused (caption_ownership)."""
+        from ..projects.document_read import root_of
+        from .published_caption_edit import TableRows
+        if root_of(project) is not None:
+            return
+        page, model = self.page, self.page.cue_model
+        if isinstance(model._view_cues, TableRows):
+            shown = [row.id for row in model._view_cues.tree.query_range(float('-inf'), float('inf'))]
+            if len(shown) == len(read_cues(project)) and shown == [
+                    cue.id for cue in sorted(read_cues(project), key=lambda cue: cue.start_ms)]:
+                model._rebuild_rows()       # no row moves, so the view keeps its place and selection
+            else:
+                model.refresh()
+        if not isinstance(page.timeline._timeline_cue_by_id, dict):
+            page.timeline.reindex_project(published=runtime)
+
     def consume_state_delta(self, delta: StateDelta, *, timeline_published: bool = False) -> None:
         """Update only consumers interested in the committed dirty domains."""
 
@@ -933,6 +985,7 @@ class StudioCueController:
         if project is None:
             return
         page = self.page
+        was_selected = self.session.selected_cue_id
         dirty = delta.dirty
         affected = set(delta.affected_cue_ids)
         from ..timeline.studio_caption_timeline import independent_captions
@@ -1027,6 +1080,7 @@ class StudioCueController:
             if not shared_geometry:
                 runtime = self._read_runtime(project)
                 self.session._cue_lookup = dict(lookup_for_runtime(runtime))
+                self._show_edited_captions(project, runtime)
                 columns = None
                 if dirty & DirtyDomain.CUE_CONTENT and not dirty & DirtyDomain.CUE_TIMING:
                     columns = (3, 4)
@@ -1116,8 +1170,7 @@ class StudioCueController:
                 scene_requested = page._schedule_render_refresh(next(cue_id for cue_id in targets if cue_id))
 
         selected_id = self.session.selected_cue_id
-        selected_affected = bool(selected_id and selected_id in affected)
-        if (selected_affected and self._timeline_commit != selected_id
+        if (self._fields_outdated(delta, was_selected) and self._timeline_commit != selected_id
                 and not getattr(page, '_text_input_in_progress', False)
                 and not getattr(page, '_review_fast_select', False)
                 and not (getattr(page,'_style_publication_owned',False) and not dirty &
@@ -1131,25 +1184,7 @@ class StudioCueController:
                              or bool(dirty & (DirtyDomain.CUE_STYLE | DirtyDomain.CUE_TIMING
                                               | DirtyDomain.CUE_MODEL | DirtyDomain.PROJECT_METADATA
                                               | DirtyDomain.TRANSFORM)))
-            # The canonical row and timeline have already committed. Rebind
-            # secondary controls after the gesture and fence queued selection.
-            request=(project,selected_id,bool(dirty & DirtyDomain.ADVANCED_PREVIEW),hydrate_style,timeline_published)
-            old=getattr(page,'_pending_edit_hydration',None)
-            if old and old[:2]==request[:2]:
-                request=(project,selected_id,old[2] or request[2],old[3] or request[3],old[4] and timeline_published)
-            page._pending_edit_hydration=request
-            timer=getattr(page,'_edit_hydration_timer',None)
-            if timer is None:
-                timer=page._edit_hydration_timer=QTimer(page)
-                timer.setSingleShot(True)
-                def deliver():
-                    p,key,advance,style,published=page._pending_edit_hydration
-                    page._pending_edit_hydration=None
-                    if p is self.session.project and key==self.session.selected_cue_id and not page._close_requested:
-                        self._select_cue_ui(key,refresh_advanced=advance,hydrate_style=style,
-                                            timeline_published=published)
-                timer.timeout.connect(deliver)
-            timer.start(0)
+            self._queue_edit_hydration(bool(dirty & DirtyDomain.ADVANCED_PREVIEW),hydrate_style,timeline_published)
 
         from .studio_analysis_request import highlight_surface
         if dirty & (DirtyDomain.CLIP_STATUS | DirtyDomain.VIDEO_TRACKS | DirtyDomain.MEDIA_POOL) and highlight_surface(page) is not None:

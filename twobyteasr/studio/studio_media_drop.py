@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide6.QtGui import QUndoCommand
 
+from ..timeline.history_steps import in_turn
 from ..timeline.studio_edit_sequence import VideoSegment, sequence_of, replace_runtime_sequence
 from ..timeline.studio_media_pool import (MediaAssetLookup, add_media_asset, add_video_clip, create_video_track, insert_video_track,
                                           primary_video_track_id)
@@ -293,11 +294,7 @@ class LibraryDropCommand(QUndoCommand):
             clip.transform.position_x = clip.transform.position_y = .73
 
     def redo(self):
-        if self.pool:
-            self.pool.redo()
-        self.insert.redo()
+        in_turn([part for part in (self.pool, self.insert) if part], 'redo')
 
     def undo(self):
-        self.insert.undo()
-        if self.pool:
-            self.pool.undo()
+        in_turn([part for part in (self.insert, self.pool) if part], 'undo')

@@ -1184,21 +1184,38 @@ class SpeakerStateCommand(QUndoCommand):
             raise ValueError("字幕已在撤销记录之外改变，无法恢复：" + "、".join(missing[:5]))
         return [copy.deepcopy(stored[key]) if key in stored else live[key] for key in order]
 
-    def _apply(self, forward: bool) -> None:
+    def _apply(self, forward: bool, **names) -> None:
+        """``names``: the remembered speaker names to go back to; ``validate`` only ever adds to them."""
         cues = self._cue_list(forward)
+        held = self.project.speakers, self.project.cues, copy.deepcopy(self.project.generation_metadata.get("speaker_names"))
+        if names:
+            self._remember_names(names["names"])
         self.project.speakers = copy.deepcopy(self.after_speakers if forward else self.before_speakers)
         self.project.cues = cues
-        # The project owns its JSON fields; normalizing them needs no copy.
-        self.project.validate(owned=True)
-        _validate_speaker_references(self.project)
-        if self.changed:
-            self.changed()
+        try:
+            # The project owns its JSON fields; normalizing them needs no copy.
+            self.project.validate(owned=True)
+            _validate_speaker_references(self.project)
+            if self.changed:
+                self.changed()
+        except Exception:
+            # No transaction stands around this: a refused edit has to put the project back itself.
+            self.project.speakers, self.project.cues = held[:2]
+            self._remember_names(held[2])
+            raise
+
+    def _remember_names(self, names) -> None:
+        if names is None:
+            self.project.generation_metadata.pop("speaker_names", None)
+        else:
+            self.project.generation_metadata["speaker_names"] = copy.deepcopy(names)
 
     def redo(self) -> None:
+        self.before_names = copy.deepcopy(self.project.generation_metadata.get("speaker_names"))
         self._apply(True)
 
     def undo(self) -> None:
-        self._apply(False)
+        self._apply(False, names=self.before_names)
 
 
 class SetCandidateRoleCommand(SpeakerStateCommand):
@@ -1220,6 +1237,7 @@ class SetCandidateRoleCommand(SpeakerStateCommand):
             policy = self.after.get('speaker_organization', {}).get('low_share_policy') or {}
             self.before.setdefault('speaker_organization', {})['low_share_policy'] = {
                 **policy, 'ignored': {}, 'reverted_by_user': True}
+            self.leaves = {('generation_metadata', 'speaker_organization'): self.before['speaker_organization']}
         self.before_order = project.studio_state.get("speaker_track_order")
         self.after_order = recovered.studio_state.get("speaker_track_order")
         self.error = ""
@@ -1264,13 +1282,15 @@ class RecoverSpeakersCommand(SpeakerStateCommand):
 
     def __init__(self, project, recovered, changed=None):
         super().__init__(project, recovered.speakers, recovered.cues, "从 MOSS 缓存恢复说话人", changed)
-        self.before_metadata = copy.deepcopy(project.generation_metadata)
-        self.after_metadata = copy.deepcopy(recovered.generation_metadata)
-        if not self.before_metadata.get("speaker_recovery"):
+        from .history_steps import OwnKeys
+        before = dict(project.generation_metadata)
+        if not before.get("speaker_recovery"):
             from ..recognition.speaker_recovery import candidate_snapshot
-            source = self.after_metadata["speaker_recovery"]
-            self.before_metadata["speaker_recovery"] = candidate_snapshot(
+            source = recovered.generation_metadata["speaker_recovery"]
+            before["speaker_recovery"] = candidate_snapshot(
                 source["raw_segments"], {cue.speaker_id for cue in project.cues}, source.get("expected_speakers", 0))
+            self.leaves = {("generation_metadata", "speaker_recovery"): before["speaker_recovery"]}
+        self.metadata = OwnKeys(before, recovered.generation_metadata)
         self.before_evidence = copy.deepcopy(project.asr_evidence)
         self.after_evidence = copy.deepcopy(recovered.asr_evidence)
         self.before_order = list(project.studio_state.get("speaker_track_order", []))
@@ -1284,14 +1304,16 @@ class RecoverSpeakersCommand(SpeakerStateCommand):
         backup = (copy.deepcopy(self.project.generation_metadata), copy.deepcopy(self.project.asr_evidence),
                   copy.deepcopy(self.project.studio_state), copy.deepcopy(self.project.speakers), copy.deepcopy(self.project.cues))
         self.error = ""
+        if forward:
+            self.before_names = backup[0].get("speaker_names")
         try:
-            self.project.generation_metadata = copy.deepcopy(self.after_metadata if forward else self.before_metadata)
+            self.project.generation_metadata = self.metadata.put(self.project.generation_metadata, forward)
             self.project.asr_evidence = copy.deepcopy(self.after_evidence if forward else self.before_evidence)
             if (self.after_order_present if forward else self.before_order_present):
                 self.project.studio_state["speaker_track_order"] = list(self.after_order if forward else self.before_order)
             else:
                 self.project.studio_state.pop("speaker_track_order", None)
-            self._apply(forward)
+            self._apply(forward, **({} if forward else {"names": self.before_names}))
             self._committed = True
         except Exception as exc:
             (self.project.generation_metadata, self.project.asr_evidence, self.project.studio_state,

@@ -9,6 +9,7 @@ from PySide6.QtGui import QUndoCommand
 
 from ..projects.studio_project import SubtitleProject
 from ..projects.studio_runtime_state import DirtyDomain, state_for
+from .history_steps import in_turn
 
 
 MediaMutation = Callable[[SubtitleProject], None]
@@ -387,6 +388,9 @@ def media_graph_command(
     working.av_track_groups = copy.deepcopy(project.av_track_groups)
     working.studio_state = copy.deepcopy(project.studio_state)
     mutate(working)
+    # In time order, as the commit's validation leaves them: the history step records this list.
+    for track in (*working.video_tracks, *working.audio_tracks):
+        track.clips.sort(key=lambda c: (c.timeline_in_ms, c.timeline_out_ms, c.id))
     return MediaGraphCommand(
         project,
         working.media_pool,
@@ -412,12 +416,10 @@ class CompositeMediaCommand(QUndoCommand):
         self._children = [item for item in children if item is not None]
 
     def redo(self) -> None:
-        for command in self._children:
-            command.redo()
+        in_turn(self._children, 'redo')
 
     def undo(self) -> None:
-        for command in reversed(self._children):
-            command.undo()
+        in_turn(self._children[::-1], 'undo')
 
 
 class AudioMasterCommand(QUndoCommand):

@@ -1,4 +1,5 @@
 """Project-owned reversible edit journal; the Qt stack still owns live commands."""
+import sys
 from . import edit_journal_capture as local
 from copy import deepcopy
 from dataclasses import fields
@@ -11,12 +12,15 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidg
 
 from ..design.studio_theme import apply_secondary_surface_theme
 from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_value
-from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
+from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, SavedFields, SavedNodes,
+                                     changes as _changes, compact_node,
                                      joined, plain_graph, same_graph)
 from ..projects.save_ownership import access
 from ..projects.studio_project import SubtitleProject, borrowed_record
 from ..projects.studio_revisions import EDIT_JOURNAL_KEY
 from ..projects.studio_runtime_state import CUE_DOMAINS, MEDIA_DOMAINS, SEQUENCE_DOMAINS, DirtyDomain, state_for
+from ..timeline.history_steps import GaveUp, idle, perform
+from ..timeline.selection_scope import kept_selection
 from ..timeline.studio_edit_sequence import EditSequence, replace_runtime_sequence, sequence_of
 
 KEY = EDIT_JOURNAL_KEY
@@ -167,7 +171,8 @@ def _prepare(project, graph, source, target):
     common = next(node for node in backward if node in destinations)
     route = [(node, True) for node in backward[:backward.index(common)]]
     route.extend((node, False) for node in reversed(forward[:forward.index(common)]))
-    data = {}
+    graph = {'nodes': SavedNodes(graph['nodes'])}
+    data = SavedFields()
     for node, reverse in route:
         changes = list(graph['nodes'][node]['delta'])
         for change in reversed(changes) if reverse else changes:
@@ -188,17 +193,29 @@ def _prepare(project, graph, source, target):
     return {name: getattr(decoded, name) if name not in ('studio_state', 'generation_metadata', 'edit_sequence') else data[name] for name in data}
 
 
+def _selection(project, replacements):
+    selected = state_for(project).selected_cue_id
+    if not selected or 'cues' not in replacements:
+        return selected
+    return kept_selection(selected, [cue.id for cue in read_cues(project)], [cue.id for cue in replacements['cues']])
+
+
 def _apply(project, replacements):
     if not replacements:
         return
     graph = journal(project)
     dirty = DirtyDomain.PROJECT_METADATA | DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS
     if {'cues', 'styles', 'effects', 'speakers', 'studio_state', 'generation_metadata'} & replacements.keys():
-        dirty |= CUE_DOMAINS | DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.QC
+        # The index: which captions the timeline draws and hits. A jump can add and remove some.
+        dirty |= CUE_DOMAINS | DirtyDomain.TIMELINE_INDEX | DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.QC
     if {'media', 'media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups', 'edit_sequence'} & replacements.keys():
         dirty |= MEDIA_DOMAINS | SEQUENCE_DOMAINS | DirtyDomain.TRANSFORM | DirtyDomain.AUDIO_GAIN | DirtyDomain.ASSET_CATALOG
     with state_for(project).transaction(project, action_id='history.checkout', dirty=dirty,
-            replace_cues='cues' in replacements, replace_media=bool(MEDIA_DOMAINS & dirty)):
+            selection_after=_selection(project, replacements),
+            replace_cues='cues' in replacements, replace_media=bool(MEDIA_DOMAINS & dirty)) as transaction:
+        # Any caption may be another one now. Announced as a complete replacement that names none,
+        # the picture and the recovery file kept the captions of the branch that was left.
+        transaction.unnamed_replacement = True
         for name, value in replacements.items():
             if name == 'edit_sequence':
                 replace_runtime_sequence(project, EditSequence.from_dict(value, media=project.media))
@@ -367,6 +384,44 @@ class HistoryStack(QUndoStack):
             del self.route[self.index():]
             self.route.append(target)
 
+    def _revision(self):
+        project = self.page.project
+        return getattr(vars(project).get('_studio_state_runtime'), 'revision', 0) if project is not None else 0
+
+    def undo(self):
+        """Back by one step. A refused undo moves nothing: neither the project nor the history."""
+        index = self.index()
+        if self.macro_depth or not index:
+            return super().undo()                       # Qt says why not
+        command = self.command(index-1)
+        if command.isObsolete():
+            # Qt only drops it. The project keeps what it did, so the history stays on its step.
+            del self.route[index-1:index]
+            return super().undo()
+        self._travel(command, 'undo', super().undo)
+
+    def redo(self):
+        """Forward by one step, under the same promise as ``undo``."""
+        index = self.index()
+        if self.macro_depth or index >= self.count():
+            return super().redo()
+        command = self.command(index)
+        if command.isObsolete():
+            del self.route[index+1:index+2]             # dropped without being redone
+            return super().redo()
+        self._travel(command, 'redo', super().redo)
+
+    def _travel(self, command, way, move):
+        try:
+            late = perform(command, way, self._revision)
+        except GaveUp as refusal:
+            refusal.command.setObsolete(False)          # the project still stands on it: it can be tried again
+            return
+        with idle(command, way):
+            move()
+        if late is not None:
+            raise late
+
     def _playhead(self):
         return int(getattr(getattr(self.page, 'timeline', None), 'playhead_ms', 0))
 
@@ -376,13 +431,17 @@ class HistoryStack(QUndoStack):
             return super().push(command)
         from ..caption_style.caption_parents import keep_children
         command = keep_children(project, command, self._playhead())
+        if command.isObsolete():
+            return                                      # it says itself that there is nothing to do
         # A command that can say exactly what it changed (``journal_delta(project, changes)``,
         # the same records a before / after comparison of the whole project gives) spares the
         # two deep copies of every caption: 30 ms on 250 captions, more on a long project.
         describe = getattr(command, 'journal_delta', None)
         index, front, label = self.index(), self._front_at_limit(), command.text()
-        spec = local.scope(command) if describe is None else None
-        before = None if describe is not None else local.capture(project,spec) if spec else _capture(project)
+        early = vars(command).pop('_journal_before', None)
+        spec = early[0] if early else local.scope(command) if describe is None else None
+        before = (early[1] if early else None if describe is not None else
+                  local.capture(project,spec) if spec else _capture(project))
         prepare = getattr(command, 'journal_before', None)
         if prepare is not None:
             command._journal_inputs = prepare(project)
@@ -395,19 +454,38 @@ class HistoryStack(QUndoStack):
                     _changes(deepcopy(cue.transform),deepcopy(new[1]),['cues',rank,'transform'],indirect)
             project._journal_handoff_capture=handoff
         try:
-            super().push(command)
-            records = (describe(project,_changes) if describe is not None else
+            try:
+                error, refused = perform(command, 'redo', self._revision), False
+            except Exception as failure:
+                error, refused = failure, True
+            records = ([] if refused and describe is not None else
+                       describe(project,_changes) if describe is not None else
                        local.delta(before,local.capture(project,spec,before),_changes) if spec else
                        _diff(before,_capture(project)))
             if indirect:
                 records.extend(indirect)
-            if self.macro_depth:
-                self._macro_records = joined(self._macro_records, records)
-            else:
-                self._finish(project,index,front,None,label,delta=records)
+            # What an undo leaves standing on purpose is what this step came from, for a jump as well.
+            # Otherwise the way back to the step finds something else there than it was told.
+            for (name, key), left in () if refused else getattr(command, 'leaves', {}).items():
+                records = [record for record in records if record[0][:2] != [name, key]]
+                _changes(left, read_value(project, name, key), [name, key], records)
+            # A refused edit is no step, not even an empty one. One that changed something all the
+            # same is: nothing may change without the history knowing.
+            if records or not refused:
+                with idle(command, 'redo'):
+                    super().push(command)
+                if self.macro_depth:
+                    self._macro_records = joined(self._macro_records, records)
+                else:
+                    self._finish(project,index,front,None,label,delta=records)
         finally:
             if spec: vars(project).pop("_journal_handoff_capture",None)
             self.recording = bool(self.macro_depth)
+        if error is not None and not isinstance(error, GaveUp):
+            if self.macro_depth:
+                raise error
+            # Qt reported an error in here and ``push`` returned. Its many callers count on both.
+            sys.excepthook(type(error), error, error.__traceback__)
 
     def beginMacro(self, text):
         project = self._bind()
@@ -437,11 +515,15 @@ class HistoryStack(QUndoStack):
         index, front = self.index(), self._front_at_limit()
         self.recording = True
         try:
-            super().push(command)
+            late = perform(command, 'redo', self._revision)
+            with idle(command, 'redo'):
+                super().push(command)
             self._finish(project, index, front, None, '', target)
         finally:
             self.recording = False
         self.travelled.emit(self._notified_delta)
+        if late is not None:
+            raise late
         return True
 
     def star(self, target):

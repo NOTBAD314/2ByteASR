@@ -77,6 +77,58 @@ def changes(old, new, path, out):
         out.append([path, [old], [new]])
 
 
+# What a project file leaves out of a speaker or a sound track while it is not set.
+UNSET = {'speakers': {'name_color': '', 'name_font': '', 'name_bold': False}, 'audio_tracks': {'stream_ordinal': -1}}
+
+
+def saved_rows(name, value):
+    """Speakers or sound tracks as a project file writes them; any other field as it is."""
+    unset = UNSET.get(name)
+    if unset is None:
+        return value
+    if isinstance(value, list):
+        return [saved_rows(name, row) for row in value]
+    if isinstance(value, dict) and any(key in value and value[key] == unset[key] for key in unset):
+        return {key: part for key, part in value.items() if key not in unset or part != unset[key]}
+    return value
+
+
+def saved_record(record):
+    """The same record with its speakers or sound tracks as a file writes them; None if nothing is left of it.
+
+    The journal holds them in full or without what is not set: it depends on the command that made
+    the step and on whether the project had been saved. Both say the same."""
+    path, old, new, *splice = record
+    unset = UNSET.get(path[0]) if path else None
+    if unset is None:
+        return record
+    if len(path) < 3:
+        old, new = saved_rows(path[0], old), saved_rows(path[0], new)
+    elif len(path) == 3 and path[2] in unset:
+        old, new = ([] if side == [unset[path[2]]] else side for side in (old, new))
+    return [path, old, new, *splice] if old != new else None
+
+
+class SavedNodes:
+    """The nodes of a graph, each with its records as ``saved_record`` gives them."""
+    __slots__ = ('nodes',)
+
+    def __init__(self, nodes):
+        self.nodes = nodes
+
+    def __getitem__(self, key):
+        node = self.nodes[key]
+        return {**node, 'delta': [record for record in map(saved_record, node['delta']) if record is not None]}
+
+
+class SavedFields(dict):
+    """The fields of a project a jump works on, each as ``saved_rows`` gives it, to match the records."""
+    __slots__ = ()
+
+    def __setitem__(self, name, value):
+        super().__setitem__(name, saved_rows(name, value))
+
+
 class CaptionChange:
     """The caption half of one ripple: two immutable roots and the small state beside them."""
     __slots__ = ('before', 'after', 'small')

@@ -821,8 +821,9 @@ class SetCaptionRippleCommand(QUndoCommand):
     def __init__(self, project, speaker_id, enabled, changed=None):
         super().__init__('跟随波纹编辑' if enabled else '停止跟随波纹编辑')
         self.project, self.changed = project, changed
-        self.before = list(project.studio_state.get(DISABLED_KEY, ()))
-        disabled = set(self.before)
+        # None when no track has ever been switched: undo then leaves no empty list behind.
+        self.before = copy.copy(project.studio_state.get(DISABLED_KEY))
+        disabled = set(self.before or ())
         disabled.discard(speaker_id) if enabled else disabled.add(speaker_id)
         self.after = sorted(disabled)
 
@@ -830,7 +831,10 @@ class SetCaptionRippleCommand(QUndoCommand):
         from ..projects.studio_runtime_state import state_for, DirtyDomain as D
         with state_for(self.project).transaction(self.project, action_id=self.text(),
                 dirty=D.PROJECT_METADATA | D.TIMELINE_PIXELS | D.AUTOSAVE):
-            self.project.studio_state[DISABLED_KEY] = list(values)
+            if values is None:
+                self.project.studio_state.pop(DISABLED_KEY, None)
+            else:
+                self.project.studio_state[DISABLED_KEY] = list(values)
         if self.changed: self.changed()
 
     def redo(self): self._apply(self.after)

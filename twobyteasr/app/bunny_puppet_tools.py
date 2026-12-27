@@ -202,19 +202,16 @@ def _fit(window, args):
         return f'木偶片段已经是 {_clock(start)}–{_clock(end)}，不用改'
     before = page.undo_stack.index()
     stack = page.undo_stack
-    stack.beginMacro('木偶片段对准' if '盖住' in what else '木偶片段改时间')
+    from ..timeline.history_steps import one_step
     try:
-        if clip.timeline_in_ms != start:
-            stack.push(clip_edit_command(project, track.id, 'move', clip_id=clip.id, start=start, page=page))
-        moved = next(item for item in track.clips if item.id == clip.id)
-        if moved.timeline_out_ms != end:
-            stack.push(clip_edit_command(project, track.id, 'trim', clip_id=clip.id, start=start, end=end, page=page))
+        with one_step(stack, '木偶片段对准' if '盖住' in what else '木偶片段改时间'):
+            if clip.timeline_in_ms != start:
+                stack.push(clip_edit_command(project, track.id, 'move', clip_id=clip.id, start=start, page=page))
+            moved = next(item for item in track.clips if item.id == clip.id)
+            if moved.timeline_out_ms != end:
+                stack.push(clip_edit_command(project, track.id, 'trim', clip_id=clip.id, start=start, end=end, page=page))
     except (ValueError, StopIteration) as error:
-        stack.endMacro()
-        if stack.index() > before:
-            stack.undo()
         raise ToolError(f'没改成：{error}') from None
-    stack.endMacro()
     return (f'木偶片段改成 {_clock(start)}–{_clock(end)}（{what}）；跟着说话和排表情要再做一次才会盖到新的时间（Ctrl+Z 可以撤销）',
             _pushed(page, before, '改木偶片段'))
 

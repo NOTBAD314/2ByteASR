@@ -361,19 +361,19 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
             bind_text(self.save_state, tr('AI 断句完成：无需调整 {value0}', value0=note))
             self._mark_refined_cue_ids([a.cue_id for a in outcome.actions if a.action == 'keep'])
             return
+        from ..timeline.history_steps import one_step
         from ..timeline.studio_commands import SpliceCuesCommand
         stack = self.undo_stack
-        stack.beginMacro(f"AI 断句优化（{len(replacements)} 条）")
         applied_new_ids: list[str] = []
-        # 索引降序下推：先 splice 会使其后 cue 的位置 +1，降序不受影响。
-        for index, replacement in sorted(replacements, key=lambda item: -item[0]):
-            stack.push(SpliceCuesCommand(
-                self.project, index, 1, replacement,
-                f"AI 断句：{replacement[0].text[:12]}…",
-                self._changed,
-            ))
-            applied_new_ids.extend(cue.id for cue in replacement)
-        stack.endMacro()
+        with one_step(stack, f"AI 断句优化（{len(replacements)} 条）"):
+            # 索引降序下推：先 splice 会使其后 cue 的位置 +1，降序不受影响。
+            for index, replacement in sorted(replacements, key=lambda item: -item[0]):
+                stack.push(SpliceCuesCommand(
+                    self.project, index, 1, replacement,
+                    f"AI 断句：{replacement[0].text[:12]}…",
+                    self._changed,
+                ))
+                applied_new_ids.extend(cue.id for cue in replacement)
         self._mark_refined_cue_ids(applied_new_ids)
         state['failed_cue_ids'] = sorted(set(state['failed_cue_ids']) | {key for key, _ in timing_skipped})
         split_count = sum(1 for _i, rep in replacements if len(rep) > 1)

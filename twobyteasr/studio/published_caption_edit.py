@@ -325,7 +325,7 @@ def publish(page,delta):
     elif scope.mode==SelectionMode.EXPLICIT_IDS:
         scope=SelectionScope.explicit((k for k in scope.explicit_ids if k in runtime.read_by_id),delta.selection_after)
     page.selection_model.set_scope(scope)
-    page.session.selected_cue_id=delta.selection_after
+    was_selected,page.session.selected_cue_id=page.session.selected_cue_id,delta.selection_after
     del blocker
     if not page.timeline.publish_caption_view(runtime):
         page.timeline.refresh_media_graph(runtime=runtime)
@@ -335,6 +335,8 @@ def publish(page,delta):
     page._pending_qc_cue_ids.clear()
     invalidate(project)
     page._cue_summary_pending=True
+    if page.cue_controller._fields_outdated(delta, was_selected):
+        page.cue_controller._queue_edit_hydration(False,True,True)
     bind_text(page.save_state,'未保存')
     page._schedule_autosave()
     owner=getattr(page,'_after_caption_paint',None)
