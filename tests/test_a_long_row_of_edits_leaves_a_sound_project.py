@@ -302,7 +302,6 @@ GONE = {"merged into another": lambda project: speaker_edit_command(project, {"B
         "track deleted": lambda project: DeleteSubtitleTracksCommand(project, ["B"])}
 
 
-@defect("剪成精彩片段時併掉或刪掉的說話人，返回完整錄影後字幕還掛在他名下，之後匯出與改名都被拒絕", AssertionError)
 @pytest.mark.parametrize("how", GONE)
 def test_the_whole_film_can_be_exported_after_a_speaker_went_during_the_cut(tmp_path, how):
     project = with_two_people()
@@ -332,8 +331,7 @@ def translated(project):
     return [(cue.text, shown.get(cue.id), states[cue.id]) for cue in project.cues]
 
 
-@pytest.mark.parametrize("back", [
-    "undo", pytest.param("return to the whole film", marks=defect("生成精彩剪輯時沒選到的字幕，譯文會被刪掉；返回完整錄影只拿回原文，花錢翻好的譯文就沒了"))])
+@pytest.mark.parametrize("back", ["undo", "return to the whole film"])
 @pytest.mark.parametrize("ranges", [[(9000, 13_000)], [(9000, 13_000), (40_000, 45_000)]], ids=["one part", "two parts"])
 def test_translations_are_still_there_after_a_highlight_cut(tmp_path, ranges, back):
     project = recording()
