@@ -112,6 +112,16 @@ def active_cues(page, milliseconds):
                         key=lambda c: (-order.get(c.speaker_id, 0), c.start_ms, c.id)))
 
 
+def plate_needs_scene(project, cues):
+    """An advanced caption on a plate. Alone on screen it is drawn by a renderer of its own, which has no
+    plate, while the player's subtitle track is off; the scene draws both."""
+    from ..caption_style.onscreen_plate import has_plate
+    from ..caption_style.style_recipe import route_recipe
+    from ..caption_style.style_resolution import recipe_for_cue
+    return any(has_plate(cue) and (payload := recipe_for_cue(project.style_recipes, cue))
+               and route_recipe(payload).engine == 'remotion' for cue in cues)
+
+
 class WebSceneCache:
     """Independent browser work cannot hold up native/static cue pixels."""
     def __init__(self, changed):
@@ -269,6 +279,7 @@ class SceneRasterizer:
             and single.web is None and getattr(single.route, 'engine', None) == 'native'
             and not getattr(single, 'preview_error', '') and not getattr(single, 'interaction_transform', None)
             and getattr(single, 'follow', None) is None
+            and not getattr(single.snapshot, 'onscreen_plate', None)
             and not animated_caption(single))
         prepared_cues = tuple((key, p.fallback if isinstance(p, _FailedCaption) and p.fallback else p)
                              for key, p in prepared_cues)
@@ -291,6 +302,9 @@ class SceneRasterizer:
             self.web_cache.retain((p.snapshot_hash, generation, width, height)
                 for _, p in prepared_cues if p is not None and not isinstance(p, _FailedCaption) and p.web)
 
+        from ..caption_style.onscreen_plate import under_original
+        plated = {key for key, p in prepared_cues if getattr(getattr(p, 'snapshot', None), 'onscreen_plate', None)}
+
         for cue_id, prepared in prepared_cues:
             row = {'cue_id': cue_id, 'status': 'pending'}
             evidence.append(row)
@@ -310,6 +324,13 @@ class SceneRasterizer:
             gesture = getattr(prepared, 'interaction_transform', None)
             follow = getattr(prepared, 'follow', None)
             detail = 1
+            plate_waits = cue_id in plated and not under_original(cue_id, plated)
+            def lay_plate():
+                """Right under this caption's words, once: a failed raster is drawn a second time, plainly."""
+                nonlocal plate_waits
+                if plate_waits:
+                    plate_waits = False
+                    paint_plate(canvas(), snapshot, offset, follow, relative, milliseconds, width, height)
             if follow or getattr(snapshot, 'caption_keys', None) or getattr(snapshot, 'caption_opacity', 1.) != 1.:
                 from ..caption_style.caption_keyframes import snapshot_pose
                 gesture = own = {**snapshot_pose(snapshot, relative), **(gesture or {})}
@@ -347,6 +368,7 @@ class SceneRasterizer:
                     # the inner cache; never return its mutable wrapper itself.
                     output = QImage(image)
                 else:
+                    lay_plate()
                     paint = canvas()
                     measured = None
                     if gesture and measure_cue_geometry:
@@ -382,6 +404,7 @@ class SceneRasterizer:
                     basic = replace(snapshot, style_recipe={}, motion_recipe={'mode':'none'},
                                     shadow={}, glow={}, fill='#FFFFFFFF',
                                     strokes=({'width':2, 'color':'#FF000000', 'alignment':'OUTSIDE'},))
+                    lay_plate()
                     canvas().drawImage(output.rect(), render_live_snapshot(basic, width=width, height=height))
                 except Exception as fallback_error:
                     row.update(status='failed', fallback_error=str(fallback_error))
@@ -421,6 +444,31 @@ class SceneRasterizer:
     def close(self):
         self.rasters.clear()
         self.layouts.clear()
+
+
+def paint_plate(painter, snapshot, offset, follow, relative, milliseconds, width, height):
+    """The plate of an on-screen-text caption, as the ASS compiler writes it.
+
+    It follows what the export moves it with (the caption's own keyframes, its parents, the collision
+    offset), not a drag in progress: the plate belongs to the words in the picture."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QColor
+    left, top, wide, high, colour = snapshot.onscreen_plate
+    px, py = width/max(1, snapshot.playres_x), height/max(1, snapshot.playres_y)
+    painter.save()
+    try:
+        if follow or snapshot.caption_keys or snapshot.caption_opacity != 1.:
+            from ..caption_style.caption_keyframes import snapshot_pose
+            from .caption_pose import apply_pose
+            pose = snapshot_pose(snapshot, relative)
+            apply_pose(painter, snapshot, follow.pose(pose, milliseconds) if follow else pose, width, height, offset)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        # An ASS drawing takes the scale of its style, from its top left corner.
+        colour = QColor(colour)
+        colour.setAlpha(255)
+        painter.fillRect(QRectF(left*px, (top-offset)*py, wide*snapshot.scale_x*px, high*snapshot.scale_y*py), colour)
+    finally:
+        painter.restore()
 
 
 def animated_caption(prepared):
@@ -633,7 +681,7 @@ class CaptionScene(QObject):
         from ..caption_style.word_animation import word_part
         from ..caption_style.caption_keyframes import animated as keyed
         timed = any(keyed(c) or word_part(page.project.effects.get(c.effect_id, {})) for c in cues)
-        if not self.active and len(cues) < 2 and not raster_only and not audio_tail and not independent and not timed and not getattr(page,'_caption_transform_preview',{}):
+        if not self.active and len(cues) < 2 and not raster_only and not audio_tail and not independent and not timed and not getattr(page,'_caption_transform_preview',{}) and not plate_needs_scene(page.project, cues):
             return False
         if not self.active:
             self.active = True
