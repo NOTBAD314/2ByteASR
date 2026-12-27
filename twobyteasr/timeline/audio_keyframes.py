@@ -4,8 +4,9 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from copy import deepcopy
 from dataclasses import dataclass, field
-from math import isfinite
+from math import isfinite, sqrt
 
+from .curve_cut import cut_out
 from .studio_track_gain import MAX_GAIN_DB, MIN_GAIN_DB, audio_track_id, audio_track_locked
 
 KEY = 'audio_keyframes'
@@ -65,6 +66,18 @@ class GainCurve:
         first = max(0, bisect_right(self.times, start_ms) - 1)
         last = len(self.times) if end_ms is None else bisect_left(self.times, end_ms) + 1
         return GainCurve(self.points[first:last])
+
+    def without(self, start_ms, end_ms):
+        """The curve once ``[start_ms, end_ms)`` is cut out of the timeline: every kept moment stays as loud."""
+        return GainCurve.from_rows(cut_out(self.rows(), start_ms, end_ms, self.at, self._part))
+
+    def _part(self, left, right, low, high):
+        """Half of a smooth step has no name of its own: straight lines, at most 0.05 dB off."""
+        if left[2] != 'smooth':
+            return [[low, self.at(low), left[2]]]
+        rise = max(abs(right[1] - left[1]), 1e-6)
+        step = max(1, int((right[0] - left[0]) * sqrt(8 * .05 / (6 * rise))))
+        return [[time, self.at(time), 'linear'] for time in range(low, high, step)]
 
 
 def lane_record(project, lane):

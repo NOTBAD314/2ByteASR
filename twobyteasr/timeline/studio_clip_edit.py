@@ -310,11 +310,50 @@ def sound_piece(sequence, clip):
     return piece
 
 
-def _ripple_independent_audio(working, a, b):
+def _close(value, a, b):
+    """Where a moment lies once ``[a, b)`` is cut out."""
+    return value if value < a else a if value < b else value - (b - a)
+
+
+def _rippled_sound(project, video_ids, independent, gap):
+    """``(moving, apart)``: the audio lanes that move with a ripple, and those whose stand-alone clips it slices.
+
+    A separated voice stands in for the lane it was made from, so it goes, or stays, with that lane."""
+    owners = {g.audio_track_id: g.video_track_id for g in project.av_track_groups if g.linked and g.video_track_id}
+    owners.update((t.id, t.linked_video_track_id) for t in project.audio_tracks if t.stream_ordinal >= 0)
+    free = [t for t in project.audio_tracks if not t.locked]
+    moving = {t.id for t in free if gap or (owners[t.id] in video_ids if t.id in owners else independent)}
+    apart = {t.id for t in free if independent and t.stream_ordinal < 0}
+    known = {t.id for t in project.audio_tracks}
+    for row in project.studio_state.get('audio_stem_replacements', ()):
+        if row['source'] in moving:
+            moving.update(row['lanes'])
+            if not gap:
+                apart.update(row['lanes'])
+        elif row['source'] in known:
+            moving.difference_update(row['lanes'])
+            apart.difference_update(row['lanes'])
+    return moving, apart
+
+
+def _ripple_sound_settings(working, a, b, moving):
+    """Volume curves and the ranges of separated voices are kept in project time: cut the same time out of them."""
+    from .audio_keyframes import KEY, KINDS, GainCurve
+    state = working.studio_state
+    for lane, record in state.get(KEY, {}).items():
+        if lane in moving:
+            record.update({kind: GainCurve.from_rows(record[kind]).without(a, b).rows() for kind in KINDS if kind in record})
+    if rows := state.get('audio_stem_replacements'):
+        moved = [{**row, 'start': _close(row['start'], a, b), 'end': _close(row['end'], a, b)}
+                 if row['source'] in moving else row for row in rows]
+        state['audio_stem_replacements'] = [row for row in moved if row['start'] < row['end']]
+
+
+def _ripple_independent_audio(working, a, b, lanes):
     """Linked streams are rebuilt from picture. Slice only stand-alone sound here."""
     linked = {g.id for g in working.av_track_groups if g.linked}
     for track in working.audio_tracks:
-        if track.locked or track.stream_ordinal >= 0:
+        if track.id not in lanes:
             continue
         kept = []
         for clip in track.clips:
@@ -400,6 +439,7 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
     # A single canonical cut has exactly one old interval and offset for
     # each rigidly shifted row. A compound or legacy edit uses the full diff.
     rigid_shifts = {} if shared_cues and len(ranges) == 1 else None
+    moving, apart = _rippled_sound(project, track_ids, include_independent_audio, empty_project_gap)
     # Descending original-time intervals keep every yet-to-apply timestamp valid.
     for a, b in reversed(ranges):
         skipped.update(ripple_caption_range(working, a, b, locked=locked, shared_cues=shared_cues,
@@ -421,22 +461,21 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
                 if clip.timeline_in_ms >= b:
                     _shift(clip, a - b)
             track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
-        if include_independent_audio:
-            _ripple_independent_audio(working, a, b)
+        if apart:
+            _ripple_independent_audio(working, a, b, apart)
         elif empty_project_gap:
             for track in working.audio_tracks:
                 for clip in track.clips:
                     if clip.timeline_in_ms >= b:
                         _shift(clip, a-b)
-        def close_time(value):
-            return value if value < a else a if value < b else value - (b - a)
+        _ripple_sound_settings(working, a, b, moving)
         if point is not None:
-            point = close_time(point)
+            point = _close(point, a, b)
         if primary_video_track_id(working) in track_ids:
             for name in ('in_point_ms', 'out_point_ms'):
                 value = getattr(sequence, name)
                 if value is not None:
-                    setattr(sequence, name, close_time(value))
+                    setattr(sequence, name, _close(value, a, b))
     command = _finalize_edit(project, working, label, page=page, playhead_after=point,
                              locked_speakers=locked_speakers, rigid_shifts=rigid_shifts)
     command.skipped_caption_speakers = frozenset(skipped)
