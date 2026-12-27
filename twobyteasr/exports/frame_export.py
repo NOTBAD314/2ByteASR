@@ -1,4 +1,5 @@
 """Frozen, exact project-frame export, independent of the preview mailbox."""
+from copy import copy
 from pathlib import Path
 from fractions import Fraction
 import re
@@ -141,10 +142,13 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
         temp=Path(temp)
         if subtitles:
             native,advanced=split_renderer_cues(project)
-            if any(c.start_ms<=ms<c.end_ms for c in native):
+            from ..rendering.onscreen_plate import plates_only
+            plates=plates_only(project,advanced);below=[*native,*plates]
+            if any(c.start_ms<=ms<c.end_ms for c in below):
                 # Production libass evaluates at the frozen project time.
                 raw=temp/'video.png';image.save(str(raw))
-                ass=temp/'frame.ass';ass.write_text(compile_ass(project,cues=native),encoding='utf-8-sig')
+                ass=temp/'frame.ass';layer=copy(project);layer._plate_only_ids=frozenset(c.id for c in plates)
+                ass.write_text(compile_ass(layer,cues=below),encoding='utf-8-sig')
                 from ..rendering.advanced_renderer import _ffmpeg_filter_path
                 rendered=temp/'native.png'
                 filters=f'settb=1/1000000,setpts=PTS+{float(ms/1000):.9f}/TB,ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(Path(__file__).resolve().parents[2]/"assets/fonts")}'

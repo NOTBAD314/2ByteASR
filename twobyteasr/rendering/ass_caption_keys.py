@@ -63,6 +63,7 @@ def apply_caption_keys(lines, keyed, rate):
     target = None
     styles = {}
     pivot = None
+    plate = False
     for line in lines:
         if line.startswith('Style: '):
             cols = line[7:].split(',')
@@ -73,10 +74,14 @@ def apply_caption_keys(lines, keyed, rate):
         if line.startswith('; CaptionPivot='):
             pivot = tuple(map(float,line.partition('=')[2].split(',')))
             continue
+        if line == '; CaptionPlate':
+            plate = True        # the next event is the plate under on-screen text
+            continue
         if not target or not line.startswith('Dialogue:'):
             yield line
             continue
         cue, transform, carrier = target
+        plate, on_plate = False, plate
         parts = line.split(',', 9)
         start, end = _ms(parts[1]), _ms(parts[2])
         curves = transform.get('caption_keys', {})
@@ -105,6 +110,9 @@ def apply_caption_keys(lines, keyed, rate):
             dy = (y-y0) * pose['scale_y']/max(.01,base['scale_y'])
             x = pose['position_x'] + dx*cos(angle)-dy*sin(angle)
             y = pose['position_y'] + dx*sin(angle)+dy*cos(angle)
+            if on_plate:        # it has no scale or angle of its own, only what the caption gains
+                pose = dict(pose, rotation=pose['rotation']-base['rotation'],
+                            **{key: 100*pose[key]/max(.01,base[key]) for key in ('scale_x','scale_y')})
             content = _POSITION.sub('',text)
             tags = rf'\pos({_ass_number(x)},{_ass_number(y)})'
             for key, tag, sign in (('scale_x','fscx',1),('scale_y','fscy',1),('rotation','frz',-1)):

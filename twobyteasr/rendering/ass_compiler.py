@@ -219,29 +219,21 @@ def _dialogue_line(
     )
 
 
-def onscreen_plate_text(cue, play_res_x: int, play_res_y: int) -> str:
+def onscreen_plate_text(cue, play_res_x: int, play_res_y: int, style=None) -> str:
     """The plate under an on-screen-text (花字) cue: a rectangle over the original words' box.
 
-    2026-12-09 (user): 「背景中位色底板遮盖」. The plate has the size of the words that were in the
-    picture (``transform['onscreen_text']['box']``, fractions of the frame, plus a margin), not
-    of the cue's own text, so a shorter translation still covers the original. Empty without a
-    plate colour. An ASS drawing (``\\p1``) event; the cue's own event follows it and is drawn on top.
+    Empty without a plate colour. An ASS drawing (``\\p1``) event; the cue's own event follows it and
+    is drawn on top. ``style``: the event's; its scale is meant for the text and must not reach the plate.
     """
-    info = cue.transform.get('onscreen_text') if isinstance(getattr(cue, 'transform', None), dict) else None
-    if not isinstance(info, dict) or not info.get('plate_color'):
+    from .onscreen_plate import plate_of
+    plate = plate_of(getattr(cue, 'transform', None), play_res_x, play_res_y)
+    if plate is None:
         return ''
-    try:
-        x, y, w, h = (float(value) for value in info['box'])
-    except (KeyError, TypeError, ValueError):
-        return ''
-    margin = max(4.0, h * play_res_y * .18)
-    left, top = max(0.0, x * play_res_x - margin), max(0.0, y * play_res_y - margin)
-    width = min(play_res_x - left, w * play_res_x + 2 * margin)
-    height = min(play_res_y - top, h * play_res_y + 2 * margin)
-    if width <= 0 or height <= 0:
-        return ''
-    colour = _ass_color(str(info['plate_color']), '#000000')[-6:]
-    return (rf'{{\an7\pos({_ass_number(left)},{_ass_number(top)})\bord0\shad0\blur0.8\1c&H{colour}&\1a&H00&\p1}}'
+    left, top, width, height, colour = plate
+    unscaled = ''.join(rf'\{tag}100' for tag, scale in (('fscx', style.scale_x), ('fscy', style.scale_y))
+                       if scale != 100) if style is not None else ''
+    return (rf'{{\an7\pos({_ass_number(left)},{_ass_number(top)})\bord0\shad0\blur0.8{unscaled}'
+            rf'\1c&H{colour[5:7]}{colour[3:5]}{colour[1:3]}&\1a&H00&\p1}}'
             f'm 0 0 l {_ass_number(width)} 0 {_ass_number(width)} {_ass_number(height)} 0 {_ass_number(height)}{{\\p0}}')
 
 
@@ -250,7 +242,7 @@ def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any
         project.validate()
     play_res_x = max(1, int(project.render_settings.get("play_res_x", 1920)))
     play_res_y = max(1, int(project.render_settings.get("play_res_y", 1080)))
-    from ..caption_style.bilingual_layout import project_display_cues
+    from ..caption_style.bilingual_layout import COMPANION_SUFFIX, project_display_cues
     from ..timeline.caption_frame_time import project_frame_rate
     if frame_rate is None:frame_rate=project_frame_rate(project)
     from ..caption_style.word_animation import build_word_animation, needs_word_plan
@@ -258,6 +250,11 @@ def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any
     word_plans = {c.id: build_word_animation(project, c) for c in shown
                   if needs_word_plan(project.effects.get(c.effect_id, {}))}
     word_plans.update(getattr(project, '_word_animation_plans', {}))
+    # Captions of which only the plate belongs here; a translation derived from one belongs to its renderer too.
+    plate_only = getattr(project, '_plate_only_ids', None) or frozenset()
+    if plate_only:
+        given = {c.id for c in (cues if cues is not None else project.cues)}
+        plate_only |= {c.id for c in shown if c.id not in given and c.id.removesuffix(COMPANION_SUFFIX) in plate_only}
     from ..caption_style.collision_layout import project_layout_schedule, visible_subtitle_cues
     display = visible_subtitle_cues(project, shown)
     # 2026-12-09: K-axis captions as \k / \kf / \ko tags (subtitle export only).
@@ -273,7 +270,9 @@ def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any
         obstacles = shown if same_input else project_display_cues(project)
         schedule = project_layout_schedule(project, obstacles)
     from ..caption_style.caption_parents import Carriers
-    return _compile_ass_records(stream=stream, caption_metrics=getattr(project, '_export_caption_metrics', None),
+    return _compile_ass_records(stream=stream,
+        # Rows kept for the whole file have the text too.
+        caption_metrics=None if plate_only else getattr(project, '_export_caption_metrics', None),
         carriers=Carriers(project).among(display),
         # Original / translation / bilingual: the same layout the live preview draws.
         cues=display,
@@ -289,6 +288,7 @@ def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any
         word_animations=word_plans,
         stack_offsets=schedule,
         karaoke_tag=karaoke_tag,
+        plate_only=plate_only,
     )
 
 
@@ -392,6 +392,7 @@ def _ass_lines(
     caption_metrics=None,
     carriers=None,
     karaoke_tag="",
+    plate_only=frozenset(),
 ):
     styles = sorted(styles, key=lambda item: (item.id != "default", item.id))
     from ..caption_style.caption_font_faces import effective_text_marks
@@ -519,10 +520,14 @@ def _ass_lines(
         # Under all of the caption's own rows. In a bilingual display the original has it already, and a
         # second one with the translation would cover the original's text.
         plate = '' if is_companion(cue.id) and cue.id[:-len(COMPANION_SUFFIX)] in shown else onscreen_plate_text(
-            cue, play_res_x, play_res_y)
+            cue, play_res_x, play_res_y, cue_styles[cue.id])
         if plate:
+            if lines[-1].startswith('; CaptionPivot='):
+                lines.append('; CaptionPlate')
             lines.append(_dialogue_line(start_ms=cue.start_ms, end_ms=cue.end_ms, style_id=style_id, speaker=speaker,
                                         text=plate, frame_rate=frame_rate))
+        if cue.id in plate_only:
+            continue
         if plan.get('units'):
             from .letter_motion_ass import compile_letter_events
             lines.extend(compile_letter_events(cue,caption,cue_styles[cue.id],plan,play_res_x,play_res_y,speaker,frame_rate,effect))
