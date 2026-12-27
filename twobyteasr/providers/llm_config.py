@@ -15,7 +15,7 @@ from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ..container import in_container
+from ..runtime_paths import in_container
 
 _SESSION_SECRETS: dict[str, dict] = {}
 _SESSION_SECRETS_LOCK = threading.RLock()

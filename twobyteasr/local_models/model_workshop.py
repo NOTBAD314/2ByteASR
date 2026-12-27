@@ -48,7 +48,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from twobyteasr.container import in_container
 from twobyteasr.download_sources import (
     classify_error_text,
     user_facing_error,
@@ -57,6 +56,7 @@ from twobyteasr.download_sources import (
 )
 
 from twobyteasr.i18n import apply_ui_language, current_language, translate, ui_literal
+from twobyteasr.runtime_paths import in_container
 from twobyteasr.providers.llm_config import resolve_api_key
 from twobyteasr.local_models.model_storage import ModelStorageDialog
 from twobyteasr.system.processes import popen_hidden_subprocess, run_hidden_subprocess

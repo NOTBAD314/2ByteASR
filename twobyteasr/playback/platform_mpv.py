@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from ..container import in_container
+from ..runtime_paths import in_container
 
 
 def preview_surface(platform: str | None = None) -> str:

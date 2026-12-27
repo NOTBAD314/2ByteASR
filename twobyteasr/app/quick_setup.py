@@ -33,10 +33,10 @@ from PySide6.QtCore import QEasingCurve, QObject, QPointF, QRectF, Qt, QTimer, Q
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-from ..container import in_container
 from ..i18n import LANGUAGE_NATIVE_NAMES, bind_text, current_language, save_language, tr
 from ..design.main_ui_dialogs import SpringDialog
 from ..design.typography import emphasis_qss
+from ..runtime_paths import in_container
 
 # Fixed identity colours: each way of working keeps its colour in every theme.
 PLAN_COLORS = {'local': '#3FBF8F', 'cloud': '#F2B33D', 'light': '#5B9DF0', 'apple': '#A98BF2'}

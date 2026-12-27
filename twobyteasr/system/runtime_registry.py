@@ -33,8 +33,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from twobyteasr.container import in_container
-from twobyteasr.runtime_paths import managed_runtime_root
+from twobyteasr.runtime_paths import in_container, managed_runtime_root
 
 # "mlx": Apple Silicon MLX speech runtime without PyTorch (2026-10-13).
 # "cohere": Cohere Transcribe 2 (Transformers 5.27, 2026-12-08).
