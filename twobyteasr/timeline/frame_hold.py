@@ -191,6 +191,7 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
     from .studio_clip_edit import (_editable, _finalize_edit, _rate, _shift, _split, _working_copy, sound_piece,
                                    video_track_locked)
     from . import nest_sound
+    from ..playback.chapter_progress_bar import follow_film
     from .studio_caption_timeline import locked_caption_speakers
     from .studio_edit_sequence import sequence_of
     if reason := why_not(project, track_id, clip_id):
@@ -258,6 +259,7 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
         if value is not None and value > at:
             setattr(sequence, name, value + width)
     sequence.markers = [replace(mark, time_ms=mark.time_ms + width) if mark.time_ms > at else mark for mark in sequence.markers]
+    follow_film(working.studio_state, lambda time: time + width if time > at else time)
     edit = _finalize_edit(project, working, '插入帧定格分段', page=page, playhead_after=at)
     edit.skipped_caption_speakers = frozenset(skipped)
     return HoldCommand(project, picture, edit, segment.id, track_id)

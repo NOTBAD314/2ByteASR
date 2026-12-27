@@ -190,6 +190,15 @@ def for_graph(graph):
     return setting if shows(setting) else None
 
 
+def follow_film(state, moved_to):
+    """Chapters go with the film: ``moved_to(ms)`` is where an edit takes a moment. One that is left without a length goes."""
+    setting = state.get(KEY)
+    chapters = clean_chapters(setting.get('chapters')) if isinstance(setting, dict) else []
+    after = [dict(row, start_ms=moved_to(row['start_ms']), end_ms=moved_to(row['end_ms'])) for row in chapters]
+    if after != chapters:
+        state[KEY] = dict(setting, chapters=[row for row in after if row['start_ms'] < row['end_ms']])
+
+
 # ---- chapters from the timeline
 
 def from_markers(markers, duration_ms) -> list[dict]:

@@ -16,6 +16,7 @@ from fractions import Fraction
 from PySide6.QtGui import QUndoCommand
 
 from . import nest_sound
+from ..playback.chapter_progress_bar import follow_film
 from .studio_edit_sequence import EditSequenceRuntime, VideoSegment, sequence_of, replace_runtime_sequence
 from .studio_media_pool import primary_video_track_id, track_by_id, asset_by_id
 from ..projects.studio_project import AudioClip, VideoClip, sync_linked_av_contract
@@ -505,9 +506,10 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
                 value = getattr(sequence, name)
                 if value is not None:
                     setattr(sequence, name, _close(value, a, b))
-        # Markers stay only with a main picture that stays: a locked one that goes on after the cut.
+        # Markers and chapters stay only with a main picture that stays: a locked one that goes on after the cut.
         if primary_video_track_id(working) in track_ids or not any(clip.timeline_out_ms > a for clip in main_clips):
             _ripple_markers(sequence, a, b)
+            follow_film(working.studio_state, lambda time: _close(time, a, b))
     command = _finalize_edit(project, working, label, page=page, playhead_after=point,
                              locked_speakers=locked_speakers, rigid_shifts=rigid_shifts)
     command.skipped_caption_speakers = frozenset(skipped)
