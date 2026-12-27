@@ -1334,8 +1334,8 @@ class SubtitleProject:
             state = object.__getattribute__(self,'__dict__')
             ref = state.get('_external_asr')
             if ref:
-                from .recognition_evidence_store import read_field
-                state[name] = read_field(*ref)
+                from .recognition_evidence_store import read_or_recover
+                state[name] = read_or_recover(*ref)
                 state.pop('_external_asr',None)
         return object.__getattribute__(self,name)
 

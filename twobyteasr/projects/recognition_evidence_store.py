@@ -97,9 +97,23 @@ def publish_staged(staging, path):
     folder = evidence_folder(path)
     for blob in Path(staging).glob('recognition_evidence.*.json.gz'):
         final = folder / blob.name
-        if final.is_file() and final.stat().st_size == blob.stat().st_size:
-            continue                                   # named after its content
+        if final.is_file():
+            if _holds_its_name(final):
+                continue
+            _keep_damaged(final)
         os.replace(blob, final)
+
+
+def _holds_its_name(path):
+    """Whether an attachment still has the content it is named after."""
+    h = hashlib.sha256()
+    try:
+        with gzip.open(path, 'rb') as stream:
+            while chunk := stream.read(512*1024):
+                h.update(chunk)
+    except DAMAGED:
+        return False
+    return path.name == f'recognition_evidence.{h.hexdigest()}.json.gz'
 
 
 def _saved_copies(path, project_id):
@@ -214,6 +228,21 @@ def read_field(folder, ref):
     return json.loads(raw)
 
 
+def read_or_recover(path, project_id, field, ref):
+    """One attachment of the project at ``path``. A damaged one is written again from another save.
+
+    Only reading shows the damage, and most readers of a project never need its attachments, so
+    this is not part of ``ensure_available``.
+    """
+    try:
+        return read_field(evidence_folder(path, ref), ref)
+    except ValueError as damaged:
+        if recover_missing(path, project_id, {field: ref}):
+            from .studio_project import ProjectValidationError      # the window then looks for another save
+            raise ProjectValidationError(str(damaged)) from damaged
+    return read_field(evidence_folder(path, ref), ref)
+
+
 def restore(payload,path):
     manifest = payload.pop(KEY,None)
     if manifest is None:
@@ -225,7 +254,7 @@ def restore(payload,path):
         if field not in FIELDS and field!='asr_evidence':
             raise ValueError('未知识别证据字段')
         owner = payload if field=='asr_evidence' else payload['generation_metadata']
-        owner[field] = read_field(evidence_folder(path, ref), ref)
+        owner[field] = read_or_recover(path, payload.get('project_id'), field, ref)
     return payload
 
 from collections.abc import MutableMapping
@@ -233,13 +262,12 @@ from collections.abc import MutableMapping
 
 class EvidenceDirectory(MutableMapping):
     """Keep each metadata section private to its project until a caller reads it."""
-    def __init__(self, plain, refs, folder, *, locations=None):
-        self.plain, self.refs, self.folder = plain,dict(refs),folder
-        self.locations = locations or {}
+    def __init__(self, plain, refs, path, project_id=''):
+        self.plain, self.refs, self.path, self.project_id = plain,dict(refs),path,project_id
 
     def __getitem__(self,key):
         if key in self.refs:
-            self.plain[key] = read_field(self.locations.get(key, self.folder), self.refs[key])
+            self.plain[key] = read_or_recover(self.path, self.project_id, key, self.refs[key])
             del self.refs[key]
         return self.plain[key]
 
@@ -271,12 +299,10 @@ class EvidenceDirectory(MutableMapping):
 
 
 def bind(project, manifest, path):
-    folder = evidence_folder(path)
     refs = dict(manifest['fields'])
     if manifest.get('version')!=1 or not refs.keys() <= FIELDS|{'asr_evidence'}:
         raise ValueError('未知识别证据版本或字段')
     ensure_available(path, project.project_id, refs)
-    locations = {key: evidence_folder(path, ref) for key, ref in refs.items()}
     if 'asr_evidence' in refs:
-        project._external_asr = locations['asr_evidence'],refs.pop('asr_evidence')
-    project.generation_metadata = EvidenceDirectory(project.generation_metadata,refs,folder,locations=locations)
+        project._external_asr = path,project.project_id,'asr_evidence',refs.pop('asr_evidence')
+    project.generation_metadata = EvidenceDirectory(project.generation_metadata,refs,path,project.project_id)

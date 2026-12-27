@@ -77,6 +77,7 @@ def newest_readable(path) -> Readable | None:
     for candidate, kind in _others(path, project_id):
         try:
             project = load_project(candidate)
+            project.asr_evidence, dict(project.generation_metadata)     # its attachments may be the damaged ones
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             continue
         if project_id and str(project.project_id) != project_id:
