@@ -2369,8 +2369,9 @@ class BatchTimingCommand(QUndoCommand):
 
 
 def set_cues_timing_offset_command(project: SubtitleProject, cue_ids: Iterable[str], offset_ms: int, *, text: str = "Timing offset", changed: ChangedCallback | None = None) -> BatchTimingCommand:
+    from ..projects.project_range import captions_end_ms
     selected = {str(item) for item in cue_ids}
-    duration = int(project.media.duration_ms or 0)
+    duration = captions_end_ms(project)
     changes: dict[str, tuple[int, int]] = {}
     for cue in project.cues:
         if cue.id not in selected:

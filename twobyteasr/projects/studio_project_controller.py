@@ -34,6 +34,7 @@ from .studio_project import (
     ProjectValidationError,
     StudioMedia,
     SubtitleProject,
+    film_length_in_doubt,
     hydrate_media_contract,
     load_project,
     project_content_fingerprint,
@@ -700,6 +701,7 @@ class StudioProjectController:
                 or int(primary_asset.duration_ms or 0) <= 0
                 or "has_video" not in primary_asset.video_metadata
                 or "has_audio" not in primary_asset.audio_metadata
+                or film_length_in_doubt(project)
             )
             if needs_contract_probe:
                 # A cold ffprobe can take seconds on long FLV recordings. It
