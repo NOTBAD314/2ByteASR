@@ -396,7 +396,7 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
     skipped, dropped = remap_captions_to_sequence(working, before, sequence, locked=locked)
     translations = {}
     if restore_stash:
-        translations = restore_generated_edit_captions(working, after.source_path)
+        restore_generated_edit_captions(working, after.source_path, translations)
     else:
         stash_generated_edit_captions(working, dropped)
     command = _finalize_edit(project, working, label, page=page, playhead_after=playhead_after,
