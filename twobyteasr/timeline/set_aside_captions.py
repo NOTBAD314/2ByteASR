@@ -195,8 +195,12 @@ def note(state, people, kind, *, locked=None, **values):
     state[KEY] = dict(book, edits=[*book['edits'], edit])
 
 
-def note_sequence(state, people, before, after, *, restore, locked=()):
-    """A whole new arrangement: highlights, or the return to the full recording (``restore``)."""
+def note_sequence(project, people, before, after, *, restore, locked=()):
+    """A whole new arrangement: highlights, or the return to the full recording (``restore``).
+    ``project`` is the draft that has it; ``assets`` say which files these are, wherever they go."""
+    from ..projects.studio_project import _normalized_media_source
+    from .studio_caption_timeline import media_paths
+
     def brief(sequence):
         rows = [segment.to_dict() for segment in sequence.segments]
         for row in rows:
@@ -205,7 +209,11 @@ def note_sequence(state, people, before, after, *, restore, locked=()):
         return dict(source_path=sequence.source_path, source_duration_ms=sequence.source_duration_ms,
                     empty_timeline=sequence.empty_timeline, segments=rows)
     if people:
-        note(state, people, 'sequence', locked=locked, before=brief(before), after=brief(after), restore=bool(restore))
+        used = {_normalized_media_source(path) for sequence in (before, after)
+                for path in (sequence.source_path, *(segment.source_path for segment in sequence.segments))}
+        assets = {path: asset for asset, path in media_paths(project).items() if path in used}
+        note(project.studio_state, people, 'sequence', locked=locked, before=brief(before), after=brief(after),
+             restore=bool(restore), assets=assets)
 
 
 def seen(project, label):
@@ -281,6 +289,7 @@ def _film(project, cues, ids, entries):
                            asr_evidence=project.asr_evidence, render_settings={'_cue_domain': 'timeline'})
     film.studio_state = {TIMELINE: {'version': 1, 'instances': own((state.get(TIMELINE) or {}).get('instances', {}))},
                          'term_word_overrides': own(state.get('term_word_overrides', {}))}
+    film.media_pool = project.media_pool    # where the files are now; the edits do not touch it
     keep_left_out(film.studio_state, copy.deepcopy(list(entries)))
     if 'language' in metadata:
         film.generation_metadata['language'] = copy.deepcopy(metadata['language'])
@@ -292,9 +301,21 @@ def _film(project, cues, ids, entries):
 def _replay(film, edits, label):
     """Put ``film`` through ``edits``; returns the ids that captions back in one piece had or left behind."""
     from .frame_hold import _open_captions
-    from .studio_caption_timeline import (remap_captions_to_sequence, restore_generated_edit_captions,
-                                          stash_generated_edit_captions)
+    from .studio_caption_timeline import (media_paths, remap_captions_to_sequence, restore_generated_edit_captions,
+                                          source_now, stash_generated_edit_captions)
     from .studio_edit_sequence import EditSequence
+    from ..projects.studio_project import _normalized_media_source
+    from ..subtitle_rules.subtitle_translation import RECORDS_KEY, _empty_container
+    paths = media_paths(film)
+
+    def arrangement(edit, name):
+        """As noted, with every file where it is now."""
+        def now(row):
+            path = _normalized_media_source(row['source_path'])
+            return dict(row, source_path=path and source_now(paths, path, edit.get('assets', {}).get(path)))
+        noted = edit[name]
+        return EditSequence.from_dict(dict(now(noted), segments=[now(row) for row in noted['segments']]))
+
     cuts, whole = [], set()
     for edit in edits:
         kind, stays = edit['kind'], label in edit.get('kept', ())
@@ -308,13 +329,14 @@ def _replay(film, edits, label):
         if kind == 'open':
             _open_captions(film, edit['at'], edit['width'], ())
         elif kind == 'sequence':
-            before, after = (EditSequence.from_dict(edit[name]) for name in ('before', 'after'))
+            before, after = arrangement(edit, 'before'), arrangement(edit, 'after')
             # Back to the full recording: a track that stays put still gets back what a highlight left out.
             dropped = () if stays else remap_captions_to_sequence(film, before, after)[1]
             if edit['restore']:
                 for entry in left_out(film):
                     whole.update([entry['cue']['id']], entry.get('parts') or ())
-                restore_generated_edit_captions(film, after.source_path)
+                if records := restore_generated_edit_captions(film, after.source_path):
+                    film.generation_metadata.setdefault(RECORDS_KEY, _empty_container())['records'].update(records)
             else:
                 stash_generated_edit_captions(film, dropped)
             # A caption two highlights left out comes back twice; ``ClipEditCommand`` keeps the later.
@@ -376,9 +398,8 @@ def _merge_records(project, film, ids):
     from ..subtitle_rules.subtitle_translation import RECORDS_KEY, RENDER_KEY, records_of
     metadata = project.generation_metadata
     gone = ids - {cue.id for cue in film.cues} - {entry['cue']['id'] for entry in left_out(film)}
-    if records := records_of(project):
-        records = {**records, **records_of(film)}
-        metadata[RECORDS_KEY] = dict(metadata[RECORDS_KEY], records={
+    if records := {**records_of(project), **records_of(film)}:
+        metadata[RECORDS_KEY] = dict(metadata.get(RECORDS_KEY) or film.generation_metadata[RECORDS_KEY], records={
             key: record for key, record in records.items() if key not in gone})
     if gone & (metadata.get(RENDER_KEY) or {}).keys():
         metadata[RENDER_KEY] = {key: text for key, text in metadata[RENDER_KEY].items() if key not in gone}

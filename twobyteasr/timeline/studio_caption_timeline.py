@@ -9,6 +9,7 @@ import copy
 import marshal
 import uuid
 from dataclasses import asdict
+from pathlib import Path
 from PySide6.QtGui import QUndoCommand
 
 KEY = 'caption_timeline'
@@ -528,6 +529,39 @@ def _source_of(sequence, segment):
     return _normalized_media_source(segment.source_path or sequence.source_path)
 
 
+def media_paths(project):
+    from ..projects.studio_project import _normalized_media_source
+    return {asset.asset_id: _normalized_media_source(asset.canonical_source) for asset in project.media_pool}
+
+
+def source_now(paths, path, asset_id=''):
+    """Where the file is now that was at ``path``. Moved and linked again, it is still the same asset.
+    ``paths`` are the ``media_paths`` of the project.
+
+    What was kept until 2026-12-27 has no ``asset_id``. A path that nothing in the project has any more
+    is then taken for the one file with that name, or for the only file there is."""
+    if asset_id:
+        return paths.get(asset_id, path)
+    if path not in paths.values():
+        named = [each for each in paths.values() if Path(each).stem == Path(path).stem]
+        for only in (named, list(paths.values())):
+            if len(only) == 1:
+                return only[0]
+    return path
+
+
+def coming_back(project, media_path, entries=None):
+    """The left-out captions that the full recording of ``media_path`` shows again: ``[(entry, track)]``."""
+    from ..projects.studio_project import _normalized_media_source
+    from .set_aside_captions import left_out, on_the_timeline
+    wanted, paths = _normalized_media_source(media_path), media_paths(project)
+    if entries is None:
+        entries = left_out(project)
+    here = [entry for entry in entries if (anchor := entry.get('anchor'))
+            and source_now(paths, anchor['source_path'], anchor.get('asset_id')) == wanted]
+    return [(entry, track) for entry, track in on_the_timeline(project, here) if track is not None]
+
+
 def remap_captions_to_sequence(project, before, after, *, locked=()):
     """Carry independent captions from one V1 arrangement to another.
 
@@ -546,6 +580,7 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
     targets = sorted(after.segments, key=lambda s: (s.timeline_in_ms, s.id))
     receipts = project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
     overrides = project.studio_state.get('term_word_overrides') or {}
+    assets = {path: asset_id for asset_id, path in media_paths(project).items()}
     output, dropped = [], []
     for cue in project.cues:
         if cue.speaker_id in skipped:
@@ -699,7 +734,8 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                 continue
         anchor = None
         if start_segment is not None:
-            anchor = dict(source_path=_source_of(before, start_segment), source_start_ms=round(start_source),
+            path = _source_of(before, start_segment)
+            anchor = dict(source_path=path, asset_id=assets.get(path, ''), source_start_ms=round(start_source),
                           source_end_ms=round(end_source) if end_segment is start_segment
                           else round(start_source + (cue.end_ms - cue.start_ms)))
         dropped.append(dict(cue=asdict(cue), receipt=original_receipt, anchor=anchor, parts=created,
@@ -709,41 +745,46 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
 
 
 def stash_generated_edit_captions(project, dropped):
-    """Remember captions a generated edit left out, anchored in source time."""
+    """Remember captions a generated edit left out, anchored in source time, with their translations."""
     if not dropped:
         return
+    from ..projects.studio_project import StudioCue
+    from .caption_translation_splice import records_for
+    records = records_for(project.generation_metadata, [StudioCue(**entry['cue']) for entry in dropped])
     stash = project.studio_state.setdefault(STASH_KEY, {'version': 1, 'entries': []})
-    stash['entries'].extend(copy.deepcopy(dropped))
+    for entry in copy.deepcopy(dropped):
+        if record := records.get(entry['cue']['id']):
+            entry['translation'] = record
+        stash['entries'].append(entry)
 
 
 def restore_generated_edit_captions(project, media_path):
     """Put stashed captions back on the full recording (project time = source time).
 
-    Each goes to the track that has its speaker's captions now. Those of an ignored speaker, or
-    of a track that was deleted, stay in the stash."""
-    from ..projects.studio_project import StudioCue, _normalized_media_source
-    from .set_aside_captions import keep_left_out, on_the_timeline
-    stash = project.studio_state.pop(STASH_KEY, None)
-    if not stash:
-        return 0
+    Each goes to the track that has its speaker's captions now. Those of an ignored speaker, of a track
+    that was deleted or of another file stay in the stash. Returns the translation records of those that
+    were gone from the timeline, for the caller to put back."""
+    from ..projects.studio_project import StudioCue
+    from .set_aside_captions import keep_left_out, left_out
+    if not (entries := left_out(project)):
+        project.studio_state.pop(STASH_KEY, None)
+        return {}
+    back = coming_back(project, media_path, entries)
+    # Captions that stood over no film have no place in any recording.
+    going = {id(entry) for entry, _track in back}
+    keep_left_out(project.studio_state, [entry for entry in entries if entry.get('anchor') and id(entry) not in going])
+    shown = {cue.id for cue in project.cues}
     receipts = project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
     overrides = project.studio_state.get('term_word_overrides') or {}
-    wanted = _normalized_media_source(media_path)
-    restored = 0
     removed = set()
     restored_rows = []
     last_removal = {}
-    aside = []
-    for entry, track in on_the_timeline(project, stash.get('entries', ())):
-        anchor = entry.get('anchor') or {}
-        if anchor.get('source_path') != wanted:
-            continue
-        if track is None:
-            aside.append(entry)
-            continue
+    records = {}
+    for entry, track in back:
+        anchor = entry['anchor']
         parts = set(entry.get('parts') or ())
         removed.update(parts)
-        last_removal.update((part, restored) for part in parts)
+        last_removal.update((part, len(restored_rows)) for part in parts)
         original = StudioCue(**{**entry['cue'], 'speaker_id': track})
         override = overrides.pop(original.id, None)
         if 'override' in entry:
@@ -769,14 +810,13 @@ def restore_generated_edit_captions(project, media_path):
                 receipt[CLOCK] = int(receipt[CLOCK]) + delta
             receipts[original.id] = receipt
         restored_rows.append(original)
-        restored += 1
-    keep_left_out(project.studio_state, aside)
+        records[original.id] = entry.get('translation')
     if overrides:
         project.studio_state['term_word_overrides'] = overrides
     cues = [cue for cue in project.cues if cue.id not in removed]
     cues.extend(cue for i, cue in enumerate(restored_rows) if last_removal.get(cue.id, -1) <= i)
     project.cues = sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
-    return restored
+    return {cue.id: records[cue.id] for cue in project.cues if records.get(cue.id) and cue.id not in shown}
 
 
 class SetCaptionRippleCommand(QUndoCommand):

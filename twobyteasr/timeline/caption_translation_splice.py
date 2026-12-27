@@ -25,6 +25,18 @@ class RemovedTranslations:
                 view[key] = deepcopy(value)
 
 
+def records_for(metadata, cues, *, stamp=None):
+    """The translation records of ``cues``, also from a project that only has the old plain texts."""
+    ids = {cue.id for cue in cues}
+    stored, view = metadata.get(translation.RECORDS_KEY), metadata.get(translation.RENDER_KEY) or {}
+    narrow = {translation.RENDER_KEY: {key: view[key] for key in ids if key in view}}
+    if translation._valid_container(stored):
+        narrow[translation.RECORDS_KEY] = dict(stored, records={
+            key: stored['records'][key] for key in ids if key in stored['records']})
+    container, _ = translation._migrated_container(narrow, cues, stamp=stamp)
+    return (container or {}).get('records', {})
+
+
 def _divided(sources, text, target):
     """``text`` shared out between the pieces of one caption, or None when it cannot be."""
     from ..subtitle_rules.translation_split import split_translation_text
@@ -42,11 +54,12 @@ class TranslationSplice:
     """``after`` was made out of ``before``: a split shares its translation out, a merge joins them.
 
     A cut in the film (``replaced=False``) takes captions away and brings others that have nothing to
-    do with them: each has its own translation or none.
+    do with them: each has its own translation or none. ``returned`` are the records of those that a
+    highlight had left out.
     """
     fields = (translation.RECORDS_KEY, translation.RENDER_KEY)
 
-    def __init__(self, project, before, after, *, stamp=None, replaced=True):
+    def __init__(self, project, before, after, *, stamp=None, replaced=True, returned=None):
         self.ids = {cue.id for cue in before+after}
         metadata = project.generation_metadata
         stored = metadata.get(translation.RECORDS_KEY)
@@ -62,8 +75,9 @@ class TranslationSplice:
             container, _ = translation._migrated_container(narrow, before, stamp=stamp)
         else:
             # First migration needs the complete legacy bank as its template.
-            container, _ = translation._migrated_container(metadata, project.cues, stamp=stamp)
-        records = (container or {}).get('records', {})
+            container, _ = translation._migrated_container(metadata, [*after, *project.cues], stamp=stamp)
+        container = container or translation._empty_container()
+        records = container['records']
         self.before_container_present = 'translation_records' in metadata
         self.before_view_present = 'translations' in metadata
         self.before = {key: deepcopy(records.get(key)) for key in self.ids}
@@ -77,11 +91,10 @@ class TranslationSplice:
             # Only top-level metadata is used as a template when records
             # already exist; copying the entire history only to discard it
             # made even local edits pay for every translation in the project.
-            self.template = {key:deepcopy(value) for key,value in (container or {'version':1}).items()
-                             if key != 'records'}
+            self.template = {key:deepcopy(value) for key,value in container.items() if key != 'records'}
             self.template['records'] = {}
         else:
-            self.template = _json_snapshot(container or {'version': 1, 'records': {}})
+            self.template = _json_snapshot(container)
         for key in self.ids:
             self.after_view[key] = None
         source = [(cue, self.before.get(cue.id)) for cue in before if self.before.get(cue.id)]
@@ -126,8 +139,13 @@ class TranslationSplice:
             self.after[cue.id], self.after_view[cue.id] = record, value
         else:
             for cue in after:
-                self.after_view[cue.id] = self.before_view.get(cue.id)
-        self.active = any(value is not None for value in self.before.values())
+                shown = self.before_view.get(cue.id)
+                # Left out while the speaker was ignored, a caption's record stayed and only the text went.
+                record = (returned or {}).get(cue.id) or (None if replaced or shown else self.after[cue.id])
+                if record:
+                    self.after[cue.id], shown = record, record.get('text') or None
+                self.after_view[cue.id] = shown
+        self.active = any(value is not None for value in (*self.before.values(), *self.after.values()))
 
     def follow(self, cues, state):
         """Move the estimated translation marks onto the texts the records hold.

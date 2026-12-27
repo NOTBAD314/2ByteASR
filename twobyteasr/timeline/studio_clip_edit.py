@@ -781,7 +781,8 @@ class ClipEditCommand(QUndoCommand):
             elif removed or added:
                 self.caption_translations = TranslationSplice(project,
                     [cue for cue in project.cues if cue.id not in new],
-                    [cue for cue in after.cues if cue.id not in old], replaced=False)
+                    [cue for cue in after.cues if cue.id not in old], replaced=False,
+                    returned=getattr(after, '_returned_translations', None))
             shared = old.keys() & new.keys()
             remaining = shared - self.cue_shifts.keys()
             changed_rows = {key for key in remaining if old[key] is not new[key] and old[key] != new[key]}
