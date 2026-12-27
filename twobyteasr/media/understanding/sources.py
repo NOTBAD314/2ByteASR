@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import Counter
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 
 from .contract import ContractError, Cue, Signal, Source, Term, Word, key_of
@@ -91,7 +91,9 @@ def from_project(project, *, game: str = '', terms=(), signals=(), words: bool =
                 str(names.get(cue.speaker_id) or cue.speaker_id or ''), measured(cue))
             for cue in (projected_cues(project, domain='timeline') if cues is None else cues) if int(cue.end_ms) > int(cue.start_ms)]
     return Source.build(project.project_id, rows, duration_ms=int(timeline_duration_ms(project) or 0),
-                        title=Path(project.media.path).stem if project.media.path else '', game=game,
+                        # A project can be opened on another system than the one that wrote its path. The name goes to a
+                        # model, its folders must not; this kind of path splits at both slashes.
+                        title=PureWindowsPath(project.media.path).stem, game=game,
                         terms=terms, signals=signals)
 
 
