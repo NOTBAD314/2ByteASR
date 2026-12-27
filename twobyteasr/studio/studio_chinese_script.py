@@ -167,6 +167,54 @@ def _translation_state(project, changes):
     return before, after
 
 
+def scripts_of(project) -> tuple:
+    """The script the whole project, and its Chinese translations, were last converted into (None: never)."""
+    from ..subtitle_rules.subtitle_translation import RECORDS_KEY
+    metadata = project.generation_metadata
+    language, records = metadata.get('language'), metadata.get(RECORDS_KEY)
+    return (language.get('script') if isinstance(language, dict) else None,
+            records.get('display_script') if isinstance(records, dict) else None)
+
+
+def follow_conversions(project, scripts, translations) -> None:
+    """Captions that return to a draft take the conversions the project went through without them.
+
+    ``scripts``: ``{cue id: scripts_of(project)}`` from when each was put aside; ``translations``: the
+    records that return with them. Both the draft's captions and these records are changed, in the way
+    the commands of this module change those of a project."""
+    from types import SimpleNamespace
+    from ..subtitle_rules.subtitle_translation import RECORDS_KEY
+    from ..timeline.studio_commands import _restore_word_state
+    script, shown = scripts_of(project)
+    returning = SimpleNamespace(cues=project.cues, generation_metadata={RECORDS_KEY: {'records': translations}})
+    behind = [key for key, (written, _shown) in scripts.items() if script and script != written]
+    if behind:
+        changes = plan_conversion(project, script, behind)
+        texts = {change.cue_id: change for change in changes}
+        for cue in project.cues:
+            if cue.id in texts:
+                cue.text, cue.original_text = texts[cue.id].after, texts[cue.id].original_after
+        _restore_word_state(project, _word_state(project, changes, script)[1])
+        translations.update(_translation_state(returning, changes)[1])
+    behind = [key for key, (_written, previous) in scripts.items() if shown and shown != previous]
+    if behind:
+        translations.update(_translations_after(
+            returning, plan_conversion(returning, shown, behind, layer='translation'), shown))
+
+
+def _translations_after(project, changes, script) -> dict:
+    from ..subtitle_rules import subtitle_translation as st
+    records, texts = st.records_of(project), {cue.id: cue.text for cue in project.cues}
+    after = {}
+    for change in changes:
+        previous = records[change.cue_id]
+        record = after[change.cue_id] = copy.deepcopy(previous)
+        record.setdefault('previous', []).append({**copy.deepcopy(previous), 'previous': []})
+        record.update(text=change.after, origin='manual', status=st.MANUAL, source_text=texts[change.cue_id],
+                      source_sha=st.source_sha(texts[change.cue_id]), display_script=script)
+    return after
+
+
 class ConvertChineseScriptCommand(ReplaceCuesCommand):
     """The project's subtitles written in 简体 or 繁體: exactly one undo step."""
 
@@ -228,14 +276,9 @@ def convert_project(page, script: str, *, layer='original', cue_ids=None) -> boo
         before = st.snapshot(project)
         shadow = SimpleNamespace(generation_metadata=copy.deepcopy(before), cues=project.cues)
         st.migrate(shadow)
-        records = st.records_of(shadow)
-        by_id = {cue.id: cue for cue in project.cues}
-        for change in changes:
-            record = records[change.cue_id]
-            record.setdefault('previous', []).append({**copy.deepcopy(record), 'previous': []})
-            record.update(text=change.after, origin='manual', status=st.MANUAL,
-                          source_text=by_id[change.cue_id].text,
-                          source_sha=st.source_sha(by_id[change.cue_id].text), display_script=script)
+        st.records_of(shadow).update(_translations_after(shadow, changes, script))
+        if cue_ids is None:
+            shadow.generation_metadata[st.RECORDS_KEY]['display_script'] = script
         st._rebuild_view(shadow)
         page.undo_stack.push(ApplyTranslationSnapshotCommand(project, before, st.snapshot(shadow),
             [change.cue_id for change in changes], label='中文译文简繁转换'))

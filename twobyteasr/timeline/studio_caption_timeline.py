@@ -518,8 +518,10 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
     """
     ensure_independent_captions(project)
     skipped = caption_ripple_skipped(project, locked)
+    from .studio_edit_sequence import source_cue_id_of
     targets = sorted(after.segments, key=lambda s: (s.timeline_in_ms, s.id))
     receipts = project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
+    statuses = dict(project.studio_state.get('cue_statuses') or {})
     output, dropped = [], []
     for cue in project.cues:
         if cue.speaker_id in skipped:
@@ -653,31 +655,39 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                           source_end_ms=round(end_source) if end_segment is start_segment
                           else round(start_source + (cue.end_ms - cue.start_ms)))
         dropped.append(dict(cue=asdict(cue), receipt=original_receipt, anchor=anchor,
-                            parts=created))
+                            parts=created, status=statuses.get(source_cue_id_of(cue.id))))
     project.cues = sorted(output, key=lambda c: (c.start_ms, c.end_ms, c.id))
     return skipped, dropped
 
 
 def stash_generated_edit_captions(project, dropped):
-    """Remember captions a generated edit left out, with their translations, anchored in source time."""
+    """Remember captions a generated edit left out, with their translations, anchored in source time.
+
+    What is done to the whole project during the cut does not reach them. So the speakers they may
+    name are kept too, and the 简/繁 they are written in."""
     if not dropped:
         return
-    from ..projects.studio_project import StudioCue
+    from ..projects.studio_project import StudioCue, speaker_record
+    from ..studio.studio_chinese_script import scripts_of
     from .caption_translation_splice import stored_translations
     entries = copy.deepcopy(dropped)
     translations = stored_translations(project, [StudioCue(**entry['cue']) for entry in entries])
+    scripts = list(scripts_of(project))
     for entry in entries:
+        entry['scripts'] = scripts
         if entry['cue']['id'] in translations:
             entry['translation'] = translations[entry['cue']['id']]
     stash = project.studio_state.setdefault(STASH_KEY, {'version': 1, 'entries': []})
     stash['entries'].extend(entries)
+    stash.setdefault('speakers', {}).update({speaker.id: speaker_record(speaker) for speaker in project.speakers})
 
 
 def restore_generated_edit_captions(project, media_path, translations=None):
     """Put stashed captions back on the full recording (project time = source time).
 
     Their translation records are added to ``translations`` by caption ID, for the edit command to put back in the
-    same step. Returns how many were put back.
+    same step. Returns how many were put back. They are brought up to date with what happened to the whole project
+    meanwhile; ``project`` is a draft whose metadata is its own.
     """
     from ..projects.studio_project import StudioCue, _normalized_media_source
     stash = project.studio_state.pop(STASH_KEY, None)
@@ -688,7 +698,7 @@ def restore_generated_edit_captions(project, media_path, translations=None):
     restored = 0
     removed = set()
     restored_rows = []
-    records = []
+    entries = []
     last_removal = {}
     for entry in stash.get('entries', ()):
         anchor = entry.get('anchor') or {}
@@ -714,15 +724,41 @@ def restore_generated_edit_captions(project, media_path, translations=None):
                 receipt[CLOCK] = int(receipt[CLOCK]) + delta
             receipts[original.id] = receipt
         restored_rows.append(original)
-        records.append(entry.get('translation'))
+        entries.append(entry)
         restored += 1
     cues = [cue for cue in project.cues if cue.id not in removed]
-    back = [i for i, cue in enumerate(restored_rows) if last_removal.get(cue.id, -1) <= i]
-    cues.extend(restored_rows[i] for i in back)
+    back = [(cue, entry) for i, (cue, entry) in enumerate(zip(restored_rows, entries))
+            if last_removal.get(cue.id, -1) <= i]
+    cues.extend(cue for cue, _entry in back)
     project.cues = sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
-    if translations is not None:
-        translations.update((restored_rows[i].id, records[i]) for i in back if records[i])
+    translations = {} if translations is None else translations
+    translations.update((cue.id, copy.deepcopy(entry['translation'])) for cue, entry in back if entry.get('translation'))
+    _catch_up(project, back, translations, stash.get('speakers') or {})
     return restored
+
+
+def _catch_up(project, back, translations, speakers):
+    """Bring ``(caption, stash entry)`` pairs just put back to the project's present state."""
+    from ..projects.speaker_organization import rejoin_speakers
+    from ..studio.studio_chinese_script import follow_conversions
+    from ..subtitle_rules import subtitle_translation as st
+    from .studio_edit_sequence import source_cue_id_of
+    # Entries of earlier versions name no scripts: written before any conversion, or already converted.
+    follow_conversions(project, {cue.id: entry.get('scripts') or (None, None) for cue, entry in back}, translations)
+    held, statuses = st.records_of(project), project.studio_state.get('cue_statuses') or {}
+    for cue, entry in back:
+        # A line kept whole in the cut may have been translated anew there: that one is for this very text.
+        newer = held.get(cue.id)
+        if (cue.id in translations and st.status_of(newer, cue.text) in {st.DONE, st.MANUAL}
+                and newer.get('text') != translations[cue.id].get('text')):
+            del translations[cue.id]
+        key = source_cue_id_of(cue.id)
+        if 'status' in entry and statuses.get(key) == 'issue':      # what the cut itself wrote on its pieces
+            if entry['status']:
+                statuses[key] = entry['status']
+            else:
+                statuses.pop(key)
+    rejoin_speakers(project, back, speakers)
 
 
 class SetCaptionRippleCommand(QUndoCommand):
