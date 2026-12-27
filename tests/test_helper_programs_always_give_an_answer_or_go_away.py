@@ -202,12 +202,24 @@ def finish(ticket):
     return code, lines["stdout"], lines["stderr"]
 
 
+def helpers_still_running():
+    """還活著的輔助程式。已經結束、只是還沒被收走的（別的測試留下的也算）讀不到名稱，它不是還在執行。"""
+    found = []
+    for child in psutil.Process().children(recursive=True):
+        try:
+            command = " ".join(child.cmdline())
+        except psutil.NoSuchProcess:
+            continue
+        found += [command] if any(name in command for name in models.SCRIPTS) else []
+    return found
+
+
 @pytest.fixture
 def lab(tmp_path, monkeypatch):
     models.close_workers()
     yield Lab(tmp_path, monkeypatch)
     models.close_workers()
-    assert not [child for child in psutil.Process().children(recursive=True) if any(name in " ".join(child.cmdline()) for name in models.SCRIPTS)]
+    assert not helpers_still_running()
 
 
 @pytest.mark.parametrize("name", list(models.SCRIPTS))
