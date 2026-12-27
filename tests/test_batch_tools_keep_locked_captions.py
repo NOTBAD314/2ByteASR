@@ -9,7 +9,7 @@ from types import SimpleNamespace
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QThread, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QThread, QTimer, Signal
 from PySide6.QtGui import QUndoStack
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QWidget
@@ -111,7 +111,10 @@ def refine(studio, monkeypatch):
         page.run_sentence_refine(whole_project=True)
         task, deadline = getattr(page, "_refine_task", None), time.monotonic() + 20
         while task is not None and task.ended is None and time.monotonic() < deadline:
-            QTest.qWait(10)
+            # Not QTest.qWait: PySide6 holds the GIL while it waits, which starves the thread that breaks the lines.
+            loop = QEventLoop()
+            QTimer.singleShot(10, loop.quit)
+            loop.exec()
         return page, sent
     return run
 
