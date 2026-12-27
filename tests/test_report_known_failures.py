@@ -19,7 +19,7 @@ def report(tmp_path, monkeypatch, capsys):
 
     def run(known, tests, code=1, timed_out=False, file=FILE, finished=True):
         folder = tmp_path / 'run' / 'case'
-        folder.mkdir(parents=True)
+        folder.mkdir(parents=True, exist_ok=True)
         if tests is not None:
             nodes = {'fail': '<failure message="x">E   boom</failure>', 'skip': '<skipped/>', 'pass': ''}
             cases = ''.join(f'<testcase name="{name}">{nodes[result]}</testcase>' for name, result in tests.items())
@@ -93,6 +93,21 @@ def test_a_file_that_crashes_or_hangs_counts_unless_listed(report, kind, tests, 
     result, text = report(known, tests, code=code, timed_out=code == 124)
     assert result == expected
     assert ('New: not on the list' in text) == bool(expected)
+
+
+def test_a_new_crash_says_where_python_was(report, tmp_path):
+    folder = tmp_path / 'run' / 'case'
+    folder.mkdir(parents=True)
+    (folder / 'output.log').write_text(
+        'tests/a.py::test_a PASSED\ntests/a.py::test_b Windows fatal exception: access violation\n\n'
+        'Thread 0x01 (most recent call first):\n  File "other.py", line 1 in wait\n\n'
+        'Current thread 0x02 (most recent call first):\n  File "app.py", line 7 in paint\n'
+        '  File "D:\\Lib\\site-packages\\_pytest\\python.py", line 167 in pytest_pyfunc_call\n\n', 'utf8')
+    code, text = report('', None, code=CRASH)
+    assert code == 1
+    assert section(text, f'Details of {FILE}') == [
+        'Windows fatal exception: access violation', 'Current thread 0x02 (most recent call first):',
+        'File "app.py", line 7 in paint']
 
 
 def test_a_listed_crash_does_not_hide_a_new_failure_in_the_same_file(report):

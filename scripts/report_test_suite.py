@@ -40,6 +40,23 @@ def outcomes(xml):
     return ran,found
 
 
+def crash_site(log):
+    """What Python printed about its crash: the kind, and the stack of the thread it happened in. Else the log's last line."""
+    try:
+        lines=log.read_text('utf8','replace').splitlines()
+    except OSError:
+        return []
+    # The mark follows the name of the running test on its line. The last one is the crash that ended Python.
+    kinds=[(n,found[0]) for n,line in enumerate(lines) if (found:=re.search(r'(Windows fatal exception|Fatal Python error): .*',line))]
+    if not kinds:return [line for line in lines if line.strip()][-1:]
+    start,kind=kinds[-1]
+    stack=[]
+    for line in lines[next((n for n in range(start,len(lines)) if lines[n].startswith('Current thread')),len(lines)):]:
+        if not line.strip() or re.search(r'[\\/](_pytest|pluggy)[\\/]',line) or len(stack)>20:break
+        stack.append(line)
+    return [kind,*stack]
+
+
 def known_failures(path):
     """{file or file::test: kind} from a list like tests/known_failures.txt, whose head explains the kinds."""
     known={}
@@ -109,7 +126,7 @@ def main():
     results=[path for folder in args.folders
              for path in ([folder/'result.json'] if (folder/'result.json').is_file() else sorted(folder.glob('*/result.json')))]
     counts=dict(passed=0,failed=0,errors=0,skipped=0)
-    files=[];broken=[];failed=[];problems=[];ran=expected=0
+    files=[];broken=[];failed=[];problems=[];sites={};ran=expected=0
     if len(results)!=args.expect:
         problems.append(f'{len(results)} of {args.expect} result folders found: some parts of the suite are missing')
     for path in results:
@@ -125,7 +142,7 @@ def main():
             if tests is None:why=(why or f"exit code {row['exit_code']}")+last_started(folder/'output.log')+'; no test results'
             elif row['exit_code'] and not why and not tests[1]:why=f"exit code {row['exit_code']} without a failing test"
             files.append((row['file'],why,tests))
-            if why:broken.append((row['file'],why))
+            if why:broken.append((row['file'],why));sites[f"{row['file']}: {why}"]=crash_site(folder/'output.log')
             if tests:failed+=[(row['file'],name,reason) for name,reason in tests[1]]
     if ran<expected:problems.append(f'only {ran} of {expected} test files ran')
     head=f"{counts['passed']} passed, {counts['failed']} failed, {counts['errors']} errors, {counts['skipped']} skipped in {ran} files"
@@ -136,6 +153,8 @@ def main():
         sections=[('New: not on the list of known failures',new),
                   (f'No longer as listed: take these lines out of {args.known.as_posix()}, or correct them',gone),
                   ('Unstable ones on the list that failed this time',unstable)]
+        for row in new+unstable:
+            if sites.get(row):sections.append((f'Details of {row}',sites[row]))
     good=not (problems or new)
     text=[head,'']
     for title,rows in (('Problems with the run',problems),*sections,
