@@ -740,12 +740,13 @@ class SpliceCuesCommand(QUndoCommand):
 
     A subclass that changes more in the same step (a deleted track also removes its
     speaker) sets ``also(forward)``, run inside the transaction after the splice, with
-    ``also_dirty``, ``also_cue_ids`` and ``also_state_keys``.
+    ``also_dirty``, ``also_cue_ids``, ``also_state_keys`` and ``also_generation_keys``.
     """
     also = None
     also_dirty = DirtyDomain.NONE
     also_cue_ids = frozenset()
     also_state_keys = ()
+    also_generation_keys = ()
 
     def __init__(
         self,
@@ -887,7 +888,7 @@ class SpliceCuesCommand(QUndoCommand):
             sync_caption_words=caption_receipts is None, identified_splice=True,
             local_caption_state=True, entries_replaced=caption_receipts is not None,
             studio_state_keys=("caption_timeline","term_word_overrides",*self.also_state_keys),
-            generation_metadata_keys=("translations","translation_records"),
+            generation_metadata_keys=("translations","translation_records",*self.also_generation_keys),
         )
 
     def redo(self) -> None:
