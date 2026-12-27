@@ -11,7 +11,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QWidget
 
-from tests.test_managed_recognition_project_20261207 import opened, recognised
+from tests.test_managed_recognition_project_20261207 import giving_way, opened, recognised
 from twobyteasr.projects import edit_journal
 from twobyteasr.projects.document_read import read_cue_by_id
 from twobyteasr.projects.studio_project import load_project, save_project
@@ -28,7 +28,7 @@ def app():
 
 
 def recording(overlaps=False):
-    """兩位說話人輪流講；預設彼此不重疊。重疊的字幕會由產品自動提早一點收尾。"""
+    """兩位說話人輪流講；預設彼此不重疊。"""
     project = recognised(13, 54)
     if not overlaps:
         for cue, following in zip(project.cues, project.cues[1:]):
@@ -109,7 +109,8 @@ def head(project):
 def prepared(folder, managed, overlaps=False):
     project = recording(overlaps)
     if managed:
-        project = opened(save_project(project, folder / "work.2byteproj"))
+        path = save_project(project, folder / "work.2byteproj")
+        project = opened(giving_way(path) if overlaps else path)
     return project, workspace(project)[1]
 
 
@@ -171,15 +172,9 @@ def test_undo_and_redo_do_not_lock_the_history(tmp_path, name, managed):
     there_and_back(*prepared(tmp_path, managed), name, first_undo=True)
 
 
-SHIFTED = pytest.mark.xfail(strict=True, reason=(
-    "產品缺陷：有自動錯開的重疊字幕時，跳到歷史某一步會改動其他字幕的結束時間，之後再跳可能被拒絕"))
-
-
 @BOTH
 @pytest.mark.parametrize("name", list(STEPS))
-def test_other_captions_keep_their_times_when_history_moves(tmp_path, name, managed, request):
-    if not managed and name != "cut":
-        request.applymarker(SHIFTED)
+def test_other_captions_keep_their_times_when_history_moves(tmp_path, name, managed):
     there_and_back(*prepared(tmp_path, managed, overlaps=True), name, first_undo=False)
 
 

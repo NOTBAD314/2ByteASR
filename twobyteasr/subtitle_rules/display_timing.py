@@ -487,8 +487,24 @@ def full_display_end_ms(cue, receipt=None):
     return cue.end_ms
 
 
-def apply_project_editorial_handoffs(project, *, editorial_only=False):
-    """Apply only bounded editorial decisions before opening a display plan."""
+def handoff_mark(transform, before, end, successor_id):
+    """The note of a caption that is shown as ``before`` and now ends at ``end`` for the next speaker."""
+    mark=dict(version='editorial-handoff-v1',
+        base_display_interval_ms=list(before),display_interval_ms=[before[0],end],
+        reason='bounded_tail_handoff',adjustment_ms=end-before[1],
+        acoustic_overlap_claim='unchanged',successor_id=successor_id)
+    # The full length may have a note of its own (the end was drawn out over a short
+    # pause). It is true again as soon as the caption no longer gives way.
+    earlier=transform.get('display_handoff') or {}
+    if earlier.get('version')!=mark['version'] and earlier.get('display_interval_ms')==list(before):
+        mark['covered_handoff']=earlier
+    return mark
+
+
+def apply_project_editorial_handoffs(project, *, editorial_only=False, may_give_way=None):
+    """Shorten every short overlap the rule accepts, starting from the full lengths.
+
+    ``may_give_way(caption at full length, next caption)`` limits it to some of them."""
     receipts=project.studio_state.get('caption_timeline',{}).get('instances',{})
     for cue in project.cues:
         end=full_display_end_ms(cue,receipts.get(cue.id))
@@ -504,19 +520,12 @@ def apply_project_editorial_handoffs(project, *, editorial_only=False):
         if pair['classification'] != 'editorial_handoff':
             continue
         cue=by_id[pair['left']]
+        if may_give_way is not None and not may_give_way(cue,by_id[pair['right']]):
+            continue
         before=[cue.start_ms,cue.end_ms]
         cue.end_ms=ends[cue.id]
-        mark=dict(version='editorial-handoff-v1',
-            base_display_interval_ms=before,display_interval_ms=[cue.start_ms,cue.end_ms],
-            reason='bounded_tail_handoff',adjustment_ms=cue.end_ms-before[1],
-            acoustic_overlap_claim='unchanged',successor_id=pair['right'])
-        # The full length may have a note of its own (the end was drawn out over a short
-        # pause). It is true again as soon as the caption no longer gives way.
-        earlier=cue.transform.get('display_handoff') or {}
-        if earlier.get('version')!=mark['version'] and earlier.get('display_interval_ms')==before:
-            mark['covered_handoff']=earlier
         # The caller may share this dictionary with the document it plans for.
-        cue.transform=dict(cue.transform,display_handoff=mark)
+        cue.transform=dict(cue.transform,display_handoff=handoff_mark(cue.transform,before,cue.end_ms,pair['right']))
     if any(p['classification']=='editorial_handoff' for p in report['pairs_before']):
         project.generation_metadata['display_overlap_audit']=report
     return report
@@ -544,11 +553,17 @@ def _captions_in(cues, spans):
             and cue.start_ms<spans[at-1][1]]
 
 
-def replan_editorial_handoffs(spans, pick, receipt_of, view_of):
+def replan_editorial_handoffs(spans, pick, receipt_of, view_of, gave_way):
     """``{caption id: (end, transform)}`` the rule wants after an edit within ``spans``.
 
     ``pick(spans)`` reads captions by time, ``receipt_of(id)`` one receipt, and
     ``view_of(rows)`` gives a project that holds just ``rows`` and may be changed.
+
+    An edit never shortens a caption by itself. Only captions that give way already are
+    looked at: recognition or the user made them do so, and the note on them says how
+    long they are. One that gets its full length back carries no note any more, yet undo
+    has to find it giving way again. ``gave_way`` remembers that while the project is
+    open, for exactly that caption, that length and that place of the next caption.
 
     Two circles are read. The edit can only change what the captions around it do.
     What one of those does also depends on the captions it reaches into, and the one
@@ -557,26 +572,29 @@ def replan_editorial_handoffs(spans, pick, receipt_of, view_of):
     """
     spans=_merged((low-_OVERLAP_MS-_FOLLOWING_MS-1,high+_OVERLAP_MS) for low,high in spans)
     near=pick(spans)
-    # Editorial handoffs only shorten an actual overlap. An existing
-    # handoff may need restoration even when its shortened edge no longer
-    # overlaps, so preserve the full planner for that case.
-    if not any(c.transform.get('display_handoff',{}).get('version')=='editorial-handoff-v1' for c in near):
-        latest_end=-1
-        for cue in sorted(near,key=lambda item:item.start_ms):
-            if cue.start_ms<latest_end:
-                break
-            latest_end=max(latest_end,cue.end_ms)
-        else:
-            return {}
-    rows=pick(_merged((c.start_ms-_OVERLAP_MS,full_display_end_ms(c,receipt_of(c.id))+_FOLLOWING_MS+1) for c in near))
+    full={c.id:full_display_end_ms(c,receipt_of(c.id)) for c in near}
+    giving={c.id for c in near if full[c.id]!=c.end_ms}
+    for cue in near:
+        if cue.id in giving:
+            gave_way.setdefault((cue.id,cue.start_ms,full[cue.id]),set()).add(
+                (cue.transform['display_handoff'].get('successor_id'),cue.end_ms))
+    if not giving and not any((c.id,c.start_ms,c.end_ms) in gave_way for c in near):
+        return {}
+    rows=pick(_merged((c.start_ms-_OVERLAP_MS,full[c.id]+_FOLLOWING_MS+1) for c in near))
     before={c.id:(c.end_ms,c.transform) for c in near}
     view=view_of(rows)
     view.cues=[copy(c) for c in rows]
     # Only this private audit is rebuilt; immutable acoustic evidence is shared.
     view.generation_metadata=dict(view.generation_metadata)
-    apply_project_editorial_handoffs(view)
+    apply_project_editorial_handoffs(view,may_give_way=lambda cue,successor:cue.id in giving or
+        (successor.id,successor.start_ms) in gave_way.get((cue.id,cue.start_ms,cue.end_ms),()))
     return {c.id:(c.end_ms,c.transform) for c in view.cues
             if c.id in before and (c.end_ms,c.transform)!=before[c.id]}
+
+
+def handoffs_seen(project):
+    """What ``replan_editorial_handoffs`` remembers for this open project; never saved."""
+    return vars(project).setdefault('_handoffs_seen',{})
 
 
 def reconcile_editorial_handoffs(project, cue_ids=(), previous_cues=None, *, apply=True):
@@ -599,7 +617,7 @@ def reconcile_editorial_handoffs(project, cue_ids=(), previous_cues=None, *, app
 
     changes=replan_editorial_handoffs(
         [(c.start_ms,c.end_ms) for c in owned] or [(-math.inf,math.inf)],
-        lambda spans:_captions_in(cues,spans),receipts.get,view_of)
+        lambda spans:_captions_in(cues,spans),receipts.get,view_of,handoffs_seen(project))
     if apply:
         for cue in cues:
             if cue.id in changes:

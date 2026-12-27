@@ -6,7 +6,7 @@ import re
 import pytest
 
 from tests.test_a_quick_edit_equals_the_ordinary_one import app, differences, written  # noqa: F401
-from tests.test_managed_recognition_project_20261207 import opened
+from tests.test_managed_recognition_project_20261207 import giving_way, opened
 from tests.test_overlapping_lines_are_handled_the_same_in_a_large_project import changed, edit, film, shortened
 from twobyteasr.projects.document_read import read_cue_by_id
 from twobyteasr.projects.studio_project import save_project
@@ -49,7 +49,7 @@ KINDS = ("text", "move", "tail", "track", "delete", "add", "split", "several mov
 @pytest.mark.parametrize("part", ["giving", "taking"])
 @pytest.mark.parametrize("kind", KINDS)
 def test_an_edit_leaves_what_reopening_would_give(tmp_path, kind, part, from_studio):
-    path = save_project(film(from_studio=from_studio), tmp_path / "work.2byteproj")
+    path = giving_way(save_project(film(from_studio=from_studio), tmp_path / "work.2byteproj"))
     quick, plain = opened(path), opened(path, managed=False)
     key = dict(zip(("giving", "taking"), sorted(shortened(quick).items(), key=lambda row: int(row[0][1:]))[3]))[part]
     start, pairs = written(plain), [(project, step(project, kind, key)) for project in (quick, plain)]
@@ -69,10 +69,10 @@ def test_an_edit_leaves_what_reopening_would_give(tmp_path, kind, part, from_stu
 def test_words_measured_later_than_the_rough_interval_still_decide(tmp_path, managed):
     """粗略的辨識區間多出一截、逐字時間沒有：開檔時依逐字時間讓位，改字之後也要一樣。"""
     project = film()
-    giving = sorted(shortened(opened(save_project(project, tmp_path / "first.2byteproj"))), key=lambda key: int(key[1:]))[3]
+    giving = sorted(shortened(opened(giving_way(save_project(project, tmp_path / "first.2byteproj")))), key=lambda key: int(key[1:]))[3]
     row = project.asr_evidence[f"segment:{giving[1:]}"]
     row["moss_end"] = row["firered_end"] = row["moss_end"] + .25
-    project = opened(save_project(project, tmp_path / "work.2byteproj"), managed=managed)
+    project = opened(giving_way(save_project(project, tmp_path / "work.2byteproj")), managed=managed)
     before = shortened(project)
     assert giving in before
     command = step(project, "text", giving)
@@ -85,7 +85,7 @@ def test_words_measured_later_than_the_rough_interval_still_decide(tmp_path, man
 @pytest.mark.parametrize("kind", ["ripple beside a line that gives way", "ripple", "move", "split"])
 def test_a_large_project_stays_quick_after_an_edit(tmp_path, kind):
     """只是查讓位規則，不能把整份工程展開；否則大工程之後每一步都會變慢。"""
-    path = save_project(film(), tmp_path / "work.2byteproj")
+    path = giving_way(save_project(film(), tmp_path / "work.2byteproj"))
     giving = sorted(shortened(opened(path)), key=lambda key: int(key[1:]))
     project = opened(path)                              # 讀過內容的那份已經展開過，另開一份
     for number in (3, 6):
@@ -105,14 +105,15 @@ def test_a_note_about_a_filled_pause_survives_giving_way(tmp_path, kind, managed
     project = film()
     rows = {cue.id: cue for cue in project.cues}
     giving, taking = next((rows[key], rows[f"c{int(key[1:]) + 1}"])
-                          for key in sorted(shortened(opened(save_project(project, tmp_path / "first.2byteproj"))), key=lambda key: int(key[1:]))[3:])
-    late = giving.end_ms - taking.start_ms                  # 後一句先往後移到剛好接上，讓位還沒發生
-    taking.start_ms += late
+                          for key in sorted(shortened(opened(giving_way(save_project(project, tmp_path / "first.2byteproj")))), key=lambda key: int(key[1:]))[3:])
+    late = giving.end_ms - taking.start_ms
     note = {"version": "display-half-open-gap500-v3", "base_display_interval_ms": [giving.start_ms, giving.end_ms - 60],
             "display_interval_ms": [giving.start_ms, giving.end_ms], "successor_id": taking.id, "reason": "bounded_display_continuity"}
     giving.transform = {**giving.transform, "display_handoff": note}
     full = giving.end_ms
-    project = opened(save_project(project, tmp_path / "work.2byteproj"), managed=managed)
+    project = opened(giving_way(save_project(project, tmp_path / "work.2byteproj")), managed=managed)
+    taking.start_ms += late                                 # 後一句先往後移到剛好接上，前一句就不用讓位
+    commands.SetCueFieldsCommand(project, taking.id, {"start_ms": taking.start_ms}, "時間").redo()
     shown = lambda: (lambda cue: (cue.end_ms, cue.transform.get("display_handoff")))(read_cue_by_id(project, giving.id))
     assert shown() == (full, note)
     earlier = commands.SetCueFieldsCommand(project, taking.id, {"start_ms": taking.start_ms - late}, "時間")

@@ -5,7 +5,7 @@ import random
 import pytest
 
 from tests.test_a_quick_edit_equals_the_ordinary_one import app, differences, make, same, written  # noqa: F401
-from tests.test_managed_recognition_project_20261207 import opened, recognised
+from tests.test_managed_recognition_project_20261207 import giving_way, opened, recognised
 from twobyteasr.projects.document_read import read_cue_by_id, root_of
 from twobyteasr.projects.studio_project import save_project
 from twobyteasr.timeline import studio_commands as commands
@@ -25,7 +25,7 @@ def film(count=90, seed=5, from_studio=True):
 
 @pytest.fixture
 def pair(tmp_path):
-    path = save_project(film(), tmp_path / "work.2byteproj")
+    path = giving_way(save_project(film(), tmp_path / "work.2byteproj"))
     return opened(path), opened(path, managed=False)
 
 
@@ -112,7 +112,7 @@ def first_word(project, key):
 @pytest.mark.parametrize("managed", [True, False], ids=["quick", "ordinary"])
 @pytest.mark.parametrize("which", ["alone", "giving"])
 def test_the_words_stay_on_the_voice_however_often_a_move_is_undone(tmp_path, which, managed):
-    project = opened(save_project(film(), tmp_path / "work.2byteproj"), managed=managed)
+    project = opened(giving_way(save_project(film(), tmp_path / "work.2byteproj")), managed=managed)
     giving = sorted(shortened(project), key=lambda key: int(key[1:]))[3]
     key = giving if which == "giving" else f"c{int(giving[1:]) - 2}"
     start = first_word(project, key)
@@ -128,11 +128,11 @@ def test_the_words_stay_on_the_voice_however_often_a_move_is_undone(tmp_path, wh
 @pytest.mark.parametrize("gap", [250, 150])
 def test_correcting_the_line_before_leaves_who_gives_way_alone(tmp_path, gap, managed):
     project = film()
-    giving, successor = sorted(shortened(opened(save_project(project, tmp_path / "first.2byteproj"))).items(), key=lambda row: int(row[0][1:]))[3]
+    giving, successor = sorted(shortened(opened(giving_way(save_project(project, tmp_path / "first.2byteproj")))).items(), key=lambda row: int(row[0][1:]))[3]
     rows = {cue.id: cue for cue in project.cues}
     before = f"c{int(giving[1:]) - 1}"
     rows[before].end_ms = rows[giving].start_ms - gap
-    project = opened(save_project(project, tmp_path / "work.2byteproj"), managed=managed)
+    project = opened(giving_way(save_project(project, tmp_path / "work.2byteproj")), managed=managed)
     assert shortened(project)[giving] == successor
     command = edit(project, "text", before, 1)
     for step in (command.redo, command.undo):
@@ -143,7 +143,7 @@ def test_correcting_the_line_before_leaves_who_gives_way_alone(tmp_path, gap, ma
 @pytest.mark.parametrize("managed", [True, False], ids=["quick", "ordinary"])
 @pytest.mark.parametrize("kind", ["text", "add"])
 def test_undoing_an_edit_brings_back_who_gives_way_also_for_a_project_from_the_home_page(tmp_path, kind, managed):
-    project = opened(save_project(film(from_studio=False), tmp_path / "home.2byteproj"), managed=managed)
+    project = opened(giving_way(save_project(film(from_studio=False), tmp_path / "home.2byteproj")), managed=managed)
     start, giving = written(project), sorted(shortened(project), key=lambda key: int(key[1:]))[3]
     command = edit(project, kind, giving, 70)
     command.redo()

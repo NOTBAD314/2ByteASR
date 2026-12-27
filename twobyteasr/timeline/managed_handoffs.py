@@ -54,7 +54,7 @@ def changes_near(project, root, keys, previous=(), before=None):
         for other in {*_giving_way(tree, key), *(_giving_way(before.tree, key) if before else ())}:
             if (row := tree.get_by_id(other)) is not None:
                 spans.append((row.start_ms, row.end_ms))
-    from ..subtitle_rules.display_timing import evidence_of, replan_editorial_handoffs
+    from ..subtitle_rules.display_timing import evidence_of, handoffs_seen, replan_editorial_handoffs
 
     def pick(spans):
         found = {row.id: row for low, high in spans for row in tree.query_range(low, high)}
@@ -81,7 +81,7 @@ def changes_near(project, root, keys, previous=(), before=None):
         view.asr_evidence = evidence_of(rows, receipts.get, root.evidence)
         return view
 
-    changes = replan_editorial_handoffs(spans, pick, receipt_of, view_of)
+    changes = replan_editorial_handoffs(spans, pick, receipt_of, view_of, handoffs_seen(project))
     if changes and (_fields(project, 'generation_metadata').get('display_overlap_audit') or {}).get('status') == 'user_undone':
         return {}
     return changes
