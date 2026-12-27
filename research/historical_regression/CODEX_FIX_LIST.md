@@ -12,9 +12,9 @@
 | **已修好** | D7：[NOTBAD314/2ByteASR#68](https://github.com/NOTBAD314/2ByteASR/pull/68) |
 | **有開著的 PR，反例全部通過** | R6：[NOTBAD314/2ByteASR#70](https://github.com/NOTBAD314/2ByteASR/pull/70)（[NOTBAD314/2ByteASR#72](https://github.com/NOTBAD314/2ByteASR/pull/72) 的內容也在裡面）；R10：[NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59) |
 | **有開著的 PR，只修好一部分** | D3：[NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59) 修好 20 個反例裡的 7 個，其餘仍要用時間軸補丁 01～03 |
-| **還在，沒有人處理，補丁在新 main 上仍有效** | R3（補丁範圍內）、R4、R5、R7、R8、R9、R12、D1、D2、D8、D10、D11；D9 只修前一種，P1 只修產品端 |
+| **處理中，會各開一個草稿 PR，請不要重做** | R4、R5、R7、D1、D2、D8、P1，以及產品剛決定的 D4、D5、R14 |
+| **還在，沒有人處理，補丁在新 main 上仍有效** | R3（補丁範圍內）、R8、R9、R12、D10、D11；D9 只修前一種 |
 | **還在，沒有人處理，沒有能直接套用的補丁** | R11、R13、D6、P2、S1、S2 |
-| **還在，產品已決定，可以動手** | D4（有補丁）、D5、R14（沒有補丁） |
 
 - 「補丁仍有效」的驗法：把 `patches/01`～`06` 與時間軸補丁 01～03、05～19 依序套在 `d0267256` 上，重跑反例。時間軸補丁要**依編號順序**套；14 號單獨套會失敗。
 - 時間軸補丁 04 不必再套（D7 已修好）；20 號（D6）和 [NOTBAD314/2ByteASR#68](https://github.com/NOTBAD314/2ByteASR/pull/68) 改到同一段，要重做。
@@ -76,9 +76,9 @@ python research/historical_regression/replay/replay.py --cases research/historic
 
 表中只寫 `-k` 的，都是 `case_editing_core.py`。
 
-## 產品已決定，可以動手
+## 產品已決定的規則
 
-使用者在 2026-12-27 決定了下面三項。三項在 main `d0267256` 上都還沒改。
+使用者在 2026-12-27 決定了下面三項。三項在 main `d0267256` 上都還沒改，正在處理中。
 
 - **D4：鎖定的字幕不能被晚到的結果改動。** 字幕鎖定後才回來的背景翻譯或聽校，一律不寫入。修法：時間軸補丁 10。重現：`case_editing_core.py -k locked_captions_alone`。
 - **D5：保留「手動文字」保護。** 手動改過的字幕拆分、合併、複製或被波紋切斷後，新字幕都要繼承保護；一句手動、一句自動的合併後也算手動。目前沒有補丁：保護記在舊字幕編號上（`studio_commands.py` 寫入 `manual_caption_text`，`studio_reasr.py::protected_reasr_ids` 讀取），要讓新編號繼承。重現：`case_editing_core.py -k "stay_protected or stays_protected"`。
