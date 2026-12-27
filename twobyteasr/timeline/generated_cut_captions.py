@@ -9,10 +9,10 @@ never shortened twice. What a person changed on a piece in between is kept:
   one that was deleted stays deleted.
 * The new cut shows more or less of the caption: text, style, speaker, word times
   and the caption's own start and end are written into the original. An edge the
-  old cut made belongs to that cut and goes with it.
+  old cut made belongs to that cut and goes with it, unless a person moved it.
 * That is not possible (the piece was split, joined, moved past its neighbours, or
   its halves now differ): the piece stands alone and only the text no piece shows
-  comes back beside it.
+  comes back beside it. Its first and last captions get the edges of the original.
 * A timeline edit removed part of its picture: the original comes back.
 """
 from __future__ import annotations
@@ -29,8 +29,8 @@ from .left_out_captions import LeftOutCaptions
 from .set_aside_captions import left_out, on_the_timeline
 from .studio_caption_timeline import (
     CLOCK, DISABLED_KEY, KEY, _caption_pieces, _carry_caption, _clip_of, _retime, _source_clock,
-    _source_of, _to_source, _to_time, _without_seams, _words, ensure_independent_captions, media_paths,
-    put_overrides_on_the_clock, remap_captions_to_sequence, restore_generated_edit_captions, source_now,
+    _source_of, _to_source, _to_time, _whole_caption, _without_seams, _words, ensure_independent_captions,
+    media_paths, put_overrides_on_the_clock, remap_captions_to_sequence, restore_generated_edit_captions, source_now,
     stash_generated_edit_captions, take_back_review_mark, take_stashed_captions)
 from .studio_edit_sequence import EditSequence, VideoSegment
 
@@ -119,8 +119,8 @@ def carry_captions_through_cut(project, before, after, *, locked=(), whole_recor
     state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
     put_overrides_on_the_clock(project)
     aside = LeftOutCaptions(project)
-    waiting, originals, kept, removed = _recall(project, aside, before, after, locked, whole_recording)
-    originals += _joined_across_clips(project, before, _blocked(project, locked))
+    waiting, originals, kept, removed, edges = _recall(project, aside, before, after, locked, whole_recording)
+    originals += _more_than_shown(project, before, _blocked(project, locked), edges)
     changed = []
     skipped, dropped = remap_captions_to_sequence(project, before, after, locked=locked, originals=changed)
     cues = list(project.cues)
@@ -191,8 +191,8 @@ def _recall(project, aside, before, after, locked, whole_recording):
     """Take the originals out of the stash and the pieces they replace off the timeline.
 
     Returns the entries that have to wait, the originals to place, the pieces
-    that stay as they are with the clip of the new cut that shows them, and the
-    ids of the pieces that go.
+    that stay as they are with the clip of the new cut that shows them, the ids
+    of the pieces that go, and ``_own_edges`` of those that stand alone.
     """
     blocked, entries = _blocked(project, locked), aside.entries
     live = {cue.id: cue for cue in project.cues}
@@ -202,7 +202,7 @@ def _recall(project, aside, before, after, locked, whole_recording):
         for root in _roots(receipts.get(cue.id), cue.id):
             family.setdefault(root, []).append(cue)
     speakers = {speaker.id for speaker in project.speakers}
-    waiting, originals, kept, removed = [], [], {}, set()
+    waiting, originals, kept, removed, edges = [], [], {}, set(), {}
     for entry in entries:
         shown = [cue for part in (*entry['parts'], *_roots(entry.get('receipt'), entry['cue']['id']))
                  for cue in (live.get(part), *family.get(part, ())) if cue is not None]
@@ -220,15 +220,16 @@ def _recall(project, aside, before, after, locked, whole_recording):
         original.previous = aside.previous.get(entry['cue']['id'], '')
         original.unlisted = bool(entry.get('speaker_unlisted'))
         cut = None if whole_recording and original.path == after.source_path else after
-        found, stay, leave = _settle(project, original, entry, live, family, before, cut, aside.away)
+        found, stay, leave, alone = _settle(project, original, entry, live, family, before, cut, aside.away)
         for part in found:
             part.source = entry if part.cue.id == entry['cue']['id'] else None
         originals.extend(found)
         kept.update(stay)
         removed |= leave
+        edges.update(alone)
     removed -= kept.keys()
     project.cues = [cue for cue in project.cues if cue.id not in removed and cue.id not in kept]
-    return waiting, originals, [(live[key], clip) for key, clip in kept.items()], removed
+    return waiting, originals, [(live[key], clip) for key, clip in kept.items()], removed, edges
 
 
 def _roots(receipt, identity):
@@ -291,6 +292,14 @@ def _look(cue, whole):
     return look
 
 
+def _interval(cue):
+    """Its start and end without what the display pass added."""
+    tail, interval = cue.transform.get(HANDOFF) or {}, [cue.start_ms, cue.end_ms]
+    if tail.get('display_interval_ms') == interval and len(tail.get('base_display_interval_ms') or ()) == 2:
+        return tail['base_display_interval_ms']
+    return interval
+
+
 def _piece(project, entry, original, identity, live, family, before, away):
     receipts = project.studio_state[KEY]['instances']
     cue, whole_text = live.get(identity), original.cue.text
@@ -345,11 +354,8 @@ def _piece(project, entry, original, identity, live, family, before, away):
         return piece
     clock, rate = _source_clock(home), home.source_duration_ms / max(1, home.duration_ms)
     piece.slack = 0 if rate == 1 else int(rate) + 1
-    tail, interval = cue.transform.get(HANDOFF) or {}, [cue.start_ms, cue.end_ms]
-    if tail.get('display_interval_ms') == interval and len(tail.get('base_display_interval_ms') or ()) == 2:
-        interval = tail['base_display_interval_ms']
     piece.now = [was if time == there or piece.adrift else clock(time)
-                 for time, there, was in zip(interval, at, source)]
+                 for time, there, was in zip(_interval(cue), at, source)]
     piece.time = any(abs(time - was) > piece.slack for time, was in zip(piece.now, source))
     piece.text = cue.text != whole_text[lo:hi]
     if piece.text or home is stayed and not entry.get('stayed'):
@@ -374,11 +380,13 @@ def _piece(project, entry, original, identity, live, family, before, away):
 
 
 def _settle(project, original, entry, live, family, before, after, away):
-    """What a new cut starts from: ``(originals, {id that stays: its clip}, ids that leave)`` for one stash entry.
+    """What a new cut starts from, for one stash entry:
+    ``(originals, {id that stays: its clip}, ids that leave, _own_edges of those that stand alone)``.
 
     ``after`` is None on the way back to the full recording: every piece goes back into its original.
     """
     pieces = [_piece(project, entry, original, part, live, family, before, away) for part in entry['parts']]
+    edges = {piece.id: _own_edges(piece, original.cue) for piece in pieces}
     joined_into = {other.id for piece in pieces for other in piece.others}
     for piece in pieces:
         piece.joined = piece.joined or piece.id in joined_into
@@ -438,7 +446,25 @@ def _settle(project, original, entry, live, family, before, after, away):
     for piece in pieces:
         if piece.home is None or piece.adrift:
             leave |= _left_of(project, original, piece, entry, family, before)
-    return _uncovered(original, covered, {key for key in alone_ids if key in live or key in away}), stay, leave
+    alone_edges = {key: edge for piece in alone for key, edge in edges[piece.id].items()}
+    found = _uncovered(original, covered, {key for key in alone_ids if key in live or key in away})
+    return found, stay, leave, alone_edges
+
+
+def _own_edges(piece, whole):
+    """``{(caption id, 0 for its start or 1 for its end): time in the recording}``: where the captions that show the
+    first or the last text of ``whole`` begin and end there, as long as they do so here where the cut ended them."""
+    if piece.home is None or piece.adrift:
+        return {}
+    found, clock = {}, _source_clock(piece.home)
+    (first, last), whole_end = piece.source, piece.hi == len(whole.text)
+    for side, edge, cut, shorter in ((0, whole.start_ms, first, piece.lo == 0 and first > whole.start_ms),
+                                     (1, whole.end_ms, last, whole_end and last < whole.end_ms)):
+        for cue in (piece.cue, *piece.others) if shorter else ():
+            # Not one that is ignored: its speaker brings it back.
+            if isinstance(cue, StudioCue) and abs(clock(_interval(cue)[side]) - cut) <= piece.slack:
+                found[cue.id, side] = edge
+    return found
 
 
 def _left_of(project, original, piece, entry, family, before):
@@ -478,9 +504,12 @@ def _write_back(project, original, piece, keep_words):
     if piece.time and hi - lo == len(cue.text) and moved[0] == moved[1]:
         start, end = start + moved[0], end + moved[1]
     else:
-        # An edge that the cut made is not an edge of the caption.
-        start = piece.now[0] if piece.source[0] == start and abs(moved[0]) > piece.slack else start
-        end = piece.now[1] if piece.source[1] == end and abs(moved[1]) > piece.slack else end
+        # Where the cut ended it is no edge of the caption, unless a person moved it and its first or last text is
+        # there. Pulled out, it is at least as long as it was.
+        if lo == 0 and piece.source[0] >= start and abs(moved[0]) > piece.slack:
+            start = piece.now[0] if moved[0] > 0 or piece.source[0] == start else min(start, piece.now[0])
+        if hi == len(cue.text) and piece.source[1] <= end and abs(moved[1]) > piece.slack:
+            end = piece.now[1] if moved[1] < 0 or piece.source[1] == end else max(end, piece.now[1])
     if end <= start:
         return False
     text = cue.text[:lo] + new.text + cue.text[hi:]
@@ -584,8 +613,9 @@ def _excerpt(original, run):
     return part
 
 
-def _joined_across_clips(project, before, blocked):
-    """Take captions with words from several clips off the timeline: in the recording each clip's words are apart."""
+def _more_than_shown(project, before, blocked, edges):
+    """Take captions off the timeline that are not in the recording what they are here: with words from several
+    clips, which are apart there, or with an edge that the cut made (``edges``: see ``_own_edges``)."""
     found, left, receipts = [], [], project.studio_state[KEY]['instances']
     for cue in project.cues:
         words = _words(project, cue)[0] if cue.speaker_id not in blocked else ()
@@ -599,14 +629,26 @@ def _joined_across_clips(project, before, blocked):
                 runs.append((clip, []))
             runs[-1][1].append(word)
             last = clip
+        own = {name: edges[cue.id, side] for side, name in enumerate(('start_ms', 'end_ms')) if (cue.id, side) in edges}
         if len(runs) < 2:
-            left.append(cue)
+            if not own:
+                left.append(cue)
+                continue
+            entry = _whole_caption(project, cue, before, words)
+            entry['cue'].update(own)
+            if entry['receipt']:
+                entry['receipt']['word_base_interval'] = [entry['cue']['start_ms'], entry['cue']['end_ms']]
+            found.append(_original(project, entry))
             continue
         whole = _Original(cue, receipts.get(cue.id), None, '', words)
         for number, (clip, run) in enumerate(runs):
             part, clock = _excerpt(whole, run), _source_clock(clip)
             part.path = _source_of(before, clip)
             part.cue.start_ms, part.cue.end_ms = max(0, clock(part.cue.start_ms)), clock(part.cue.end_ms)
+            if not number:
+                part.cue.start_ms = own.get('start_ms', part.cue.start_ms)
+            if number + 1 == len(runs):
+                part.cue.end_ms = own.get('end_ms', part.cue.end_ms)
             _retime(part.words, clock)
             part.receipt = _spoken_receipt(part, part.words, part.receipt['word_alignment'])
             part.receipt.pop(CLOCK, None)
