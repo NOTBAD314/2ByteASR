@@ -15,7 +15,11 @@ from twobyteasr.projects.studio_project import (
     SubtitleProject,
     SubtitleStyle,
 )
-from twobyteasr.caption_style.studio_style_controller import StudioStyleController
+from twobyteasr.caption_style.studio_style_controller import (
+    MOTION_UI_PRESETS,
+    StudioStyleController,
+    motion_refresh,
+)
 from twobyteasr.caption_style.studio_style_panel import StudioStylePanelMixin
 from twobyteasr.studio.studio_ui import SubtitleStudioPage
 from twobyteasr.caption_style.style_presets import StylePresetStore
@@ -83,6 +87,17 @@ def _finish(page):
     page.close_page()
     page.deleteLater()
     app.processEvents()
+
+
+def _only_the_selection(page):
+    """Style edits reach the whole film by default (1.2.0); narrow them to the selection."""
+    page.style_scope.setCurrentIndex(page.style_scope.findData("selected"))
+
+
+def _show_style_panel(page):
+    """A hidden style panel waits until it is shown; do the refresh that showing it does, if one is due."""
+    _app().processEvents()
+    page._style_selection_refresh.settle()
 
 
 def _style_for_cue(page, cue_id):
@@ -196,6 +211,12 @@ def test_style_page_wrappers_are_single_call_delegations():
         if not isinstance(method, ast.FunctionDef) or len(method.body) != 1:
             continue
         statement = method.body[0]
+        if method.name == "_apply_style":
+            # Applying a style is timed as well; inside the timing it is the same single call.
+            assert isinstance(statement, ast.With) and len(statement.items) == len(statement.body) == 1
+            measure = statement.items[0].context_expr
+            assert ast.unparse(measure.func) == "self._interaction_runtime_audit.measure"
+            statement = statement.body[0]
         if not isinstance(statement, (ast.Return, ast.Expr)):
             continue
         call = statement.value
@@ -216,9 +237,11 @@ def test_style_page_wrappers_are_single_call_delegations():
         assert wrapper.name == controller_name
         assert hasattr(StudioStyleController, controller_name)
         assert not any(
-            isinstance(node, (ast.If, ast.For, ast.While, ast.Try, ast.With))
+            isinstance(node, (ast.If, ast.For, ast.While, ast.Try))
             for node in ast.walk(wrapper)
         )
+        timings = sum(isinstance(node, ast.With) for node in ast.walk(wrapper))
+        assert timings == (wrapper.name == "_apply_style")
         assert not any(
             isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign))
             for node in ast.walk(wrapper)
@@ -234,24 +257,30 @@ def test_panel_build_and_selected_cue_control_resync(tmp_path, monkeypatch):
     # tooltip. Creating the final parent tree earlier also lays this out earlier.
     assert page.context_drawer.tabText(5) in ("", "素材")
     assert page.context_drawer.tabToolTip(5) == "素材"
-    assert page.style_scope.currentData() == "selected"
+    assert page.style_scope.currentData() == "all"  # the default range since 1.2.0
     cue = next(item for item in page.project.cues if item.id == "a")
     style = next(item for item in page.project.styles if item.id == cue.style_id)
-    assert page.style_font.currentText() == style.font_family
-    assert page.style_font_size.value() == 48
+    # Whatever the range, the controls show the selected caption.
+    for scope in ("all", "selected"):
+        page.style_scope.setCurrentIndex(page.style_scope.findData(scope))
+        page.select_cue("a")
+        _show_style_panel(page)
+        assert page.style_font.currentText() == style.font_family
+        assert page.style_font_size.value() == 48
 
-    page.select_cue("b")
-    app.processEvents()
-    assert page.session.selected_cue_id == "b"
-    assert page.style_font.currentText() == "Arial"
-    assert page.style_font_size.value() == 72
-    assert page.style_bold.isChecked()
-    assert page.style_alignment.currentData() == 8
+        page.select_cue("b")
+        _show_style_panel(page)
+        assert page.session.selected_cue_id == "b"
+        assert page.style_font.currentText() == "Arial"
+        assert page.style_font_size.value() == 72
+        assert page.style_bold.isChecked()
+        assert page.style_alignment.currentData() == 8
     _finish(page)
 
 
 def test_style_fields_apply_as_one_undo_and_redo_snapshot(tmp_path, monkeypatch):
     _app_instance, page = _page(tmp_path, monkeypatch)
+    _only_the_selection(page)
     before = build_visual_cue_snapshot(page.project, "a")
     page._updating_style_ui = True
     try:
@@ -335,12 +364,14 @@ def test_gradient_and_motion_each_keep_one_undo_step(tmp_path, monkeypatch):
     page.motion_preset.setCurrentIndex(index)
     page.motion_preset.blockSignals(False)
     page._motion_preset_changed(index)
-    assert page.undo_stack.count() == 0  # the current motion UI edits a draft
-    page.motion_apply.click()
-    assert page.undo_stack.count() == 1
+    assert page.undo_stack.count() == 1  # a pick applies at once, without a separate apply step
+    assert page.motion_apply.isHidden()
     effect_id = page.session._cue_lookup["a"].effect_id
     assert page.project.effects[effect_id]["entry"]["type"] == "soft_pop"
+    motion_refresh(page).settle()  # what showing the motion controls does
     assert page.project.effects[effect_id]["entry"]["duration"] == page.effect_duration.value()
+    assert page.effect_duration.value() == MOTION_UI_PRESETS["quick_pop"]["duration"]
+    assert page.undo_stack.count() == 1
     page.undo_stack.undo()
     assert page.session._cue_lookup["a"].effect_id == "none"
     page.undo_stack.redo()
@@ -454,6 +485,7 @@ def test_user_scope_click_expands_last_preset_and_later_properties(tmp_path, mon
     """Passive refresh remains read-only; an explicit scope click applies now."""
     app, page = _page(tmp_path, monkeypatch)
     try:
+        _only_the_selection(page)
         page.select_cue("a")
         index = page.style_preset.findData("game")
         assert index >= 0

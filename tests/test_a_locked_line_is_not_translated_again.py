@@ -29,7 +29,7 @@ GAP = pytest.mark.xfail(strict=True, reason="產品缺陷：單句重翻沒有�
 
 
 @pytest.mark.parametrize("lock, changes", [(nothing, True), pytest.param(the_line, False, marks=GAP),
-                                          pytest.param(the_line_in_the_list, False, marks=GAP), pytest.param(the_track, False, marks=GAP)])
+                                          (the_line_in_the_list, False), (the_track, False)])
 def test_only_a_line_that_is_not_locked_is_translated_again(page, lock, changes):  # noqa: F811
     lock(page.project)
     before, provider = copy.deepcopy(translations(page.project)), _MockProvider({"c1": NEW})

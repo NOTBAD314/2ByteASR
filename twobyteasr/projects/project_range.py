@@ -44,6 +44,19 @@ def picture_end_ms(project):
     return max(int(sequence_of(project).timeline_duration_ms), media_graph_duration_ms(project), 0)
 
 
+def captions_end_ms(project):
+    """How far to the right captions moved together may reach; 0 when no length is known.
+
+    The film's own length, or the end of its picture and sound on the timeline when captions keep
+    timeline time and that is later (the film was moved, copied or parted). 2026-12-27: this was read
+    from the film's length, which was right only because saving wrongly stretched it to the timeline's.
+    """
+    film = int(project.media.duration_ms or 0)
+    if film and project.render_settings.get('_cue_domain') == 'timeline':
+        return max(film, picture_end_ms(project))
+    return film
+
+
 def validated_range(project):
     start, end = effective_range(project)
     total = timeline_duration_ms(project)

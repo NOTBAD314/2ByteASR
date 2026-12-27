@@ -12,9 +12,7 @@ from twobyteasr.subtitle_rules import karaoke_timing
 
 APP = QApplication.instance() or QApplication([])
 LYRICS = {"plain": "今天一起唱歌", "comma": "你好，朋友", "question": "你还好吗？走吧", "cheer": "走吧！", "english": "Oh yeah! come on"}
-LOST = {"original": {"question", "cheer", "english"}, "add": {"plain", "comma", "question", "english"}, "none": {"comma", "question", "cheer", "english"}}
-DROPPED = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "匯出時照標點設定改過顯示文字，就當成「對好之後改過字」而不寫 K 軸；匯出視窗卻說這一句會寫"))
+MODES = ("original", "add", "none")
 
 
 def song(line):
@@ -34,7 +32,7 @@ def letters(text):
     return re.sub(r"[\W_]", "", text)
 
 
-@pytest.mark.parametrize("mode, name", [pytest.param(mode, name, marks=[DROPPED] if name in LOST[mode] else []) for mode in LOST for name in LYRICS])
+@pytest.mark.parametrize("mode, name", [(mode, name) for mode in MODES for name in LYRICS])
 def test_a_line_the_window_promises_is_really_written(tmp_path, mode, name):
     project, units, lengths = song(LYRICS[name])
     SetPunctuationStyleCommand(project, mode).redo()

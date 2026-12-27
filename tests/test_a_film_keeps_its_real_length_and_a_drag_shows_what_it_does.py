@@ -10,7 +10,6 @@ from twobyteasr.timeline.studio_clip_edit import clip_edit_command, preview_clip
 from twobyteasr.timeline.studio_edit_sequence import sequence_of
 from twobyteasr.timeline.studio_selection import ClipSelection, copy_selection_command
 
-STRETCHED = pytest.mark.xfail(strict=True, raises=(AssertionError, pytest.fail.Exception), reason="已知缺陷：主影片在時間軸上的結尾比檔案長時（往後搬、複製、分開放），存檔會把素材長度改成時間軸的長度")
 
 
 # ---- 影片長度 ----------------------------------------------------------------------------------------------------
@@ -46,7 +45,7 @@ def parted(p):
     clip_edit_command(p, "V1", "move", clip_id=p.video_tracks[0].clips[1].id, start=8000).redo()
 
 
-EDITS = [pytest.param(trimmed), pytest.param(moved_later, marks=STRETCHED), pytest.param(copied_behind, marks=STRETCHED), pytest.param(parted, marks=STRETCHED)]
+EDITS = [trimmed, moved_later, copied_behind, parted]
 
 
 @pytest.mark.parametrize("edit", EDITS)
@@ -75,7 +74,6 @@ def test_a_reopened_clip_cannot_be_pulled_past_the_end_of_its_file(tmp_path, edi
         assert again.video_tracks[0].clips[-1].source_out_ms == 10_000
 
 
-@STRETCHED
 def test_reading_the_file_again_gives_its_real_length(tmp_path):
     p = recording(tmp_path)
     moved_later(p)

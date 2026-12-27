@@ -13,9 +13,7 @@ from twobyteasr.subtitle_rules.subtitle_translation import records_of, set_manua
 APP = QApplication.instance() or QApplication([])
 WORD = "重点"
 LINES = ["你好 重点", "「重点」来了", "他说：“重点”！", "好……重点来了", "（笑）重点", "「真的」重点来了", "什么？ 重点", "真的？！重点来了", "哈哈！！！重点", "Really?! 重点 now"]
-MOVED = {"original": LINES[6:], "add": ["什么？ 重点", "Really?! 重点 now"], "none": LINES[1:]}                  # 標點拿掉或補上之後，字的位置會變的句子
-SHIFTED = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "照標點設定改寫顯示文字時，沒有一起移動標色的位置：前面少了或多了標點，顏色就跑到旁邊的字（「真的？！重点来了」變成「点来」是紅的）"))
+MODES = ("original", "add", "none")
 
 
 def film(line):
@@ -32,8 +30,7 @@ def red(ass):
     return "".join(re.findall(r"\\1c&H0000ff&[^}]*\}([^{]*)", text)).replace("\\h", " ")
 
 
-@pytest.mark.parametrize("mode, line", [pytest.param(mode, line, marks=[SHIFTED] if line in MOVED[mode] else [])
-                                        for mode in MOVED for line in LINES])
+@pytest.mark.parametrize("mode, line", [(mode, line) for mode in MODES for line in LINES])
 def test_the_color_stays_on_its_word(mode, line):
     project = film(line)
     SetPunctuationStyleCommand(project, mode).redo()
@@ -41,7 +38,7 @@ def test_the_color_stays_on_its_word(mode, line):
     assert red(compile_ass_revision(StudioRevisionStore(project).render)) == WORD
 
 
-@pytest.mark.parametrize("mode", MOVED)
+@pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("line", LINES)
 def test_writing_the_punctuation_into_the_text_moves_the_color_along(mode, line):
     project = film(line)
@@ -58,7 +55,7 @@ def test_writing_the_punctuation_into_the_text_moves_the_color_along(mode, line)
 
 @pytest.mark.parametrize("mode, translated", [
     ("add", "Hit the KEY now"), ("none", "Hit the KEY now"),
-    pytest.param("none", "Well, well! Hit the KEY now", marks=SHIFTED), pytest.param("original", "Really?! Hit the KEY now", marks=SHIFTED)])
+    ("none", "Well, well! Hit the KEY now"), ("original", "Really?! Hit the KEY now")])
 def test_a_marked_word_in_the_translation_too(mode, translated):
     project = film("你好 重点")
     set_manual(project, "a", translated)

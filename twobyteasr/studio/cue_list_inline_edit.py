@@ -246,6 +246,8 @@ class CueListInlineEditor(QFrame):
                 return False
         layers = self.layers_for(cue, layer)
         layer = layer if layer in layers else layers[-1]
+        if page.cue_controller.keeps_locked(cue):
+            return False
         locked = page.timeline.locked_speakers
         from ..subtitle_rules.punctuation_style import add_mode_editing, editor_text
         styled = not add_mode_editing(project)
@@ -503,6 +505,8 @@ class CueListInlineEditor(QFrame):
                     value = clean_translation(value)
                 if cue.speaker_id in locked or (layer == 'translation' and 'translation' in locked):
                     return self._reject('当前字幕轨道已锁定，输入已保留；解锁后可直接重试')
+                if page.cue_controller.keeps_locked(cue):
+                    return self._reject('字幕已锁定，请先解锁')
                 stored, end_mark = value, None
                 if layer == 'original' and value != entry.opening:
                     from ..subtitle_rules.punctuation_style import add_mode_editing, editor_value

@@ -11,8 +11,6 @@ from twobyteasr.timeline import cut_compile as cc
 from twobyteasr.timeline import cut_sheet as cs
 from twobyteasr.timeline.studio_media_pool import add_video_clip
 
-FIT_LOST = pytest.mark.xfail(strict=True, raises=AssertionError, reason="已知缺陷：read_back 沒寫回 fit，「完整顯示」再編一次變成「填滿裁切」")
-
 
 @pytest.fixture(autouse=True)
 def tools(monkeypatch):
@@ -86,7 +84,7 @@ def test_a_box_is_only_an_outline(compiled, media):
 
 
 @pytest.mark.parametrize("picture", [{}, {"speed": 1.5}, {"opacity": 0.5}, {"gain": -9}, {"audio": "full", "gain": -10}, {"audio": "off"},
-                                     pytest.param({"fit": "contain"}, marks=FIT_LOST)])
+                                     {"fit": "contain"}])
 def test_reading_back_and_compiling_again_changes_nothing(compiled, media, tmp_path, picture):
     project, side, _report = compiled(rich(media, **picture))
     before = everything(project)
@@ -96,7 +94,6 @@ def test_reading_back_and_compiling_again_changes_nothing(compiled, media, tmp_p
     assert everything(project) == before
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="已知缺陷：read_back 把還缺檔的圖改成指向產生出來的提示檔，之後補上檔案也不會出現")
 def test_a_picture_that_is_still_missing_stays_on_the_list(compiled, media):
     project, side, report = compiled(sheet(media))
     assert ("s02", "北极熊惊讶") in report.missing

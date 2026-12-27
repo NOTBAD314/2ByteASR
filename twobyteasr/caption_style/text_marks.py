@@ -117,6 +117,20 @@ def remap_marks(before, after, marks):
     return normalize_marks(after, result)
 
 
+def shown_marks(text, styled, marks):
+    """Marks of ``text`` on ``styled``, the same text as the punctuation style shows it.
+
+    ``styled`` (``punctuation_style.StyledText``) knows where every character went, so a
+    repeated word keeps its mark, which ``remap_marks`` cannot decide from two texts alone.
+    """
+    result = []
+    for mark in normalize_marks(text, marks):
+        place = styled.shown_range(mark['start'], mark['end'])
+        if place is not None:
+            result.append(dict(mark, start=place[0], end=place[1]))
+    return result
+
+
 def remapped_override(cue, text):
     value = deepcopy(cue.appearance_override)
     old = layer_marks(cue)

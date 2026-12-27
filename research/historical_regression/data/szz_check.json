@@ -1,0 +1,457 @@
+[
+ {
+  "case": "01",
+  "confirmed": [
+   "1.2.2"
+  ],
+  "candidates": [
+   "0.5.0",
+   "1.2.3"
+  ],
+  "functions": [
+   [
+    "_finalize_edit",
+    "1.2.3"
+   ],
+   [
+    "media_graph_command",
+    "0.5.0"
+   ]
+  ]
+ },
+ {
+  "case": "02",
+  "confirmed": [
+   "1.2.2"
+  ],
+  "candidates": [
+   "1.2.2",
+   "1.3.1"
+  ],
+  "functions": [
+   [
+    "HistoryStack.push",
+    "1.2.2"
+   ],
+   [
+    "submit_text_changes",
+    "1.3.1"
+   ]
+  ]
+ },
+ {
+  "case": "03",
+  "confirmed": [
+   "1.2.2"
+  ],
+  "candidates": [
+   "1.2.2",
+   "1.2.3"
+  ],
+  "functions": [
+   [
+    "changes",
+    "1.2.3"
+   ],
+   [
+    "_replay",
+    "1.2.2"
+   ],
+   [
+    "_prepare",
+    "1.2.2"
+   ]
+  ]
+ },
+ {
+  "case": "04",
+  "confirmed": [
+   "0.6.5"
+  ],
+  "candidates": [
+   "0.5.0"
+  ],
+  "functions": [
+   [
+    "_repair_primary_media_contract",
+    "0.5.0"
+   ]
+  ]
+ },
+ {
+  "case": "05",
+  "confirmed": [
+   "1.3.2"
+  ],
+  "candidates": [
+   "1.3.2"
+  ],
+  "functions": [
+   [
+    "paste_command",
+    "1.3.2"
+   ]
+  ]
+ },
+ {
+  "case": "06",
+  "confirmed": [
+   "1.2.2"
+  ],
+  "candidates": [
+   "0.8.5"
+  ],
+  "functions": [
+   [
+    "can_detach_clip_audio",
+    "0.8.5"
+   ]
+  ]
+ },
+ {
+  "case": "07",
+  "confirmed": [
+   "1.2.2"
+  ],
+  "candidates": [
+   "1.3.0"
+  ],
+  "functions": [
+   [
+    "relink_media_asset",
+    "1.3.0"
+   ]
+  ]
+ },
+ {
+  "case": "08",
+  "confirmed": [
+   "0.6.5"
+  ],
+  "candidates": [
+   "0.9.5"
+  ],
+  "functions": [
+   [
+    "caption_replacement_receipts",
+    "0.9.5"
+   ]
+  ]
+ },
+ {
+  "case": "09",
+  "confirmed": [
+   "0.9.4"
+  ],
+  "candidates": [
+   "1.2.1",
+   "1.2.2"
+  ],
+  "functions": [
+   [
+    "TranslationChange.narrow",
+    "1.2.2"
+   ],
+   [
+    "TranslationChange.result",
+    "1.2.2"
+   ],
+   [
+    "TranslationSplice.__init__",
+    "1.2.2"
+   ],
+   [
+    "ClipEditCommand.__init__",
+    "1.2.1"
+   ]
+  ]
+ },
+ {
+  "case": "10",
+  "confirmed": [
+   "0.8.7",
+   "0.9.3"
+  ],
+  "candidates": [
+   "1.0.0",
+   "1.3.1"
+  ],
+  "functions": [
+   [
+    "submit_text_changes",
+    "1.3.1"
+   ],
+   [
+    "_discard_stale",
+    "1.0.0"
+   ]
+  ]
+ },
+ {
+  "case": "11",
+  "confirmed": [
+   "1.2.2"
+  ],
+  "candidates": [
+   "1.2.2"
+  ],
+  "functions": [
+   [
+    "RazorSplice.prepare_many",
+    "1.2.2"
+   ]
+  ]
+ },
+ {
+  "case": "12",
+  "confirmed": [
+   "1.3.0"
+  ],
+  "candidates": [
+   "1.3.0"
+  ],
+  "functions": [
+   [
+    "_ensure_linked_av_contract",
+    "1.3.0"
+   ]
+  ]
+ },
+ {
+  "case": "13",
+  "confirmed": [
+   "1.3.2"
+  ],
+  "candidates": [
+   "1.3.2"
+  ],
+  "functions": [
+   [
+    "_duplicate",
+    "1.3.2"
+   ]
+  ]
+ },
+ {
+  "case": "14",
+  "confirmed": [
+   "1.3.2"
+  ],
+  "candidates": [
+   "1.2.2",
+   "1.2.3",
+   "1.3.0",
+   "1.3.2"
+  ],
+  "functions": [
+   [
+    "_ensure_linked_av_contract",
+    "1.3.0"
+   ],
+   [
+    "_prepare",
+    "1.2.3"
+   ],
+   [
+    "replace_curve_command",
+    "1.2.2"
+   ],
+   [
+    "prune_emptied_tracks",
+    "1.3.2"
+   ]
+  ]
+ },
+ {
+  "case": "15",
+  "confirmed": [
+   "1.3.2"
+  ],
+  "candidates": [
+   "1.3.2"
+  ],
+  "functions": [
+   [
+    "TrackStateCommand._apply",
+    "1.3.2"
+   ],
+   [
+    "TrackStateCommand.journal_delta",
+    "1.3.2"
+   ]
+  ]
+ },
+ {
+  "case": "16",
+  "confirmed": [
+   "0.8.7"
+  ],
+  "candidates": [
+   "0.8.3"
+  ],
+  "functions": [
+   [
+    "_rejoined_split",
+    "0.8.3"
+   ]
+  ]
+ },
+ {
+  "case": "17",
+  "confirmed": [
+   "1.2.3"
+  ],
+  "candidates": [
+   "1.3.2"
+  ],
+  "functions": [
+   [
+    "scope",
+    "1.3.2"
+   ]
+  ]
+ },
+ {
+  "case": "18",
+  "confirmed": [
+   "1.3.2"
+  ],
+  "candidates": [
+   "1.3.2"
+  ],
+  "functions": [
+   [
+    "paste_command",
+    "1.3.2"
+   ]
+  ]
+ },
+ {
+  "case": "19",
+  "confirmed": [
+   "0.8.7"
+  ],
+  "candidates": [
+   "1.2.2"
+  ],
+  "functions": [
+   [
+    "split_snapshot",
+    "1.2.2"
+   ]
+  ]
+ },
+ {
+  "case": "20",
+  "confirmed": [
+   "0.5.0"
+  ],
+  "candidates": [
+   "0.5.0",
+   "0.9.0",
+   "1.2.2",
+   "1.3.2"
+  ],
+  "functions": [
+   [
+    "VideoClip.validate",
+    "0.5.0"
+   ],
+   [
+    "AudioClip.validate",
+    "0.5.0"
+   ],
+   [
+    "_ripple_independent_audio",
+    "1.3.2"
+   ],
+   [
+    "_trim",
+    "0.5.0"
+   ],
+   [
+    "_split",
+    "0.9.0"
+   ],
+   [
+    "split_audio_command",
+    "1.2.2"
+   ]
+  ]
+ },
+ {
+  "case": "R5",
+  "confirmed": [
+   "1.3.2"
+  ],
+  "candidates": [
+   "0.5.0",
+   "1.1.4",
+   "1.2.1"
+  ],
+  "functions": [
+   [
+    "SubtitleProject.to_dict",
+    "1.1.4"
+   ],
+   [
+    "_private_project_payload",
+    "1.2.1"
+   ],
+   [
+    "RenderStyleDTO.to_dict",
+    "0.5.0"
+   ]
+  ]
+ },
+ {
+  "case": "R4",
+  "confirmed": [
+   "0.8.2"
+  ],
+  "candidates": [
+   "1.2.2",
+   "1.3.0"
+  ],
+  "functions": [
+   [
+    "MotionWorkflow._bind_controls",
+    "1.2.2"
+   ],
+   [
+    "build_visual_cue_snapshot",
+    "1.3.0"
+   ]
+  ]
+ },
+ {
+  "case": "D1",
+  "confirmed": [
+   "0.5.0"
+  ],
+  "candidates": [
+   "0.5.0"
+  ],
+  "functions": [
+   [
+    "integer_value",
+    "0.5.0"
+   ]
+  ]
+ },
+ {
+  "case": "R2",
+  "confirmed": [
+   "0.9.0"
+  ],
+  "candidates": [
+   "0.9.0"
+  ],
+  "functions": [
+   [
+    "_frame",
+    "0.9.0"
+   ]
+  ]
+ }
+]

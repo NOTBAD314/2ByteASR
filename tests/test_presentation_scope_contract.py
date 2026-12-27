@@ -220,13 +220,15 @@ def test_sparse_preset_preserves_unedited_explicit_layer_face(page):
 
 def test_mouse_preview_is_published_inside_the_same_paused_clock_sample(monkeypatch):
     from types import SimpleNamespace
+    from PySide6.QtCore import QRectF
     from twobyteasr.studio.studio_advanced_flow import StudioAdvancedFlowMixin
     calls=[]
     scene=SimpleNamespace(present=lambda cues,ms:calls.append((cues,ms)) or True)
     p=SimpleNamespace(project=object(),isVisible=lambda:True,_caption_scene=scene,
         _caption_playhead_sample={},_caption_tick_time_ms=1200,_caption_transform_preview_serial=0,
         _revision_store=SimpleNamespace(render=SimpleNamespace(visual_revision=1,mapping_revision=1)),
-        _caption_sample_ms=lambda:1200)
+        _caption_sample_ms=lambda:1200,_sync_canvas_selection=lambda:None,
+        position_overlay=SimpleNamespace(_content_rect=lambda:QRectF(0,0,640,360)))
     monkeypatch.setattr('twobyteasr.rendering.caption_scene.active_cues',lambda *_:['visible-caption'])
     present=StudioAdvancedFlowMixin._present_caption_scene
     present(p);present(p);assert len(calls)==1
