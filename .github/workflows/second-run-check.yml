@@ -1,0 +1,122 @@
+# TEMPORARY: the second run of files with a new failure, on Windows, with the steps of ci.yml. Removed after it has run.
+name: second-run-check
+on:
+  push:
+    branches: [claude/dreamy-goldberg-rdq82s]
+    paths: [.github/workflows/second-run-check.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    name: second run, ${{ matrix.case }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {case: once, files: tests/test_zz_chance.py tests/test_zz_crash.py tests/test_zz_fine.py, expect: 0}
+          - {case: twice, files: tests/test_zz_chance.py tests/test_zz_always1.py, expect: 1}
+          - {case: many, files: tests/test_zz_always1.py tests/test_zz_always2.py tests/test_zz_always3.py tests/test_zz_always4.py tests/test_zz_always5.py tests/test_zz_always6.py, expect: 1}
+          - {case: same, files: tests/test_official_route_falls_back_to_ultra_20261122.py tests/test_cloud_recovery_and_word_grouping_20261125.py tests/test_bilingual_display_and_translation_flow.py tests/test_panel_cards_and_grading_look_20261220.py tests/test_ripple_history_written_once_20261208.py tests/test_managed_recognition_project_20261207.py tests/test_release_blocker_subtitle_publication.py tests/test_official_aligner_retirement_20261122.py tests/test_avsync_subtitle_refresh_model_order.py tests/test_startup_ready_and_draft_diagnostics.py tests/test_recognition_sheet_feedback_20261204.py tests/test_gitcode_audio_alignment_regressions.py tests/test_glossary_symbols_and_builtin_delete.py tests/test_w3d_playback_seek_glossary_fluidity.py tests/test_glossary_proofread_refresh_20261122.py tests/test_selection_boxes_hide_while_playing.py tests/test_release_blocker_renderer_resources.py tests/test_mask_tracking_continuity_20261208.py tests/test_ai_caption_picture_check_20261216.py tests/test_e_follows_playhead_over_selection.py tests/test_confirmed_alias_delivery_20261211.py tests/test_contiguous_cut_playback_20261127.py tests/test_portrait_caption_canvas_20261218.py tests/test_studio_toolbar_parent_allocation.py, expect: 0}
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.10"
+      - name: Install packages
+        run: |
+          python -m pip install -q -U pip
+          python -m pip install pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0 cryptography==50.0.2 psutil==7.2.2 Pillow==12.3.0 av==17.1.0 jsonschema==4.26.0 opencv-python-headless==4.11.0.86 websockets==16.1.1 mcp==2.3.0 oss2==2.19.1 pylatexenc==2.11 pycaw==20251023 comtypes==1.4.16 PyYAML==6.0.3 soundfile==0.14.0 scipy==1.15.3
+      - name: Install FFmpeg
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Get-Pinned($Url, $Path, $Sha256) {
+            curl.exe -fsSL --retry 5 --retry-all-errors -o $Path $Url
+            if ($LASTEXITCODE -ne 0) { throw "Download failed: $Url" }
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash
+            if ($actual -ne $Sha256) { throw "SHA-256 of $Url is $actual, expected $Sha256" }
+          }
+          New-Item -ItemType Directory -Force tools/ffmpeg/bin, tools/node | Out-Null
+          $build = "ffmpeg-n9.0.2-17-g2a571b6068-win64-gpl-9.0"
+          $zip = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
+          Get-Pinned "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-30-13-08/$build.zip" $zip "a0e45723c72141975f51d8666302e614711745f3102b704ca3f82c897a58d278"
+          Expand-Archive $zip $env:RUNNER_TEMP
+          Copy-Item "$env:RUNNER_TEMP/$build/bin/ffmpeg.exe", "$env:RUNNER_TEMP/$build/bin/ffprobe.exe" tools/ffmpeg/bin
+          (Resolve-Path tools/ffmpeg/bin).Path >> $env:GITHUB_PATH
+          Get-Pinned "https://nodejs.org/dist/v24.13.0/win-x64/node.exe" tools/node/node.exe "d14ba95cdce1ef7dc9ad3ac74949ca5db38b27378ee30f30a23cf26f9e875a11"
+      - name: Take the steps out of ci.yml, make throwaway tests
+        run: |
+          @'
+          import pathlib, yaml
+          steps = {s.get('name'): s.get('run') for s in yaml.safe_load(open('.github/workflows/ci.yml', encoding='utf8'))['jobs']['unit-tests']['steps']}
+          out = pathlib.Path('tmp/steps'); out.mkdir(parents=True)
+          first = steps['Unit tests (no GPU)']; shard = '--shard $'+'{{ matrix.shard }}/10'
+          assert shard in first
+          for name, text in (('1', first.replace(shard, '--files ${{ matrix.files }}')), ('2', steps['Run files with a new failure a second time']), ('3', steps['Compare the failures with the known ones'])):
+              (out/(name+'.ps1')).write_text('$ErrorActionPreference = "stop"\n'+text+'\nif ((Test-Path -LiteralPath variable:\\LASTEXITCODE)) { exit $LASTEXITCODE }\n', 'utf8')
+          tests = pathlib.Path('tests'); mark = "pathlib.Path(__file__).resolve().parents[1] / 'tmp/steps'"
+          for n in range(1, 7): (tests/f'test_zz_always{n}.py').write_text(f"def test_always(): assert False, 'always {n}'\n")
+          (tests/'test_zz_fine.py').write_text('def test_fine(): pass\n')
+          (tests/'test_zz_chance.py').write_text(f"import pathlib\ndef test_first_time_only():\n    mark = {mark} / 'chance'; seen = mark.exists(); mark.touch()\n    assert seen, 'by chance, 100% of it'\n")
+          (tests/'test_zz_crash.py').write_text(f"import atexit, ctypes, pathlib\ndef test_crash_at_exit_once():\n    mark = {mark} / 'crash'\n    if not mark.exists():\n        mark.touch(); atexit.register(ctypes.string_at, 0)\n")
+          '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/make.py"
+          python "$env:RUNNER_TEMP/make.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: The steps of ci.yml
+        if: ${{ matrix.case != 'same' }}
+        env:
+          PYTEST_ADDOPTS: -vv -o faulthandler_timeout=300
+        run: |
+          foreach ($n in 1, 2, 3) { "== step $n"; pwsh -command ". 'tmp/steps/$n.ps1'"; $code = $LASTEXITCODE; "RESULT step $n exit $code" }
+          if ($code -ne ${{ matrix.expect }}) { throw "expected ${{ matrix.expect }}" }
+          exit 0
+      - name: Real files in both folders
+        if: ${{ matrix.case == 'same' }}
+        env:
+          PYTEST_ADDOPTS: -vv -o faulthandler_timeout=300
+        run: |
+          pwsh -command ". 'tmp/steps/1.ps1'"
+          python scripts/run_test_suite.py --files ${{ matrix.files }} --timeout 600 --skip-hygiene --output tmp/ci/again
+          @'
+          import pathlib, sys
+          sys.path.insert(0, '.')
+          from scripts.report_test_suite import read_run
+          a, b = ({f: r for f, _, r in read_run(pathlib.Path(p, 'result.json'))[1]} for p in ('tmp/ci', 'tmp/ci/again'))
+          print('RESULT', len(a), len(b), 'files;', sum(len(r[0]) for r in a.values() if r), sum(len(r[0]) for r in b.values() if r), 'tests ran')
+          for f in a:
+              x, y = (r and (sorted(r[0]), sorted(r[1])) for r in (a[f], b[f]))
+              if x != y: print('RESULT differs:', f, *(set(map(str, x[1])) ^ set(map(str, y[1])) if x and y else ('no results',)), sep='\n   ')
+          '@ | python -
+          exit 0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ matrix.case != 'same' }}
+        with:
+          name: second-run-${{ matrix.case }}
+          path: |
+            tmp/ci/result.json
+            tmp/ci/*/junit.xml
+            tmp/ci/*/output.log
+            tmp/ci/again/result.json
+            tmp/ci/again/*/junit.xml
+            tmp/ci/again/*/output.log
+          retention-days: 1
+  all:
+    name: second run, all results
+    needs: check
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: second-run-*
+          path: results
+      - run: |
+          find results -name result.json
+          for c in once twice many; do echo "== $c"; python3 scripts/report_test_suite.py results/second-run-$c --known tests/known_failures.txt && echo "RESULT $c exit 0" || echo "RESULT $c exit $?"; done
