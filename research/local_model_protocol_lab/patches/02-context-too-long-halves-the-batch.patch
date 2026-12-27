@@ -1,0 +1,62 @@
+From e69da8727261091f52b5c691d11fdade14d719d4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 17:02:23 +0000
+Subject: [PATCH 02/10] =?UTF-8?q?=E6=96=AD=E5=8F=A5=E3=80=81=E6=A0=A1?=
+ =?UTF-8?q?=E5=AF=B9=EF=BC=9A=E6=9C=AC=E6=9C=BA=E6=A8=A1=E5=9E=8B=E8=AF=B4?=
+ =?UTF-8?q?=E8=BF=99=E4=B8=80=E6=89=B9=E8=B6=85=E8=BF=87=E4=B8=8A=E4=B8=8B?=
+ =?UTF-8?q?=E6=96=87=E6=97=B6=E6=8B=86=E5=B0=8F=E5=86=8D=E8=AF=95=EF=BC=8C?=
+ =?UTF-8?q?=E4=B8=8D=E5=81=9C=E6=8E=89=E5=85=B6=E4=BB=96=E6=89=B9=E6=AC=A1?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LR8no7YQVJbThbG96FLnBa
+---
+ twobyteasr/subtitle_rules/grouping.py  | 10 ++++++++--
+ twobyteasr/subtitle_rules/polishing.py |  4 +++-
+ 2 files changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/twobyteasr/subtitle_rules/grouping.py b/twobyteasr/subtitle_rules/grouping.py
+index afa0e6a..5aa8c6f 100644
+--- a/twobyteasr/subtitle_rules/grouping.py
++++ b/twobyteasr/subtitle_rules/grouping.py
+@@ -1665,7 +1665,9 @@ def call_grouping_api(
+                     break
+                 raise CancelledError("断句任务已取消。") from exc
+             from ..providers.account_refusal import http_status, refuses_whole_task
+-            if refuses_whole_task(exc):
++            # 'request_too_large' is about this batch: it is halved below, the others are fine.
++            # When a single line does not fit either, nothing will.
++            if (last_category != 'request_too_large' or len(segment_batch) == 1) and refuses_whole_task(exc):
+                 if abort_event is not None:
+                     abort_event.set()
+                 print(
+@@ -1747,7 +1749,11 @@ def call_grouping_api(
+         child_cues = []
+         all_validated=True
+         for part,child in enumerate((segment_batch[:midpoint],segment_batch[midpoint:]),1):
+-            child_result=run_child(child,f'{batch_index}.{part}',retry_child=not (quality_rebatch or isolate_pair))
++            # A request that does not fit was refused, not answered badly: its halves are the first
++            # real attempt and do not use up the one retry of the whole task. Only once per batch,
++            # or a context that is far too small would cost many requests and settle nothing.
++            child_result=run_child(child,f'{batch_index}.{part}', retry_child=not (quality_rebatch or isolate_pair
++                or (last_category == 'request_too_large' and _split_depth == 0)))
+             all_validated=all_validated and bool(getattr(child_result,'validated',False))
+             child_cues.extend(child_result)
+         if batch_diagnostics is not None:
+diff --git a/twobyteasr/subtitle_rules/polishing.py b/twobyteasr/subtitle_rules/polishing.py
+index 7a537b5..d09324c 100644
+--- a/twobyteasr/subtitle_rules/polishing.py
++++ b/twobyteasr/subtitle_rules/polishing.py
+@@ -1814,7 +1814,9 @@ def call_correction_api(
+                 except Exception:
+                     pass
+             from ..providers.account_refusal import http_status, refuses_whole_task
+-            if refuses_whole_task(exc):
++            # 'request_too_large' is about this batch: it is halved below, the others are fine.
++            # When a single line does not fit either, nothing will.
++            if (last_category != 'request_too_large' or len(segment_batch) == 1) and refuses_whole_task(exc):
+                 if abort_event is not None:
+                     abort_event.set()
+                 print(

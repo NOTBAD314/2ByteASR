@@ -1,0 +1,133 @@
+From a28a505ac539d42d5e8a437bf0d5efabf4e2cd29 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 17:02:06 +0000
+Subject: [PATCH 01/10] =?UTF-8?q?=E6=96=AD=E5=8F=A5=E3=80=81=E6=A0=A1?=
+ =?UTF-8?q?=E5=AF=B9=EF=BC=9A=E4=B8=80=E6=89=B9=E8=A2=AB=E6=9C=8D=E5=8A=A1?=
+ =?UTF-8?q?=E6=8B=92=E7=BB=9D=E4=B8=8D=E5=86=8D=E6=8A=8A=E6=95=B4=E4=B8=AA?=
+ =?UTF-8?q?=E4=BB=BB=E5=8A=A1=E6=8A=A5=E6=88=90=E5=B7=B2=E5=8F=96=E6=B6=88?=
+ =?UTF-8?q?=EF=BC=8C=E6=AD=A3=E5=9C=A8=E5=9B=9E=E7=AD=94=E7=9A=84=E6=89=B9?=
+ =?UTF-8?q?=E6=AC=A1=E7=85=A7=E5=B8=B8=E6=94=B6=E5=AE=8C?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LR8no7YQVJbThbG96FLnBa
+---
+ twobyteasr/subtitle_rules/grouping.py  | 20 ++++++++++++++++----
+ twobyteasr/subtitle_rules/polishing.py | 15 +++++++++++++--
+ 2 files changed, 29 insertions(+), 6 deletions(-)
+
+diff --git a/twobyteasr/subtitle_rules/grouping.py b/twobyteasr/subtitle_rules/grouping.py
+index 617baa6..afa0e6a 100644
+--- a/twobyteasr/subtitle_rules/grouping.py
++++ b/twobyteasr/subtitle_rules/grouping.py
+@@ -1356,6 +1356,12 @@ def call_grouping_api(
+     print(
+         f"   [断句] batch={batch_index} {snapshot.provider}/{snapshot.model} · {snapshot.transport}（数字 boundaries，原文不可变）"
+     )
++    def refused_before_start(diag):
++        # Another batch was refused for good. A request still waiting in the queue is not worth
++        # sending; one that already runs may well be answered, so it is left alone.
++        return (abort_event is not None and abort_event.is_set()
++                and 'transport_started_monotonic' not in diag)
++
+     last_error = None
+     last_category = "request_error"
+     working_messages = list(messages)
+@@ -1385,7 +1391,7 @@ def call_grouping_api(
+                 _timeout_policy=snapshot.timeout_policy,
+                 request_diagnostics=diag,
+                 _task_failure_scope=(_retry_budget, 'grouped', snapshot.fingerprint),
+-                cancel_check=lambda: bool(abort_event is not None and abort_event.is_set()) or bool(
++                cancel_check=lambda: refused_before_start(diag) or bool(
+                     getattr(get_runtime_context().cancellation_token, "is_cancelled", False)),
+                 enable_thinking=snapshot.enable_thinking,
+                 thinking_protocol=snapshot.thinking_protocol,
+@@ -1476,7 +1482,7 @@ def call_grouping_api(
+                     provider=provider, snapshot=snapshot, schema=GROUPING_SCHEMA,
+                     budget=_quality_budget, record=record_run_event, batch_index=batch_index,
+                     source_spans=segment_payload,receipts=boundary_receipts,statuses=retry_statuses,
+-                    cancel_check=lambda: bool(abort_event is not None and abort_event.is_set()) or bool(
++                    cancel_check=lambda: bool(
+                         getattr(get_runtime_context().cancellation_token,"is_cancelled",False)))
+                 # 2026-11-22 (user: 99.9% without human edits): an AI subtitle
+                 # editor rereads the finished lines as text and may move breaks,
+@@ -1488,7 +1494,7 @@ def call_grouping_api(
+                     if editor_enabled(get_runtime_context()):
+                         boundary_offsets = edit_lines(quality, boundary_offsets, provider=provider, snapshot=snapshot,
+                         record=record_run_event, batch_index=batch_index,
+-                        cancel_check=lambda: bool(abort_event is not None and abort_event.is_set()) or bool(
++                        cancel_check=lambda: bool(
+                             getattr(get_runtime_context().cancellation_token,"is_cancelled",False)))
+                 except CancelledError:
+                     raise
+@@ -1570,7 +1576,7 @@ def call_grouping_api(
+                         repair_messages, stage="grouped", operation_kind='group', batch_index=batch_index,
+                         max_tokens=snapshot.max_output_tokens, temperature=0.0,
+                         timeout=snapshot.timeout_policy.total, _timeout_policy=snapshot.timeout_policy,
+-                        cancel_check=lambda: bool(abort_event is not None and abort_event.is_set()) or bool(
++                        cancel_check=lambda: bool(
+                             getattr(get_runtime_context().cancellation_token, "is_cancelled", False)),
+                         enable_thinking=snapshot.enable_thinking, thinking_protocol=snapshot.thinking_protocol,
+                         response_format={"type": "json_object"})
+@@ -1651,6 +1657,12 @@ def call_grouping_api(
+                         total_duration_ms=round((time.perf_counter()-attempt_started)*1000, 3))
+             record_run_event("asr_provider_request", **diag)
+             if last_category == "cancelled":
++                if (abort_event is not None and abort_event.is_set()
++                        and not getattr(get_runtime_context().cancellation_token, 'is_cancelled', False)):
++                    # Stopped by another batch's refusal, not by the user: keep the local lines.
++                    last_category = 'configuration_error'
++                    last_error = RuntimeError('云端断句模型已在另一批次被服务端拒绝，本批没有发送。')
++                    break
+                 raise CancelledError("断句任务已取消。") from exc
+             from ..providers.account_refusal import http_status, refuses_whole_task
+             if refuses_whole_task(exc):
+diff --git a/twobyteasr/subtitle_rules/polishing.py b/twobyteasr/subtitle_rules/polishing.py
+index 3613585..7a537b5 100644
+--- a/twobyteasr/subtitle_rules/polishing.py
++++ b/twobyteasr/subtitle_rules/polishing.py
+@@ -1485,7 +1485,7 @@ def call_correction_api(
+                 timeout=request_policy.total, _timeout_policy=request_policy,
+                 request_diagnostics=diag,
+                 _task_failure_scope=(_retry_budget, 'polished', snapshot.fingerprint),
+-                cancel_check=lambda: cancelled() or bool(abort_event is not None and abort_event.is_set()),
++                cancel_check=lambda: cancelled() or refused_before_start(diag),
+                 enable_thinking=snapshot.enable_thinking, thinking_protocol=snapshot.thinking_protocol, on_stream_event=on_stream_event)
+             structured = getattr(provider, 'structured_complete', None)
+             quarantined = CueValidationFailures()
+@@ -1509,7 +1509,7 @@ def call_correction_api(
+                 timeout=request_policy.total, _timeout_policy=request_policy,
+                 request_diagnostics=diag,
+                 _task_failure_scope=(_retry_budget, 'polished', snapshot.fingerprint),
+-                cancel_check=lambda: cancelled() or bool(abort_event is not None and abort_event.is_set()),
++                cancel_check=lambda: cancelled() or refused_before_start(diag),
+                 enable_thinking=snapshot.enable_thinking, thinking_protocol=snapshot.thinking_protocol, response_format={"type": "json_object"}, json_schema=POLISH_SCHEMA,
+                 on_stream_event=on_stream_event,
+             )
+@@ -1528,6 +1528,12 @@ def call_correction_api(
+             diag["total_duration_ms"] = round((time.perf_counter()-started)*1000, 3)
+             record_run_event("asr_provider_request", **diag)
+ 
++    def refused_before_start(diag):
++        # Another batch was refused for good. A request still waiting in the queue is not worth
++        # sending; one that already runs may well be answered, so it is left alone.
++        return (abort_event is not None and abort_event.is_set()
++                and 'transport_started_monotonic' not in diag)
++
+     last_error = None
+     last_category = "request_error"
+     working_messages = list(messages)
+@@ -1762,6 +1768,11 @@ def call_correction_api(
+                 record_run_event("text_ai_terminal_failure", stage="polished",
+                     category=last_category, error=redact_runtime_secrets(exc))
+                 raise
++            if not cancelled() and last_category == 'cancelled' and abort_event is not None and abort_event.is_set():
++                # Stopped by another batch's refusal, not by the user.
++                last_category = 'configuration_error'
++                last_error = RuntimeError('云端校对模型已在另一批次被服务端拒绝，本批没有发送。')
++                break
+             if cancelled() or last_category == 'cancelled':
+                 from ..recognition.service import CancelledError
+                 raise CancelledError('校对任务已取消。') from exc

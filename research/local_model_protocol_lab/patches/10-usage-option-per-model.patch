@@ -1,0 +1,41 @@
+From f661c45059e385970466279e649c6e0941487f94 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 17:03:17 +0000
+Subject: [PATCH 10/10] =?UTF-8?q?=E6=B5=81=E5=BC=8F=E7=94=A8=E9=87=8F?=
+ =?UTF-8?q?=E9=80=89=E9=A1=B9=E6=8C=89=E6=A8=A1=E5=9E=8B=E8=AE=B0=E4=BD=8F?=
+ =?UTF-8?q?=E6=8B=92=E7=BB=9D=EF=BC=8C=E4=B8=8D=E5=BD=B1=E5=93=8D=E5=90=8C?=
+ =?UTF-8?q?=E4=B8=80=E5=9C=B0=E5=9D=80=E7=9A=84=E5=85=B6=E4=BB=96=E6=A8=A1?=
+ =?UTF-8?q?=E5=9E=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LR8no7YQVJbThbG96FLnBa
+---
+ twobyteasr/providers/llm_adapter.py | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/twobyteasr/providers/llm_adapter.py b/twobyteasr/providers/llm_adapter.py
+index 6a9c982..777cf97 100644
+--- a/twobyteasr/providers/llm_adapter.py
++++ b/twobyteasr/providers/llm_adapter.py
+@@ -863,7 +863,8 @@ def post_chat_completion_stream(
+     # Streams report token usage only when asked (2026-10-15). An endpoint
+     # that rejects the option is asked once more without it (a 400 is not billed).
+     usage_key = (str(provider or ""), str(base_url or url or ""))
+-    if usage_key not in _STREAM_USAGE_REJECTED:
++    stream_usage_key = (*usage_key, str(model or ""))     # one address may serve several models
++    if stream_usage_key not in _STREAM_USAGE_REJECTED:
+         body['stream_options'] = {'include_usage': True}
+     if response_format is not None and usage_key not in _RESPONSE_FORMAT_REJECTED:
+         body['response_format'] = response_format
+@@ -911,7 +912,7 @@ def post_chat_completion_stream(
+                 break
+             except StreamProtocolError as exc:
+                 if 'stream_options' in body and _rejects_stream_usage_option(exc, diagnostics):
+-                    _STREAM_USAGE_REJECTED.add(usage_key)
++                    _STREAM_USAGE_REJECTED.add(stream_usage_key)
+                     body.pop('stream_options')
+                     event, reason = 'llm_stream_usage_option_rejected', 'stream_options_rejected'
+                     diagnostics['stream_usage_option'] = 'rejected_by_endpoint'

@@ -1,0 +1,46 @@
+From b9db21ddd7b670822edfc58727ddb23b26ab5fac Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 17:02:24 +0000
+Subject: [PATCH 04/10] =?UTF-8?q?=E6=B5=81=E5=BC=8F=EF=BC=9A=E5=B7=B2?=
+ =?UTF-8?q?=E6=94=B6=E5=88=B0=20finish=5Freason=3Dstop=20=E4=BD=86?=
+ =?UTF-8?q?=E6=9C=8D=E5=8A=A1=E6=B2=A1=E6=9C=89=E5=8F=91=20[DONE]=20?=
+ =?UTF-8?q?=E6=97=B6=EF=BC=8C=E6=8C=89=E5=AE=8C=E6=95=B4=E5=9B=9E=E7=AD=94?=
+ =?UTF-8?q?=E5=A4=84=E7=90=86?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LR8no7YQVJbThbG96FLnBa
+---
+ twobyteasr/providers/provider_stream.py | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/twobyteasr/providers/provider_stream.py b/twobyteasr/providers/provider_stream.py
+index c80da2b..58a7c7a 100644
+--- a/twobyteasr/providers/provider_stream.py
++++ b/twobyteasr/providers/provider_stream.py
+@@ -69,6 +69,11 @@ def sse_data(chunks, diagnostics, cancel_check=None):
+         pending += decoder.decode(b'', final=True)
+     except UnicodeDecodeError:
+         raise StreamProtocolError('Provider在UTF-8字符中间断开', 'structured_output_truncated') from None
++    if pending.startswith('data:'):
++        data.append(pending[5:].strip())
++        pending = ''
++    if not pending.strip() and data == ['[DONE]']:
++        yield data.pop()            # the last blank line is missing, the terminator is whole
+     if pending.strip() or data:
+         raise StreamProtocolError('Provider在SSE事件中间断开', 'structured_output_truncated')
+ 
+@@ -265,6 +270,11 @@ def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None, tool
+                 raise StreamProtocolError(f'Provider未完整生成正文（finish_reason={finish}，正文{diagnostics["content_chars"]}字符）', category)
+     if cancel_check and cancel_check():
+         raise StreamProtocolError('流式请求已取消', 'cancelled')
++    if not done and finish == 'stop' and not native and not tool_name:
++        # Some local servers close the connection after finish_reason instead of sending [DONE].
++        # The model said it was finished; the caller still validates the whole answer.
++        done = True
++        diagnostics['stream_end'] = 'finish_reason_without_done'
+     if not done or finish not in finals:
+         raise StreamProtocolError('Provider连接结束但未收到完整终态', 'structured_output_truncated')
+     body = ''.join(parts)

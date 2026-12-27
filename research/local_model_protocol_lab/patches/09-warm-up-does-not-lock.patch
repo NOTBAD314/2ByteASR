@@ -1,0 +1,69 @@
+From b63b88fdcf3ef2f33dbeadae1fd628b2eb416f76 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 17:03:17 +0000
+Subject: [PATCH 09/10] =?UTF-8?q?=E9=A2=84=E7=83=AD=E8=AF=B7=E6=B1=82?=
+ =?UTF-8?q?=E5=A4=B1=E8=B4=A5=E4=B8=80=E6=AC=A1=E4=B8=8D=E5=86=8D=E6=8A=8A?=
+ =?UTF-8?q?=E6=9C=8D=E5=8A=A1=E9=94=81=E5=88=B0=E9=87=8D=E5=BC=80=E7=A8=8B?=
+ =?UTF-8?q?=E5=BA=8F=EF=BC=9B=E6=80=9D=E8=80=83=E6=A8=A1=E5=9E=8B=E7=9A=84?=
+ =?UTF-8?q?=E9=A2=84=E7=83=AD=E5=9B=9E=E7=AD=94=E7=AE=97=E5=B7=B2=E8=BF=9E?=
+ =?UTF-8?q?=E4=B8=8A?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LR8no7YQVJbThbG96FLnBa
+---
+ twobyteasr/providers/ai_providers.py     | 8 ++++++++
+ twobyteasr/providers/provider_service.py | 9 ++++++---
+ 2 files changed, 14 insertions(+), 3 deletions(-)
+
+diff --git a/twobyteasr/providers/ai_providers.py b/twobyteasr/providers/ai_providers.py
+index cbecaf4..6dc4232 100644
+--- a/twobyteasr/providers/ai_providers.py
++++ b/twobyteasr/providers/ai_providers.py
+@@ -296,6 +296,12 @@ class OpenAICompatibleProvider(AIProvider):
+             )
+         except Exception as exc:
+             category = str(getattr(exc, "category", "transport_error"))
++            if category in {"reasoning_only", "empty_content", "structured_output_truncated",
++                            "structured_output_truncated_before_answer"}:
++                # Sixteen tokens are not enough for a thinking model. The service did answer.
++                status = ProviderStatus(True, True, "API Session READY · 服务已回应，测试回复里只有思考")
++                self._validation_cache = (time.monotonic(), status)
++                return status
+             auth_failure = category in {"auth_config", "auth_error", "authentication_required"}
+             hint = (
+                 "Key 无效或不是该服务的 Key（共享的其它平台 Key 不能跨服务使用，"
+@@ -307,6 +313,8 @@ class OpenAICompatibleProvider(AIProvider):
+                 False,
+                 f"API Session 检测失败 · {hint}：{str(exc)[:180]}",
+             )
++            if not auth_failure:
++                return status               # busy, dropped or still loading: ask again next time
+         else:
+             status = ProviderStatus(
+                 True,
+diff --git a/twobyteasr/providers/provider_service.py b/twobyteasr/providers/provider_service.py
+index 000cc81..894d446 100644
+--- a/twobyteasr/providers/provider_service.py
++++ b/twobyteasr/providers/provider_service.py
+@@ -1147,12 +1147,15 @@ class ProviderService:
+                 except TypeError:
+                     status = runtime.adapter.validate(timeout=1.5)
+                 state = self._health_from_status(status)
+-                if state is ProviderHealthState.UNKNOWN:
++                health = ProviderHealth(state, status.message, time.monotonic(), tuple(status.models))
++                if state in {ProviderHealthState.UNKNOWN, ProviderHealthState.UNAVAILABLE}:
++                    # One busy or dropped test request must not refuse every later one until restart.
+                     invalidate = getattr(runtime.adapter, "invalidate_status_cache", None)
+                     if callable(invalidate):
+                         invalidate()
+-                health = ProviderHealth(state, status.message, time.monotonic(), tuple(status.models))
+-                runtime.health = health
++                    runtime.health = ProviderHealth(ProviderHealthState.UNKNOWN, status.message, 0.0)
++                else:
++                    runtime.health = health
+         if health.state is ProviderHealthState.AUTH_REQUIRED:
+             raise AIProviderError("需要登录当前 AI Provider。", category="authentication_required")
+         if health.state is ProviderHealthState.UPGRADE_REQUIRED:

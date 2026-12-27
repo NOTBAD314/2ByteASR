@@ -1,0 +1,60 @@
+From 5d03289cf4e50a2ff61cf2b92f1b61b3a13f00ef Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 17:03:17 +0000
+Subject: [PATCH 06/10] =?UTF-8?q?=E6=96=AD=E5=8F=A5=EF=BC=9A=E6=8C=89?=
+ =?UTF-8?q?=E6=9C=8D=E5=8A=A1=E7=BB=99=E7=9A=84=20Retry-After=20=E7=AD=89?=
+ =?UTF-8?q?=E5=BE=85=EF=BC=8C503=20=E4=B9=9F=E5=85=88=E7=AD=89=E5=86=8D?=
+ =?UTF-8?q?=E8=AF=95?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LR8no7YQVJbThbG96FLnBa
+---
+ twobyteasr/providers/asr_http_transport.py   | 6 +++++-
+ twobyteasr/subtitle_rules/sentence_refine.py | 7 ++++---
+ 2 files changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/twobyteasr/providers/asr_http_transport.py b/twobyteasr/providers/asr_http_transport.py
+index 9de4258..b14f5f2 100644
+--- a/twobyteasr/providers/asr_http_transport.py
++++ b/twobyteasr/providers/asr_http_transport.py
+@@ -230,7 +230,11 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
+             diag["thinking_compatibility"] = "request_rejected"
+             category = "reasoning_parameter_incompatible"
+         diag["parse_status"] = "http_rejected"
+-        raise LLMRequestError(f"HTTP {status}：{category}", category=category, response=state.get("response"), diagnostics=diag)
++        error = LLMRequestError(f"HTTP {status}：{category}", category=category, response=state.get("response"), diagnostics=diag)
++        from .provider_stream import retry_after_seconds
++        error.retry_after_seconds = retry_after_seconds(getattr(state.get("response"), "headers", {}).get("Retry-After"))
++        diag["retry_after_seconds"] = error.retry_after_seconds
++        raise error
+ 
+     if not raw.strip():
+         raise LLMRequestError("HTTP响应为空。", category="empty_response")
+diff --git a/twobyteasr/subtitle_rules/sentence_refine.py b/twobyteasr/subtitle_rules/sentence_refine.py
+index dda2e26..9df8cd1 100644
+--- a/twobyteasr/subtitle_rules/sentence_refine.py
++++ b/twobyteasr/subtitle_rules/sentence_refine.py
+@@ -870,8 +870,9 @@ def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts
+             category = getattr(exc, 'category', 'request_error')
+             if category in {'structured_output_truncated', 'structured_output_truncated_before_answer'}:
+                 category = 'incomplete_response'
+-            if category in {'rate_limit', 'rate_limited'}:
+-                delay = min(5., max(0., float(getattr(exc, 'retry_after_seconds', 1.) or 1.)))
++            if category in {'rate_limit', 'rate_limited'} or diagnostics.get('http_status') in (502, 503, 504, 529):
++                # The service names the time, or it is still loading its model. Same ceiling as 校对.
++                delay = min(30., max(0., float(getattr(exc, 'retry_after_seconds', 0.) or 2.**(attempt-1))))
+                 receipt['retry_after_seconds'] = delay
+             # Explicitly unsupported JSON parameters alone permit compatibility.
+             evidence = str(diagnostics).lower() + message.lower()
+@@ -914,7 +915,7 @@ def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts
+                 delay = min(receipt.get('retry_after_seconds', 0), max(0., deadline-time.monotonic()))
+                 if delay:
+                     for unit in bad:
+-                        emit(unit, status='running', phase=f'限流后等待重试（{delay:g} 秒）')
++                        emit(unit, status='running', phase=f'服务忙，等待后重试（{delay:g} 秒）')
+                     wait_until = time.monotonic()+delay
+                     while time.monotonic() < wait_until and not cancelled():
+                         time.sleep(min(.1, max(0., wait_until-time.monotonic())))

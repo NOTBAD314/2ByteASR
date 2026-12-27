@@ -1,0 +1,49 @@
+From e5c1671d7481b911dc1b7059a6994c50732cc148 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 17:03:17 +0000
+Subject: [PATCH 07/10] =?UTF-8?q?=E5=8F=AA=E6=9C=89=E6=80=9D=E8=80=83?=
+ =?UTF-8?q?=E3=80=81=E6=B2=A1=E6=9C=89=E6=AD=A3=E6=96=87=E7=9A=84=E5=9B=9E?=
+ =?UTF-8?q?=E7=AD=94=E4=B8=8D=E7=AE=97=E6=9C=8D=E5=8A=A1=E6=95=85=E9=9A=9C?=
+ =?UTF-8?q?=EF=BC=9B=E5=BF=BD=E7=95=A5=E6=B5=81=E5=BC=8F=E6=97=B6=20max=5F?=
+ =?UTF-8?q?tokens=20=E4=B9=9F=E7=AE=97=E6=88=AA=E6=96=AD?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LR8no7YQVJbThbG96FLnBa
+---
+ twobyteasr/providers/provider_service.py | 2 ++
+ twobyteasr/providers/provider_stream.py  | 5 +++--
+ 2 files changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/twobyteasr/providers/provider_service.py b/twobyteasr/providers/provider_service.py
+index 9ea0f1e..000cc81 100644
+--- a/twobyteasr/providers/provider_service.py
++++ b/twobyteasr/providers/provider_service.py
+@@ -1317,6 +1317,8 @@ class ProviderService:
+             "queue_timeout", "connect_timeout", "read_idle_timeout", "total_timeout",
+             "first_response_timeout", "idle_timeout",
+             "empty_response", "format_mismatch", "parse_failure", "text_mutation_rejected",
++            # The service answered with its thinking only, or does not have this model.
++            "reasoning_only", "provider_no_body", "model_not_supported",
+             "request_too_large", "payload_too_large", "transport_length", "permission_denied",
+             # HTTP 400/404/422: the service answered, this one request is wrong (2026-12-20).
+             "request_rejected", "reasoning_parameter_incompatible", "unsupported_parameters",
+diff --git a/twobyteasr/providers/provider_stream.py b/twobyteasr/providers/provider_stream.py
+index 8ec596c..00182cf 100644
+--- a/twobyteasr/providers/provider_stream.py
++++ b/twobyteasr/providers/provider_stream.py
+@@ -594,9 +594,10 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
+                         send('delta', content)
+                     content = '[tool_calls]'
+                 elif reason != 'stop':
+-                    raise StreamProtocolError(f'Provider未完整生成正文（finish_reason={reason}）', 'structured_output_truncated' if reason == 'length' else 'provider_terminal_error')
++                    raise StreamProtocolError(f'Provider未完整生成正文（finish_reason={reason}）', 'structured_output_truncated' if reason in ('length', 'max_tokens') else 'provider_terminal_error')
+                 if not isinstance(content, str) or not content.strip():
+-                    raise StreamProtocolError('Provider没有字符串正文', 'provider_no_body')
++                    raise StreamProtocolError('Provider没有字符串正文',
++                        'reasoning_only' if diagnostics.get('reasoning_content_present') else 'provider_no_body')
+                 diagnostics.update(completed=True, body_empty=False, content_sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
+                 if not (staged and staged.get('tool_calls')):
+                     send('delta', content)

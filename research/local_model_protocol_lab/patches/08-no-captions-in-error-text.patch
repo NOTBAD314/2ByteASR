@@ -1,0 +1,103 @@
+From bcbca582af6f69fdbcb9afdaf9ad4668810bef08 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 17:03:17 +0000
+Subject: [PATCH 08/10] =?UTF-8?q?=E6=9C=8D=E5=8A=A1=E6=8A=8A=E5=AD=97?=
+ =?UTF-8?q?=E5=B9=95=E6=8A=84=E8=BF=9B=E9=94=99=E8=AF=AF=E8=AF=B4=E6=98=8E?=
+ =?UTF-8?q?=E6=97=B6=EF=BC=8C=E6=97=A5=E5=BF=97=E3=80=81=E5=AE=A1=E6=A0=B8?=
+ =?UTF-8?q?=E9=A1=B9=E5=92=8C=E6=8F=90=E7=A4=BA=E9=87=8C=E4=B8=8D=E5=86=8D?=
+ =?UTF-8?q?=E5=87=BA=E7=8E=B0=E5=AD=97=E5=B9=95=E5=8E=9F=E6=96=87?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LR8no7YQVJbThbG96FLnBa
+---
+ twobyteasr/providers/asr_http_transport.py   |  5 ++--
+ twobyteasr/providers/provider_diagnostics.py | 31 ++++++++++++++++++++
+ twobyteasr/providers/provider_stream.py      |  9 ++++--
+ 3 files changed, 41 insertions(+), 4 deletions(-)
+
+diff --git a/twobyteasr/providers/asr_http_transport.py b/twobyteasr/providers/asr_http_transport.py
+index b14f5f2..e8e1ba2 100644
+--- a/twobyteasr/providers/asr_http_transport.py
++++ b/twobyteasr/providers/asr_http_transport.py
+@@ -200,9 +200,10 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
+                 diag['raw_usage'] = packet['usage']
+             from .endpoint_limits import error_body
+             error = error_body(packet)
+-            from .provider_diagnostics import redact_diagnostics
++            from .provider_diagnostics import redact_diagnostics, redact_request_echo
+             fields = error if isinstance(error, dict) else {'message': str(error)}
+-            diag['provider_error'] = redact_diagnostics({key: fields.get(key) for key in ('code', 'type', 'param', 'message')})
++            diag['provider_error'] = {key: redact_request_echo(value, body) if isinstance(value, str) else value
++                for key, value in redact_diagnostics({key: fields.get(key) for key in ('code', 'type', 'param', 'message')}).items()}
+             code = str(error.get('code') or error.get('type') or '').casefold() if isinstance(error, dict) else ''
+         except (ValueError, UnicodeError, AttributeError):
+             error = {}
+diff --git a/twobyteasr/providers/provider_diagnostics.py b/twobyteasr/providers/provider_diagnostics.py
+index cb1a9a7..698a636 100644
+--- a/twobyteasr/providers/provider_diagnostics.py
++++ b/twobyteasr/providers/provider_diagnostics.py
+@@ -143,6 +143,37 @@ def redact_diagnostics(value, *, key=''):
+     return value
+ 
+ 
++def redact_request_echo(text, body, limit=500):
++    """What a service said in an error, without the captions it quotes back from the request.
++
++    Some servers put the whole prompt into the message. Four CJK characters in a row, or twelve
++    characters of anything, that also stand in the request are taken for a quotation.
++    """
++    import re
++    text = re.sub(r'\\u([0-9a-fA-F]{4})', lambda match: chr(int(match[1], 16)), str(text or ''))[:2000]
++
++    def sent(value):
++        if isinstance(value, str):
++            if not value.startswith('data:'):
++                yield value
++        elif isinstance(value, Mapping):
++            if value.get('role') not in ('system', 'developer'):
++                for item in value.values():
++                    yield from sent(item)
++        elif isinstance(value, (list, tuple)):
++            for item in value:
++                yield from sent(item)
++    request = '\n'.join(sent([body.get(key) for key in ('messages', 'input', 'contents')]))
++    quoted = bytearray(len(text))
++    for start in range(len(text)):
++        for size in (4, 12):
++            piece = text[start:start+size]
++            if len(piece) == size and piece in request and (size == 12 or all(ord(char) > 0x2e7f for char in piece)):
++                quoted[start:start+size] = b'\1' * size
++    kept = ''.join('\0' if quoted[index] else char for index, char in enumerate(text))
++    return re.sub('\0+', '[请求内容]', kept)[:limit]
++
++
+ def public_stream_text(text):
+     """Redact parsed envelopes before slicing diagnostic tails."""
+     import json
+diff --git a/twobyteasr/providers/provider_stream.py b/twobyteasr/providers/provider_stream.py
+index 00182cf..1545b2f 100644
+--- a/twobyteasr/providers/provider_stream.py
++++ b/twobyteasr/providers/provider_stream.py
+@@ -488,12 +488,17 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
+                     from .endpoint_limits import error_body
+                     error = error_body(packet)
+                     if isinstance(error, dict):
+-                        message = str(redact_diagnostics(error.get('message', '')))[:500]
++                        message = str(redact_diagnostics(error.get('message', '')))
+                         diagnostics['provider_error'] = {key: redact_diagnostics(error[key])
+                             for key in ('type', 'code', 'param') if key in error}
+                     elif isinstance(error, str):      # LM Studio: {"error": "..."}
+-                        message = str(redact_diagnostics(error))[:500]
++                        message = str(redact_diagnostics(error))
+                 except (ValueError, UnicodeError): pass
++                from .provider_diagnostics import redact_request_echo
++                message = redact_request_echo(message, body)
++                if isinstance(diagnostics.get('provider_error'), dict):
++                    diagnostics['provider_error'] = {key: redact_request_echo(value, body) if isinstance(value, str) else value
++                                                     for key, value in diagnostics['provider_error'].items()}
+                 diagnostics['provider_error_message'] = message
+                 if diagnostics.get('provider_error', {}).get('code') in {'insufficient_quota', 'billing_hard_limit_reached', 'quota_exceeded'}:
+                     category = 'quota_exhausted'

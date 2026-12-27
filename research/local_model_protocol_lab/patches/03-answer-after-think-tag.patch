@@ -1,0 +1,126 @@
+From 3ad84f863187482203a544107ee2de7c1f1b54d1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 17:02:24 +0000
+Subject: [PATCH 03/10] =?UTF-8?q?=E6=9C=AC=E6=9C=BA=E6=A8=A1=E5=9E=8B?=
+ =?UTF-8?q?=E6=8A=8A=E6=80=9D=E8=80=83=E5=86=99=E5=9C=A8=E6=AD=A3=E6=96=87?=
+ =?UTF-8?q?=E7=9A=84=20<think>=20=E9=87=8C=EF=BC=9A=E5=8F=AA=E7=94=A8?=
+ =?UTF-8?q?=E5=90=8E=E9=9D=A2=E7=9A=84=E7=AD=94=E6=A1=88=EF=BC=8C=E5=8F=AA?=
+ =?UTF-8?q?=E6=9C=89=E6=80=9D=E8=80=83=E6=97=B6=E4=B8=8D=E5=BD=93=E4=BD=9C?=
+ =?UTF-8?q?=E7=BB=93=E6=9E=9C?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LR8no7YQVJbThbG96FLnBa
+---
+ twobyteasr/providers/asr_http_transport.py |  6 ++++++
+ twobyteasr/providers/llm_adapter.py        |  4 ++++
+ twobyteasr/providers/provider_stream.py    | 14 +++++++++++++-
+ twobyteasr/providers/reasoning_adapter.py  | 17 +++++++++++++++++
+ 4 files changed, 40 insertions(+), 1 deletion(-)
+
+diff --git a/twobyteasr/providers/asr_http_transport.py b/twobyteasr/providers/asr_http_transport.py
+index 96e172e..a4bc332 100644
+--- a/twobyteasr/providers/asr_http_transport.py
++++ b/twobyteasr/providers/asr_http_transport.py
+@@ -319,6 +319,12 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
+                 content = arguments(message)
+             else:
+                 content=extract_chat_message_text(choice["message"], prefer_structured=native is None)
++                if native is None:
++                    from .reasoning_adapter import answer_after_thinking
++                    answer = answer_after_thinking(content)
++                    if answer != content:
++                        diag["reasoning_content_present"] = True
++                    content = answer or ""
+     except (KeyError, IndexError, TypeError) as exc:
+         raise LLMRequestError("HTTP响应缺少正文结构。", category="format_mismatch") from exc
+     diag["raw_response_length"]=len(content)
+diff --git a/twobyteasr/providers/llm_adapter.py b/twobyteasr/providers/llm_adapter.py
+index 29333d8..6a9c982 100644
+--- a/twobyteasr/providers/llm_adapter.py
++++ b/twobyteasr/providers/llm_adapter.py
+@@ -696,6 +696,10 @@ def post_chat_completion(
+     from .reasoning_adapter import has_reasoning
+     diagnostics["reasoning_content_present"] |= has_reasoning(message)
+     content = extract_chat_message_text(message, prefer_structured=bool(response_format))
++    from .reasoning_adapter import answer_after_thinking
++    answer = answer_after_thinking(content)
++    diagnostics["reasoning_content_present"] |= answer != content
++    content = answer or ""
+     diagnostics["final_content_preview"] = llm_response_preview(_redact(content, api_key))
+     diagnostics["selected_content_length"] = len(str(content or ""))
+     from .subtitle_request_policy import observe_response_policy
+diff --git a/twobyteasr/providers/provider_stream.py b/twobyteasr/providers/provider_stream.py
+index 9145ffe..c80da2b 100644
+--- a/twobyteasr/providers/provider_stream.py
++++ b/twobyteasr/providers/provider_stream.py
+@@ -73,6 +73,14 @@ def sse_data(chunks, diagnostics, cancel_check=None):
+         raise StreamProtocolError('Provider在SSE事件中间断开', 'structured_output_truncated')
+ 
+ 
++def _without_thinking(body, diagnostics):
++    from .reasoning_adapter import answer_after_thinking
++    answer = answer_after_thinking(body)
++    if answer != body:
++        diagnostics['reasoning_content_present'] = True
++    return answer or ''
++
++
+ def _tool_arguments(calls, tool_name):
+     """Argument text of the one expected strict function call in a delta or message."""
+     if not isinstance(calls, list):
+@@ -260,12 +268,14 @@ def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None, tool
+     if not done or finish not in finals:
+         raise StreamProtocolError('Provider连接结束但未收到完整终态', 'structured_output_truncated')
+     body = ''.join(parts)
++    if not native and not tool_name:
++        body = _without_thinking(body, diagnostics)
+     reply = native.finish(finish, body or None) if native else None
+     if reply and reply.get('tool_calls'):
+         body = '[tool_calls]'
+     if not body.strip():
+         diagnostics['body_empty'] = True
+-        raise StreamProtocolError('Provider已结束但没有正文', 'reasoning_only' if diagnostics.get('reasoning_chars') else 'provider_no_body')
++        raise StreamProtocolError('Provider已结束但没有正文', 'reasoning_only' if diagnostics.get('reasoning_chars') or diagnostics.get('reasoning_content_present') else 'provider_no_body')
+     diagnostics.update(completed=True, body_empty=False, content_sha256=hashlib.sha256(body.encode('utf-8')).hexdigest())
+     emit('final', '')
+     if reply:
+@@ -552,6 +562,8 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
+                             staged.update(native.finish(reason, content))
+                         elif isinstance(reasoning,str) and reasoning:
+                             send('thinking',reasoning)
++                        if staged is None and not tool_name and isinstance(content, str) and reason == 'stop':
++                            content = _without_thinking(content, diagnostics)
+                         public_summary = choice['message'].get('reasoning_summary') if staged is None else None
+                         if isinstance(public_summary,str) and public_summary:send('reasoning_summary',public_summary)
+                         if isinstance(packet.get('model'),str):diagnostics['response_model']=packet['model']
+diff --git a/twobyteasr/providers/reasoning_adapter.py b/twobyteasr/providers/reasoning_adapter.py
+index 4a9c183..2f42ec9 100644
+--- a/twobyteasr/providers/reasoning_adapter.py
++++ b/twobyteasr/providers/reasoning_adapter.py
+@@ -333,6 +333,23 @@ def apply_thinking(body, *, provider, base_url, enabled=False, protocol="auto",
+     return diagnostics
+ 
+ 
++def answer_after_thinking(text):
++    """The answer behind a ``<think>`` block, or None while there is only thinking.
++
++    A local server without a reasoning parser leaves the block in the text. Qwen writes an empty
++    one with thinking switched off, and some chat templates open it themselves, so that only its
++    end arrives. What is inside is a draft and may hold JSON; it is never the answer.
++    """
++    body = str(text or "").lstrip("\ufeff \t\r\n")
++    opened = body[:7].casefold() == "<think>"
++    if not opened and body[:1] in ("{", "[", "`", '"'):
++        return text
++    before, end, answer = body.partition("</think>")
++    if end and (opened or "<think>" not in before.casefold()):
++        return answer.strip()
++    return None if opened else text
++
++
+ def has_reasoning(message):
+     if not isinstance(message, dict):
+         return False

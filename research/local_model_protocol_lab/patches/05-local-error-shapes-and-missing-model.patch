@@ -1,0 +1,119 @@
+From 8dd7521b00415a3ffc28a352fb0add38d1a61fc9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 17:03:16 +0000
+Subject: [PATCH 05/10] =?UTF-8?q?=E8=AF=BB=E6=87=82=20LM=20Studio=20?=
+ =?UTF-8?q?=E4=B8=8E=20vLLM=20=E7=9A=84=E9=94=99=E8=AF=AF=E5=A4=96?=
+ =?UTF-8?q?=E5=BD=A2=EF=BC=9B=E6=96=AD=E5=8F=A5=E9=81=87=E5=88=B0=E6=A8=A1?=
+ =?UTF-8?q?=E5=9E=8B=E4=B8=8D=E5=AD=98=E5=9C=A8=E6=88=96=20404=20=E4=B8=8D?=
+ =?UTF-8?q?=E5=86=8D=E9=80=90=E6=89=B9=E9=87=8D=E9=80=81?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LR8no7YQVJbThbG96FLnBa
+---
+ twobyteasr/providers/asr_http_transport.py   | 13 +++++++-----
+ twobyteasr/providers/endpoint_limits.py      | 22 ++++++++++++++++++++
+ twobyteasr/providers/provider_stream.py      |  3 ++-
+ twobyteasr/subtitle_rules/sentence_refine.py |  2 ++
+ 4 files changed, 34 insertions(+), 6 deletions(-)
+
+diff --git a/twobyteasr/providers/asr_http_transport.py b/twobyteasr/providers/asr_http_transport.py
+index a4bc332..9de4258 100644
+--- a/twobyteasr/providers/asr_http_transport.py
++++ b/twobyteasr/providers/asr_http_transport.py
+@@ -198,10 +198,11 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
+             packet = json.loads(raw)
+             if isinstance(packet, dict) and isinstance(packet.get('usage'), dict):
+                 diag['raw_usage'] = packet['usage']
+-            error = packet.get('error', {})
+-            if isinstance(error, dict):
+-                from .provider_diagnostics import redact_diagnostics
+-                diag['provider_error'] = redact_diagnostics({key: error.get(key) for key in ('code', 'type', 'param', 'message')})
++            from .endpoint_limits import error_body
++            error = error_body(packet)
++            from .provider_diagnostics import redact_diagnostics
++            fields = error if isinstance(error, dict) else {'message': str(error)}
++            diag['provider_error'] = redact_diagnostics({key: fields.get(key) for key in ('code', 'type', 'param', 'message')})
+             code = str(error.get('code') or error.get('type') or '').casefold() if isinstance(error, dict) else ''
+         except (ValueError, UnicodeError, AttributeError):
+             error = {}
+@@ -220,9 +221,11 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
+                 diag['rejected_parameter'] = parameter
+                 if parameter.startswith('max_'):diag['output_budget_compatibility'] = 'request_rejected'
+         from .reasoning_adapter import rejected_reasoning
+-        from .endpoint_limits import context_overflow
++        from .endpoint_limits import context_overflow, model_missing
+         if context_overflow(status, error):
+             category = 'request_too_large'
++        elif category == 'configuration_error' and model_missing(status, error):
++            category = 'model_not_supported'
+         elif rejected_reasoning(status, error, diag):
+             diag["thinking_compatibility"] = "request_rejected"
+             category = "reasoning_parameter_incompatible"
+diff --git a/twobyteasr/providers/endpoint_limits.py b/twobyteasr/providers/endpoint_limits.py
+index 487aa3a..b1669a6 100644
+--- a/twobyteasr/providers/endpoint_limits.py
++++ b/twobyteasr/providers/endpoint_limits.py
+@@ -21,11 +21,33 @@ _CONTEXT_TEXT = re.compile(
+     r'|requested tokens \(\d+\) exceed context window'  # llama-cpp-python
+     r'|prompt is too long',
+     re.IGNORECASE)
++_MODEL_TEXT = re.compile(
++    r'no models? (?:is |are )?(?:currently )?loaded'     # LM Studio
++    r'|\bmodel\b.{0,120}?(?:not found|does not exist|not loaded|was unloaded)',  # Ollama, vLLM, LM Studio
++    re.IGNORECASE | re.DOTALL)
+ _FORMAT_TEXT = re.compile(r'response_format|json_object|structured output', re.IGNORECASE)
+ 
+ CONTEXT_HINT = '这一批内容超过了模型加载的上下文长度'
+ 
+ 
++def error_body(packet):
++    """The error of a refusal, however the server wraps it.
++
++    OpenAI, Ollama: {"error": {...}}. LM Studio: {"error": "..."}. vLLM: the fields themselves,
++    {"object": "error", "message": ...}.
++    """
++    if not isinstance(packet, dict):
++        return {}
++    if packet.get('error'):
++        return packet['error']
++    return packet if isinstance(packet.get('message'), str) and 'choices' not in packet else {}
++
++
++def model_missing(status, error) -> bool:
++    """The named model is not there, or none is loaded: every other batch would hear the same."""
++    return status in (400, 404) and bool(_MODEL_TEXT.search(error_fields(error)[1]))
++
++
+ def error_fields(error) -> tuple[str, str]:
+     """(code, message) of a provider error body; LM Studio sends a bare string instead of an object."""
+     if isinstance(error, dict):
+diff --git a/twobyteasr/providers/provider_stream.py b/twobyteasr/providers/provider_stream.py
+index 58a7c7a..8ec596c 100644
+--- a/twobyteasr/providers/provider_stream.py
++++ b/twobyteasr/providers/provider_stream.py
+@@ -485,7 +485,8 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
+                     packet = json.loads(error_bytes.decode('utf-8'))
+                     if isinstance(packet, dict) and isinstance(packet.get('usage'), dict):
+                         diagnostics['raw_usage'] = packet['usage']
+-                    error = packet.get('error', {}) if isinstance(packet, dict) else {}
++                    from .endpoint_limits import error_body
++                    error = error_body(packet)
+                     if isinstance(error, dict):
+                         message = str(redact_diagnostics(error.get('message', '')))[:500]
+                         diagnostics['provider_error'] = {key: redact_diagnostics(error[key])
+diff --git a/twobyteasr/subtitle_rules/sentence_refine.py b/twobyteasr/subtitle_rules/sentence_refine.py
+index a6f84c9..dda2e26 100644
+--- a/twobyteasr/subtitle_rules/sentence_refine.py
++++ b/twobyteasr/subtitle_rules/sentence_refine.py
+@@ -905,6 +905,8 @@ def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts
+             categories = {outcome.results[unit.cue.id].get('category') for unit in bad}
+             fatal = categories & {'auth_config', 'auth_error', 'authentication_required', 'quota_exceeded',
+                                   'payment_required', 'quota_exhausted', 'model_not_supported'}
++            if not fatal and diagnostics.get('http_status') == 404:
++                fatal = categories          # wrong address or model: the other batches would get the same
+             if fatal:
+                 terminal_request_failure = (outcome.results[bad[0].cue.id].get('category'),
+                                             outcome.results[bad[0].cue.id].get('error'))
