@@ -10,6 +10,7 @@ from PySide6.QtGui import QUndoCommand, QUndoStack
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout
 
 from ..design.studio_theme import apply_secondary_surface_theme
+from ..i18n import bind_text
 from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_value
 from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
                                      joined, plain_graph, same_graph)
@@ -216,22 +217,24 @@ class _Checkout(QUndoCommand):
         self.project, self.graph, self.source, self.target = project, graph, graph['head'], target
         self.prepared = _prepare(project, graph, self.source, self.target)
 
-    def go(self):
-        """Make the jump before the command is on the stack: Qt swallows an error raised in
-        ``redo`` and counts the step as done, and the history would point at a step the
-        captions are not on. The first ``redo`` then has nothing left to do."""
-        _apply(self.project, self.prepared)
+    def go(self, back=False):
+        """Make the jump, or take it back, before Qt counts it: Qt swallows an error raised in
+        ``redo`` or ``undo`` and counts the step as done, and the history would point at a step
+        the captions are not on. The ``redo`` or ``undo`` that follows has nothing left to do."""
+        source, target = (self.target, self.source) if back else (self.source, self.target)
+        _apply(self.project, _prepare(self.project, self.graph, source, target) if self.prepared is None else self.prepared)
         self.prepared = None
         self.arrived = True
 
     def redo(self):
-        if self.arrived:
-            self.arrived = False
-            return
-        _apply(self.project, _prepare(self.project, self.graph, self.source, self.target))
+        if not self.arrived:
+            self.go()
+        self.arrived = False
 
     def undo(self):
-        _apply(self.project, _prepare(self.project, self.graph, self.target, self.source))
+        if not self.arrived:
+            self.go(back=True)
+        self.arrived = False
 
 
 class HistoryStack(QUndoStack):
@@ -455,6 +458,27 @@ class HistoryStack(QUndoStack):
             self.recording = False
         self.travelled.emit(self._notified_delta)
         return True
+
+    def _jump_first(self, index, back):
+        """Undo or redo of a jump: when it cannot be made, everything stays where it is and the page says why."""
+        command = self.command(index)
+        if isinstance(command, _Checkout) and not self.macro_depth:
+            try:
+                command.go(back)
+            except Exception as error:
+                shown = getattr(self.page, 'save_state', None)
+                if shown is not None:
+                    bind_text(shown, '没有完成：{error}', error=error)
+                    shown.setToolTip(str(error))      # the line at the top cuts a long reason off
+                raise
+
+    def undo(self):
+        self._jump_first(self.index() - 1, back=True)
+        super().undo()
+
+    def redo(self):
+        self._jump_first(self.index(), back=False)
+        super().redo()
 
     def star(self, target):
         project = self._bind()

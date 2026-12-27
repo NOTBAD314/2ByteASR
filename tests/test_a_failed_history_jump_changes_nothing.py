@@ -1,6 +1,6 @@
-"""在操作歷史裡跳轉失敗時：字幕、目前步驟、復原與重做都要留在原地，並說出原因。
+"""在操作歷史裡跳轉、復原或重做一次跳轉失敗時：字幕、目前步驟、復原清單都要留在原地，並說出原因。
 
-Qt 會吞掉 ``redo()`` 裡的錯誤，照樣把這一步算進復原清單。以前歷史因此移到了目標那一步，
+Qt 會吞掉 ``redo()`` 和 ``undo()`` 裡的錯誤，照樣把這一步算進復原清單。以前歷史因此移到了目標那一步，
 字幕卻沒有跟著變，存檔再打開後仍然對不上。
 """
 import copy
@@ -9,7 +9,7 @@ import os
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from tests.test_history_returns_to_every_step import content as whole_content
 from tests.test_history_returns_to_every_step import head, recording, workspace
@@ -132,3 +132,60 @@ def test_the_history_window_says_why_and_keeps_the_mark_on_the_current_step(edit
     assert str(error) in drawer.info.text()
     marked = [key for i, (key, _delta) in enumerate(drawer.entries) if drawer.rows.item(i).text().startswith("●")]
     assert marked == [steps[1]] == [head(project)]
+
+
+# ---- 跳轉之後的復原與重做 ---------------------------------------------------------
+
+@pytest.fixture(params=["undo", "redo"])
+def after_a_jump(edited, request):
+    """跳到開頭以後要復原，或復原以後要重做；傳回 (page, stack, project, 要做的動作, 做完應該在哪一步)。"""
+    page, stack, project, steps = edited
+    page.save_state = QLabel("已保存")
+    stack.checkout(history.ROOT)
+    if request.param == "redo":
+        stack.undo()
+    return page, stack, project, getattr(stack, request.param), steps[1] if request.param == "undo" else history.ROOT
+
+
+def test_a_jump_that_cannot_be_undone_or_redone_stays_where_it_is(after_a_jump, monkeypatch):
+    page, stack, project, move, goal = after_a_jump
+    before, told = state(stack, project), []
+    stack.travelled.connect(told.append)
+    real = history._prepare
+    monkeypatch.setattr(history, "_prepare", lambda *args: {**real(*args), "cues": Unreadable()})
+    for _ in range(2):                                    # 再按一次也一樣，不會跳過這一步
+        with pytest.raises(RuntimeError, match="寫到一半失敗"):
+            move()
+        assert state(stack, project) == before and not told
+    assert "寫到一半失敗" in page.save_state.text()
+
+    monkeypatch.undo()
+    move()
+    assert head(project) == goal and len(told) == 1
+
+
+def test_a_caption_changed_outside_the_history_is_not_overwritten(after_a_jump):
+    """最常見的原因：字幕在歷史之外變了，歷史拒絕蓋掉它。"""
+    page, stack, project, move, goal = after_a_jump
+    recorded, project.cues[3].text = project.cues[3].text, "歷史不知道的改動"
+    before = state(stack, project)
+    with pytest.raises(ValueError, match="已在历史之外改变"):
+        move()
+    assert state(stack, project) == before and project.cues[3].text == "歷史不知道的改動"
+    assert "已在历史之外改变" in page.save_state.text() and "已在历史之外改变" in page.save_state.toolTip()
+
+    project.cues[3].text = recorded
+    move()
+    assert head(project) == goal
+
+
+def test_each_undo_and_redo_of_a_jump_replays_it_once(edited, monkeypatch):
+    page, stack, project, steps = edited
+    stack.checkout(history.ROOT)
+    start, calls, real = content(project), [], history._apply
+    monkeypatch.setattr(history, "_apply", lambda *args: (calls.append(1), real(*args)))
+    for turn in range(1, 4):
+        stack.undo()
+        assert head(project) == steps[1] and len(calls) == turn * 2 - 1
+        stack.redo()
+        assert head(project) == history.ROOT and content(project) == start and len(calls) == turn * 2
