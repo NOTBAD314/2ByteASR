@@ -659,15 +659,26 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
 
 
 def stash_generated_edit_captions(project, dropped):
-    """Remember captions a generated edit left out, anchored in source time."""
+    """Remember captions a generated edit left out, with their translations, anchored in source time."""
     if not dropped:
         return
+    from ..projects.studio_project import StudioCue
+    from .caption_translation_splice import stored_translations
+    entries = copy.deepcopy(dropped)
+    translations = stored_translations(project, [StudioCue(**entry['cue']) for entry in entries])
+    for entry in entries:
+        if entry['cue']['id'] in translations:
+            entry['translation'] = translations[entry['cue']['id']]
     stash = project.studio_state.setdefault(STASH_KEY, {'version': 1, 'entries': []})
-    stash['entries'].extend(copy.deepcopy(dropped))
+    stash['entries'].extend(entries)
 
 
-def restore_generated_edit_captions(project, media_path):
-    """Put stashed captions back on the full recording (project time = source time)."""
+def restore_generated_edit_captions(project, media_path, translations=None):
+    """Put stashed captions back on the full recording (project time = source time).
+
+    Their translation records are added to ``translations`` by caption ID, for the edit command to put back in the
+    same step. Returns how many were put back.
+    """
     from ..projects.studio_project import StudioCue, _normalized_media_source
     stash = project.studio_state.pop(STASH_KEY, None)
     if not stash:
@@ -677,6 +688,7 @@ def restore_generated_edit_captions(project, media_path):
     restored = 0
     removed = set()
     restored_rows = []
+    records = []
     last_removal = {}
     for entry in stash.get('entries', ()):
         anchor = entry.get('anchor') or {}
@@ -702,10 +714,14 @@ def restore_generated_edit_captions(project, media_path):
                 receipt[CLOCK] = int(receipt[CLOCK]) + delta
             receipts[original.id] = receipt
         restored_rows.append(original)
+        records.append(entry.get('translation'))
         restored += 1
     cues = [cue for cue in project.cues if cue.id not in removed]
-    cues.extend(cue for i, cue in enumerate(restored_rows) if last_removal.get(cue.id, -1) <= i)
+    back = [i for i, cue in enumerate(restored_rows) if last_removal.get(cue.id, -1) <= i]
+    cues.extend(restored_rows[i] for i in back)
     project.cues = sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
+    if translations is not None:
+        translations.update((restored_rows[i].id, records[i]) for i in back if records[i])
     return restored
 
 

@@ -394,12 +394,13 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
     sync_primary_video_track_from_sequence(working, sequence)
     locked = locked_caption_speakers(project, page, locked_speakers)
     skipped, dropped = remap_captions_to_sequence(working, before, sequence, locked=locked)
+    translations = {}
     if restore_stash:
-        restore_generated_edit_captions(working, after.source_path)
+        restore_generated_edit_captions(working, after.source_path, translations)
     else:
         stash_generated_edit_captions(working, dropped)
     command = _finalize_edit(project, working, label, page=page, playhead_after=playhead_after,
-                             locked_speakers=locked_speakers)
+                             locked_speakers=locked_speakers, returning_translations=translations)
     command.skipped_caption_speakers = frozenset(skipped)
     command.left_out_captions = len(dropped)
     return command

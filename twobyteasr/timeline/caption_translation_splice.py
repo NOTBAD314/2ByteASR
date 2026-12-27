@@ -1,5 +1,6 @@
 """Keep translation records and their sentence groups through structural edits."""
 from copy import deepcopy
+from types import SimpleNamespace
 from ..subtitle_rules import subtitle_translation as translation
 from ..caption_style.text_marks import layer_marks
 from ..projects.studio_runtime_state import _json_snapshot
@@ -25,10 +26,23 @@ class RemovedTranslations:
                 view[key] = deepcopy(value)
 
 
+def stored_translations(project, cues):
+    """Copies of the records of ``cues`` (text only in an old project counts); no key without one."""
+    held = SimpleNamespace(generation_metadata=project.generation_metadata, cues=cues)
+    return {key: record for key, record in TranslationSplice(held, cues, []).before.items() if record}
+
+
 class TranslationSplice:
+    """The translation side of replacing the captions ``before`` by ``after``.
+
+    One caption becoming two is a split and several becoming one a merge: their
+    translations are divided or joined. A caller that knows better passes
+    ``returning`` ({cue_id: record}): these records are used as they are, and no
+    other new caption gets a piece of a removed one's translation.
+    """
     fields = (translation.RECORDS_KEY, translation.RENDER_KEY)
 
-    def __init__(self, project, before, after, *, stamp=None):
+    def __init__(self, project, before, after, *, stamp=None, returning=None):
         self.ids = {cue.id for cue in before+after}
         metadata = project.generation_metadata
         stored = metadata.get(translation.RECORDS_KEY)
@@ -67,7 +81,17 @@ class TranslationSplice:
         for key in self.ids:
             self.after_view[key] = None
         source = [(cue, self.before.get(cue.id)) for cue in before if self.before.get(cue.id)]
-        if len(before) == 1 and len(after) > 1 and source:
+        if returning is not None:
+            for cue in after:
+                self.after_view[cue.id] = self.before_view.get(cue.id)
+                if cue.id in returning:
+                    record, held = deepcopy(returning[cue.id]), self.before.get(cue.id)
+                    if held and held.get('text') != record.get('text'):
+                        record['previous'] = translation._pushed_previous(held)
+                    self.after[cue.id] = record
+                    text = str(record.get('text') or '')
+                    self.after_view[cue.id] = text if text.strip() else None
+        elif len(before) == 1 and len(after) > 1 and source:
             parent, record = source[0]
             from ..subtitle_rules.translation_split import split_translation_text
             from ..caption_style.text_marks import remap_marks
@@ -110,7 +134,7 @@ class TranslationSplice:
         else:
             for cue in after:
                 self.after_view[cue.id] = self.before_view.get(cue.id)
-        self.active = any(value is not None for value in self.before.values())
+        self.active = any(value is not None for value in (*self.before.values(), *self.after.values()))
 
     def follow(self, cues, state):
         """Move the estimated translation marks onto the texts the records hold.
