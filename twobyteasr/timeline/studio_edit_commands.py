@@ -398,7 +398,7 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
     skipped, dropped, translations = carry_captions_through_cut(working, before, sequence, locked=locked,
                                                                 whole_recording=whole_recording)
     from .set_aside_captions import note_sequence, waiting
-    note_sequence(working.studio_state, waiting(project), before, sequence, restore=whole_recording, locked=locked)
+    note_sequence(working, waiting(project), before, sequence, restore=whole_recording, locked=locked)
     command = _finalize_edit(project, working, label, page=page, playhead_after=playhead_after,
                              locked_speakers=locked_speakers, returning_translations=translations)
     command.skipped_caption_speakers = frozenset(skipped)

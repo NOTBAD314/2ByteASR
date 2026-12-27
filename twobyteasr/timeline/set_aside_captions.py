@@ -225,8 +225,13 @@ def note(state, people, kind, *, locked=None, **values):
     state[KEY] = dict(book, edits=[*book['edits'], edit])
 
 
-def note_sequence(state, people, before, after, *, restore, locked=()):
-    """A whole new arrangement: highlights, or the return to the full recording (``restore``)."""
+def note_sequence(project, people, before, after, *, restore, locked=()):
+    """A whole new arrangement: highlights, or the return to the full recording (``restore``).
+
+    ``project`` is the draft that has it; ``assets`` say which files these are, wherever they go."""
+    from ..projects.studio_project import _normalized_media_source
+    from .studio_caption_timeline import media_paths
+
     def brief(sequence):
         rows = [segment.to_dict() for segment in sequence.segments]
         for row in rows:
@@ -235,7 +240,11 @@ def note_sequence(state, people, before, after, *, restore, locked=()):
         return dict(source_path=sequence.source_path, source_duration_ms=sequence.source_duration_ms,
                     empty_timeline=sequence.empty_timeline, segments=rows)
     if people:
-        note(state, people, 'sequence', locked=locked, before=brief(before), after=brief(after), restore=bool(restore))
+        used = {_normalized_media_source(path) for sequence in (before, after)
+                for path in (sequence.source_path, *(segment.source_path for segment in sequence.segments))}
+        assets = {path: asset for asset, path in media_paths(project).items() if path in used}
+        note(project.studio_state, people, 'sequence', locked=locked, before=brief(before), after=brief(after),
+             restore=bool(restore), assets=assets)
 
 
 def seen(project, label):
@@ -313,6 +322,7 @@ def _film(project, cues, ids, entries, track, edits):
                            cues=[replace(cue, speaker_id=track) for cue in cues],
                            speakers=[StudioSpeaker(track)], asr_evidence=project.asr_evidence,
                            render_settings={'_cue_domain': 'timeline'})
+    film.media_pool = project.media_pool    # where the files are now; the edits do not touch it
     film.studio_state = {TIMELINE: {'version': 1, 'instances': own((state.get(TIMELINE) or {}).get('instances'))},
                          'term_word_overrides': own(state.get('term_word_overrides')),
                          'cue_statuses': {key: value for key, value in (state.get('cue_statuses') or {}).items()
@@ -345,7 +355,19 @@ def _replay(film, edits, label):
     from .caption_translation_splice import TranslationSplice
     from .frame_hold import _open_captions
     from .generated_cut_captions import carry_captions_through_cut
+    from .studio_caption_timeline import media_paths, source_now
     from .studio_edit_sequence import EditSequence
+    from ..projects.studio_project import _normalized_media_source
+    paths = media_paths(film)
+
+    def arrangement(edit, name):
+        """As noted, with every file where it is now."""
+        def now(row):
+            path = _normalized_media_source(row['source_path'])
+            return dict(row, source_path=path and source_now(paths, path, edit.get('assets', {}).get(path)))
+        noted = edit[name]
+        return EditSequence.from_dict(dict(now(noted), segments=[now(row) for row in noted['segments']]))
+
     cuts = []
     for edit in edits:
         kind, locked = edit['kind'], {label}.intersection(edit.get('kept', ()))
@@ -359,7 +381,7 @@ def _replay(film, edits, label):
         if kind == 'open':
             _open_captions(film, edit['at'], edit['width'], ())
         elif kind == 'sequence':
-            before, after = (EditSequence.from_dict(edit[name]) for name in ('before', 'after'))
+            before, after = arrangement(edit, 'before'), arrangement(edit, 'after')
             rows = film.cues
             translations = carry_captions_through_cut(film, before, after, locked=locked,
                                                       whole_recording=edit['restore'])[2]

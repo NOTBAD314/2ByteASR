@@ -29,9 +29,9 @@ from .left_out_captions import LeftOutCaptions
 from .set_aside_captions import left_out, on_the_timeline
 from .studio_caption_timeline import (
     CLOCK, DISABLED_KEY, KEY, _caption_pieces, _carry_caption, _clip_of, _retime, _source_clock,
-    _source_of, _to_source, _to_time, _without_seams, _words, ensure_independent_captions, put_overrides_on_the_clock,
-    remap_captions_to_sequence, restore_generated_edit_captions, stash_generated_edit_captions, take_back_review_mark,
-    take_stashed_captions)
+    _source_of, _to_source, _to_time, _without_seams, _words, ensure_independent_captions, media_paths,
+    put_overrides_on_the_clock, remap_captions_to_sequence, restore_generated_edit_captions, source_now,
+    stash_generated_edit_captions, take_back_review_mark, take_stashed_captions)
 from .studio_edit_sequence import EditSequence, VideoSegment
 
 # Written by the display pass, never by a person.
@@ -162,11 +162,12 @@ def captions_to_return(project, media_path, *, locked=()):
     """Whether returning to the full recording would still bring captions back."""
     speakers = {cue.id: cue.speaker_id for cue in project.cues}
     blocked = _blocked(project, locked)
-    wanted = _normalized_media_source(media_path)
-    for entry, track in on_the_timeline(project, left_out(project)):
+    wanted, paths = _normalized_media_source(media_path), media_paths(project)
+    here = [entry for entry in left_out(project) if (anchor := entry.get('anchor'))
+            and source_now(paths, anchor['source_path'], anchor.get('asset_id')) == wanted]
+    for entry, track in on_the_timeline(project, here):
         shown = [speakers[part] for part in entry.get('parts') or () if part in speakers]
-        if ((entry.get('anchor') or {}).get('source_path') == wanted and (track is not None or shown)
-                and blocked.isdisjoint(shown)):
+        if (track is not None or shown) and blocked.isdisjoint(shown):
             return True
     return False
 

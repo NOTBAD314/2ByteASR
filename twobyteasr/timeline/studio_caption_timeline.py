@@ -9,6 +9,7 @@ import copy
 import marshal
 import uuid
 from dataclasses import asdict, replace
+from pathlib import Path
 from PySide6.QtGui import QUndoCommand
 
 KEY = 'caption_timeline'
@@ -532,6 +533,27 @@ def _source_of(sequence, segment):
     return _normalized_media_source(segment.source_path or sequence.source_path)
 
 
+def media_paths(project):
+    from ..projects.studio_project import _normalized_media_source
+    return {asset.asset_id: _normalized_media_source(asset.canonical_source) for asset in project.media_pool}
+
+
+def source_now(paths, path, asset_id=''):
+    """Where the file is now that was at ``path``. Moved and linked again, it is still the same asset.
+    ``paths`` are the ``media_paths`` of the project.
+
+    What was kept until 2026-12-27 has no ``asset_id``. A path that nothing in the project has any more
+    is then taken for the one file with that name, or for the only file there is."""
+    if asset_id:
+        return paths.get(asset_id, path)
+    if path not in paths.values():
+        named = [each for each in paths.values() if Path(each).stem == Path(path).stem]
+        for only in (named, list(paths.values())):
+            if len(only) == 1:
+                return only[0]
+    return path
+
+
 def _without_seams(sequence):
     """``sequence`` with every split that removed nothing joined again: a caption plays on across it."""
     joined = []
@@ -792,15 +814,21 @@ def remap_captions_to_sequence(project, before, after, *, locked=(), originals=N
 
 
 def stash_generated_edit_captions(project, entries):
-    """Keep the captions a generated edit left out or shortened, anchored in source time."""
+    """Keep the captions a generated edit left out or shortened, anchored in source time.
+
+    The anchor names the media asset too: linking the file again changes its path."""
     from ..projects.studio_runtime_state import _json_snapshot
     if entries:
         stash = project.studio_state.setdefault(STASH_KEY, {'version': 1, 'entries': []})
+        assets = {path: asset for asset, path in media_paths(project).items()}
+        entries = [dict(entry, anchor=dict(anchor, asset_id=assets.get(anchor['source_path'], '')))
+                   if (anchor := entry.get('anchor')) else entry for entry in entries]
         stash['entries'].extend(_json_snapshot(list(entries)))
 
 
 def take_stashed_captions(project):
-    """Take the stash out of the project: one entry for each caption, in the time of its recording.
+    """Take the stash out of the project: one entry for each caption, in the time of its recording,
+    with the path that recording has now.
 
     Older builds wrote project time beside the anchor, a second entry for what a
     second cut left of a piece (that one is only a shorter copy), and left the word
@@ -808,7 +836,7 @@ def take_stashed_captions(project):
     """
     from types import SimpleNamespace
     entries, overrides = [], project.studio_state.get('term_word_overrides') or {}
-    live = {cue.id for cue in project.cues} if overrides else ()
+    live, paths = {cue.id for cue in project.cues} if overrides else (), media_paths(project)
     for entry in (project.studio_state.pop(STASH_KEY, None) or {}).get('entries', ()):
         cue, anchor, receipt = entry['cue'], entry.get('anchor'), entry.get('receipt')
         parts = entry['parts'] = list(entry.get('parts') or ())
@@ -822,6 +850,8 @@ def take_stashed_captions(project):
             override = _on_the_clock(overrides.pop(cue['id']), receipt, SimpleNamespace(**cue))
             if override:
                 entry['override'] = copy.deepcopy(override)
+        if anchor:
+            anchor['source_path'] = source_now(paths, anchor['source_path'], anchor.get('asset_id'))
         interval = [int(anchor['source_start_ms']), int(anchor['source_end_ms'])] if anchor else None
         if anchor is None or interval == [cue['start_ms'], cue['end_ms']]:
             continue

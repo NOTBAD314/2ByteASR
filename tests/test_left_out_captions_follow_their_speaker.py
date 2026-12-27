@@ -57,10 +57,10 @@ WAYS = {
 
 
 def lines(project):
-    """每句字幕，不含譯文：精華沒收進去的字幕，譯文本來就不會跟著回來，和說話人無關。"""
+    """每句字幕，連譯文一起；每一句的說話人都要在名單上。"""
     listed = people(project)
     assert all(cue.speaker_id in listed for cue in project.cues)
-    return [row[:5] + row[6:] for row in rows(project)]
+    return rows(project)
 
 
 def snapshot(project):
