@@ -25,7 +25,8 @@ class AddSubtitleTrackCommand(QUndoCommand):
         dirty = D.CUE_MODEL | D.CUE_TIMING | D.TIMELINE_INDEX | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW | D.AUTOSAVE | D.TIMELINE_PIXELS
         with state_for(project).transaction(project, action_id=self.text(), dirty=dirty):
             if forward:
-                project.speakers.append(copy.deepcopy(self.speaker))
+                # A new list: after undo and redo the current one is held by the previous command.
+                project.speakers = [*project.speakers, copy.deepcopy(self.speaker)]
                 project.studio_state['speaker_track_order'] = self.before_order+[self.speaker.id]
             else:
                 project.speakers = [s for s in project.speakers if s.id != self.speaker.id]
