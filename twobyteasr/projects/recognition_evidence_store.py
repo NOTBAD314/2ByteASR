@@ -243,6 +243,64 @@ def read_or_recover(path, project_id, field, ref):
     return read_field(evidence_folder(path, ref), ref)
 
 
+def unreadable(path, project_id, refs):
+    """The fields whose attachment is lost for good. OSError while another program holds one."""
+    lost = []
+    for field, ref in refs.items():
+        try:
+            ensure_available(path, project_id, {field: ref})
+            read_or_recover(path, project_id, field, ref)
+        except ValueError:
+            lost.append(field)
+    return lost
+
+
+def _without_rows(value, key=''):
+    """``value`` with nothing pointing at a recognition row. A caption's own word times stay, and count as its own."""
+    if key == 'evidence_refs':
+        return []
+    if key == 'evidence_ref' and isinstance(value, str) and not value.startswith(('term:', 'realign:')):
+        return ''
+    if isinstance(value, dict):
+        return {name: _without_rows(item, name) for name, item in value.items()}
+    return [_without_rows(item) for item in value] if isinstance(value, list) else value
+
+
+def _steps_without(delta, lost):
+    """One step of the edit history, for a project without these attachments: it must still fit what it changes."""
+    for path, *change in delta:
+        if path[0] in lost or path[0] == 'generation_metadata' and path[1:2] and path[1] in lost or 'evidence_refs' in path:
+            continue
+        if 'asr_evidence' in lost and path[0] in ('cues', 'studio_state'):
+            change = [[_without_rows(item, path[-1]) for item in part] if isinstance(part, list) else part for part in change]
+        yield [path, *change]
+
+
+def leave_out(payload, lost):
+    """The saved project without these attachments: captions, times and word times stay, only the records are gone.
+
+    A caption, its receipt or the caption a step of the edit history puts back may not name a row
+    that is gone: the project would count as damaged, or the caption would lose its word times.
+    """
+    from .edit_journal import well_formed
+    from .studio_revisions import EDIT_JOURNAL_KEY
+    manifest = payload[KEY]
+    payload = dict(payload, **{KEY: dict(manifest, fields={k: v for k, v in manifest['fields'].items() if k not in lost})})
+    if not payload[KEY]['fields']:
+        del payload[KEY]
+    state = dict(payload.get('studio_state') or {})
+    journal = state.pop(EDIT_JOURNAL_KEY, None)
+    if 'asr_evidence' in lost:
+        payload['cues'], state = _without_rows(payload['cues']), _without_rows(state)
+    if well_formed(journal):
+        journal = dict(journal, nodes={key: dict(node, delta=list(_steps_without(node['delta'], lost)))
+                                       for key, node in journal['nodes'].items()})
+    if journal is not None:
+        state[EDIT_JOURNAL_KEY] = journal
+    payload['studio_state'] = state
+    return payload
+
+
 def restore(payload,path):
     manifest = payload.pop(KEY,None)
     if manifest is None:
