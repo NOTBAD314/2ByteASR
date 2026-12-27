@@ -13,6 +13,11 @@ BACK, BASE, FRONT = 0, 1, 2
 FAX_SIGN = -1.
 #: Curated modes that own their whole glyph construction (no generic wipe).
 GLYPH_MODES = frozenset({'word_sweep', 'word_pulse', 'word_echo'})
+#: The note before the events of one piece: where it begins and ends in the displayed text. The check
+#: of an exported file (``exports/ass_readback.py``) puts the caption together again from these.
+PART = '; CaptionPart='
+#: Opens the outline that stands in for the text of a piece with a joined emoji.
+PICTURE = '{\\p4}'
 
 
 def _drawing(path, scale):
@@ -104,6 +109,7 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
             content_marks=[dict(m,start=max(a,m['start'])-a,end=min(b,m['end'])-a)
                            for m in marks if m['start']<b and m['end']>a]
             if not content.strip():continue
+            result.append(f'{PART}{a+len(content)-len(content.lstrip())}-{a+len(content.rstrip())}')
             box=sheet.box(a,b)
             if box is None:
                 left=(measure(row[:a-char_offset])+(style.spacing if a>char_offset else 0))/em
@@ -117,12 +123,12 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
                 at=picture.boundingRect().center()
                 origin=((at.x()/EM-(box[0]+box[1])/2)*em,
                         (at.y()/EM+(face.win_ascent-face.win_descent)/face.units_per_em/2)*em)
-                picture='{\\p4}'+_drawing(picture,em/EM)+'{\\p0}'
+                picture=PICTURE+_drawing(picture,em/EM)+'{\\p0}'
             bbox=font.getbbox(content)
             left,right=-span_width/2,span_width/2
             upper,lower=bbox[1]/1000*em-line_height/2,bbox[3]/1000*em-line_height/2
             middle=(upper+lower)/2
-            saved={};pending=[];last=None;touched=[]
+            saved={};pending=[];last=None;touched=[];written=False
             for start,stop in zip(times,times[1:]):
                 st=composed(unit,start)
                 if max(st['opacity'],st['dust'],st['caret'])<.001:
@@ -164,8 +170,10 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
                     touched.append(previous)
                 def text(opacity=1.,dx=0.,dy=0.,rect=None,outline=False,factor=1.,color=None,
                          plain=False,layer=BASE,polygon=None,glow=0.,absolute=False):
+                    nonlocal written
                     alpha=max(0,min(1,opacity if absolute else st['opacity']*opacity))
                     if alpha<.001:return
+                    written=True
                     x,y=point(*origin,dx,dy,factor)
                     tags=(rf'\an5\q2\fs{ass_style.font_size:.3f}\move({x:.3f},{y:.3f},{x:.3f},{y:.3f})'
                         rf'\alpha&H{round((1-alpha)*255):02X}&\fscx{style.scale_x*st["scale"]*st["sx"]*factor:.3f}'
@@ -262,6 +270,10 @@ def compile_letter_events(cue, caption, ass_style, plan, width, height, speaker,
                     for k,(x,y,r,alpha) in enumerate(particles(unit['char_start'],st['dust'])):
                         x=left+span_width*(k+.5)/8+x*em;y=middle+y*em;r*=em
                         vector([(x-r,y),(x,y-r),(x+r,y),(x,y+r)],alpha*st['group_opacity'])
+            if not written:
+                # Its time comes after the caption's end, or the caption is one frame long: never seen, as
+                # in the preview. The text stays in the file, like a word that word_reveal has yet to show.
+                pending.append([0,duration,rf'{{\an5\q2\pos({px:.3f},{py:.3f})\alpha&HFF&}}'+escape_ass_text(content),BASE])
             for start,stop,body,layer in pending:
                 result.append(_dialogue_line(start_ms=cue.start_ms+start,end_ms=cue.start_ms+stop,
                     style_id=ass_style.id,speaker=speaker,text=body,frame_rate=frame_rate,

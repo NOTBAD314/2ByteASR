@@ -149,7 +149,9 @@ def emoji_outline(caption, start, end):
     part = caption.text[start:end]
     if '\u200d' not in part or not any(unicodedata.category(char) == 'So' for char in part):
         return None
-    from PySide6.QtGui import QPainterPath
+    from PySide6.QtGui import QGuiApplication, QPainterPath
+    if QGuiApplication.instance() is None:              # the export process: asking Qt for a font would end it
+        return None
     from ..rendering.marked_glyphs import shape_rows
     whole = QPainterPath()
     for row in shape_rows(caption.text, _font(*_face_of(caption))):

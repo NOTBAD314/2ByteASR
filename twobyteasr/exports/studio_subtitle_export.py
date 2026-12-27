@@ -1011,7 +1011,8 @@ def verify_subtitle_artifact(
         for index, reason in errors:
             mismatch(index, "structure", reason, asdict(rows[index - 1]) if index <= len(rows) else None)
     elif artifact.format == "ass":
-        rows = [line for line in content.splitlines() if line.startswith("Dialogue:")]
+        lines = content.splitlines()
+        rows = [line for line in lines if line.startswith("Dialogue:")]
         cue_count = len(rows)
         timestamps_valid = cue_count >= len(expected)
         speakers = {cue.speaker_id for cue in expected}
@@ -1020,17 +1021,24 @@ def verify_subtitle_artifact(
         # every source character and explicit newline required, while allowing
         # additional visual breaks; text inside override tags is not evidence.
         from ..caption_style.caption_text_layout import normalized_caption_text
-        visible = [_ass_visible_text(row.split(",", 9)[-1]) for row in rows]
-        exact_visible = set(visible)
+        from .ass_readback import read_ass_text, spelled_out
+        shown = read_ass_text(lines)
+        exact_visible = set(shown.rows)
         for index, cue in enumerate(expected, 1):
             source = normalized_caption_text(cue.text).replace("{", "｛").replace("}", "｝")
+            if cue.id in shown.parts:
+                # An animation wrote it piece by piece: its own pieces have to spell it.
+                if not spelled_out(source, shown.parts[cue.id]):
+                    unicode_valid = False
+                    mismatch(index, "text", "ASS 可见文字核对不一致")
+                continue
             # A hard space is still the source space. Added visual newlines
             # are allowed between characters, while source newlines remain
             # required. Never combine separate Dialogue rows into evidence.
             if source in exact_visible:
                 continue
             pattern = r"\n*".join(re.escape(char) for char in source)
-            if not any(re.search(pattern, row) for row in visible):
+            if not any(re.search(pattern, row) for row in shown.rows):
                 unicode_valid = False
                 mismatch(index, "text", "ASS 可见文字核对不一致")
     elif artifact.format == "txt":
