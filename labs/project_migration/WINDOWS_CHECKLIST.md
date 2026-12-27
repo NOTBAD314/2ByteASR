@@ -26,7 +26,7 @@ Get-FileHash .\*.2byteproj -Algorithm SHA256
 
 | # | 步驟 | 通過標準 | 結果 |
 |---|---|---|---|
-| A1 | 在 Windows 執行 `python -m pytest tests` | 全部通過。實驗室只在 Linux 跑過，這是它第一次在 Windows 執行 | ☐ |
+| A1 | 在 Windows 執行 `python -m pytest tests` | 全部通過，只有一項已知例外：`test_every_sabotaged_version_is_caught` 會說 `asset` 沒有被抓到。那個假版本把素材名稱清空，產品則用路徑的檔名補回；在 Windows 上補回的正好是原本的名稱，資料沒有遺失，比較器判「一致」是對的。要換掉的是這個假版本，不是比較器或產品 | ☐ |
 | A2 | `python -m pmlab.stages direct cut_off disk_full` 後比較 `evidence` | 結果分佈與倉庫裡相同；中斷點的次數可能不同，因為 Windows 的磁碟操作不同 | ☐ |
 
 ## B. 開檔與畫面

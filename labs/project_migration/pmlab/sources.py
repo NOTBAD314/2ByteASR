@@ -59,6 +59,17 @@ def one_per_minor(names) -> list[str]:
     return list(last.values())
 
 
+def _unpack(archive, root):
+    """Extract inside ``root`` only. Python 3.10.11, the last 3.10 with a Windows installer, has no filters yet."""
+    if hasattr(tarfile, "data_filter"):
+        return archive.extractall(root, filter="data")
+    inside = root.resolve()
+    for member in archive.getmembers():
+        if not (member.isfile() or member.isdir()) or not (inside / member.name).resolve().is_relative_to(inside):
+            raise SystemExit(f"版本封存檔裡有不該出現的項目，沒有解開：{member.name}")
+    archive.extractall(root)
+
+
 def checkout(tag: str) -> Source:
     commit = _git("rev-list", "-n", "1", tag).strip()
     root = CACHE / "sources" / f"{tag}-{commit[:10]}"
@@ -68,7 +79,7 @@ def checkout(tag: str) -> Source:
         have = set(_git("ls-tree", "--name-only", commit).split("\n"))
         data = _git("archive", commit, *(name for name in _WANTED if name in have), binary=True)
         with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-            archive.extractall(root, filter="data")
+            _unpack(archive, root)
         from .fonts import write_identities
         write_identities(root / "assets" / "fonts")
         (root / ".complete").write_text(commit, encoding="ascii")

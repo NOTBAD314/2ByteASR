@@ -26,7 +26,7 @@
 
 ## 執行
 
-需要 Python 3.10、`PySide6==6.9.2`、`numpy`、`pypinyin`、`jieba`、`requests`、`pytest`，以及這個倉庫的版本標籤：
+需要 Python 3.10（Windows 官方安裝檔最後一版 3.10.11 也可以）、`PySide6==6.9.2`、`Pillow`、`numpy`、`pypinyin`、`jieba`、`requests`、`pytest`，以及這個倉庫的版本標籤：
 
 ```bash
 git fetch --filter=blob:none origin 'refs/tags/*:refs/tags/*'
