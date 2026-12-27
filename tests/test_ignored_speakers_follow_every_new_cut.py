@@ -18,6 +18,8 @@ from twobyteasr.timeline.studio_clip_edit import ripple_ranges_command
 from twobyteasr.timeline.studio_commands import (
     AssignSpeakerCommand, BatchReplaceTextCommand, SetCueFieldsCommand, SetCueTranslationCommand)
 from twobyteasr.timeline.studio_edit_commands import generate_edit_command, restore_full_sequence_command
+from twobyteasr.timeline.studio_media_commands import media_graph_command
+from twobyteasr.timeline.studio_media_pool import relink_media_asset
 from twobyteasr.timeline.studio_track_delete import DeleteSubtitleTracksCommand
 
 APP = QApplication.instance() or QApplication([])
@@ -274,3 +276,27 @@ def test_a_track_that_stays_put_keeps_its_captions_while_ignored():
         whole(each)
     give(project, ("PASSER", OWN))
     assert shown(project) == shown(straight)
+
+
+# ---------------------------------------------------------------- 錄影檔在兩次剪輯之間搬了家
+
+@pytest.mark.parametrize("ignored", [False, True], ids=["everyone there", "somebody ignored"])
+@pytest.mark.parametrize("later", [OTHER_HALF, BOTH_ENDS, None], ids=["other half", "both ends", "whole"])
+def test_a_recording_moved_between_two_cuts_changes_nothing(ignored, later):
+    """第一次沒收進去的字幕，檔案重新連結之後的下一次剪輯也要認得回來。"""
+    straight, project = film(), film()
+    for each in (straight, project):
+        highlight(each, HALF)
+    if ignored:
+        give(project, ("PASSER", "ignore"))
+    done(media_graph_command(project, "重新链接素材", lambda draft: relink_media_asset(
+        draft, project.media_pool[0].asset_id, "E:/moved/rec.flv")))
+    for each in (straight, project):
+        highlight(each, later) if later else whole(each)
+    if ignored:
+        give(project, ("PASSER", OWN))
+    assert shown(project) == shown(straight)
+    for each in (straight, project):
+        whole(each)
+    assert shown(project) == shown(straight) == shown(film())
+    assert STASH_KEY not in project.studio_state
