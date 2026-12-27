@@ -26,6 +26,19 @@ class RemovedTranslations:
                 view[key] = deepcopy(value)
 
 
+def _divided(sources, text, target):
+    """``text`` shared out between the pieces of one caption, or None when it cannot be."""
+    from ..subtitle_rules.translation_split import split_translation_text
+    pieces = []
+    for index in range(1, len(sources)):
+        halves = split_translation_text(sources[index-1], ''.join(sources[index:]), text, target)
+        if halves is None:
+            return None
+        pieces.append(halves[0])
+        text = halves[1]
+    return [*pieces, text]
+
+
 def stored_translations(project, cues):
     """Copies of the records of ``cues`` (text only in an old project counts); no key without one."""
     held = SimpleNamespace(generation_metadata=project.generation_metadata, cues=cues)
@@ -35,10 +48,10 @@ def stored_translations(project, cues):
 class TranslationSplice:
     """The translation side of replacing the captions ``before`` by ``after``.
 
-    One caption becoming two is a split and several becoming one a merge: their
-    translations are divided or joined. A caller that knows better passes
-    ``returning`` ({cue_id: record, or None for no translation}): these are used
-    as they are, and no other new caption gets a piece of a removed one's.
+    ``after`` was made out of ``before``: a split shares its translation out, a merge joins them.
+    A cut in the film takes captions away and brings others that have nothing to do with them: it
+    passes ``returning`` ({cue_id: record, or None for no translation}). These are used as they are,
+    and every other caption has its own translation or none.
     """
     fields = (translation.RECORDS_KEY, translation.RENDER_KEY)
 
@@ -93,9 +106,8 @@ class TranslationSplice:
                     self.after_view[cue.id] = text if text.strip() else None
         elif len(before) == 1 and len(after) > 1 and source:
             parent, record = source[0]
-            from ..subtitle_rules.translation_split import split_translation_text
             from ..caption_style.text_marks import remap_marks
-            pieces = split_translation_text(after[0].text, after[1].text, record['text'], record.get('target', translation.DEFAULT_TARGET))
+            pieces = _divided([cue.text for cue in after], record['text'], record.get('target', translation.DEFAULT_TARGET))
             group = deepcopy(parent.appearance_override.get('translation_group') or
                 {'id': parent.id, 'original_translation': record['text'], 'original_source': parent.text,
                  'original_marks': deepcopy(layer_marks(parent, 'translation'))})

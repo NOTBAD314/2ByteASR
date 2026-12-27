@@ -247,7 +247,10 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
             if item.timeline_in_ms >= at:
                 _shift(item, width)
         lane.clips.sort(key=lambda item: (item.timeline_in_ms, item.id))
-    skipped = _open_captions(working, at, width, locked_caption_speakers(project, page))
+    locked = locked_caption_speakers(project, page)
+    skipped = _open_captions(working, at, width, locked)
+    from .set_aside_captions import note, waiting
+    note(working.studio_state, waiting(project), 'open', locked=locked, at=at, width=width)
     sequence = sequence_of(working)
     for name in ('in_point_ms', 'out_point_ms'):
         value = getattr(sequence, name)

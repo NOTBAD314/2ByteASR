@@ -1,69 +1,59 @@
 """The captions a generated cut put aside, while they wait for the next cut or the full recording.
 
 What is done to the whole project meanwhile does not reach them in ``studio_state[STASH_KEY]``.
-``CaptionsPutAside`` opens the stash for one edit and brings them up to date:
+``LeftOutCaptions`` opens the stash for one edit and brings them up to date:
 
 * They are converted like the project was: text, word texts and Chinese translations (简体/繁體).
-* They go to the speaker they were merged into. Those of an ignored speaker stay ignored. Those of
-  a deleted track wait for the full recording and bring their speaker back: only the captions that
-  were on the timeline were deleted with it.
+* They go to the speaker who has their speaker's captions now (``set_aside_captions.holders``). Those
+  of a deleted track wait for the full recording and bring their speaker back: only the captions
+  that were on the timeline were deleted with it.
+* Those of an ignored speaker stay as they are. ``set_aside_captions`` puts them through the cuts
+  they missed when the speaker returns.
 * Each carries its own translation record. One made for a piece in a cut stays with that piece as
   long as it is shown, then among the older versions of the caption's own; one made for the whole
   text is the newer one.
 
 The stash holds ``entries`` and, for all of them, the ``speakers`` they may name and the ``scripts``
-they are written in. An entry keeps the speaker it had when it was put aside: that speaker may
-still be taken out of a group again.
+they are written in; an entry that is behind the others has ``scripts`` of its own. An entry keeps the
+speaker it had when it was put aside: that speaker may still be taken out of a group again.
 """
 from __future__ import annotations
 
 import copy
 
-from ..projects.speaker_organization import present_owner, rejoin_speakers
-from ..projects.studio_project import StudioCue, speaker_record
+from ..projects.speaker_organization import rejoin_speakers
+from ..projects.studio_project import speaker_record
 from ..studio.studio_chinese_script import follow_conversions, scripts_of
 from ..subtitle_rules import subtitle_translation as st
 from .caption_translation_splice import stored_translations
+from .set_aside_captions import holders, on_the_timeline, pieces_away
 from .studio_caption_timeline import STASH_KEY, stash_generated_edit_captions, take_stashed_captions
 
 
-class CaptionsPutAside:
+class LeftOutCaptions:
     """The stash of a draft (``project``), taken out of it until ``put_back``. Its metadata is its own."""
 
-    def __init__(self, project, *, whole_recording=False):
+    def __init__(self, project):
         self.project = project
         stash = project.studio_state.get(STASH_KEY) or {}
         self.speakers = dict(stash.get('speakers') or {})
-        # Older versions did not note the scripts: written before any conversion, or converted already.
-        written = tuple(stash.get('scripts') or (None, None))
-        self.entries = take_stashed_captions(project)
+        self.live = {cue.id: cue for cue in project.cues}
+        self.away = pieces_away(project)
+        self.entries, self.ignored = [], []
         self.previous = {}      # caption id: the speaker it was put aside with, where another has it now
-        present = {speaker.id for speaker in project.speakers}
-        for entry in self.entries:
+        for entry, track in on_the_timeline(project, take_stashed_captions(project)):
+            # Older versions did not note the scripts: written before any conversion, or converted already.
+            written = tuple(entry.pop('scripts', None) or stash.get('scripts') or (None, None))
+            if track is None and self.live.keys().isdisjoint(entry['parts']):
+                self.ignored.append(dict(entry, scripts=list(written)))
+                continue
             if written != scripts_of(project):
                 follow_conversions(project, written, entry)
             cue = entry['cue']
-            label = cue['speaker_id']
-            if label not in present:
-                cue['speaker_id'] = present_owner(project, cue['id'], label)
-                if cue['speaker_id'] != label:
-                    self.previous[cue['id']] = label
-        self.awake = self._wake_ignored(present) if whole_recording else set()
-        self.live = {cue.id: cue for cue in project.cues}
-
-    def _wake_ignored(self, present):
-        """Pieces of ignored speakers wait elsewhere. Put them on the draft: they were not deleted."""
-        recovery = self.project.generation_metadata.get('speaker_recovery') or {}
-        roles, cache = recovery.get('roles') or {}, recovery.get('cue_cache') or {}
-        awake, there = [], {cue.id for cue in self.project.cues}
-        for entry in self.entries:
-            label = entry['cue']['speaker_id']
-            if label in present or roles.get(label) != 'ignore' or not entry['parts']:
-                continue
-            awake += [StudioCue(**dict(copy.deepcopy(row), speaker_id=label)) for row in cache.get(label) or ()
-                      if row['id'] in entry['parts'] and row['id'] not in there]
-        self.project.cues = [*self.project.cues, *awake]
-        return {cue.id for cue in awake}
+            if track not in {None, cue['speaker_id']}:
+                self.previous[cue['id']] = cue['speaker_id']
+                cue['speaker_id'] = track
+            self.entries.append(entry)
 
     def share_out_translations(self, originals, entries):
         """Give the entries to put aside their translation; returns ``{caption id: record}`` for the timeline.
@@ -81,7 +71,7 @@ class CaptionsPutAside:
         for key, entry in waiting.items():
             if key not in pieces and key in records:
                 entry['translation'] = records[key]
-        shown = dict.fromkeys(self.awake - now.keys())
+        shown = {}
         for original in holders:
             key = original.cue.id
             whole = original.source.get('translation') if original.source else records.get(key)
@@ -107,9 +97,9 @@ class CaptionsPutAside:
     def settle_speakers(self, originals):
         """Give every caption that came out of the stash a speaker the project knows."""
         self.previous.update((original.cue.id, original.previous) for original in originals if original.previous)
-        rejoin_speakers(self.project, [
-            (row, original.previous or row.speaker_id, original.source['parts'] if original.source else ())
-            for original in originals if not original.unlisted for row in original.rows], self.speakers)
+        rejoin_speakers(self.project, [(row, original.previous or row.speaker_id)
+                                       for original in originals if not original.unlisted for row in original.rows],
+                        self.speakers)
 
     def put_back(self, entries, fresh):
         """Leave ``entries`` in the stash; ``fresh`` are those of them that this edit put there."""
@@ -118,12 +108,13 @@ class CaptionsPutAside:
             entry.pop('speaker_unlisted', None)
             if entry['cue']['speaker_id'] not in present:
                 entry['speaker_unlisted'] = True
+        holder = holders(self.project)
         for entry in entries:
             previous = self.previous.get(entry['cue']['id'])
-            if previous and entry['cue']['speaker_id'] == present_owner(self.project, entry['cue']['id'], previous):
+            if previous and entry['cue']['speaker_id'] == holder(previous):
                 entry['cue']['speaker_id'] = previous
-        stash_generated_edit_captions(self.project, entries)
-        if entries:
+        stash_generated_edit_captions(self.project, self.ignored + entries)
+        if self.ignored or entries:
             self.project.studio_state[STASH_KEY].update(
                 speakers={**self.speakers, **present}, scripts=list(scripts_of(self.project)))
 

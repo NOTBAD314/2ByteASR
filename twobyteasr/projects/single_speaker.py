@@ -13,6 +13,7 @@ def confirm_single_speaker_command(project, *, target_id=None, changed=None):
     Only small identity metadata branches are copied; ASR/translation archives
     are never rewritten or materialized by this operation.
     """
+    from ..recognition.speaker_recovery import ignored_track
     from ..timeline.studio_commands import SpeakerStateCommand
     if not project.speakers:
         raise ValueError('当前工程没有说话人标签。')
@@ -33,13 +34,17 @@ def confirm_single_speaker_command(project, *, target_id=None, changed=None):
     target = replace(speakers[target_id],is_host=True)
     recovery = project.generation_metadata.get('speaker_recovery') or {}
     organization = project.generation_metadata.get('speaker_organization') or {}
-    labels = set(speakers) | set(recovery.get('roles') or {})
+    kept = recovery.get('roles') or {}
+    # Somebody the user ignored is not one of the current speakers: their captions stay away, and can come back.
+    away = {label:role for label,role in kept.items()
+            if label not in speakers and ignored_track(kept,label) not in {None,*speakers}}
+    labels = set(speakers) | set(kept) - set(away)
     decisions = dict(organization.get('decisions') or {})
     decisions.update({label:'main' if label==target_id else 'merge:'+target_id for label in labels})
     originals = dict(organization.get('original_speakers') or {})
     originals.update({key:asdict(value) for key,value in speakers.items() if key!=target_id})
     changes = {
-        ('speaker_recovery','roles'):{label:'main' if label==target_id else 'merge:'+target_id for label in labels},
+        ('speaker_recovery','roles'):{**away,**{label:'main' if label==target_id else 'merge:'+target_id for label in labels}},
         ('speaker_recovery','confirmed_by'):'user_single_speaker',
         ('speaker_recovery','needs_confirmation'):False,
         ('speaker_recovery','unconfirmed_candidates'):[],

@@ -250,6 +250,35 @@ def _shift_term_override(project, cue_id, delta):
         word['start_ms'] += delta; word['end_ms'] += delta
 
 
+def _on_the_clock(override, receipt, cue):
+    """The word override of ``cue`` on that caption's clock, or None when it cannot be placed.
+
+    Until 2026-12-27 a highlight moved the caption and its receipt and left the override behind,
+    and projects were saved like that. The receipt has the same words where they belong.
+    """
+    from ..recognition.cue_word_alignment import normalized_content
+    words, receipt = override.get('words'), receipt or {}
+    if not words:
+        return override
+    kept = receipt.get('words') or ()
+    if kept and receipt.get('text') == override.get('text') and kept[0].get('evidence_ref') == 'term:' + cue.id:
+        first = next((word for word in words if normalized_content(word['text'])), words[0])
+        if delta := kept[0]['start_ms'] - first['start_ms']:
+            override = copy.deepcopy(override)
+            _retime(override['words'], lambda time: time + delta)
+        return override
+    return override if words[0]['start_ms'] < cue.end_ms and cue.start_ms < words[-1]['end_ms'] else None
+
+
+def put_overrides_on_the_clock(project):
+    """The word overrides that an older version's highlight left behind go to their captions."""
+    overrides, receipts = project.studio_state.get('term_word_overrides'), project.studio_state[KEY]['instances']
+    for cue in project.cues if overrides else ():
+        if override := overrides.pop(cue.id, None):
+            if override := _on_the_clock(override, receipts.get(cue.id), cue):
+                overrides[cue.id] = override
+
+
 def shift_caption(project, cue, delta):
     timeline = project.studio_state.get(KEY)
     if (independent_captions(project) and isinstance(timeline, dict)
@@ -773,10 +802,13 @@ def stash_generated_edit_captions(project, entries):
 def take_stashed_captions(project):
     """Take the stash out of the project: one entry for each caption, in the time of its recording.
 
-    Older builds wrote project time beside the anchor, and a second entry for
-    what a second cut left of a piece; that one is only a shorter copy.
+    Older builds wrote project time beside the anchor, a second entry for what a
+    second cut left of a piece (that one is only a shorter copy), and left the word
+    override of a caption where it was.
     """
-    entries = []
+    from types import SimpleNamespace
+    entries, overrides = [], project.studio_state.get('term_word_overrides') or {}
+    live = {cue.id for cue in project.cues} if overrides else ()
     for entry in (project.studio_state.pop(STASH_KEY, None) or {}).get('entries', ()):
         cue, anchor, receipt = entry['cue'], entry.get('anchor'), entry.get('receipt')
         parts = entry['parts'] = list(entry.get('parts') or ())
@@ -786,11 +818,16 @@ def take_stashed_captions(project):
             whole.get('shown', {}).pop(cue['id'], None)
             continue
         entries.append(entry)
+        if 'override' not in entry and cue['id'] in overrides and cue['id'] not in live:
+            override = _on_the_clock(overrides.pop(cue['id']), receipt, SimpleNamespace(**cue))
+            if override:
+                entry['override'] = copy.deepcopy(override)
         interval = [int(anchor['source_start_ms']), int(anchor['source_end_ms'])] if anchor else None
         if anchor is None or interval == [cue['start_ms'], cue['end_ms']]:
             continue
         delta = interval[0] - cue['start_ms']
         cue['start_ms'], cue['end_ms'] = interval
+        _retime(entry.get('override', {}).get('words'), lambda time: time + delta)
         if receipt:
             _retime(receipt.get('words'), lambda time: time + delta)
             receipt.update(word_base_interval=interval, word_clock_offset_ms=0,
@@ -841,6 +878,8 @@ def restore_generated_edit_captions(project, media_path, returned=None):
             receipts.pop(cue.id, None)
         if entry.get('override'):
             state.setdefault('term_word_overrides', {})[cue.id] = entry['override']
+        else:
+            state.get('term_word_overrides', {}).pop(cue.id, None)
         cues.append(cue)
         if returned is not None:
             returned.append((cue, entry['cue']['id']))
