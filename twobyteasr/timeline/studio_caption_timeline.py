@@ -659,24 +659,34 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
 
 
 def stash_generated_edit_captions(project, dropped):
-    """Remember captions a generated edit left out, anchored in source time."""
+    """Remember captions a generated edit left out, with their translations, anchored in source time."""
     if not dropped:
         return
+    from ..projects.studio_project import StudioCue
+    from .caption_translation_splice import stored_translations
+    entries = copy.deepcopy(dropped)
+    translations = stored_translations(project, [StudioCue(**entry['cue']) for entry in entries])
+    for entry in entries:
+        if entry['cue']['id'] in translations:
+            entry['translation'] = translations[entry['cue']['id']]
     stash = project.studio_state.setdefault(STASH_KEY, {'version': 1, 'entries': []})
-    stash['entries'].extend(copy.deepcopy(dropped))
+    stash['entries'].extend(entries)
 
 
 def restore_generated_edit_captions(project, media_path):
-    """Put stashed captions back on the full recording (project time = source time)."""
+    """Put stashed captions back on the full recording (project time = source time).
+
+    Returns their translation records by caption ID, for the edit command to put back in the same step.
+    """
     from ..projects.studio_project import StudioCue, _normalized_media_source
     stash = project.studio_state.pop(STASH_KEY, None)
     if not stash:
-        return 0
+        return {}
     receipts = project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
     wanted = _normalized_media_source(media_path)
-    restored = 0
     removed = set()
     restored_rows = []
+    translations = []
     last_removal = {}
     for entry in stash.get('entries', ()):
         anchor = entry.get('anchor') or {}
@@ -684,7 +694,7 @@ def restore_generated_edit_captions(project, media_path):
             continue
         parts = set(entry.get('parts') or ())
         removed.update(parts)
-        last_removal.update((part, restored) for part in parts)
+        last_removal.update((part, len(restored_rows)) for part in parts)
         for part in parts:
             receipts.pop(part, None)
         original = StudioCue(**entry['cue'])
@@ -702,11 +712,12 @@ def restore_generated_edit_captions(project, media_path):
                 receipt[CLOCK] = int(receipt[CLOCK]) + delta
             receipts[original.id] = receipt
         restored_rows.append(original)
-        restored += 1
+        translations.append(entry.get('translation'))
     cues = [cue for cue in project.cues if cue.id not in removed]
-    cues.extend(cue for i, cue in enumerate(restored_rows) if last_removal.get(cue.id, -1) <= i)
+    back = [i for i, cue in enumerate(restored_rows) if last_removal.get(cue.id, -1) <= i]
+    cues.extend(restored_rows[i] for i in back)
     project.cues = sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
-    return restored
+    return {restored_rows[i].id: translations[i] for i in back if translations[i]}
 
 
 class SetCaptionRippleCommand(QUndoCommand):

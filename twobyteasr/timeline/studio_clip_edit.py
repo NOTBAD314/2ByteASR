@@ -154,7 +154,7 @@ def _working_copy(project, *, independent=True, preserve_captions=False, ripple_
 
 
 def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
-                   locked_speakers=(), changed=None, rigid_shifts=None):
+                   locked_speakers=(), changed=None, rigid_shifts=None, returning_translations=None):
     """Validate the complete result, including changes made by AV materialization."""
     sequence = sequence_of(working)
     primary_id = primary_video_track_id(working)
@@ -211,7 +211,8 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
             setattr(sequence, name, min(max(0, value), duration))
     if sequence.in_point_ms is not None and sequence.out_point_ms is not None and sequence.out_point_ms <= sequence.in_point_ms:
         sequence.in_point_ms = sequence.out_point_ms = None
-    return ClipEditCommand(project, working, label, page, playhead_after, changed, rigid_shifts=rigid_shifts)
+    return ClipEditCommand(project, working, label, page, playhead_after, changed, rigid_shifts=rigid_shifts,
+                           returning_translations=returning_translations)
 
 
 def playhead_edit_command(project, action, time_ms, *, page=None, locked_speakers=(), target_track_id=''):
@@ -746,7 +747,8 @@ class _TrackEdit:
 
 
 class ClipEditCommand(QUndoCommand):
-    def __init__(self, project, after, label, page=None, playhead_after=None, changed=None, *, rigid_shifts=None):
+    def __init__(self, project, after, label, page=None, playhead_after=None, changed=None, *, rigid_shifts=None,
+                 returning_translations=None):
         super().__init__(label)
         self.project, self.page, self.changed = project, page, changed
         old_video, new_video = _TrackEdit.pair(project.video_tracks, after.video_tracks)
@@ -768,13 +770,15 @@ class ClipEditCommand(QUndoCommand):
             removed = old.keys() - new.keys()
             added = new.keys() - old.keys()
             legacy_view = project.generation_metadata.get("translations")
-            if (removed and not added and "translation_records" not in project.generation_metadata
+            returning = returning_translations or {}
+            if (removed and not added and not returning and "translation_records" not in project.generation_metadata
                     and isinstance(legacy_view, dict)):
                 self.caption_translations = RemovedTranslations(legacy_view, removed)
-            elif removed or added:
+            elif removed or added or returning:
                 self.caption_translations = TranslationSplice(project,
-                    [cue for cue in project.cues if cue.id not in new],
-                    [cue for cue in after.cues if cue.id not in old])
+                    [cue for cue in project.cues if cue.id not in new or cue.id in returning],
+                    [cue for cue in after.cues if cue.id not in old or cue.id in returning],
+                    returning=returning_translations)
             shared = old.keys() & new.keys()
             remaining = shared - self.cue_shifts.keys()
             changed_rows = {key for key in remaining if old[key] is not new[key] and old[key] != new[key]}
