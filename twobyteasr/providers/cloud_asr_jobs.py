@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ..half_characters import whole
+from ..storage.half_characters import whole
 from .qwen31_asr import ASRProtocolError, FLASH, FLASH_MODELS, FILETRANS  # noqa: F401
 from .spark_asr import MODEL as SPARK
 

@@ -10,7 +10,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass, field
 
-from ..half_characters import loads
+from ..storage.half_characters import loads
 
 # 3 (2026-10-26): captions are tidied (link_tidy) — labels dropped, automatic rows re-broken.
 PARSER_VERSION = "4"

@@ -34,7 +34,7 @@ import time
 import threading
 import unicodedata
 from ..diagnostics.text_work import measured, count
-from ..half_characters import AS_JSON, whole
+from ..storage.half_characters import AS_JSON, whole
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Mapping, MutableMapping, Sequence

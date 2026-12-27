@@ -22,7 +22,7 @@ import hashlib
 import json
 import time
 
-from ..half_characters import whole
+from ..storage.half_characters import whole
 from .api_usage import normalize_usage
 from .provider_stream import StreamProtocolError, sse_data
 

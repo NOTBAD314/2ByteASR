@@ -12,7 +12,7 @@ import math
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
-from ..half_characters import loads, whole
+from ..storage.half_characters import loads, whole
 from ..recognition.asr_capabilities import AUDIO_LANGUAGE_CODES as LANGUAGE_HINT_CODES
 from ..recognition.asr_capabilities import QWEN3_FILE_LANGUAGE_CODES
 

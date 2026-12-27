@@ -6,7 +6,7 @@ import tempfile
 import time
 import uuid
 
-from ..half_characters import whole
+from ..storage.half_characters import whole
 
 
 def safe_frame_name(name, milliseconds):

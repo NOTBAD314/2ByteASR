@@ -2,7 +2,7 @@
 import hashlib
 import json
 
-from ..half_characters import AS_JSON
+from ..storage.half_characters import AS_JSON
 
 GRAPH_FIELDS = ("media_pool", "video_tracks", "audio_tracks", "av_track_groups")
 

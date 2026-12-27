@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-from ..half_characters import AS_JSON, whole
+from ..storage.half_characters import AS_JSON, whole
 from ..storage.atomic_files import replace_atomic
 from .field_flags import flag
 from .project_snapshot import copy_json_value

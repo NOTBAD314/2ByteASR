@@ -6,7 +6,7 @@ Diagnostics contain identities, sizes and termination metadata, never prompts.
 from __future__ import annotations
 
 from . import network_policy
-from ..half_characters import whole, whole_reply
+from ..storage.half_characters import whole, whole_reply
 from .api_usage import normalize_usage
 
 import codecs

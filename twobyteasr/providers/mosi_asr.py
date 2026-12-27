@@ -34,7 +34,7 @@ from time import perf_counter as _phase_clock
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from ..half_characters import whole
+from ..storage.half_characters import whole
 from .qwen31_asr import ASRProtocolError
 
 PROVIDER = 'mosi_moss_pro'

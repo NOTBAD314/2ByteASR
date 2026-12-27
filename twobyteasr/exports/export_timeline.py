@@ -94,7 +94,7 @@ def reflow_design_width(project, new_width):
 def export_project_snapshot(project, *, start_ms=None, end_ms=None, width=None, height=None, check_integrity=True,
                             punctuation_mode=None):
     from ..timeline.studio_edit_sequence import projected_cues
-    from ..half_characters import make_whole
+    from ..storage.half_characters import make_whole
     from ..projects.project_snapshot import document_snapshot
     runtime = getattr(project, '_studio_state_runtime', None)
     if runtime is not None and runtime._active is not None:

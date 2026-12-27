@@ -48,7 +48,7 @@ import json
 import re
 import uuid
 
-from ..half_characters import whole
+from ..storage.half_characters import whole
 from .content_shapes import (KEY, MAX_KEYS, _choice, _color, _curve, _keys, _number, _rgba, clean_source, sample_number,
                              sample_path, shutter_of)
 

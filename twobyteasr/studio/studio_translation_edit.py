@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QInputDialog, QScrollArea
 from .caption_text_tools import CaptionInputEdit as InputLatencyTextEdit
 from PySide6.QtWidgets import QPlainTextEdit
 from PySide6.QtGui import QKeyEvent
-from ..half_characters import whole
+from ..storage.half_characters import whole
 from ..i18n import tr
 from ..subtitle_rules.subtitle_translation import TARGET_LABELS, container_target, mark_manual_intent
 

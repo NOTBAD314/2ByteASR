@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
-from ..half_characters import whole
+from ..storage.half_characters import whole
 from ..projects.studio_project import SubtitleProject
 
 

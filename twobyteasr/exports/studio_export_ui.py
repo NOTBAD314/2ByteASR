@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QSizePolicy, QStackedWidget, QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
-from ..half_characters import AS_JSON
+from ..storage.half_characters import AS_JSON
 from ..projects.studio_project import SubtitleProject
 from ..system.platform_media import ffmpeg_tool
 

@@ -5,7 +5,7 @@ from PySide6.QtCore import QMimeData, QEvent
 from PySide6.QtGui import QKeySequence, QKeyEvent
 from PySide6.QtWidgets import QApplication
 
-from ..half_characters import loads, whole
+from ..storage.half_characters import loads, whole
 
 MIME = 'application/x-2byteasr-caption-objects+json'
 

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Mapping, Sequence
 
-from ..half_characters import whole, whole_reply
+from ..storage.half_characters import whole, whole_reply
 from .ai_providers import (
     AIProvider,
     AIProviderError,

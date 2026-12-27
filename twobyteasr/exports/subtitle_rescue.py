@@ -16,7 +16,7 @@ from .studio_subtitle_export import (
     SubtitleExportArtifact, SubtitleVerificationError, _atomic_text_write, _publish_new,
     _speaker_filename, compile_srt, verify_subtitle_artifact,
 )
-from ..half_characters import loads, make_whole, whole
+from ..storage.half_characters import loads, make_whole, whole
 from ..projects.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject
 
 

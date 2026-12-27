@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from ..half_characters import AS_JSON
+from ..storage.half_characters import AS_JSON
 from ..projects.studio_project import studio_data_root
 from .studio_render import RenderJob, RenderSettings, run_render_job
 

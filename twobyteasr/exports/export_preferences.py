@@ -1,7 +1,7 @@
 """Confirmed export preferences and Windows-safe single-use output names."""
 import re
 
-from ..half_characters import whole
+from ..storage.half_characters import whole
 
 LEGACY_PLACEHOLDER = '_成片@3得43这'
 

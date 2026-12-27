@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # The core owns runtime configuration; these imports preserve the existing public contract.
 from subtitle_core import *  # noqa: F401,F403
-from twobyteasr.half_characters import whole
+from twobyteasr.storage.half_characters import whole
 from twobyteasr.recognition.run_context import get_runtime_context
 from twobyteasr.recognition.service import CancelledError
 from twobyteasr.system.processes import (

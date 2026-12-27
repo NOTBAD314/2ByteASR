@@ -5,7 +5,7 @@ import marshal
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, is_dataclass
 
-from ..half_characters import whole
+from ..storage.half_characters import whole
 
 
 def _record(value):

@@ -17,7 +17,7 @@ import traceback
 import queue
 import re
 
-from ..half_characters import AS_JSON
+from ..storage.half_characters import AS_JSON
 
 STREAM_BYTES = 4 * 1024 * 1024
 EVENT_BYTES = 16 * 1024 * 1024

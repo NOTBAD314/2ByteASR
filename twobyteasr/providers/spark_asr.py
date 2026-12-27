@@ -11,7 +11,7 @@ import time
 from email.utils import formatdate
 from urllib.parse import urlencode, urlsplit
 
-from ..half_characters import loads
+from ..storage.half_characters import loads
 from .qwen31_asr import ASRProtocolError
 
 URL = 'wss://iat.cn-huabei-1.xf-yun.com/v1'

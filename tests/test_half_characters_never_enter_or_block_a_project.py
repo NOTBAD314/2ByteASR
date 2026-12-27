@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from tests.test_native_asr_backends import FILETRANS, FLASH, MODEL as SPARK, Response, Storage, URL as SPARK_URL, sentence, spark_packet
-from twobyteasr import half_characters
+from twobyteasr.storage import half_characters
 from twobyteasr.projects.studio_project import (
     StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, load_project, load_project_to_edit, project_content_fingerprint,
     save_autosave_revision, save_project, save_project_revision,

@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .mosi_asr import API_BASE, normalize_api_base
-from ..half_characters import whole_reply
+from ..storage.half_characters import whole_reply
 from .usage_ledger import Attempt
 from ..system.platform_media import ffmpeg_tool
 from ..system.processes import hidden_subprocess_kwargs

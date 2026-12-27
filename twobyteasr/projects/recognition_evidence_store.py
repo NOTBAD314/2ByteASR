@@ -9,7 +9,7 @@ import time
 import zlib
 from pathlib import Path
 
-from ..half_characters import AS_JSON
+from ..storage.half_characters import AS_JSON
 
 KEY = 'recognition_evidence_files'
 FIELDS = frozenset(('speaker_recovery', 'speech_coverage', 'independent_asr_runs',

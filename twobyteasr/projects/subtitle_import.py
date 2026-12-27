@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..half_characters import loads
+from ..storage.half_characters import loads
 from ..i18n import tr
 from .studio_project import StudioCue, StudioSpeaker, parse_ass_dialogue_line, parse_subtitle_timecode_ms
 from ..exports.srt_codec import SIDECAR_FORMAT, sidecar_path
