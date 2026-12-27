@@ -475,6 +475,24 @@ def test_the_gate_accepts_nothing_but_a_kill(status, code_list):
     assert [name for name, rows in lists.items() if rows] == ([code_list] if code_list else [])
 
 
+def test_only_what_is_caught_every_time_enters_the_list():
+    """第一個候選抓不到、第二個只抓到一次：都要換掉；換上來的也要確認過才收。"""
+    order = ["never", "sometimes", "always", "late", "spare"]
+    runs = []
+
+    def choose(refused):
+        return [{"id": name} for name in order if name not in refused][:2]
+
+    def run(items):
+        names = {item["id"] for item in items}
+        runs.append(names)
+        return names - {"never"} - ({"sometimes"} if sum("sometimes" in seen for seen in runs) > 1 else set())
+
+    listed, refused = sentinels.proven(choose, run)
+    assert [item["id"] for item in listed] == ["always", "late"] and refused == {"never", "sometimes"}
+    assert all(sum(name in seen for seen in runs) == 2 for name in ("always", "late"))
+
+
 def test_committed_lists_still_match_the_source():
     """歷史事故必須都對得上目前的原始碼；自動挑出的清單容許少量失效，等下次更新。"""
     history = sentinels.locate_historical()

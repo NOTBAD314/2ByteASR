@@ -100,7 +100,7 @@ python -m scripts.mutation_testing report
 - `--group`、`--path`、`--category` 可以只跑一部分；`plan --list` 先看會跑什麼。
 - `confirm` 用大得多的測試上限複核存活的變異；`reproduce` 抽樣重跑，量測結果的可重現率。
 - `inventory` 盤點測試本身：沒有檢查、恆真、只驗證呼叫、照抄實作等。
-- `sentinels` 由結果更新必殺清單與 `coverage_map.json`（每個產品檔最相關的測試檔）。
+- `sentinels` 由結果重新挑選必殺清單，並更新 `coverage_map.json`（每個產品檔最相關的測試檔）。每個候選都會單獨重放，連續兩次抓到才收，所以清單在沒改任何程式時不該有失敗的項目。1,400 個約需半小時。
 
 倉庫不收、但測試需要的工具，放進 `tmp/mutation/extras/`，會照相同路徑連進副本。例如 `extras/tools/ffmpeg/bin/ffmpeg`、`extras/renderer/node_modules`。補好之後只重跑沒通過的測試檔：
 

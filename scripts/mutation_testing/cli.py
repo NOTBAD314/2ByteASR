@@ -365,8 +365,7 @@ def cmd_rust(args):
 
 def cmd_sentinels(args):
     from . import sentinels
-    context = Context(args)
-    return sentinels.refresh(context.store(), context.impact(), args, say)
+    return sentinels.refresh(Context(args), args, say)
 
 
 def build_parser():
