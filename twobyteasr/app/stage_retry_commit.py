@@ -37,8 +37,12 @@ def commit_unit_result(studio,report,unit):
     if path is None:raise ValueError('当前工程没有保存路径，不能清除失败状态')
     from ..projects.studio_project import SubtitleProject
     from ..projects.project_disk import save_candidate
+    from ..projects.outside_step import OutsideStep
     candidate=SubtitleProject.from_dict(copy.deepcopy(project.to_dict()))
+    step=OutsideStep(candidate)
     result,replacements,translation=apply_unit(candidate,unit)
+    # For a window that closes without saving. An open one makes the step below its own.
+    if replacements or translation is not None:step.add(candidate,'应用已验证的阶段重试结果')
     # Save must succeed before a resolved unit becomes visible in any UI.
     save_candidate(project,candidate,path)
     from ..recognition.task_journal import record_optional_result

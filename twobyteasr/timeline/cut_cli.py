@@ -74,6 +74,7 @@ def cmd_index(args):
 def cmd_compile(args):
     from . import cut_compile as cc
     from . import cut_sheet as cs
+    from ..projects.outside_step import OutsideStep
     from ..projects.studio_project import save_project
     _app()
     source = Path(args.project)
@@ -84,11 +85,13 @@ def cmd_compile(args):
     if target.resolve() != source.resolve():
         target.parent.mkdir(parents=True, exist_ok=True)
     project = _open(source)
+    step = OutsideStep(project)
     if target.resolve() != source.resolve():
         import uuid
         project.project_id = uuid.uuid4().hex       # a new document: the recognised one stays as it was
     generated = target.parent / 'generated-media'
     report = cc.compile_now(project, raw, base_dir=sheet_path.parent, generated_dir=generated, previous=previous)
+    step.add(project, '按剪辑表剪辑')
     save_project(project, target)
     cc.write_sidecar(cc.sidecar_path(target), raw, report)
     _say(report.summary())
@@ -187,16 +190,19 @@ def _theme_of(args):
 def _edit(args, change):
     """Open --project, ``change(project, target)`` -> result, save to --out (a copy) or in place."""
     import uuid
+    from ..projects.outside_step import OutsideStep
     from ..projects.studio_project import save_project
     _app()
     source = Path(args.project)
     target = Path(args.out) if args.out else source
     project = _open(source)
+    step = OutsideStep(project)
     result = change(project, target)
     if target.resolve() != source.resolve():
         target.parent.mkdir(parents=True, exist_ok=True)
         project.project_id = uuid.uuid4().hex            # a new document; the original stays as it was
     project.validate()
+    step.add(project, '剪辑工具的修改')
     save_project(project, target)
     return {'project': str(target), **result}
 
