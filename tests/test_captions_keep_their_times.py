@@ -7,7 +7,8 @@ from tests.test_managed_recognition_project_20261207 import giving_way, opened
 from tests.test_overlapping_lines_are_handled_the_same_in_a_large_project import changed, film, first_word, shortened
 from tests.test_who_gives_way_is_the_same_after_reopening import KINDS, step
 from twobyteasr.projects.document_read import read_cue_by_id
-from twobyteasr.projects.studio_project import save_project
+from twobyteasr.projects.studio_project import StudioCue, save_project
+from twobyteasr.projects.studio_runtime_state import DirtyDomain, state_for
 from twobyteasr.subtitle_rules.display_timing import apply_project_editorial_handoffs, project_display_tail_plan
 from twobyteasr.timeline import studio_commands as commands
 
@@ -204,3 +205,20 @@ def test_the_button_keeps_the_note_about_a_filled_pause(tmp_path, kind, managed)
         assert shown() == shorter
     button.undo()
     assert shown() == (full, note)
+
+
+@pytest.mark.parametrize("place", ["same start", "just before the end", "elsewhere"])
+@pytest.mark.parametrize("part", ["not shortened", "giving", "taking"])
+def test_an_id_used_twice_is_named_as_the_reason_and_nothing_changes(tmp_path, part, place):
+    """一步編輯帶進重複的編號：整步拒絕，並說出是編號重複，不是讓位的內部錯誤。"""
+    project = opened(giving_way(save_project(film(), tmp_path / "work.2byteproj")), managed=False)
+    start, pairs = written(project), shortened(project)
+    giving, taking = sorted(pairs.items(), key=lambda row: int(row[0][1:]))[3]
+    plain = next(cue.id for cue in project.cues if cue.id not in {*pairs, *pairs.values()})
+    cue = read_cue_by_id(project, {"not shortened": plain, "giving": giving, "taking": taking}[part])
+    begin = {"same start": cue.start_ms, "just before the end": cue.end_ms - 30, "elsewhere": 5}[place]
+    with pytest.raises(ValueError, match="duplicate cue id in state transaction"):
+        with state_for(project).transaction(
+                project, action_id="twice", dirty=DirtyDomain.CUE_MODEL | DirtyDomain.CUE_CONTENT | DirtyDomain.CUE_TIMING):
+            project.cues.append(StudioCue(cue.id, begin, begin + 90, "同一個編號", speaker_id=cue.speaker_id))
+    assert not changed(project, start) and shortened(project) == pairs

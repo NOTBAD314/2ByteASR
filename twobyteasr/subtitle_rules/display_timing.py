@@ -571,25 +571,27 @@ def replan_editorial_handoffs(spans, pick, receipt_of, view_of, gave_way):
     that caption has to be read as well, or the handoff looks unfounded.
     """
     spans=_merged((low-_OVERLAP_MS-_FOLLOWING_MS-1,high+_OVERLAP_MS) for low,high in spans)
-    near=pick(spans)
-    full={c.id:full_display_end_ms(c,receipt_of(c.id)) for c in near}
-    giving={c.id for c in near if full[c.id]!=c.end_ms}
-    for cue in near:
-        if cue.id in giving:
-            gave_way.setdefault((cue.id,cue.start_ms,full[cue.id]),set()).add(
+    # Each caption by itself, not by its id: a faulty edit may bring an id a second time.
+    # It is refused with that reason when the edit is checked, which comes after this.
+    near=[(c,full_display_end_ms(c,receipt_of(c.id))) for c in pick(spans)]
+    giving=set()
+    for cue,full in near:
+        if full!=cue.end_ms:
+            giving.add(cue.id)
+            gave_way.setdefault((cue.id,cue.start_ms,full),set()).add(
                 (cue.transform['display_handoff'].get('successor_id'),cue.end_ms))
-    if not giving and not any((c.id,c.start_ms,c.end_ms) in gave_way for c in near):
+    if not giving and not any((c.id,c.start_ms,c.end_ms) in gave_way for c,_ in near):
         return {}
-    rows=pick(_merged((c.start_ms-_OVERLAP_MS,full[c.id]+_FOLLOWING_MS+1) for c in near))
-    before={c.id:(c.end_ms,c.transform) for c in near}
+    rows=pick(_merged((c.start_ms-_OVERLAP_MS,full+_FOLLOWING_MS+1) for c,full in near))
+    looked_at={c.id for c,_ in near}
     view=view_of(rows)
     view.cues=[copy(c) for c in rows]
     # Only this private audit is rebuilt; immutable acoustic evidence is shared.
     view.generation_metadata=dict(view.generation_metadata)
     apply_project_editorial_handoffs(view,may_give_way=lambda cue,successor:cue.id in giving or
         (successor.id,successor.start_ms) in gave_way.get((cue.id,cue.start_ms,cue.end_ms),()))
-    return {c.id:(c.end_ms,c.transform) for c in view.cues
-            if c.id in before and (c.end_ms,c.transform)!=before[c.id]}
+    return {now.id:(now.end_ms,now.transform) for now,was in zip(view.cues,rows)
+            if now.id in looked_at and (now.end_ms,now.transform)!=(was.end_ms,was.transform)}
 
 
 def handoffs_seen(project):
