@@ -148,13 +148,24 @@ jobs:
           name: native-engine
           path: native/twobyte_engine/artifacts
       - name: Unit tests (no GPU)
-        env:
+        env: &test-env
           PYTHONUTF8: "1"
           # Name each test in the logs, and show where one is stuck.
           PYTEST_ADDOPTS: -vv -o faulthandler_timeout=300
-        # A failing test does not fail this step. The next one decides, from the results.
+        # A failing test does not fail this step. The last one decides, from the results.
         run: |
           python scripts/run_test_suite.py --shard ${{ matrix.shard }}/10 --timeout 600 --skip-hygiene --output tmp/ci
+          exit 0
+      # Some tests fail by chance. Many files at once are not chance, and running them again would take too long.
+      - name: Run files with a new failure a second time
+        if: ${{ !cancelled() }}
+        env: *test-env
+        run: |
+          $files = @(python scripts/report_test_suite.py tmp/ci --known tests/known_failures.txt --new-files)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($files.Count -eq 0) { "Nothing to run again"; exit 0 }
+          if ($files.Count -gt 5) { "$($files.Count) files have a new failure: too many for a second run"; exit 0 }
+          python scripts/run_test_suite.py --files $files --timeout 600 --skip-hygiene --output tmp/ci/again
           exit 0
       - name: Compare the failures with the known ones
         if: ${{ !cancelled() }}
@@ -170,6 +181,9 @@ jobs:
             tmp/ci/result.json
             tmp/ci/*/junit.xml
             tmp/ci/*/output.log
+            tmp/ci/again/result.json
+            tmp/ci/again/*/junit.xml
+            tmp/ci/again/*/output.log
           retention-days: 14
 
   unit-tests-result:

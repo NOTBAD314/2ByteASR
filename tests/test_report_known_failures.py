@@ -146,3 +146,107 @@ def test_a_list_with_a_wrong_line_is_refused(tmp_path, line):
 
 def test_the_list_that_ci_uses_can_be_read():
     assert report_test_suite.known_failures(ROOT / 'tests/known_failures.txt')
+
+
+@pytest.fixture
+def report_twice(tmp_path, monkeypatch, capsys):
+    """Report a run of FILE and its second run, each given as (its tests or None, exit code)."""
+    monkeypatch.delenv('GITHUB_STEP_SUMMARY', raising=False)
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+
+    def write(folder, tests, code):
+        (folder / 'case').mkdir(parents=True)
+        if tests is not None:
+            nodes = {'fail': '<failure message="x">E   boom</failure>', 'skip': '<skipped/>', 'pass': ''}
+            cases = ''.join(f'<testcase name="{name}">{nodes[result]}</testcase>' for name, result in tests.items())
+            (folder / 'case/junit.xml').write_text(f'<testsuites><testsuite>{cases}</testsuite></testsuites>', 'utf8')
+        (folder / 'case/output.log').write_text(f'the end of {folder.name}', 'utf8')
+        result = dict(files=[dict(file=FILE, artifact_dir='D:\\a\\case', exit_code=code, timed_out=False)], checks=[],
+                      identity_start=dict(test_files=1), counts=dict(passed=0, failed=0, errors=0, skipped=0), passed=not code)
+        (folder / 'result.json').write_text(json.dumps(result), 'utf8')
+
+    def run(first, second=None, known='', *options):
+        write(tmp_path / 'run', *first)
+        if second:
+            write(tmp_path / 'run/again', *second)
+        (tmp_path / 'known.txt').write_text(known, 'utf8')
+        monkeypatch.setattr(sys, 'argv', ['report', str(tmp_path / 'run'), '--known', str(tmp_path / 'known.txt'), *options])
+        return report_test_suite.main(), capsys.readouterr().out
+    return run
+
+
+def test_a_failure_that_the_second_run_does_not_show_is_a_warning_and_does_not_count(report_twice):
+    code, text = report_twice(({'test_a': 'fail', 'test_b': 'pass'}, 1), ({'test_a': 'pass', 'test_b': 'pass'}, 0))
+    assert code == 0
+    assert '0 not on the list of known failures, 1 more failed once' in text.splitlines()[0]
+    assert section(text, 'Failed once') == [f'{FILE}::test_a | boom'] and 'New: not on the list' not in text
+    assert text.splitlines()[-1] == f'::warning title=Failed only once::{FILE}::test_a | boom'
+
+
+def test_a_failure_that_happens_again_counts(report_twice):
+    code, text = report_twice(({'test_a': 'fail'}, 1), ({'test_a': 'fail'}, 1))
+    assert code == 1
+    assert section(text, 'New: not on the list') == [f'{FILE}::test_a | boom [failed again]']
+    assert 'Failed once' not in text and '::warning ' not in text
+
+
+def test_another_new_failure_in_the_second_run_counts_with_the_first(report_twice):
+    code, text = report_twice(({'test_a': 'fail', 'test_b': 'pass'}, 1), ({'test_a': 'pass', 'test_b': 'fail'}, 1))
+    assert code == 1
+    assert section(text, 'New: not on the list') == [f'{FILE}::test_a | boom [passed in the second run]',
+                                                     f'{FILE}::test_b | boom [only in the second run]']
+
+
+def test_a_known_failure_in_the_second_run_does_not_count(report_twice):
+    code, text = report_twice(({'test_a': 'fail', 'test_b': 'fail'}, 1), ({'test_a': 'pass', 'test_b': 'fail'}, 1),
+                              f'fails {FILE}::test_b')
+    assert code == 0 and section(text, 'Failed once') == [f'{FILE}::test_a | boom']
+
+
+@pytest.mark.parametrize('second, known', [
+    (({'test_a': 'skip'}, 0), ''),
+    (({'test_b': 'pass'}, 0), ''),
+    ((None, CRASH), f'unstable {FILE}'),        # the crash is known, but it hides whether the test passes
+    ((None, CRASH), f'no-results {FILE}'),
+])
+def test_a_new_failure_counts_when_its_test_does_not_run_again(report_twice, second, known):
+    code, text = report_twice(({'test_a': 'fail'}, 1), second, known)
+    assert code == 1
+    assert section(text, 'New: not on the list') == [f'{FILE}::test_a | boom [no result in the second run]']
+
+
+def test_a_crash_that_the_second_run_does_not_show_is_a_warning_with_its_details(report_twice):
+    code, text = report_twice(({'test_a': 'pass'}, CRASH), ({'test_a': 'pass'}, 0))
+    crash, = section(text, 'Failed once')
+    assert code == 0 and crash.startswith(f'{FILE}: crashed')
+    assert section(text, f'Details of {crash}') == ['the end of run']
+
+
+def test_a_crash_that_happens_again_counts(report_twice):
+    code, text = report_twice(({'test_a': 'pass'}, CRASH), (None, CRASH))
+    crash, = section(text, 'New: not on the list')
+    assert code == 1 and crash.endswith('[failed again]') and section(text, f'Details of {crash}') == ['the end of run']
+
+
+def test_a_crash_only_in_the_second_run_counts_with_its_details(report_twice):
+    code, text = report_twice(({'test_a': 'fail'}, 1), ({'test_a': 'pass'}, CRASH))
+    _, crash = section(text, 'New: not on the list')
+    assert code == 1 and crash.endswith('[only in the second run]')
+    assert section(text, f'Details of {crash}') == ['the end of again']
+
+
+@pytest.mark.parametrize('second, expected', [({'test_a': 'pass'}, 0), (None, 1)])
+def test_a_file_that_could_not_be_imported_is_settled_by_a_second_run_with_results(report_twice, second, expected):
+    module = FILE[:-3].replace('/', '.')
+    code, text = report_twice(({module: 'fail'}, 2), (second, CRASH if second is None else 0), f'unstable {FILE}')
+    assert code == expected
+
+
+def test_a_file_without_a_second_run_counts(report_twice, tmp_path):
+    code, text = report_twice(({'test_a': 'fail'}, 1))
+    assert code == 1 and section(text, 'New: not on the list') == [f'{FILE}::test_a | boom']
+
+
+@pytest.mark.parametrize('known, expected', [('', f'{FILE}\n'), (f'fails {FILE}::test_a\nunstable {FILE}::test_b', '')])
+def test_the_files_to_run_again_are_those_with_a_new_failure(report_twice, known, expected):
+    assert report_twice(({'test_a': 'fail', 'test_b': 'fail'}, 1), None, known, '--new-files') == (0, expected)

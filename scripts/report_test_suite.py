@@ -5,7 +5,9 @@ that crashed, hung or never ran. In GitHub Actions the same report also goes
 to the run's summary page. Exits 1 unless every expected file ran and passed.
 
 With --known, failures on that list do not count: it exits 1 only for others,
-and names the entries of the list that no longer fail.
+and names the entries of the list that no longer fail. A result folder can hold
+a second run of the files with such a new failure, in its folder "again". What
+failed only in the first run is then reported, but does not count either.
 """
 import argparse
 import json
@@ -71,7 +73,10 @@ def known_failures(path):
 
 
 def compare(known,files):
-    """(new, gone, unstable) lines for the (file, why it broke, its outcomes) of a run, against the list."""
+    """(new, gone, unstable) of a run, given as (file, why it broke, its outcomes), against the list.
+
+    Each is a list of lines, but new holds (file, test or '' for the whole file, line).
+    """
     new=[];gone=[];unstable=[];listed={}
     for name,kind in known.items():
         if '::' in name and kind=='fails':listed.setdefault(name.split('::',1)[0],[]).append(name.split('::',1)[1])
@@ -79,14 +84,14 @@ def compare(known,files):
         kind=known.get(file)
         state='no-results' if result is None else 'crashes' if why else ''
         if state and kind=='unstable':unstable.append(f'{file}: {why}')
-        elif state and kind not in (state,'no-results'):new.append(f'{file}: {why}')
+        elif state and kind not in (state,'no-results'):new.append((file,'',f'{file}: {why}'))
         elif kind in ('crashes','no-results') and state!=kind:
             gone.append(f'{kind} {file} | '+('has test results now, but still crashes or hangs' if state else 'ends normally now'))
         if result is None:continue
         ran,failed=result
         for name,reason in failed:
             kind=known.get(f'{file}::{name}')
-            if not kind:new.append(f'{file}::{name} | {reason}')
+            if not kind:new.append((file,name,f'{file}::{name} | {reason}'))
             elif kind=='unstable':unstable.append(f'{file}::{name} | {reason}')
         names={name for name,_ in failed}
         gone+=[f'fails {file}::{name} | '+('passes now' if name in ran else 'did not run: skipped, renamed or removed')
@@ -96,6 +101,30 @@ def compare(known,files):
         file=name.split('::',1)[0]
         if file not in seen and not (ROOT/file).is_file():gone.append(f'{kind} {name} | the file is gone')
     return new,gone,unstable
+
+
+def settle(known,new,again):
+    """(what counts, what failed only once) of the new failures, after a second run of their files.
+
+    Both hold (line, the line without the remark on the second run). A file's failures count unless
+    its second run has nothing new and every test that had failed ran there and passed.
+    """
+    second={row[0]:row for row in again};counts=[];once=[]
+    for file in dict.fromkeys(file for file,_,_ in new):
+        rows=[(name,line) for other,name,line in new if other==file]
+        if file not in second:
+            counts+=[(line,line) for _,line in rows];continue
+        repeated={name:line for _,name,line in compare(known,[second[file]])[0]}
+        result=second[file][2]
+        # A file that could not be imported has one failure, with the module's name. Its tests ran if it could be now.
+        passed=lambda name:result is not None and (name in ('',file[:-3].replace('/','.')) or name in result[0])
+        remarks=['failed again' if name in repeated else 'passed in the second run' if passed(name) else 'no result in the second run'
+                 for name,_ in rows]
+        if set(remarks)=={'passed in the second run'} and not repeated:
+            once+=[(line,line) for _,line in rows];continue
+        counts+=[(f'{line} [{remark}]',line) for (_,line),remark in zip(rows,remarks)]
+        counts+=[(f'{line} [only in the second run]',line) for name,line in repeated.items() if name not in dict(rows)]
+    return counts,once
 
 
 def ending(row):
@@ -115,46 +144,65 @@ def last_started(log):
     return ' in or after '+names[-1] if names else ''
 
 
+def read_run(path):
+    """(result.json, its files as (file, why it broke, its outcomes), {line of a broken file: where it crashed})."""
+    result=json.loads(path.read_text('utf8'));files=[];sites={}
+    for row in result['files']:
+        folder=path.parent/row['artifact_dir'].replace('\\','/').rsplit('/',1)[-1]
+        tests=outcomes(folder/'junit.xml')
+        why=ending(row)
+        if tests is None:why=(why or f"exit code {row['exit_code']}")+last_started(folder/'output.log')+'; no test results'
+        elif row['exit_code'] and not why and not tests[1]:why=f"exit code {row['exit_code']} without a failing test"
+        files.append((row['file'],why,tests))
+        if why:sites[f"{row['file']}: {why}"]=crash_site(folder/'output.log')
+    return result,files,sites
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folders',nargs='+',type=Path)
     parser.add_argument('--expect',type=int,default=1,help='number of result folders there must be')
     parser.add_argument('--known',type=Path,help='list of known failures, which do not count')
+    parser.add_argument('--new-files',action='store_true',help='print only the names of the files with a failure that is not known, to run them again')
     args=parser.parse_args()
+    if args.new_files and not args.known:parser.error('--new-files needs --known')
     known=known_failures(args.known) if args.known else None
     # A folder is one run's output, or holds several of them side by side.
     results=[path for folder in args.folders
              for path in ([folder/'result.json'] if (folder/'result.json').is_file() else sorted(folder.glob('*/result.json')))]
     counts=dict(passed=0,failed=0,errors=0,skipped=0)
-    files=[];broken=[];failed=[];problems=[];sites={};ran=expected=0
+    files=[];again=[];problems=[];sites={};ran=expected=0
     if len(results)!=args.expect:
         problems.append(f'{len(results)} of {args.expect} result folders found: some parts of the suite are missing')
     for path in results:
-        result=json.loads(path.read_text('utf8'))
-        ran+=len(result['files']);expected+=result['identity_start']['test_files']
+        result,rows,found=read_run(path)
+        files+=rows;sites.update(found)
+        ran+=len(rows);expected+=result['identity_start']['test_files']
         for key in counts:counts[key]+=result['counts'][key]
         problems+=[f"check {check['name']} failed, exit code {check['exit_code']}" for check in result['checks'] if check['exit_code']]
         if 'passed' not in result:problems.append(f'{path.parent.name}: the run stopped before its end')
-        for row in result['files']:
-            folder=path.parent/row['artifact_dir'].replace('\\','/').rsplit('/',1)[-1]
-            tests=outcomes(folder/'junit.xml')
-            why=ending(row)
-            if tests is None:why=(why or f"exit code {row['exit_code']}")+last_started(folder/'output.log')+'; no test results'
-            elif row['exit_code'] and not why and not tests[1]:why=f"exit code {row['exit_code']} without a failing test"
-            files.append((row['file'],why,tests))
-            if why:broken.append((row['file'],why));sites[f"{row['file']}: {why}"]=crash_site(folder/'output.log')
-            if tests:failed+=[(row['file'],name,reason) for name,reason in tests[1]]
+        if (second:=path.parent/'again'/'result.json').is_file():
+            result,rows,found=read_run(second)
+            again+=rows;sites={**found,**sites}
+            problems+=[f"check {check['name']} failed in the second run, exit code {check['exit_code']}" for check in result['checks'] if check['exit_code']]
+    broken=[(file,why) for file,why,_ in files if why]
+    failed=[(file,name,reason) for file,_,tests in files if tests for name,reason in tests[1]]
+    if args.new_files:
+        for file in dict.fromkeys(file for file,_,_ in compare(known,files)[0]):print(file)
+        return 0
     if ran<expected:problems.append(f'only {ran} of {expected} test files ran')
     head=f"{counts['passed']} passed, {counts['failed']} failed, {counts['errors']} errors, {counts['skipped']} skipped in {ran} files"
-    new=broken or failed;sections=[]
+    new=broken or failed;once=[];sections=[]
     if known is not None:
         new,gone,unstable=compare(known,files)
-        head+=f'; {len(new)} not on the list of known failures'
-        sections=[('New: not on the list of known failures',new),
+        new,once=settle(known,new,again)
+        head+=f'; {len(new)} not on the list of known failures'+(f', {len(once)} more failed once and passed when run again' if once else '')
+        sections=[('New: not on the list of known failures',[line for line,_ in new]),
+                  ('Failed once, passed when run again: does not count, but may be a rare fault',[line for line,_ in once]),
                   (f'No longer as listed: take these lines out of {args.known.as_posix()}, or correct them',gone),
                   ('Unstable ones on the list that failed this time',unstable)]
-        for row in new+unstable:
-            if sites.get(row):sections.append((f'Details of {row}',sites[row]))
+        for line,plain in [*new,*once,*((row,row) for row in unstable)]:
+            if sites.get(plain):sections.append((f'Details of {line}',sites[plain]))
     good=not (problems or new)
     text=[head,'']
     for title,rows in (('Problems with the run',problems),*sections,
@@ -167,6 +215,9 @@ def main():
         body=report.encode('utf8')[:SUMMARY_LIMIT].decode('utf8','ignore')
         with open(summary,'a',encoding='utf8') as page:
             page.write(f'### {head}\n\n````text\n{body}\n````\n')
+    if os.environ.get('GITHUB_ACTIONS'):
+        # A run with these is green, so show them on its page as well.
+        for line,_ in once:print('::warning title=Failed only once::'+line.replace('%','%25'))
     return 0 if good else 1
 
 
