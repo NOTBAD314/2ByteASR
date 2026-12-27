@@ -25,10 +25,28 @@ class RemovedTranslations:
                 view[key] = deepcopy(value)
 
 
+def _divided(sources, text, target):
+    """``text`` shared out between the pieces of one caption, or None when it cannot be."""
+    from ..subtitle_rules.translation_split import split_translation_text
+    pieces = []
+    for index in range(1, len(sources)):
+        halves = split_translation_text(sources[index-1], ''.join(sources[index:]), text, target)
+        if halves is None:
+            return None
+        pieces.append(halves[0])
+        text = halves[1]
+    return [*pieces, text]
+
+
 class TranslationSplice:
+    """``after`` was made out of ``before``: a split shares its translation out, a merge joins them.
+
+    A cut in the film (``replaced=False``) takes captions away and brings others that have nothing to
+    do with them: each has its own translation or none.
+    """
     fields = (translation.RECORDS_KEY, translation.RENDER_KEY)
 
-    def __init__(self, project, before, after, *, stamp=None):
+    def __init__(self, project, before, after, *, stamp=None, replaced=True):
         self.ids = {cue.id for cue in before+after}
         metadata = project.generation_metadata
         stored = metadata.get(translation.RECORDS_KEY)
@@ -67,11 +85,10 @@ class TranslationSplice:
         for key in self.ids:
             self.after_view[key] = None
         source = [(cue, self.before.get(cue.id)) for cue in before if self.before.get(cue.id)]
-        if len(before) == 1 and len(after) > 1 and source:
+        if replaced and len(before) == 1 and len(after) > 1 and source:
             parent, record = source[0]
-            from ..subtitle_rules.translation_split import split_translation_text
             from ..caption_style.text_marks import remap_marks
-            pieces = split_translation_text(after[0].text, after[1].text, record['text'], record.get('target', translation.DEFAULT_TARGET))
+            pieces = _divided([cue.text for cue in after], record['text'], record.get('target', translation.DEFAULT_TARGET))
             group = deepcopy(parent.appearance_override.get('translation_group') or
                 {'id': parent.id, 'original_translation': record['text'], 'original_source': parent.text,
                  'original_marks': deepcopy(layer_marks(parent, 'translation'))})
@@ -86,7 +103,7 @@ class TranslationSplice:
                     record['text'], value, layer_marks(parent, 'translation'))
                 self.after[cue.id] = linked
                 self.after_view[cue.id] = value
-        elif len(before) > 1 and len(after) == 1 and source:
+        elif replaced and len(before) > 1 and len(after) == 1 and source:
             cue = after[0]
             texts, marks, groups, offset = [], [], set(), 0
             for parent, record in sorted(source, key=lambda item: (item[0].start_ms, item[0].id)):

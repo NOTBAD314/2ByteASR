@@ -48,44 +48,12 @@ class TranslationChange:
                     (any(self.before.translation_at(k) for k in self.added_ids) or
                      any(self.before.translation_at(row.id) for row in self._removed())))
 
-    def _legacy_merge(self):
-        """A legacy string bank has no prior record history or estimated groups.
-
-        Project only the one new child's payload. Migrating a bank of unrelated
-        records here would block the first paint on the full document.
-        """
-        from .caption_revision import editable
-        from ..projects.studio_revisions import RenderCueDTO, thaw_json
-        from ..subtitle_rules import subtitle_translation as tr
-        if len(self.added_ids)!=1 or self.before.translation_record_header() is not None or len(self.removed)<2:
-            return None
-        source=[(r,str(v)) for r in self.removed if (v:=self.before.translation_at(r.id)) and str(v).strip()]
-        if not source:return None
-        texts,marks=[],[]
-        offset=0
-        for parent,text in sorted(source,key=lambda item:(item[0].start_ms,item[0].id)):
-            if texts:offset+=1
-            override=thaw_json(parent.appearance_override)
-            for m in (override.get('translation',{}) or {}).get('text_marks',()):
-                marks.append(dict(m,start=m['start']+offset,end=m['end']+offset))
-            texts.append(text)
-            offset+=len(text)
-        cue=editable(self.geometry.get_by_id(self.added_ids[0]))
-        parent,text=source[0]
-        record=tr._record(text,parent.text,origin=tr.ORIGIN_MANUAL,legacy=True,updated_at=self.stamp)
-        record.update(text='\n'.join(texts),structural_parents=[p.id for p,_ in source])
-        cue.appearance_override.pop('translation_group',None)
-        cue.appearance_override.setdefault('translation',{})['text_marks']=marks
-        return {cue.id:record['text']},{cue.id:record},{cue.id:RenderCueDTO.capture(cue)}
-
     @cached_property
     def narrow(self):
         """Only the participating parents/children can contribute new marks or text."""
         from .caption_revision import editable
         from .caption_translation_splice import TranslationSplice
         from ..projects.studio_revisions import RenderCueDTO
-        merged=self._legacy_merge()
-        if merged is not None:return merged
         removed=[editable(row) for row in self.removed]
         added=[editable(self.geometry.get_by_id(k)) for k in self.added_ids]
         ids=[row.id for row in removed+added]
@@ -95,7 +63,7 @@ class TranslationChange:
             meta['translation_records']=dict(header,records={k:v for k in ids
                 if (v:=self.before.translation_at(k,record=True)) is not None})
         mini=SimpleNamespace(generation_metadata=meta,cues=removed)
-        splice=TranslationSplice(mini,removed,added,stamp=self.stamp)
+        splice=TranslationSplice(mini,removed,added,stamp=self.stamp,replaced=False)
         splice.apply(mini,True)
         return (meta['translations'],meta.get('translation_records',{}).get('records',{}),
                 {row.id:RenderCueDTO.capture(row) for row in added})
@@ -115,7 +83,7 @@ class TranslationChange:
             mini = SimpleNamespace(generation_metadata=metadata, cues=self.before.tree)
             removed = [editable(self.before.tree.get_by_id(key)) for key in removed_ids]
             added = [editable(self.geometry.get_by_id(key)) for key in self.added_ids]
-            splice = TranslationSplice(mini, removed, added, stamp=self.stamp)
+            splice = TranslationSplice(mini, removed, added, stamp=self.stamp, replaced=False)
             splice.apply(mini, True)
         return marshal.dumps(metadata, 2), MappingProxyType({row.id:RenderCueDTO.capture(row) for row in added})
 

@@ -250,6 +250,31 @@ def _shift_term_override(project, cue_id, delta):
         word['start_ms'] += delta; word['end_ms'] += delta
 
 
+def _on_the_clock(override, receipt, cue):
+    """The word override of ``cue`` on that caption's clock, or None when it cannot be placed.
+
+    Until 2026-12-27 a highlight moved the caption and its receipt and left the override behind,
+    and projects were saved like that. The receipt has the same words where they belong.
+    """
+    from ..recognition.cue_word_alignment import normalized_content
+    words = override.get('words')
+    if not words:
+        return override
+    receipt = receipt or {}
+    kept = receipt.get('words') or ()
+    if kept and receipt.get('text') == override.get('text') and kept[0].get('evidence_ref') == 'term:' + cue.id:
+        first = next((word for word in words if normalized_content(word['text'])), words[0])
+        return _moved_override(override, kept[0]['start_ms'] - first['start_ms'])
+    return override if words[0]['start_ms'] < cue.end_ms and cue.start_ms < words[-1]['end_ms'] else None
+
+
+def _moved_override(override, delta):
+    if not delta:
+        return override
+    return dict(override, words=[dict(word, start_ms=word['start_ms'] + delta, end_ms=word['end_ms'] + delta)
+                                 for word in override.get('words', ())])
+
+
 def shift_caption(project, cue, delta):
     timeline = project.studio_state.get(KEY)
     if (independent_captions(project) and isinstance(timeline, dict)
@@ -520,17 +545,39 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
     skipped = caption_ripple_skipped(project, locked)
     targets = sorted(after.segments, key=lambda s: (s.timeline_in_ms, s.id))
     receipts = project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
+    overrides = project.studio_state.get('term_word_overrides') or {}
     output, dropped = [], []
     for cue in project.cues:
         if cue.speaker_id in skipped:
             output.append(cue)
             continue
+        override = overrides.pop(cue.id, None)
+        if override and (override := _on_the_clock(override, receipts.get(cue.id), cue)):
+            overrides[cue.id] = override
         words, reason = _words(project, cue)
+        overrides.pop(cue.id, None)             # a part of the caption has its words in its receipt
+        if words and not (words[0]['start_ms'] < cue.end_ms and cue.start_ms < words[-1]['end_ms']):
+            # Words that are somewhere else cannot tell which part of the caption is kept.
+            words, reason = [], 'independent_caption_requires_acoustic_alignment'
         start_segment, start_source = _to_source(before, cue.start_ms)
         end_segment, end_source = _to_source(before, cue.end_ms, end=True)
         created = []
         original_receipt = copy.deepcopy(receipts.get(cue.id))
         mapped_words = []
+
+        def follow(item, target):
+            """The override goes with a caption that is still whole; its words move as the measured ones do."""
+            if not override or item.text != cue.text:
+                return
+            def at(time_ms, end=False):
+                segment, source = _to_source(before, time_ms, end=end)
+                if segment is None or not target.source_in_ms <= source <= target.source_out_ms:
+                    return time_ms + item.start_ms - cue.start_ms
+                return _to_time(target, source)
+            overrides[item.id] = dict(override, words=[
+                dict(word, start_ms=at(word['start_ms']), end_ms=at(word['end_ms'], True))
+                for word in override.get('words', ())])
+
         for word in words:
             first, a = _to_source(before, word['start_ms'])
             last, b = _to_source(before, word['end_ms'], end=True)
@@ -568,9 +615,9 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                 return touched and not inside
             crossed = any(cut_through(origin, a, b) for _word, origin, a, b in mapped_words)
             kept_words = sum(len(run) for _target, run in pieces)
-            for index, (target, run) in enumerate(pieces):
+            for target, run in pieces:
                 item = copy.deepcopy(cue)
-                if index:
+                if created:
                     item.id = cue.id + '-part-' + uuid.uuid4().hex[:10]
                 lo, hi = run[0][0]['char_start'], run[-1][0]['char_end']
                 first_word, last_word = run[0][0] is words[0], run[-1][0] is words[-1]
@@ -597,6 +644,7 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                 offset = adjusted[0]['start_ms'] - run[0][0]['start_ms']
                 review = 'word_crosses_generated_cut' if crossed else None
                 _remember(project, item, cue, adjusted, reason, review, clock_delta=offset)
+                follow(item, target)
                 output.append(item); created.append(item.id)
             if pieces and kept_words == len(words):
                 continue
@@ -621,6 +669,7 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                     item = copy.deepcopy(cue)
                     item.start_ms, item.end_ms = _to_time(target, a), _to_time(target, b)
                     _remember(project, item, cue, [], reason, clock_delta=item.start_ms - cue.start_ms)
+                    follow(item, target)
                     output.append(item); created.append(item.id)
                     pieces.append((target, None))
                     break
@@ -642,6 +691,7 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
                               'generated_edit_cut_requires_manual_text_review:' + reason,
                               clock_delta=item.start_ms - cue.start_ms)
                     receipts[item.id].pop(CLOCK, None)
+                    follow(item, target)
                     output.append(item); created.append(item.id)
                     pieces.append((target, None))
                     break
@@ -652,8 +702,8 @@ def remap_captions_to_sequence(project, before, after, *, locked=()):
             anchor = dict(source_path=_source_of(before, start_segment), source_start_ms=round(start_source),
                           source_end_ms=round(end_source) if end_segment is start_segment
                           else round(start_source + (cue.end_ms - cue.start_ms)))
-        dropped.append(dict(cue=asdict(cue), receipt=original_receipt, anchor=anchor,
-                            parts=created))
+        dropped.append(dict(cue=asdict(cue), receipt=original_receipt, anchor=anchor, parts=created,
+                            **({'override': override} if override else {})))
     project.cues = sorted(output, key=lambda c: (c.start_ms, c.end_ms, c.id))
     return skipped, dropped
 
@@ -677,6 +727,7 @@ def restore_generated_edit_captions(project, media_path):
     if not stash:
         return 0
     receipts = project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
+    overrides = project.studio_state.get('term_word_overrides') or {}
     wanted = _normalized_media_source(media_path)
     restored = 0
     removed = set()
@@ -693,10 +744,18 @@ def restore_generated_edit_captions(project, media_path):
         parts = set(entry.get('parts') or ())
         removed.update(parts)
         last_removal.update((part, restored) for part in parts)
+        original = StudioCue(**{**entry['cue'], 'speaker_id': track})
+        override = overrides.pop(original.id, None)
+        if 'override' in entry:
+            override = entry['override']
+        elif override:                          # stashed before entries had their own
+            override = None if original.id in parts else _on_the_clock(override, entry.get('receipt'), original)
         for part in parts:
             receipts.pop(part, None)
-        original = StudioCue(**{**entry['cue'], 'speaker_id': track})
+            overrides.pop(part, None)
         delta = int(anchor['source_start_ms']) - original.start_ms
+        if override:
+            overrides[original.id] = _moved_override(override, delta)
         original.start_ms += delta
         original.end_ms = int(anchor['source_end_ms'])
         receipt = copy.deepcopy(entry.get('receipt') or {})
@@ -712,6 +771,8 @@ def restore_generated_edit_captions(project, media_path):
         restored_rows.append(original)
         restored += 1
     keep_left_out(project.studio_state, aside)
+    if overrides:
+        project.studio_state['term_word_overrides'] = overrides
     cues = [cue for cue in project.cues if cue.id not in removed]
     cues.extend(cue for i, cue in enumerate(restored_rows) if last_removal.get(cue.id, -1) <= i)
     project.cues = sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))

@@ -258,7 +258,7 @@ def come_back(project, cues, count, *, label, track, mine=()):
         cues = film.cues
         # Back in one piece: what a highlight had left of it goes, whoever has that by now.
         project.cues = [cue for cue in project.cues if cue.id not in whole]
-        _merge_state(project, film)
+        _merge_state(project, film, ids | whole)
         _merge_records(project, film, ids)
         others = [entry for entry in left_out(project) if not any(entry is own for own in mine)]
         mine = [dict(entry, cue=dict(entry['cue'], speaker_id=label)) if entry['cue']['speaker_id'] == track else entry
@@ -357,14 +357,18 @@ def _cut(film, cuts):
     film.cues = sorted(done, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
 
 
-def _merge_state(project, film):
+def _merge_state(project, film, ids):
+    """``ids``: the captions whose word overrides are now what the film has, if anything."""
     from .studio_caption_timeline import KEY as TIMELINE
     state, own = project.studio_state, film.studio_state
     timeline = state.get(TIMELINE) or {'version': 1}
     state[TIMELINE] = dict(timeline, instances={**timeline.get('instances', {}), **own[TIMELINE]['instances']})
-    for key in ('term_word_overrides', 'cue_statuses'):
-        if own.get(key):
-            state[key] = {**state.get(key, {}), **own[key]}
+    if own.get('cue_statuses'):
+        state['cue_statuses'] = {**state.get('cue_statuses', {}), **own['cue_statuses']}
+    overrides = state.get('term_word_overrides') or {}
+    others = {key: value for key, value in overrides.items() if key not in ids}
+    if others != overrides or own.get('term_word_overrides'):
+        state['term_word_overrides'] = {**others, **own.get('term_word_overrides', {})}
 
 
 def _merge_records(project, film, ids):
