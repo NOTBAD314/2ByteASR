@@ -176,30 +176,34 @@ def scripts_of(project) -> tuple:
             records.get('display_script') if isinstance(records, dict) else None)
 
 
-def follow_conversions(project, scripts, translations) -> None:
-    """Captions that return to a draft take the conversions the project went through without them.
+def follow_conversions(project, written, entry) -> None:
+    """A caption that was put aside takes the conversions the project went through without it.
 
-    ``scripts``: ``{cue id: scripts_of(project)}`` from when each was put aside; ``translations``: the
-    records that return with them. Both the draft's captions and these records are changed, in the way
-    the commands of this module change those of a project."""
+    ``written``: ``scripts_of(project)`` from when it was put aside. ``entry`` holds its ``cue``, ``receipt``,
+    ``override`` and ``translation``, which change in the way the commands of this module change a project."""
     from types import SimpleNamespace
+    from ..projects.studio_project import StudioCue
     from ..subtitle_rules.subtitle_translation import RECORDS_KEY
-    from ..timeline.studio_commands import _restore_word_state
+    from ..timeline.studio_caption_timeline import KEY
     script, shown = scripts_of(project)
-    returning = SimpleNamespace(cues=project.cues, generation_metadata={RECORDS_KEY: {'records': translations}})
-    behind = [key for key, (written, _shown) in scripts.items() if script and script != written]
-    if behind:
-        changes = plan_conversion(project, script, behind)
-        texts = {change.cue_id: change for change in changes}
-        for cue in project.cues:
-            if cue.id in texts:
-                cue.text, cue.original_text = texts[cue.id].after, texts[cue.id].original_after
-        _restore_word_state(project, _word_state(project, changes, script)[1])
-        translations.update(_translation_state(returning, changes)[1])
-    behind = [key for key, (_written, previous) in scripts.items() if shown and shown != previous]
-    if behind:
-        translations.update(_translations_after(
-            returning, plan_conversion(returning, shown, behind, layer='translation'), shown))
+    cue = StudioCue(**entry['cue'])
+    held = {name: {cue.id: entry[name]} if entry.get(name) else {} for name in ('receipt', 'override', 'translation')}
+    alone = SimpleNamespace(
+        cues=[cue], studio_state={KEY: {'instances': held['receipt']}, 'term_word_overrides': held['override']},
+        generation_metadata={'language': project.generation_metadata.get('language'),
+                             RECORDS_KEY: {'records': held['translation']}})
+    changes = plan_conversion(alone, script) if script and script != written[0] else ()
+    if changes:
+        words = _word_state(alone, changes, script)[1]
+        held['receipt'].update(words['instances'])
+        held['override'].update(words['overrides'])
+        held['translation'].update(_translation_state(alone, changes)[1])
+        cue.text, cue.original_text = changes[0].after, changes[0].original_after
+        entry['cue'].update(text=cue.text, original_text=cue.original_text)
+    if shown and shown != written[1]:
+        held['translation'].update(_translations_after(
+            alone, plan_conversion(alone, shown, layer='translation'), shown))
+    entry.update((name, row[cue.id]) for name, row in held.items() if row)
 
 
 def _translations_after(project, changes, script) -> dict:

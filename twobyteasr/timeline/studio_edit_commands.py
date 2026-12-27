@@ -377,6 +377,9 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
     from .studio_media_pool import sync_primary_video_track_from_sequence
 
     working = _working_copy(project)
+    # Returning captions may bring a speaker back or move to another one: the command reads that here.
+    working.generation_metadata = dict(project.generation_metadata)
+    working._owns_speaker_metadata = True
     if primary_track_id:
         working.studio_state['primary_video_track_id']=primary_track_id
     sequence = sequence_of(working)
@@ -392,10 +395,10 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
     working._edit_sequence_runtime.reindex()
     sync_primary_video_track_from_sequence(working, sequence)
     locked = locked_caption_speakers(project, page, locked_speakers)
-    skipped, dropped = carry_captions_through_cut(working, before, sequence, locked=locked,
-                                                  whole_recording=whole_recording)
+    skipped, dropped, translations = carry_captions_through_cut(working, before, sequence, locked=locked,
+                                                                whole_recording=whole_recording)
     command = _finalize_edit(project, working, label, page=page, playhead_after=playhead_after,
-                             locked_speakers=locked_speakers)
+                             locked_speakers=locked_speakers, returning_translations=translations)
     command.skipped_caption_speakers = frozenset(skipped)
     command.left_out_captions = len(dropped)
     return command

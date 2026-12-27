@@ -25,6 +25,7 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from ..caption_style.text_marks import edit_marks, layer_marks, normalize_marks
 from ..projects.studio_project import StudioCue, _normalized_media_source
 from ..subtitle_rules.punctuation_style import NO_END_MARK_KEY
+from .captions_put_aside import CaptionsPutAside
 from .studio_caption_timeline import (
     CLOCK, DISABLED_KEY, KEY, STASH_KEY, _caption_pieces, _carry_caption, _clip_of, _retime, _source_clock,
     _source_of, _to_source, _to_time, _without_seams, _words, ensure_independent_captions, remap_captions_to_sequence,
@@ -49,6 +50,10 @@ class _Original:
     status: dict = field(default_factory=dict)       # {'status_before': ...} while a cut's review mark stands
     held: list = field(default_factory=list)         # see _carry_caption
     names: list = field(default_factory=list)
+    source: dict | None = None                       # its stash entry; its translation and its pieces are there
+    previous: str = ''                               # the speaker it was put aside with, when merged since
+    unlisted: bool = False                           # its speaker was not in the roster even then
+    rows: list = field(default_factory=list)         # the captions made from it
 
     @property
     def roots(self):
@@ -99,7 +104,10 @@ class _Piece:
 
 
 def carry_captions_through_cut(project, before, after, *, locked=(), whole_recording=False):
-    """Move the captions from V1 ``before`` to ``after``; returns ``(skipped speakers, captions left out)``."""
+    """Move the captions from V1 ``before`` to ``after``.
+
+    Returns ``(skipped speakers, captions left out, {caption id: translation record it gets, or None})``.
+    """
     ensure_independent_captions(project)
     before = _without_seams(before)
     if whole_recording:
@@ -107,8 +115,8 @@ def carry_captions_through_cut(project, before, after, *, locked=(), whole_recor
         after = _recording(_normalized_media_source(after.source_path))
     state = project.studio_state
     state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
-    waiting, originals, kept, removed = _recall(project, take_stashed_captions(project), before, after, locked,
-                                                whole_recording)
+    aside = CaptionsPutAside(project, whole_recording=whole_recording)
+    waiting, originals, kept, removed = _recall(project, aside, before, after, locked, whole_recording)
     originals += _joined_across_clips(project, before, _blocked(project, locked))
     changed = []
     skipped, dropped = remap_captions_to_sequence(project, before, after, locked=locked, originals=changed)
@@ -134,15 +142,17 @@ def carry_captions_through_cut(project, before, after, *, locked=(), whole_recor
         for entry in changed:
             _keep_its_place(entry, after.source_path)
         stash_generated_edit_captions(project, returning + changed)
-        restore_generated_edit_captions(project, after.source_path)
+        returned, by_id = [], {original.cue.id: original for original in originals}
+        restore_generated_edit_captions(project, after.source_path, returned)
+        for cue, identity in returned:
+            if identity in by_id:
+                by_id[identity].rows.append(cue)
         changed = take_stashed_captions(project)
         dropped = [entry for entry in dropped if entry['anchor']['source_path'] != after.source_path]
-    speakers = {speaker.id for speaker in project.speakers}
-    for entry in changed:
-        if entry['cue']['speaker_id'] not in speakers:
-            entry['speaker_unlisted'] = True
-    stash_generated_edit_captions(project, waiting + changed)
-    return skipped, dropped
+    translations = aside.share_out_translations(originals, changed)
+    aside.settle_speakers(originals)
+    aside.put_back(waiting + changed, changed)
+    return skipped, dropped, translations
 
 
 def captions_to_return(project, media_path, *, locked=()):
@@ -170,14 +180,14 @@ def _keep_its_place(entry, path):
                                source_end_ms=entry['cue']['end_ms'])
 
 
-def _recall(project, entries, before, after, locked, whole_recording):
+def _recall(project, aside, before, after, locked, whole_recording):
     """Take the originals out of the stash and the pieces they replace off the timeline.
 
     Returns the entries that have to wait, the originals to place, the pieces
     that stay as they are with the clip of the new cut that shows them, and the
     ids of the pieces that go.
     """
-    blocked = _blocked(project, locked)
+    blocked, entries = _blocked(project, locked), aside.entries
     live = {cue.id: cue for cue in project.cues}
     receipts = project.studio_state[KEY]['instances']
     family = {}
@@ -190,18 +200,22 @@ def _recall(project, entries, before, after, locked, whole_recording):
         shown = [cue for part in (*entry['parts'], *_roots(entry.get('receipt'), entry['cue']['id']))
                  for cue in (live.get(part), *family.get(part, ())) if cue is not None]
         speaker = entry['cue']['speaker_id']
-        # A cut has no track for a speaker who was merged or deleted since.
+        # A cut has no track for a speaker who was deleted or is ignored since.
         gone = speaker not in speakers and not entry.get('speaker_unlisted')
         if whole_recording:
             _keep_its_place(entry, after.source_path)
         # A locked track gets no captions from a later cut, and its pieces stay where they are.
         if (not entry.get('anchor') or any(cue.speaker_id in blocked for cue in shown)
                 or not whole_recording and not shown and (speaker in blocked or gone)):
-            waiting.append(dict(entry, stayed=True) if shown else entry)
+            waiting.append(dict(entry, stayed=True) if shown or gone and entry['parts'] else entry)
             continue
         original = _original(project, entry)
+        original.previous = aside.previous.get(entry['cue']['id'], '')
+        original.unlisted = bool(entry.get('speaker_unlisted'))
         cut = None if whole_recording and original.path == after.source_path else after
         found, stay, leave = _settle(project, original, entry, live, family, before, cut)
+        for part in found:
+            part.source = entry if part.cue.id == entry['cue']['id'] else None
         originals.extend(found)
         kept.update(stay)
         removed |= leave
@@ -260,7 +274,9 @@ def _look(cue, whole):
     # The translation of half a caption says nothing about the whole one.
     skipped = TEXT_KEYS if whole else (*TEXT_KEYS, 'translation_group')
     for key, value in look.pop('appearance_override').items():
-        if key not in skipped:
+        if key == 'translation' and not whole and isinstance(value, dict):
+            value = {name: row for name, row in value.items() if name != 'text_marks'} or None
+        if key not in skipped and value is not None:
             look['appearance_override', key] = value
     for key, value in look.pop('transform').items():
         if key != HANDOFF:
@@ -336,7 +352,9 @@ def _piece(project, entry, original, identity, live, family, before):
     wanted = [(word['start_ms'], word['end_ms']) for word in original.words if lo <= word['char_start'] < hi]
     piece.reach = [min([piece.now[0], *(start for start, _end in spoken)]),
                    max([piece.now[1], *(end for _start, end in spoken)])]
-    piece.spoken = bool(spoken) and not piece.adrift and (len(spoken) != len(wanted) or any(
+    # Part of the words is no record of a line that has no usable times of its own (it began before the recording).
+    usable = bool(original.words) or hi - lo == len(whole_text)
+    piece.spoken = usable and bool(spoken) and not piece.adrift and (len(spoken) != len(wanted) or any(
         abs(a - c) > piece.slack or abs(b - d) > piece.slack for (a, b), (c, d) in zip(spoken, wanted)))
     whole = hi - lo == len(whole_text)
     was, look = _look(original.cue, whole), _look(cue, whole)
@@ -380,7 +398,7 @@ def _settle(project, original, entry, live, family, before, after):
     looks = [_look(piece.cue, piece.hi - piece.lo == len(original.cue.text)) for piece in chosen]
     if all(look == looks[0] for look in looks[1:]):
         for piece in chosen[:1]:
-            _dress(original.cue, piece.look)
+            _dress(original.cue, piece.look, piece.hi - piece.lo == len(original.cue.text))
     else:
         alone += [piece for piece in chosen if piece.look and piece.id not in again]
     # Text that every piece together showed and a person deleted is gone; a cut never showed the rest.
@@ -426,8 +444,11 @@ def _left_of(project, original, piece, entry, family, before):
     return found
 
 
-def _dress(cue, look):
+def _dress(cue, look, whole):
     for key, value in look.items():
+        if key == ('appearance_override', 'translation') and not whole:
+            marks = (cue.appearance_override.get('translation') or {}).get('text_marks')
+            value = dict(value or {}, **({'text_marks': marks} if marks else {})) or None
         if isinstance(key, str):
             setattr(cue, key, copy.deepcopy(value))
         elif value is None:
@@ -598,6 +619,7 @@ def _place(project, original, after, cues, taken):
                                          taken=taken, held=original.held, names=original.names)
         if any(cue.id == original.cue.id for cue in output):
             saved.clear()
+    original.rows = output
     cues.extend(output)
     taken.update(cue.id for cue in output)
     if entry is not None and kept:

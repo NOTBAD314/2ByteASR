@@ -37,8 +37,8 @@ class TranslationSplice:
 
     One caption becoming two is a split and several becoming one a merge: their
     translations are divided or joined. A caller that knows better passes
-    ``returning`` ({cue_id: record}): these records are used as they are, and no
-    other new caption gets a piece of a removed one's translation.
+    ``returning`` ({cue_id: record, or None for no translation}): these are used
+    as they are, and no other new caption gets a piece of a removed one's.
     """
     fields = (translation.RECORDS_KEY, translation.RENDER_KEY)
 
@@ -63,6 +63,9 @@ class TranslationSplice:
         self.before_container_present = 'translation_records' in metadata
         self.before_view_present = 'translations' in metadata
         self.before = {key: deepcopy(records.get(key)) for key in self.ids}
+        # A text typed into the view alone is part of ``before``, but not yet of the stored record: undo leaves that.
+        self.stored = ({key: deepcopy(stored['records'].get(key)) for key in self.ids}
+                       if translation._valid_container(stored) else self.before)
         self.before_view = {key: metadata.get('translations', {}).get(key) for key in self.ids}
         self.after = deepcopy(self.before)
         self.after_view = deepcopy(self.before_view)
@@ -85,11 +88,8 @@ class TranslationSplice:
             for cue in after:
                 self.after_view[cue.id] = self.before_view.get(cue.id)
                 if cue.id in returning:
-                    record, held = deepcopy(returning[cue.id]), self.before.get(cue.id)
-                    if held and held.get('text') != record.get('text'):
-                        record['previous'] = translation._pushed_previous(held)
-                    self.after[cue.id] = record
-                    text = str(record.get('text') or '')
+                    self.after[cue.id] = deepcopy(returning[cue.id])
+                    text = str((returning[cue.id] or {}).get('text') or '')
                     self.after_view[cue.id] = text if text.strip() else None
         elif len(before) == 1 and len(after) > 1 and source:
             parent, record = source[0]
@@ -167,7 +167,7 @@ class TranslationSplice:
             meta['translation_records'] = _json_snapshot(self.template)
         records = meta['translation_records'].setdefault('records', {})
         view = meta.setdefault('translations', {})
-        for key, value in (self.after if forward else self.before).items():
+        for key, value in (self.after if forward else self.stored).items():
             if value is None: records.pop(key, None)
             else: records[key] = deepcopy(value)
         for key, value in (self.after_view if forward else self.before_view).items():

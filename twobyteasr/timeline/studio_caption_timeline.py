@@ -810,8 +810,11 @@ def take_back_review_mark(project, cue_id, entry):
             del statuses[key]
 
 
-def restore_generated_edit_captions(project, media_path):
-    """Put stashed captions back on the full recording (project time = source time), exactly as they were."""
+def restore_generated_edit_captions(project, media_path, returned=None):
+    """Put stashed captions back on the full recording (project time = source time), exactly as they were.
+
+    Returns how many; ``returned`` receives each new caption with the id it was stashed under.
+    """
     from ..projects.studio_project import StudioCue, _normalized_media_source
     wanted = _normalized_media_source(media_path)
     entries = take_stashed_captions(project)
@@ -839,6 +842,8 @@ def restore_generated_edit_captions(project, media_path):
         if entry.get('override'):
             state.setdefault('term_word_overrides', {})[cue.id] = entry['override']
         cues.append(cue)
+        if returned is not None:
+            returned.append((cue, entry['cue']['id']))
     project.cues = sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
     return len(back)
 
