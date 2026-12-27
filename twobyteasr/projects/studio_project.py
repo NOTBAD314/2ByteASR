@@ -509,6 +509,7 @@ class StudioCue:
 _ATOMIC_CUE_VALUES = (str, int, float, bool)
 
 
+STYLE_FIELDS_WRITTEN_WHEN_SET = ("latin_font_family",)
 SPEAKER_NAME_STYLE_FIELDS = ("name_color", "name_font", "name_bold")
 
 
@@ -1555,8 +1556,10 @@ class SubtitleProject:
         # Ordinary lanes are written exactly as before, so projects without
         # multi-track sources keep opening in earlier builds.
         payload["audio_tracks"] = [audio_track_payload(track) for track in self.audio_tracks]
-        # Same for speakers: name styling is written only when it is set.
+        # Same for speakers: name styling is written only when it is set, and for
+        # style fields added after 1.3.1.
         drop_unset_speaker_name_styles(payload)
+        drop_unset_style_fields(payload)
         return payload
 
     @classmethod
@@ -2136,6 +2139,7 @@ def _private_project_payload(project: SubtitleProject) -> dict[str, Any]:
     for track in payload["audio_tracks"]:
         _omit_unset_stream_ordinal(track)
     drop_unset_speaker_name_styles(payload)
+    drop_unset_style_fields(payload)
     return payload
 
 
@@ -2158,6 +2162,14 @@ def drop_unset_speaker_name_styles(payload: dict[str, Any]) -> None:
         for key in SPEAKER_NAME_STYLE_FIELDS:
             if not speaker.get(key):
                 speaker.pop(key, None)
+
+
+def drop_unset_style_fields(payload: dict[str, Any]) -> None:
+    """Styles that use nothing newer keep opening in earlier builds, which refuse unknown fields."""
+    for style in payload.get("styles", ()):
+        for key in STYLE_FIELDS_WRITTEN_WHEN_SET:
+            if not style.get(key):
+                style.pop(key, None)
 
 
 def detached_snapshot_payload(project: SubtitleProject) -> dict[str, Any]:
