@@ -555,7 +555,9 @@ def _trim(clip, start, end, asset):
     rate = Fraction(clip.source_out_ms-clip.source_in_ms, clip.timeline_out_ms-clip.timeline_in_ms)
     source_start = clip.source_in_ms + round((start - clip.timeline_in_ms) * (rate if start >= clip.timeline_in_ms else _rate(clip)))
     source_end = clip.source_out_ms + round((end - clip.timeline_out_ms) * (rate if end <= clip.timeline_out_ms else _rate(clip)))
-    if not 0 <= source_start < source_end <= asset_duration:
+    # A clip can already end past its file (a project saved with too long a film, read again since):
+    # its start can still be trimmed; ``high`` above keeps its end from going any further.
+    if not 0 <= source_start < source_end <= max(asset_duration, clip.source_out_ms):
         raise ValueError('裁切超出可用素材范围')
     clip.source_in_ms, clip.source_out_ms = source_start, source_end
     clip.timeline_in_ms, clip.timeline_out_ms = start, end

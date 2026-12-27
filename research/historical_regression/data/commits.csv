@@ -1,0 +1,252 @@
+commit,date,version,kind,files,func_added,func_modified,func_deleted,func_moved,tests_added,tests_modified,tests_deleted,subject
+29e9a17480,2026-08-07T13:32:42+08:00,0.1,其他,124,520,0,0,0,211,0,0,初始化 2ByteASR：中文游戏实况本地字幕流水线
+cf37525887,2026-08-07T14:00:05+08:00,0.1,功能,15,0,1,6,0,0,3,1,改版 README（中英日三语+截图）、移除 sdewa 入口与 preflight
+d521e64793,2026-08-07T14:03:01+08:00,0.1,修復,1,0,0,0,0,0,0,0,修复 CI：补充 numpy/PySide6/QtAwesome 测试依赖
+4b6d428f76,2026-08-07T14:09:07+08:00,0.1,修復,1,0,0,0,0,1,2,0,修复 CI：test_asr_session 用假 torch 模块，脱离 CUDA 依赖
+0aac251a0a,2026-08-07T17:23:22+08:00,0.1,修復,1,0,0,0,0,0,0,0,修复 CI：hygiene 步骤启用 UTF-8 输出
+816aabc3e1,2026-08-07T18:54:31+08:00,0.1,修復,4,0,0,0,0,0,0,0,修复 Windows 安装脚本编码：ps1 补 UTF-8 BOM
+86fdfbb887,2026-08-07T19:49:07+08:00,0.1,修復,1,0,0,0,0,0,0,0,修复 bat 换行：全部转为 CRLF + hygiene 检查强制 CRLF
+7211cb3346,2026-08-07T19:58:19+08:00,0.1,功能,2,0,0,0,0,0,0,0,支持 2BYTEASR_SKIP_GPU_CHECK=1 跳过 GPU 检查（无 GPU 环境安装测试用）
+b73a365c49,2026-08-07T20:06:20+08:00,0.1,修復,2,0,0,0,0,0,0,0,修复：数字开头环境变量需用 ${env:...} 花括号语法读取
+a839c45c99,2026-08-07T20:58:28+08:00,0.1,修復,3,0,0,0,0,0,0,0,修复首次安装必现的 FireRed 源码获取与加固问题
+f89e73b61a,2026-08-07T21:47:16+08:00,0.1,功能,2,3,4,0,0,0,0,0,UI 与运行体验改进：素材区置顶、术语手动添加、ffmpeg PATH 自愈
+4e731d7869,2026-08-07T22:27:27+08:00,0.1,文件或素材,2,0,0,0,0,0,0,0,GPU 缺失改为警告继续：无 GPU 环境也能完整安装（用户双击场景实测通过）
+916ed0ae90,2026-08-07T22:43:32+08:00,0.1,修復,1,0,0,0,0,0,0,0,修复 uv 创建 Python 版本链接失败（os error 448 不受信任的装入点）
+50d9ec22e3,2026-08-07T23:09:17+08:00,0.1,修復,1,0,0,0,0,0,0,0,修复 New-UvVenv 重试条件：venv 创建失败一律清理 uv\python 重试
+4290e79f0c,2026-08-07T23:38:59+08:00,0.1,其他,2,0,1,0,0,0,0,0,MOSS CUDA 预检 + winget 安装失败重试
+705a3c791e,2026-08-08T00:11:01+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,uv 残留清理改用 cmd rmdir（junction 友好）+ 占用时明确提示
+3fc2966fe5,2026-08-08T11:05:04+08:00,0.1,文件或素材,2,0,0,0,0,0,0,0,uv Python 安装目录固定到项目内 .uv-python，绕开快照残留 junction
+0a8d7622dd,2026-08-08T13:30:33+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,uv 448 错误提示改为：开启 Windows 开发人员模式（权限问题根因）
+232359d148,2026-08-08T13:36:28+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,改用系统 Python 创建虚拟环境，彻底绕开 uv 的 junction 问题
+4175e509a8,2026-08-08T13:44:21+08:00,0.1,修復,1,0,0,0,0,0,0,0,修复 winget 安装 Python 时进度输出污染函数返回值
+95e4d83c0c,2026-08-08T13:53:31+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,Python 查找去掉 py 启动器（stderr 横幅触发 NativeCommandError），改用路径+注册表
+415ab82044,2026-08-08T14:09:32+08:00,0.1,其他,1,0,1,0,0,0,0,0,check_runtime 增加 ffmpeg/ffprobe 可执行性验证（0xc0000005 提前拦截）
+34f9575344,2026-08-08T15:06:27+08:00,0.1,文件或素材,3,0,0,0,0,0,0,0,winget 不可用时降级官方渠道直装 + 安装器磁盘空间提示 15GB
+81d42b7dd3,2026-08-08T15:14:03+08:00,0.1,功能,4,0,0,0,0,0,0,0,国内网络支持：HF/PyPI 镜像默认开启 + 离线素材包打包脚本
+ac64f8f6df,2026-08-08T15:36:48+08:00,0.1,文件或素材,3,0,0,0,0,0,0,0,uv 缓存目录移入项目内（.uv-cache）+ GitHub 下载慢提示
+f99eaf7f13,2026-08-08T15:46:11+08:00,0.1,文件或素材,2,0,0,0,0,0,0,0,Git 多源直装（国内加速代理）+ 磁盘空间提示按字节修正
+7d691d689b,2026-08-08T15:51:45+08:00,0.1,修復,1,0,0,0,0,0,0,0,修复 Install-GitDirect 引用未定义 $downloads（Path 为 null 报错）
+02742c76a3,2026-08-08T15:58:57+08:00,0.1,修復,1,0,0,0,0,0,0,0,Git 安装到用户目录并持久化 PATH（修复安装后找不到 git）
+656ef3c9ff,2026-08-08T16:07:15+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,安装日志增强：Git 安装日志+失败尾部打印+全局转录到 %TEMP%\2byteasr-setup.log
+778d2c41fe,2026-08-08T16:15:32+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,Git 安装兼容 Inno 与 NSIS 安装器参数（Git 2.5x 已迁移 NSIS）
+c48a080488,2026-08-08T16:34:09+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,Git 安装：Start-Process 可靠退出码 + NSIS /D 参数置末 + 候选路径扩展
+3406b8333d,2026-08-08T16:56:45+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,模型下载：放宽超时（300s）+ 降低并发（max-workers 2）+ 失败自动重试续传
+3bc6d47dce,2026-08-08T18:54:40+08:00,0.1,文件或素材,3,0,0,0,0,0,0,0,模型下载可选项：默认 7GB（FireRed 字级时间轴方案），Qwen3-ASR 复核可选附加
+ec840b67e8,2026-08-08T19:20:18+08:00,0.1,其他,1,0,1,0,0,0,0,0,模型缺失报错列出具体路径并指向正确的恢复命令
+65783640dd,2026-08-08T19:27:12+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,模型下载：国内镜像连续失败自动切换官方源
+d5a95425b0,2026-08-08T19:47:16+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,README 补充离线素材包放置说明
+382171b479,2026-08-08T19:49:48+08:00,0.1,修復,1,0,0,0,0,0,0,0,修复离线包脚本 7z 路径对象问题
+bb9dbd9309,2026-08-08T19:50:47+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,离线包脚本：去掉 7z 输出吞掉，失败可见错误
+cfd40b5bc5,2026-08-08T19:54:32+08:00,0.1,修復,1,0,0,0,0,0,0,0,离线包脚本改用 Start-Process 重定向（修复 PS 管道中断 7z）
+cf7523881a,2026-08-08T20:17:22+08:00,0.1,文件或素材,3,0,0,0,0,0,0,0,交互智能检测模型已存在 + 离线包改为便携版（解压即用）
+6f836c9adc,2026-08-08T20:40:58+08:00,0.1,文件或素材,4,0,0,0,0,0,0,0,便携版内置工具：ffmpeg/minGit/uv/Python 安装器打包进 tools，setup 免联网
+3180400e5d,2026-08-08T20:43:49+08:00,0.1,功能,1,0,0,0,0,0,0,0,setup_2byteasr.bat 支持 2BYTEASR_NO_PAUSE 环境变量跳过 pause
+c221fffd97,2026-08-08T21:16:23+08:00,0.1,修復,3,0,0,0,0,0,0,0,fix(portable): bundled tools lost from PATH after Refresh-ProcessPath
+29d54e5c1c,2026-08-08T21:19:40+08:00,0.1,修復,1,0,0,0,0,0,0,0,docs: add portable lite package to quick start; fix stray control char
+e077c86297,2026-08-08T21:47:37+08:00,0.1,修復,6,1,2,0,0,0,0,0,"fix(launcher): detect interrupted setup, drop misleading download text"
+e9d29bc36f,2026-08-08T22:06:15+08:00,0.1,修復,3,1,2,0,0,0,0,0,fix(launcher): false 'interrupted setup' dialog broke local startup
+518f9b7bbd,2026-08-08T22:22:00+08:00,0.1,功能,3,9,7,0,0,0,0,0,feat(ui): language switching (zh/en/ja) + tighter settings layout
+b0020f4b8a,2026-08-08T22:26:54+08:00,0.1,功能,2,0,0,0,0,0,0,0,feat(portable): bundle pip wheels for offline dependency install
+82aca435be,2026-08-08T22:49:18+08:00,0.1,修復,1,0,0,0,0,0,0,0,fix(build): wheel collection pipeline fixes
+3bd80c8f5c,2026-08-08T23:22:01+08:00,0.1,修復,4,0,9,0,0,0,0,0,fix(ui): design pass (fonts/layout/translations) + tkinter install fix
+2e5b6408d9,2026-08-08T23:27:11+08:00,0.1,修復,1,0,2,0,0,0,0,0,fix(ui): denser settings surface + term feedback label restore
+3f783556a4,2026-08-09T00:01:21+08:00,0.1,修復,4,2,5,0,0,0,0,0,"fix(ui): combo subcontrol styling, Source Han Sans Heavy font, moss build wheels"
+ccac23b607,2026-08-09T00:37:46+08:00,0.1,修復,7,1,3,0,0,0,0,0,fix(ui): combo black bands root cause (grok diagnosis) + runtime ffmpeg PATH
+6d1af0b238,2026-08-09T00:39:54+08:00,0.1,文件或素材,2,0,0,0,0,0,0,0,"chore: remove accidentally staged draft files (tmp context, github bundle draft)"
+79158d5bf2,2026-08-09T10:46:01+08:00,0.1,修復,4,1,4,0,0,0,0,0,fix(ui): strip Win11 DWM border from combo popups; setup bat never flashes on failure
+49107347e5,2026-08-09T13:25:49+08:00,0.1,修復,2,0,1,0,0,0,0,0,fix(setup): ask about Qwen3-ASR up front; clearer missing-model recovery hint
+c8c70805a7,2026-08-09T14:11:34+08:00,0.1,修復,1,0,0,0,0,0,0,0,fix(download): clear stale hf metadata cache + direct-link fallback
+80f668f2bb,2026-08-09T15:23:08+08:00,0.1,修復,23,1,7,0,0,0,0,0,"feat: full review pass - idempotent setup, disk precheck, progress, UX fixes"
+6c15aee048,2026-08-09T15:52:08+08:00,0.1,修復,9,7,6,0,0,6,0,0,"feat: first-run wizard, single instance, retry failed, re-download guards"
+c895018948,2026-08-09T16:36:57+08:00,0.1,修復,2,2,3,0,0,0,0,0,fix(subtitles): merge split interjections like '哎 呦' back to '哎呦'
+d165931e3f,2026-08-09T16:37:42+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,chore: include segmentation stage files in hotfix manifest
+7581732d6a,2026-08-09T17:23:02+08:00,0.1,修復,5,2,5,0,0,8,2,0,fix(ui): dialog light theme + fixed bottom action bar + interjection spacing
+030d0e936a,2026-08-09T17:23:41+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,"chore: untrack draft bundle script (user draft, not part of the release)"
+0f1039ad7a,2026-08-09T17:35:42+08:00,0.1,功能,7,0,0,0,0,4,0,0,feat(lexicons): Arknights/Zenless lexicon packs + profile wiring
+b243cde7ff,2026-08-09T17:36:52+08:00,0.1,文件或素材,1,0,0,0,0,0,0,0,chore: drop agent scratch glossary from tracking
+76eeca5db5,2026-08-09T17:37:34+08:00,0.1,測試或建置,2,0,0,0,0,0,1,0,test(lexicons): uniqueness for new packs only; ignore workspace draft script
+45eb18fc41,2026-08-09T18:10:44+08:00,0.1,修復,1,0,0,0,0,0,0,0,fix(setup): Tsinghua mirror blocks qwen-asr (403); fall back to official PyPI
+d5db5a4259,2026-09-30T17:38:21+08:00,0.1,文件或素材,19,0,0,0,0,0,0,0,更新兔白字幕中文产品首页与功能动图
+cb44e9c15c,2026-09-30T17:56:19+08:00,0.1,文件或素材,6,0,0,0,0,0,0,0,同步英文和日文产品首页、演示与使用指南
+fbc02c516c,2026-10-01T22:11:01+08:00,0.1,測試或建置,1,0,0,0,0,0,0,0,ci: register bounded manual macOS arm64 experiment
+f8053faf83,2026-10-02T16:07:06+08:00,0.5.0,發行快照,2465,6969,250,25,9,4684,34,6,发布准备：同步 0.5.0 有限源码 C 与 Windows/macOS 产品状态
+e17d415d8d,2026-10-03T19:04:22+08:00,0.5.0,功能,1,0,0,0,0,0,0,0,docs: move platform requirements and add installer downloads [skip ci]
+a31fec9a96,2026-10-09T16:06:00+08:00,0.5.0,文件或素材,50,0,0,0,0,0,0,0,docs: 用真实界面重做 GitHub 首页与展示素材（中/英/日） [skip ci]
+69e32adae2,2026-10-09T16:14:49+08:00,0.5.0,文件或素材,18,0,0,0,0,0,0,0,docs: 首页改为先讲“哪里不一样”，页首换成真实功能裁图 [skip ci]
+fb015253a3,2026-10-09T16:19:20+08:00,0.5.0,文件或素材,14,0,0,0,0,0,0,0,docs: 页首改用宣传网站的视觉规则（纯色深底，不用渐变与光晕） [skip ci]
+cec2867fb2,2026-10-09T16:59:31+08:00,0.5.0,文件或素材,20,0,0,0,0,0,0,0,docs: 首页功能演示改为 HTML 动画，结构回到原介绍页 [skip ci]
+58b79ed3f4,2026-10-09T19:39:56+08:00,0.5.0,文件或素材,15,0,0,0,0,0,0,0,docs: 英文、日文首页换成对应语言的功能动画 [skip ci]
+2fee45e478,2026-10-11T11:26:13+08:00,0.5.0,文件或素材,96,0,0,0,0,0,0,0,website: 加入官网源码，供 Cloudflare Pages 构建 [skip actions]
+f9b2ea71c3,2026-10-11T16:18:20+08:00,0.6.5,發行快照,1030,1607,1002,48,2,1654,96,39,2ByteASR 0.6.5 [skip ci]
+a74c6d6458,2026-10-11T17:32:16+08:00,0.6.5,發行快照,576,0,0,0,0,0,0,0,2ByteASR 0.6.5: exact r9 build-source bytes [skip ci]
+7c6a4923da,2026-10-11T17:39:29+08:00,0.6.5,其他,9,0,0,0,0,0,0,0,"0.6.5 post-build: release tooling, signed SHA256SUMS, licence re-review"
+7e6f785b04,2026-10-11T18:15:23+08:00,0.6.5,文件或素材,8,0,0,0,0,0,0,0,"0.6.5 release notices: Remotion/GSAP GPL section 7 permission, FDK review, source directions, README download"
+dda6dd6990,2026-10-11T18:30:06+08:00,0.6.5,文件或素材,5,0,0,0,0,0,0,0,0.6.5 notices: permission explicitly covers r9/a74c6d64/Setup SHA; source gaps re-checked
+2e1ab6aab9,2026-10-11T18:45:22+08:00,0.6.5,文件或素材,4,0,0,0,0,0,0,0,licences: source index for gyan FFmpeg 9.0 and compositor x265
+8e3139a805,2026-10-11T18:54:33+08:00,0.6.5,文件或素材,19,0,0,0,0,0,0,0,website: 下载按钮直连 GitHub 最新正式发布的 Setup [skip actions]
+c0c313d06b,2026-10-11T18:56:33+08:00,0.6.5,文件或素材,2,0,0,0,0,0,0,0,website: /download/windows 也回应 HEAD 请求 [skip actions]
+d79df69c59,2026-10-11T23:10:53+08:00,0.6.5,重構,148,0,1,0,0,0,0,0,将多语言词典外化至 JSON 并整理测试与素材文件
+a48f89de57,2026-10-12T00:27:23+08:00,0.6.5,合併,0,0,0,0,0,0,0,0,Merge pull request #2 from CODE-A-DUCK/main
+e2c410ff5c,2026-10-13T15:34:24+08:00,0.7.0,發行快照,447,614,371,14,4,504,32,92,2ByteASR 0.7.0 [skip ci]
+e6186fad2a,2026-10-14T16:25:45+08:00,0.7.1,發行快照,366,582,263,0,0,385,20,2,2ByteASR 0.7.1 [skip ci]
+e86f73e50d,2026-10-14T17:40:55+08:00,0.7.1,文件或素材,2,0,0,0,0,0,0,0,docs: 0.7.1 release notes and changelog in Simplified Chinese [skip ci]
+5ac241eadb,2026-10-14T19:36:04+08:00,0.7.1,功能,53,0,0,0,0,0,0,0,docs: README 首页改版与 0.7.1 真实界面素材
+2cf71a4304,2026-10-14T21:16:17+08:00,0.7.1,合併,0,0,0,0,0,0,0,0,Merge pull request #3 from NOTBAD314/docs/readme-refresh-20261014
+586f8413f3,2026-10-14T18:12:54+08:00,0.7.1,文件或素材,14,0,0,0,0,0,0,0,website: 加入 Mac 版下载（/download/macos）[skip actions]
+38f5aad7d4,2026-10-14T22:48:48+08:00,0.7.1,文件或素材,14,0,0,0,0,0,0,0,website: 大陆访客从 GitCode 国内镜像下载（/download/* 自动选择，?source= 可指定，下载区加 GitCode 链接）[skip actions]
+5ad9a3438f,2026-10-15T01:58:53+08:00,0.7.2,發行快照,72,89,103,0,0,59,7,0,2ByteASR 0.7.2 [skip ci]
+8db7e46d93,2026-10-15T02:52:35+08:00,0.7.2,測試或建置,4,0,0,0,0,4,7,0,tests: 0.7.2 test files that match the release code [skip ci]
+37eced5040,2026-10-15T10:48:51+08:00,0.7.2,文件或素材,29,0,0,0,0,0,0,0,"docs: 0.7.2 release notes in four languages, Korean README, guide and interface tour [skip ci]"
+7b7b3d5027,2026-10-16T00:10:15+08:00,0.7.3,發行快照,77,115,82,6,0,41,1,0,2ByteASR 0.7.3 [skip ci]
+565dd9e188,2026-10-16T00:38:11+08:00,0.7.3,文件或素材,6,0,0,0,0,0,0,0,docs: 0.7.3 release notes in four languages; README download tables point to 0.7.3 [skip ci]
+31d27269a7,2026-10-15T14:20:50+08:00,0.7.2,功能,9,12,8,0,0,22,0,0,Add optional cover image edge snapping
+42b38ef88b,2026-10-16T11:42:37+08:00,0.7.3,合併,0,0,0,0,0,0,0,0,Merge pull request #5 from Ee1ex/feat/cover-edge-snap
+db12d30765,2026-10-16T14:59:21+08:00,0.7.4,發行快照,16,2,7,0,0,26,0,0,2ByteASR 0.7.4 [skip ci]
+a2c0425184,2026-10-16T17:06:15+08:00,0.7.4,發行快照,12,6,10,0,0,11,0,0,2ByteASR 0.7.4 (adds runtimes auto-cleanup) [skip ci]
+8afb5dc446,2026-10-16T17:29:04+08:00,0.7.4,文件或素材,6,0,0,0,0,0,0,0,docs: 0.7.4 release notes in four languages; README download tables point to 0.7.4 [skip ci]
+64328aa59d,2026-10-17T01:48:42+08:00,0.7.5,發行快照,78,190,73,0,0,103,11,0,2ByteASR 0.7.5 [skip ci]
+a31f4ba1fe,2026-10-17T02:14:32+08:00,0.7.5,文件或素材,6,0,0,0,0,0,0,0,docs: 0.7.5 release notes in four languages; README download tables point to 0.7.5 [skip ci]
+85f74f9a6c,2026-10-17T10:32:01+08:00,0.7.5,文件或素材,5,0,0,0,0,0,0,0,"docs: mainland download links (GitCode mirror first, gh-proxy as backup) in README and 0.7.5 notes [skip ci]"
+8af65ed460,2026-10-18T00:37:12+08:00,0.7.5,文件或素材,4,0,0,0,0,0,0,0,docs: README recognition flow chart and Afdian sponsor link (4 languages) [skip ci]
+22319df413,2026-10-18T00:47:37+08:00,0.7.5,文件或素材,4,0,0,0,0,0,0,0,docs: README flow chart uses SVG text labels so GitHub does not clip them [skip ci]
+e5f4369bb1,2026-10-18T00:49:43+08:00,0.7.5,文件或素材,4,0,0,0,0,0,0,0,docs: README flow chart overrides GitHub's 120 px label wrapping [skip ci]
+4ff4aecf55,2026-10-18T10:30:13+08:00,0.8.0,發行快照,235,691,333,42,0,373,42,4,2ByteASR 0.8.0 [skip ci]
+9c2976207b,2026-10-18T11:19:06+08:00,0.8.0,文件或素材,9,0,0,0,0,0,3,0,docs: 0.8.0 release notes in four languages; README download tables point to 0.8.0 [skip ci]
+0dd5515646,2026-10-18T12:15:56+08:00,0.8.0,文件或素材,4,0,0,0,0,0,0,0,docs: withdraw 0.8.0 for now; README download tables back to 0.7.5 [skip ci]
+32b5eb5521,2026-10-18T14:22:52+08:00,0.8.0,發行快照,75,56,32,11,0,35,18,0,2ByteASR 0.8.0 [skip ci]
+1851ac72f5,2026-10-18T14:49:38+08:00,0.8.0,文件或素材,6,0,0,0,0,0,0,0,docs: re-issued 0.8.0 release notes in four languages; README download tables point to 0.8.0 [skip ci]
+83f928c1aa,2026-10-18T20:32:06+08:00,0.8.1,發行快照,22,3,14,0,0,17,2,0,2ByteASR 0.8.1 [skip ci]
+b5b20e12e4,2026-10-19T17:37:36+08:00,0.8.1,功能,16,10,4,0,0,7,0,0,feat(docker): add isolated 0.8.1 browser desktop packaging
+889d14a996,2026-10-19T18:12:01+08:00,0.8.1,功能,16,0,8,0,0,2,1,1,feat(docker): recommend cloud ASR and add verified CPU word alignment
+76e9bdb7eb,2026-10-19T18:29:38+08:00,0.8.1,修復,3,1,5,0,0,1,1,0,fix(docker): keep cloud and word alignment in first-run setup
+35726cdde6,2026-10-19T18:39:17+08:00,0.8.1,文件或素材,6,0,0,0,0,0,0,0,docs(docker): record verified 0.8.1 local delivery
+badfcf3461,2026-10-18T20:59:08+08:00,0.8.1,文件或素材,6,0,0,0,0,0,0,0,docs: 0.8.1 release notes in four languages; README download tables point to 0.8.1 [skip ci]
+1ecf1ea744,2026-10-19T09:58:18+08:00,0.8.1,文件或素材,1,0,0,0,0,0,0,0,Update README.md
+e89aba44d1,2026-10-19T18:44:50+08:00,0.8.1,合併,0,0,0,0,0,0,0,0,Merge remote-tracking branch 'origin/main' into codex/docker-0.8.1
+a2a7e2b458,2026-10-19T18:49:37+08:00,0.8.1,功能,13,0,0,0,0,0,0,0,feat(docker): publish reproducible 0.8.1 Docker distribution
+d549c48a52,2026-10-19T18:57:57+08:00,0.8.1,文件或素材,1,0,0,0,0,0,0,0,docs(docker): record release upload and verification milestone
+d892ffe864,2026-10-19T19:01:46+08:00,0.8.1,合併,0,0,0,0,0,0,0,0,Merge pull request #7 from NOTBAD314/codex/docker-0.8.1
+96df0db5cd,2026-10-19T19:17:29+08:00,0.8.1,文件或素材,5,0,0,0,0,0,0,0,docs(docker): close verified GitHub release
+1295e5726b,2026-10-21T22:17:44+08:00,0.8.2,發行快照,2150,721,1961,28,165,756,2420,13,2ByteASR 0.8.2 [skip ci]
+8e4af3c54a,2026-10-21T22:29:54+08:00,0.8.2,文件或素材,2,0,0,0,0,0,0,0,2ByteASR 0.8.2: third-party notices and distribution status for the bundled BtbN FFmpeg [skip ci]
+5b6256c183,2026-10-21T22:56:40+08:00,0.8.2,文件或素材,7,0,0,0,0,0,0,0,docs: 0.8.2 release notes in four languages; README download tables point to 0.8.2 [skip ci]
+7c7302f568,2026-10-23T13:53:12+08:00,0.8.3,發行快照,233,660,357,1,0,409,64,10,2ByteASR 0.8.3 [skip ci]
+a4ae0dd572,2026-10-23T14:31:59+08:00,0.8.3,文件或素材,7,0,0,0,0,0,0,0,docs: 0.8.3 release notes in four languages; README download tables point to 0.8.3 [skip ci]
+123070513a,2026-10-24T16:51:58+08:00,0.8.4,發行快照,220,450,389,14,14,243,38,2,2ByteASR 0.8.4 [skip ci]
+fabd22b582,2026-10-24T17:29:04+08:00,0.8.4,文件或素材,7,0,0,0,0,0,0,0,docs: 0.8.4 release notes in four languages; README download tables point to 0.8.4 [skip ci]
+1ffd6ef24c,2026-10-25T17:16:16+08:00,0.8.5,發行快照,297,332,421,2,0,356,86,5,2ByteASR 0.8.5 [skip ci]
+7049d282e0,2026-10-25T17:49:44+08:00,0.8.5,文件或素材,1,0,0,0,0,0,0,0,2ByteASR 0.8.5: Qianwen API-setup screenshot [skip ci]
+fe4dad3345,2026-10-25T18:20:13+08:00,0.8.5,文件或素材,12,0,0,0,0,0,0,0,docs: 0.8.5 release notes in four languages; README download tables point to 0.8.5 [skip ci]
+4946270660,2026-10-26T21:02:50+08:00,0.8.6,發行快照,181,475,185,5,1,299,20,3,2ByteASR 0.8.6 [skip ci]
+c81d7210a3,2026-10-26T21:45:07+08:00,0.8.6,文件或素材,7,0,0,0,0,0,0,0,docs: 0.8.6 release notes in four languages; README download tables point to 0.8.6 [skip ci]
+2ee9886b37,2026-10-27T20:20:47+08:00,0.8.7,發行快照,220,287,329,2,2,754,27,1,2ByteASR 0.8.7 [skip ci]
+04a2fa70a0,2026-10-27T21:39:11+08:00,0.8.7,文件或素材,8,0,0,0,0,0,0,0,docs: 0.8.7 release notes in four languages; README download tables point to 0.8.7 [skip ci]
+44f533fa4e,2026-10-29T11:47:40+08:00,0.8.7,功能,47,0,0,0,0,0,0,0,docs: README 改版为「字幕剪辑翻译工作台」，四种语言换上 0.8.7 真实截图 [skip ci]
+a08e0f548b,2026-10-29T12:39:13+08:00,0.8.7,文件或素材,66,0,0,0,0,0,0,0,docs: README defaults to English; demos use Tears of Steel and real in-app recordings [skip ci]
+e0dc0ccba1,2026-10-29T15:28:00+08:00,0.8.7,修復,3,0,0,0,0,0,0,0,docs: record README publication and complete redesign plan [skip ci]
+df83b7a3a7,2026-10-29T19:51:56+08:00,0.8.8,發行快照,2932,245,347,10,17,390,43,4,2ByteASR 0.8.8 [skip ci]
+1d0aaf9f1c,2026-10-29T20:00:07+08:00,0.8.8,發行快照,5,1,8,0,0,25,2,0,2ByteASR 0.8.8: include validated Mac loading recovery [skip ci]
+d7dc173e24,2026-10-29T21:07:11+08:00,0.8.8,文件或素材,5,0,0,0,0,0,0,0,docs: publish 0.8.8 downloads and verified release notes [skip ci]
+beea748d0b,2026-10-30T12:42:23+08:00,0.8.8,文件或素材,2,0,0,0,0,0,0,0,docs: require GitCode-first releases and explain 0.8.8 changes [skip ci]
+458d3bf36f,2026-10-31T20:01:07+08:00,0.9.0,發行快照,388,517,633,8,0,512,90,36,2ByteASR 0.9.0: current verified daily [skip ci]
+efecab3380,2026-10-31T20:37:17+08:00,0.9.0,修復,5,0,0,0,0,0,0,0,docs: publish Windows 0.9.0 and retain Mac 0.8.8 downloads [skip ci]
+10ae75ef4c,2026-11-01T02:20:13-04:00,0.9.0,功能,23,78,32,0,0,105,2,0,feat(mcp): expose independent native production operations
+9a6ada182f,2026-11-01T18:59:59+08:00,0.9.0,修復,12,1,6,0,0,12,2,0,fix(mcp): guard pause media identity and glossary access
+7a93512ea5,2026-11-01T19:21:59+08:00,0.9.0,合併,0,0,0,0,0,0,0,0,Merge pull request #9 from NOTBAD314/codex/pr8-production-fixes-20261101
+3fd7b01337,2026-11-01T23:48:58+08:00,0.9.1,發行快照,378,264,334,0,0,265,21,4,release: Windows 0.9.1 export and pipeline corrections [skip ci]
+d0ea22004a,2026-11-02T00:24:36+08:00,0.9.1,修復,6,0,0,0,0,0,0,0,"docs: Windows 0.9.1 changes, evidence and retained Mac 0.8.8 [skip ci]"
+268154eb4b,2026-11-03T02:01:29+08:00,0.9.2,發行快照,176,194,234,6,0,156,47,8,release: Windows 0.9.2 verified performance and export updates [skip ci]
+88b1cbd967,2026-11-03T02:32:54+08:00,0.9.2,修復,6,0,0,0,0,0,0,0,"docs: Windows 0.9.2 changes, verified packaging and retained limits [skip ci]"
+1715487dda,2026-11-04T13:34:03+08:00,0.9.3,發行快照,3143,562,377,15,22,223,31,3,2ByteASR 0.9.3 verified Studio release [skip ci]
+7d4354c19d,2026-11-04T13:52:37+08:00,0.9.3,修復,6,0,0,0,0,0,0,0,"docs: Windows0.9.3 changes, final validation and retained limits [skip ci]"
+3b49e4017c,2026-11-05T02:47:46+08:00,0.9.4,發行快照,60,47,77,0,0,61,0,0,release: 2ByteASR 0.9.4 [skip ci]
+7c44b93dac,2026-11-05T03:07:00+08:00,0.9.4,文件或素材,2,0,0,0,0,0,0,0,docs: 0.9.4 validation and release notes [skip ci]
+d5b62706a6,2026-11-06T20:18:48+08:00,0.9.5,發行快照,139,118,227,0,0,55,5,0,Release 0.9.5 from verified joint daily [skip ci]
+940e8b9300,2026-11-06T21:01:31+08:00,0.9.5,文件或素材,2,0,0,0,0,0,0,0,docs: 0.9.5 validation and release notes [skip ci]
+2721fcfd6e,2026-11-06T16:55:25+08:00,0.9.4,修復,1,0,0,0,0,0,0,0,fix(deps): install Pillow in the main environment
+7d57606f09,2026-11-06T17:36:11+08:00,0.9.4,合併,0,0,0,0,0,0,0,0,Merge remote-tracking branch 'github/pr-18' into codex/issue-release-integration-20261106
+2a3d716be2,2026-11-06T16:54:57+08:00,0.9.4,修復,1,1,2,0,0,0,0,0,fix(runtime): verify ASR packages in the worker runtime
+e250a40fad,2026-11-06T17:36:11+08:00,0.9.4,合併,0,0,0,0,0,0,0,0,Merge remote-tracking branch 'github/pr-16' into codex/issue-release-integration-20261106
+88e3825c5e,2026-11-06T16:55:14+08:00,0.9.4,修復,4,2,5,0,0,0,0,0,fix(grouping): keep source contract intact and drop silence placeholders
+5a78cf5468,2026-11-06T17:36:12+08:00,0.9.4,合併,0,0,0,0,0,0,0,0,Merge remote-tracking branch 'github/pr-17' into codex/issue-release-integration-20261106
+cc58c176c4,2026-11-06T17:25:36+08:00,0.9.4,修復,13,3,11,1,0,6,0,0,Fix runtime dependency ownership and recoverable project delivery (#12 #15)
+7af1886f80,2026-11-06T17:39:36+08:00,0.9.4,其他,11,1,11,0,0,17,1,0,Strengthen PR 17 with exact source ownership and early placeholder normalization
+0bbc36b4b7,2026-11-06T17:46:26+08:00,0.9.4,修復,2,0,0,0,0,0,0,0,Fix source setup CPU index after full clean installation validation
+73e5cf8ae3,2026-11-06T17:49:13+08:00,0.9.4,合併,0,0,0,0,0,0,0,0,Merge pull request #19 from NOTBAD314/codex/issue-release-integration-20261106
+632501ac44,2026-11-06T18:17:10+08:00,0.9.4,修復,11,7,10,0,0,9,0,0,Fix held frame-step keys and synchronize the paused real-frame clock (#11)
+5592d952c7,2026-11-06T19:34:51+08:00,0.9.4,修復,15,2,12,0,0,4,3,0,"Complete real-frame pause, cut transitions and final verification"
+ae7c7c9304,2026-11-06T19:40:57+08:00,0.9.4,合併,0,0,0,0,0,0,0,0,Merge pull request #20 from NOTBAD314/codex/issue-11-frame-step-20261106
+b4137dccc9,2026-11-06T19:41:04+08:00,0.9.4,文件或素材,1,0,0,0,0,0,0,0,Record issue integration acceptance and completed plan [skip ci]
+046da855e6,2026-11-06T23:22:39+08:00,0.9.5,合併,0,0,0,0,0,0,0,0,Merge reviewed issue-fix ancestry; resolve overlaps with verified combined source [skip ci]
+d91befa64f,2026-11-06T23:29:54+08:00,0.9.6,發行快照,24,0,1,0,0,0,10,1,Release 0.9.6: verified issue 11–15 corrections [skip ci]
+0c7c5b9d33,2026-11-07T00:27:43+08:00,0.9.6,修復,37,41,76,0,0,29,12,13,Fix playback recovery and foreground transport; integrate PR 16–20 in0.9.6 [skip ci]
+417f171e14,2026-11-07T00:35:30+08:00,0.9.51,文件或素材,4,0,0,0,0,0,0,0,Release0.9.51: unify Windows and macOS version identity [skip ci]
+4b43bccd85,2026-11-07T00:47:31+08:00,0.9.51,修復,4,1,8,0,0,2,1,0,Fence retired audio endpoint PCM/clock observations [skip ci]
+329c06b9d5,2026-11-07T01:23:49+08:00,0.9.51,修復,15,2,21,0,0,18,1,0,Complete output failure and audio-only clock recovery contracts [skip ci]
+9234546135,2026-11-07T15:19:23+08:00,0.9.6,發行快照,60,67,114,0,0,51,20,15,Release0.9.6 from fixed Studio search and background persistence inputs [skip ci]
+0eafbf6bcb,2026-11-07T15:19:23+08:00,0.9.6,修復,1,0,0,0,0,0,1,0,Align persistence fixture session with verified final runtime [skip ci]
+5f04c28fee,2026-11-07T15:41:18+08:00,0.9.6,修復,7,1,5,0,0,7,0,0,Complete waveform EOF tiles and preserve progressive drawing in0.9.6 [skip ci]
+71db7a2ed0,2026-11-07T16:45:20+08:00,0.9.6,修復,3,0,1,0,0,11,0,0,Order first-show loading cover before verified CLI handoff [skip ci]
+15e89d93a6,2026-11-07T18:19:44+08:00,0.9.6,測試或建置,6,0,3,0,0,5,0,0,Prepare real hidden caption geometry and full-recording audit [skip ci]
+8fcdba51f0,2026-11-07T19:43:08+08:00,0.9.6,修復,5,0,3,0,0,1,8,0,Invalidate nested hidden video layouts before initial caption preparation [skip ci]
+4a36c11db7,2026-11-07T22:36:21+08:00,0.9.6,修復,2,0,3,0,0,6,0,0,Allow a bounded cold audio endpoint ACK before normal control deadlines [skip ci]
+d62e6055fd,2026-11-08T21:49:03+08:00,0.9.7,發行快照,88,103,149,0,0,118,18,2,Release0.9.7 daily fixes and transactional cursor splitting [skip ci]
+9800f18635,2026-11-08T22:00:06+08:00,0.9.7,文件或素材,1,0,0,0,0,0,0,0,Exclude running-install bytecode caches from pinned build resources [skip ci]
+f5fe1bbb9d,2026-11-08T22:14:29+08:00,0.9.7,修復,2,0,0,0,0,5,0,0,Retain the verified producer of detached Windows release snapshots [skip ci]
+4e93feb21a,2026-11-08T22:46:06+08:00,0.9.7,修復,1,0,0,0,0,0,0,0,Wait for the actual loading input handoff in the Windows edit audit [skip ci]
+faf8db51cd,2026-11-08T23:13:56+08:00,0.9.7,修復,3,0,1,0,0,4,1,2,Fix alternate-primary speaker evidence and current translation status regressions [skip ci]
+706be75a67,2026-11-08T23:37:04+08:00,0.9.7,修復,1,0,0,0,0,0,0,0,Wait for reopened Windows input ownership before GUI export [skip ci]
+cbf445d5f4,2026-11-09T00:01:27+08:00,0.9.7,修復,2,0,1,0,0,2,0,0,fix(update): retain exit intent across asynchronous project save [skip ci]
+e166ebe49b,2026-11-09T00:24:53+08:00,0.9.7,文件或素材,2,0,0,0,0,0,0,0,docs: record final0.9.7 Windows and Mac validation and limits [skip ci]
+a9b6cac8c1,2026-11-10T22:04:08+08:00,0.9.8,發行快照,234,298,351,5,0,285,59,8,2ByteASR 0.9.8 stable caption placement and latest daily [skip ci]
+17ae0d91fc,2026-11-11T00:03:54+08:00,0.9.8,文件或素材,2,0,0,0,0,0,0,0,release: record actual 0.9.8 platform validation and limits [skip ci]
+e4e66af70f,2026-11-12T16:34:30+08:00,1.0.0,發行快照,346,612,533,15,0,346,83,9,2ByteASR 1.0.0 fixed public source [skip ci]
+3716de0547,2026-11-12T20:55:34+08:00,1.0.0,發行快照,13,0,0,0,0,2,12,1,release: finalize verified 1.0.0 Windows and Apple Silicon delivery notes [skip ci]
+b2ad63b513,2026-11-13T01:18:53+08:00,1.0.1,發行快照,63,155,145,0,0,29,23,3,2ByteASR 1.0.1 fixed public source [skip ci]
+46ee122f9f,2026-11-13T11:16:38+08:00,1.0.1,文件或素材,10,0,0,0,0,0,0,0,release: finalize verified 1.0.1 Windows and Apple Silicon delivery [skip ci]
+cdaabb61ac,2026-11-13T23:36:38+08:00,1.0.2,發行快照,193,408,457,6,0,130,32,5,2ByteASR 1.0.2 fixed public source [skip ci]
+3fdf2491f4,2026-11-14T02:00:46+08:00,1.0.2,發行快照,8,0,0,0,0,0,1,0,release: 1.0.2 最终四语下载说明与实际验收范围 [skip ci]
+336fce34f1,2026-11-16T01:39:23+08:00,1.1.0,發行快照,266,965,333,40,5,421,27,3,2ByteASR 1.1.0 fixed public source [skip ci]
+1c11df5ffa,2026-11-16T10:22:51+08:00,1.1.0,文件或素材,6,0,0,0,0,0,0,0,release: finalize 1.1.0 downloads changes and verified scope [skip ci]
+c46aef0311,2026-11-16T22:56:48+08:00,1.1.0,文件或素材,45,0,0,0,0,0,0,0,docs(readme): 1.1.0 screenshots and animations for four READMEs
+4844ffb67d,2026-11-16T22:58:08+08:00,1.1.0,文件或素材,4,0,0,0,0,0,0,0,docs(readme): rewrite README in four languages for 1.1.0
+932c073704,2026-11-17T00:16:17+08:00,1.1.1,發行快照,108,310,153,0,0,174,10,1,2ByteASR 1.1.1 fixed public source [skip ci]
+62fbbaef06,2026-11-17T13:02:45+08:00,1.1.1,文件或素材,6,0,0,0,0,0,0,0,release: finalize 1.1.1 downloads changes and verified scope [skip ci]
+f3aadc4e8b,2026-11-16T23:38:04+08:00,1.1.0,修復,8,0,0,0,0,0,0,0,"docs(readme): localize animation examples, fix overlapping text"
+e41731f782,2026-11-16T23:38:54+08:00,1.1.0,文件或素材,3,0,0,0,0,0,0,0,docs(readme): match animation alt text to localized examples
+fd47c79b44,2026-11-17T13:46:08+08:00,1.1.1,合併,0,0,0,0,0,0,0,0,docs: preserve concurrent README animations and alt text in 1.1.1 main [skip ci]
+f26d5b86fd,2026-11-18T01:54:59+08:00,1.1.2,發行快照,83,134,116,6,0,89,27,0,2ByteASR 1.1.2 fixed public source [skip ci]
+84d55d09e7,2026-11-18T07:23:39+08:00,1.1.2,文件或素材,6,0,0,0,0,0,0,0,release: finalize 1.1.2 downloads changes and verified scope [skip ci]
+03ef5b3d16,2026-11-20T14:23:17+08:00,1.1.3,發行快照,249,672,422,1,0,470,45,1,2ByteASR 1.1.3 windows fixed public source [skip ci]
+a78ed70e8f,2026-11-20T16:07:33+08:00,1.1.3,文件或素材,7,0,0,0,0,0,0,0,release: announce verified 2ByteASR 1.1.3 downloads and upgrade [skip ci]
+a20a46c04a,2026-11-23T20:29:40+08:00,1.1.4,發行快照,349,888,665,11,0,517,35,5,2ByteASR 1.1.4 source [skip ci]
+5a4450f2db,2026-11-23T20:34:49+08:00,1.1.4,文件或素材,6,0,0,0,0,0,0,0,Document 2ByteASR 1.1.4 downloads [skip ci]
+2c1434e46e,2026-11-25T18:59:58+08:00,1.1.5,發行快照,270,397,405,2,0,155,98,4,Prepare 2ByteASR 1.1.5 Windows source [skip ci]
+1910d17e99,2026-11-25T19:03:37+08:00,1.1.5,文件或素材,6,0,0,0,0,0,0,0,Document 2ByteASR 1.1.5 downloads [skip ci]
+2536ad1692,2026-11-28T00:18:34+08:00,1.2.0,發行快照,222,1228,398,28,1,378,29,7,Release 2ByteASR 1.2.0 Windows build inputs [skip ci]
+0893065f30,2026-11-28T00:19:15+08:00,1.2.0,文件或素材,18,0,0,0,0,0,0,0,Document 2ByteASR 1.2.0 downloads and changes [skip ci]
+413fd7bef5,2026-11-28T13:26:09+03:00,1.2.0,功能,1,0,0,0,0,0,0,0,docs(tr): add/update README_TR.md for Turkish README
+40a71d27b1,2026-11-28T13:26:11+03:00,1.2.0,功能,1,0,0,0,0,0,0,0,docs(tr): add/update README.md for Turkish README
+ff72bd53b2,2026-11-28T13:26:12+03:00,1.2.0,功能,1,0,0,0,0,0,0,0,docs(tr): add/update README_JA.md for Turkish README
+57b1446a9e,2026-11-28T13:26:14+03:00,1.2.0,功能,1,0,0,0,0,0,0,0,docs(tr): add/update README_KO.md for Turkish README
+a6396ceaa9,2026-11-28T13:26:15+03:00,1.2.0,功能,1,0,0,0,0,0,0,0,docs(tr): add/update README_ZH.md for Turkish README
+936be494f9,2026-11-29T17:39:17+08:00,1.2.0,文件或素材,5,0,0,0,0,0,0,0,docs: clarify AI privacy and current installer downloads
+a889e7bbf5,2026-11-29T17:39:18+08:00,1.2.0,文件或素材,1,0,0,0,0,0,0,0,docs(tr): align privacy and English guide links
+6a9bb2fb88,2026-11-29T17:41:45+08:00,1.2.0,合併,0,0,0,0,0,0,0,0,Merge pull request #23 from Burakceliks/docs/turkish-readme
+0338021f83,2026-11-30T18:51:28+08:00,1.2.1,發行快照,338,432,671,6,1,223,142,4,Release 2ByteASR 1.2.1 Windows build inputs [skip ci]
+5c78cfd785,2026-11-30T20:23:35+08:00,1.2.1,文件或素材,7,0,0,0,0,0,0,0,Document 2ByteASR 1.2.1 downloads and changes [skip ci]
+dcea67f3f2,2026-12-06T21:08:55+08:00,1.2.2,發行快照,817,3745,1631,13,4,1137,144,11,Release 2ByteASR 1.2.2 Windows build inputs [skip ci]
+c24e870464,2026-12-06T21:21:17+08:00,1.2.2,文件或素材,7,0,0,0,0,0,0,0,Document 2ByteASR 1.2.2 downloads and changes [skip ci]
+ea1acc2381,2026-12-08T19:53:38+08:00,1.2.3,發行快照,383,1019,680,68,425,684,67,19,Release 2ByteASR 1.2.3 Windows build inputs [skip ci]
+c55159c631,2026-12-08T19:54:10+08:00,1.2.3,文件或素材,7,0,0,0,0,0,0,0,Document 2ByteASR 1.2.3 downloads and changes [skip ci]
+7062799bc7,2026-12-12T11:59:02+08:00,1.3.0,發行快照,1414,6337,1203,61,10,4131,124,12,Release 2ByteASR 1.3.0 for Windows [skip ci]
+583506d76a,2026-12-12T11:59:51+08:00,1.3.0,重構,8,0,0,5,0,0,0,0,Update downloads and known issues for 1.3.0 and retire obsolete playback modules [skip ci]
+a1c802416e,2026-12-14T20:34:13+08:00,1.3.1,發行快照,568,2661,831,34,5,1643,137,15,Release 2ByteASR 1.3.1 for Windows [skip ci]
+28b1af5119,2026-12-14T20:35:07+08:00,1.3.1,文件或素材,5,0,0,0,0,0,0,0,Document 2ByteASR 1.3.1 downloads [skip ci]
+eff03f1e6f,2026-12-18T18:36:29+08:00,1.3.2,發行快照,887,2342,1358,75,14,1468,214,34,Release 2ByteASR 1.3.2 for Windows and Apple Silicon [skip ci]
+1d30ff43bd,2026-12-18T21:29:41+08:00,1.3.2,文件或素材,44,0,0,0,0,0,0,0,Carry the runtime assets the 1.3.2 build ships but the public tree left out [skip ci]
+d1e58882a2,2026-12-18T21:51:00+08:00,1.3.2,功能,9,0,0,0,0,0,0,0,Add the pictures for the 2ByteASR 1.3.2 release notes [skip ci]
+7a4932c32f,2026-12-18T21:51:45+08:00,1.3.2,文件或素材,8,0,0,0,0,0,0,0,Document 2ByteASR 1.3.2 downloads [skip ci]
+aec52f9512,2026-12-21T22:07:47+08:00,1.3.3,發行快照,636,2232,796,332,18,796,244,81,Release 2ByteASR 1.3.3 for Windows [skip ci]
+bd02e1e48e,2026-12-21T22:08:02+08:00,1.3.3,功能,8,0,0,0,0,0,0,0,Add the pictures for the 2ByteASR 1.3.3 release notes [skip ci]
+4d3ca87839,2026-12-21T22:08:16+08:00,1.3.3,文件或素材,8,0,0,0,0,0,0,0,Document 2ByteASR 1.3.3 downloads [skip ci]

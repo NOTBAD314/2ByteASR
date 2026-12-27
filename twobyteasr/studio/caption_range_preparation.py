@@ -127,7 +127,7 @@ def add_preparation_action(page, menu):
         start,end=effective_range(page.project)
     else:
         start=page.timeline.visible_start_ms
-        end=min(page.project.media.duration_ms,start+page.timeline.visible_duration_ms)
+        end=min(effective_range(page.project)[1],start+page.timeline.visible_duration_ms)
     menu.addAction(tr('提前准备入出点范围的字幕' if explicit else '提前准备当前可见范围的字幕'),
                    lambda:start_range_preparation(page,start,end))
     task=getattr(page,'_caption_range_preparation',None)

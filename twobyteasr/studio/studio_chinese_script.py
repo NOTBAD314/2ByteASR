@@ -59,8 +59,23 @@ def _converted(text: str, script: str) -> str:
     return value if len(value) == len(text) else text
 
 
-def plan_conversion(project, script: str, cue_ids=None, *, layer='original') -> list[ScriptChange]:
-    """Every cue whose text or 原文 changes when written in ``script``."""
+def plan_conversion(project, script: str, cue_ids=None, *, layer='original', timeline=None) -> list[ScriptChange]:
+    """Every cue whose text or 原文 changes when written in ``script``; locked captions stay as they are."""
+    return _plan(project, script, cue_ids, layer, timeline)[0]
+
+
+def _plan(project, script, cue_ids, layer, timeline):
+    """(the changes to make, the locked captions that would have changed)"""
+    from .studio_text_tools import split_locked
+    changes = _changes(project, script, cue_ids, layer)
+    free, locked = split_locked(project, [change.cue_id for change in changes], timeline, translation=layer == 'translation')
+    if locked:
+        free = set(free)
+        changes = [change for change in changes if change.cue_id in free]
+    return changes, locked
+
+
+def _changes(project, script, cue_ids, layer) -> list[ScriptChange]:
     changes = []
     ids = None if cue_ids is None else set(cue_ids)
     if layer == 'translation':
@@ -218,7 +233,13 @@ def convert_project(page, script: str, *, layer='original', cue_ids=None) -> boo
     project = getattr(page, 'project', None)
     if project is None or not chinese_script.available(script):
         return False
-    changes = plan_conversion(project, script, cue_ids, layer=layer)
+    timeline, hint = getattr(page, 'timeline', None), getattr(page, '_show_studio_hint', None)
+    changes, locked = _plan(project, script, cue_ids, layer, timeline)
+    if locked and not changes:
+        if callable(hint):
+            from .studio_text_tools import locked_reason
+            hint(locked_reason(project, locked, timeline, translation=layer == 'translation'))
+        return False
     if layer == 'translation':
         if not changes:
             return False
@@ -249,6 +270,8 @@ def convert_project(page, script: str, *, layer='original', cue_ids=None) -> boo
     refresh = getattr(page, '_refresh_ass_preview', None)
     if callable(refresh):
         refresh()
+    if locked and callable(hint):
+        hint(tr('跳过锁定的字幕 {count} 条', count=len(locked)))
     return True
 
 
@@ -360,12 +383,15 @@ def open_convert_dialog(page, script: str) -> bool:
     box.accepted.connect(dialog.accept); box.rejected.connect(dialog.reject); layout.addWidget(box)
     def refresh():
         ids = selection if scope.currentData() == 'selected' else None
-        changes = plan_conversion(project, script, ids, layer=layer.currentData()) if layer.count() else []
+        changes, locked = (_plan(project, script, ids, layer.currentData(), getattr(page, 'timeline', None))
+                           if layer.count() else ([], []))
         summary.setText(tr('将转换 {count} 条{layer}为{value}；时间与说话人不变。', count=len(changes),
             layer=layer.currentText(), value=tr(SCRIPT_LABELS[script])) if layer.count()
             else tr('当前没有可转换的中文原文或中文译文。'))
+        if locked:
+            summary.setText(summary.text() + '\n' + tr('跳过锁定的字幕 {count} 条', count=len(locked)))
         listing.setPlainText('\n'.join(f'{c.before}\n→ {c.after}\n' for c in changes[:300]))
-        box.button(QDialogButtonBox.Ok).setEnabled(bool(changes) or (layer.currentData() == 'original'
+        box.button(QDialogButtonBox.Ok).setEnabled(bool(changes) or (not locked and layer.currentData() == 'original'
             and ids is None and chinese_script.project_script(project) != script))
     layer.currentIndexChanged.connect(refresh); scope.currentIndexChanged.connect(refresh); refresh()
     try:

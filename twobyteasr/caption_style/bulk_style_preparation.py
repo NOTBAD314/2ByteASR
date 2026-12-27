@@ -159,6 +159,7 @@ class BulkStylePreparation(QObject):
                 page._load_style_inspector()
                 return
             page.ensure_active_subtitle_renderer(reason='prepared_style_application')
+        self.controller._application_written()
         if getattr(page,'_style_deferred_geometry_preview',False):
             page._style_deferred_geometry_preview=False;page._caption_transform_preview={}
             page._caption_transform_preview_serial=getattr(page,'_caption_transform_preview_serial',0)+1

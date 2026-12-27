@@ -7,10 +7,14 @@ peak pairs per window. Replaced requests terminate the owned decoder.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
+import os
 import subprocess
 import threading
+import uuid
 from collections import OrderedDict
+from contextlib import suppress
 from pathlib import Path
 
 import numpy as np
@@ -99,9 +103,8 @@ class SourceWaveCache(QObject):
                 cancel = self.cancel
             try:
                 target = self.root / (key + '.npy')
-                if target.is_file():
-                    peaks = np.load(target, allow_pickle=False)
-                else:
+                peaks = self._read_saved(target)
+                if peaks is None:
                     from ..system.resource_governor import GLOBAL_RESOURCE_GOVERNOR, ResourceKind
                     with GLOBAL_RESOURCE_GOVERNOR.lease(ResourceKind.WAVEFORM, cancelled=cancel.is_set) as allowed:
                         if not allowed or cancel.is_set():
@@ -109,27 +112,63 @@ class SourceWaveCache(QObject):
                         peaks = self._decode(*job, cancel)
                     if cancel.is_set():
                         continue
-                    self.root.mkdir(parents=True, exist_ok=True)
-                    np.save(target, peaks, allow_pickle=False)
-                    # Dedicated generated cache only, never a user media path.
-                    entries = sorted(self.root.glob('*.npy'), key=lambda p: p.stat().st_mtime, reverse=True)
-                    for stale in entries[1024:]:
-                        stale.unlink(missing_ok=True)
+                    self._save(target, peaks)
                 if not cancel.is_set():
                     self.memory[key] = peaks
                     while len(self.memory) > 64:
                         self.memory.popitem(last=False)
                     self.ready.emit(key, peaks)
-            except (OSError, ValueError, RuntimeError) as exc:
+            except Exception as exc:  # noqa: BLE001 - one bad file must not end the only waveform thread
                 if not cancel.is_set():
+                    error = str(exc)
+                    if not isinstance(exc, (OSError, ValueError, RuntimeError)):
+                        logging.getLogger(__name__).exception('Source waveform failed unexpectedly')
+                        error = '波形解码失败'
                     try:
-                        self.ready.emit(key, {'error': str(exc)})
+                        self.ready.emit(key, {'error': error})
                     except RuntimeError:
                         return
             finally:
                 with self.condition:
                     self.active_key = ''
                     self.process = None
+
+    @staticmethod
+    def _read_saved(target):
+        """The saved peaks, or None when they have to be decoded. A damaged file is removed."""
+        try:
+            with target.open('rb') as stream:  # closed before the unlink below, which Windows needs
+                peaks = np.load(stream, allow_pickle=False)
+            if isinstance(peaks, np.ndarray) and peaks.dtype == np.float32 and peaks.ndim == 2 and peaks.shape[1] == 2:
+                return peaks
+        except Exception:  # noqa: BLE001 - damage raises EOFError, ValueError, BadZipFile, MemoryError...
+            pass
+        with suppress(OSError):
+            target.unlink(missing_ok=True)
+        return None
+
+    def _save(self, target, peaks):
+        """Keep the peaks for the next start. Without room or permission they are only decoded again."""
+        # Written under another name and then moved, so closing the program midway leaves no half
+        # file as ``target``. The part ends in .npy too: one left behind ages out below. No mkstemp:
+        # Python 3.10's retries almost without end in a Windows folder that refuses writes.
+        part = self.root / f'part-{uuid.uuid4().hex}.npy'
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+            with part.open('xb') as stream:
+                np.save(stream, peaks, allow_pickle=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(part, target)
+            # Dedicated generated cache only, never a user media path.
+            entries = sorted(self.root.glob('*.npy'), key=lambda p: p.stat().st_mtime, reverse=True)
+            for stale in entries[1024:]:
+                stale.unlink(missing_ok=True)
+        except OSError:
+            logging.getLogger(__name__).warning('Source waveform was not saved', exc_info=True)
+        finally:
+            with suppress(OSError):
+                part.unlink(missing_ok=True)
 
     def _decode(self, source, stream, start, end, cancel):
         rate = 8000

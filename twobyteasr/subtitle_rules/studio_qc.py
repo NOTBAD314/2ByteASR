@@ -1383,18 +1383,25 @@ class SafeFixPlan:
         }
 
 
-def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None) -> SafeFixPlan:
-    """Prepare a conservative project replacement without mutating ``project``."""
+def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None, *,
+                        locked=frozenset(), whole=frozenset()) -> SafeFixPlan:
+    """Prepare a conservative project replacement without mutating ``project``.
+
+    ``locked`` captions stay exactly as they are; ``whole`` ones are not deleted or joined to another caption.
+    """
     config = config or QCConfig()
     working = copy.deepcopy(project.cues)
+    whole = frozenset(locked) | frozenset(whole)
     text_count = 0
     for cue in working:
+        if cue.id in locked:
+            continue
         normalized = normalize_safe_text(cue.text)
         if normalized != cue.text:
             cue.text = normalized
             text_count += 1
 
-    empty_ids = {cue.id for cue in working if not cue.text.strip()}
+    empty_ids = {cue.id for cue in working if not cue.text.strip() and cue.id not in whole}
     structure_count = len(empty_ids)
     if empty_ids:
         working = [cue for cue in working if cue.id not in empty_ids]
@@ -1416,6 +1423,7 @@ def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None
             # AI 断句拆出的逐字应答（「对」「对」）是有意的节奏决策，
             # 不在安全修复里合回一条丢掉重复。
             and not (_is_pure_interjection(left.text) or _is_pure_interjection(right.text))
+            and left.id not in whole and right.id not in whole
         ):
             left.end_ms = max(left.end_ms, right.end_ms)
             left.evidence_refs = list(dict.fromkeys([*left.evidence_refs, *right.evidence_refs]))
@@ -1444,6 +1452,7 @@ def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None
             and not left.text.rstrip().endswith(tuple(_TERMINAL))
             # 独立语气词 cue（「嗯」「好」）不与邻句拼接（同上：有意节奏）。
             and not (_is_pure_interjection(left.text) or _is_pure_interjection(right.text))
+            and left.id not in whole and right.id not in whole
         ):
             continue
         left.text = _join_fragment_text(left.text, right.text)
@@ -1462,11 +1471,13 @@ def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None
             continue
         gap = right.start_ms - left.end_ms
         if -config.micro_overlap_ms <= gap < 0:
+            if right.id in locked:
+                continue
             candidate = left.end_ms
             if right.end_ms - candidate >= config.very_short_duration_ms:
                 right.start_ms = candidate
                 timing_count += 1
-        elif 0 < gap <= config.micro_gap_ms:
+        elif 0 < gap <= config.micro_gap_ms and left.id not in locked:
             left.end_ms = right.start_ms
             timing_count += 1
 

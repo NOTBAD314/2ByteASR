@@ -1,0 +1,43 @@
+[workspace]
+resolver = "3"
+members = ["crates/ss-core", "crates/ss-files", "crates/ss-cli", "crates/ss-bench", "crates/ss-wasm"]
+default-members = ["crates/ss-core", "crates/ss-files", "crates/ss-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+ss-core = { path = "crates/ss-core", default-features = false }
+ss-files = { path = "crates/ss-files" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+regex = "1"
+regex-syntax = "0.8"
+fancy-regex = "0.16"
+unicode-normalization = "0.1"
+hashbrown = "0.16"
+rayon = "1"
+memchr = "2"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+debug = 1
+
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = 0
+strip = true
