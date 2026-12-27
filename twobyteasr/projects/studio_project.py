@@ -751,6 +751,37 @@ def canvas_asset(project: SubtitleProject) -> MediaAsset | None:
     return next((asset for asset in films if film_size(asset.video_metadata) == held), films[0] if films else primary)
 
 
+def _sequence_asset(project: SubtitleProject, film: MediaAsset, source_path: object) -> MediaAsset:
+    """The asset whose length a main sequence with this path holds: the main film, or another one of the pool.
+
+    With another film on the main track, 「返回完整录播」 and cutting from the clip box make a sequence of
+    that film, while the project's main film stays the same.
+    """
+    source = _normalized_media_source(source_path)
+    if not source or source == _normalized_media_source(film.canonical_source):
+        return film
+    return next((asset for asset in project.media_pool
+                 if _normalized_media_source(asset.canonical_source) == source), film)
+
+
+def film_length_in_doubt(project: SubtitleProject) -> bool:
+    """Whether the lengths saved for the main film contradict each other, so that only its file can tell.
+
+    Until 2026-12-27 saving could stretch the film to the end of its last clip on the timeline. It never
+    touched the length noted when the file was last read (``media_time_mapping``) and seldom the main
+    sequence's, so one of them gives such a project away.
+    """
+    asset = _primary_media_asset(project)
+    if asset is None:
+        return False
+    sequence = _mapping(project.edit_sequence)
+    saved = [project.media.duration_ms, asset.duration_ms,
+             _mapping(project.studio_state.get("media_time_mapping")).get("duration_ms")]
+    if _sequence_asset(project, asset, sequence.get("source_path")) is asset:
+        saved.append(sequence.get("source_duration_ms"))
+    return len({int(value or 0) for value in saved} - {0}) > 1
+
+
 def _legacy_film_length_ms(asset: MediaAsset, sequence: Mapping[str, Any]) -> int:
     """The main film's length as its cuts tell it, for a project so old that it saved none at all.
 
@@ -799,12 +830,14 @@ def _repair_primary_media_contract(project: SubtitleProject, *, probed_ms: int =
     if asset.fingerprint and not project.media.fingerprint:
         project.media.fingerprint = asset.fingerprint
     sequence = _mapping(project.edit_sequence)
+    played = _sequence_asset(project, asset, sequence.get("source_path"))
     # 2026-12-27: the end of the last cut on the timeline used to count as well, so every save of a
-    # film moved later, copied or parted made the file as long as the timeline.
+    # film moved later, copied or parted made the file as long as the timeline; so did the length of
+    # another film's sequence.
     duration_ms = probed_ms or max(
         int(project.media.duration_ms or 0),
         int(asset.duration_ms or 0),
-        int(sequence.get("source_duration_ms", 0) or 0),
+        int(sequence.get("source_duration_ms", 0) or 0) if played is asset else 0,
     ) or _legacy_film_length_ms(asset, sequence)
     if duration_ms:
         project.media.duration_ms = duration_ms
@@ -834,8 +867,9 @@ def _repair_primary_media_contract(project: SubtitleProject, *, probed_ms: int =
     if sequence:
         if project.media.path and not str(sequence.get("source_path") or "").strip():
             sequence["source_path"] = project.media.path
-        if duration_ms and (probed_ms or int(sequence.get("source_duration_ms", 0) or 0) <= 0):
-            sequence["source_duration_ms"] = duration_ms
+        known = int(sequence.get("source_duration_ms", 0) or 0)
+        if played.duration_ms and (known <= 0 or (probed_ms and played is asset)):
+            sequence["source_duration_ms"] = int(played.duration_ms)
         for segment in sequence.get("segments", ()) if isinstance(sequence.get("segments"), list) else ():
             if not isinstance(segment, dict):
                 continue
@@ -855,10 +889,11 @@ def _repair_primary_media_contract(project: SubtitleProject, *, probed_ms: int =
     runtime = getattr(project, "_edit_sequence_runtime", None)
     live = getattr(runtime, "sequence", None)
     if live is not None and duration_ms:
+        played = _sequence_asset(project, asset, live.source_path)
         known = int(live.source_duration_ms or 0)
-        changed = known <= 0 or bool(probed_ms and known != probed_ms)
+        changed = known <= 0 or bool(probed_ms and played is asset and known != probed_ms)
         if changed:
-            live.source_duration_ms = duration_ms
+            live.source_duration_ms = int(played.duration_ms or duration_ms)
         for segment in live.segments:
             if segment.source_out_ms <= segment.source_in_ms and segment.timeline_out_ms <= segment.timeline_in_ms:
                 segment.source_out_ms = segment.source_in_ms + duration_ms

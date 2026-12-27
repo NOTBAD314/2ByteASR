@@ -14,11 +14,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import subtitle_core  # noqa: F401  the product's own import order: this first
 from twobyteasr.projects.studio_project import (MediaAsset, StudioCue, StudioMedia, SubtitleProject,
-                                                hydrate_media_contract, load_project, save_project)
+                                                film_length_in_doubt, hydrate_media_contract, load_project, save_project)
 from twobyteasr.timeline.studio_clip_edit import clip_edit_command
 from twobyteasr.timeline.studio_commands import set_cues_timing_offset_command
 from twobyteasr.timeline.studio_edit_commands import restore_full_sequence_command
 from twobyteasr.timeline.studio_edit_sequence import sequence_of
+from twobyteasr.timeline.studio_media_pool import add_video_clip
 from twobyteasr.timeline.studio_selection import ClipSelection, copy_selection_command
 
 LENGTH = 4000
@@ -234,6 +235,94 @@ def test_reading_a_file_that_tells_no_length_keeps_the_saved_one(film, tmp_path)
     project = reopened(recording(film), tmp_path)
     hydrate_media_contract(project, dict(PROBE, duration_ms=0))
     assert lengths(project) == {LENGTH}
+
+
+def opened_in_the_studio(path, monkeypatch, check):
+    """Open ``path`` in the Studio page, let ``check(page)`` look, and tell which files were read for their length."""
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.studio import studio_media_flow
+    from twobyteasr.studio.studio_ui import SubtitleStudioPage
+    app = QApplication.instance() or QApplication([])
+    read, ready = [], []
+    monkeypatch.setattr(studio_media_flow, "probe_media_identity", lambda source: read.append(source) or dict(PROBE))
+    page = SubtitleStudioPage()
+    try:
+        monkeypatch.setattr(page.video, "load", lambda *a, **k: None)
+        monkeypatch.setattr(page, "_generate_waveform", lambda *a, **k: None)
+        asked = []
+        schedule = page._schedule_project_media_probe
+        monkeypatch.setattr(page, "_schedule_project_media_probe", lambda *a: (asked.append(a), schedule(*a)))
+        answered = []
+        page.project_media_probe_ready_signal.connect(lambda *a: answered.append(a))
+        page.open_project(path, on_ready=lambda: ready.append(True))
+        deadline = time.monotonic() + 20
+        while not (ready and page.project is not None and len(answered) == len(asked)) and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(.01)
+        app.processEvents()
+        assert ready and len(answered) == len(asked)
+        check(page)
+    finally:
+        page.close_page()
+    return read
+
+
+@pytest.mark.parametrize("sequence_too", [False, True])
+def test_opening_a_project_saved_with_too_long_a_film_reads_the_file_again(film, tmp_path, monkeypatch, sequence_too):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    assert lengths(damaged(film, tmp_path, sequence_too=sequence_too, pulled_to=7000)) != {LENGTH}
+    path = tmp_path / "damaged.2byteproj"
+    on_disk = path.read_bytes()
+
+    def repaired(page):
+        assert lengths(page.project) == {LENGTH}
+        assert places(page.project.video_tracks) == places(page.project.audio_tracks) == [(0, 7000, 3000, 10_000)]
+        assert page.undo_stack.count() == 0 and path.read_bytes() == on_disk     # only a save writes it
+        save_project(page.project, path)
+
+    assert opened_in_the_studio(path, monkeypatch, repaired) == [film]
+    assert opened_in_the_studio(path, monkeypatch, lambda page: None) == []       # saved since: nothing left in doubt
+
+
+@EDITS
+def test_a_project_whose_lengths_agree_is_not_in_doubt(film, tmp_path, change):
+    project = recording(film)
+    change(project)
+    assert not film_length_in_doubt(project)
+    assert not film_length_in_doubt(reopened(project, tmp_path))
+
+
+def test_a_project_without_any_length_is_not_in_doubt(film, tmp_path):
+    assert not film_length_in_doubt(SubtitleProject(StudioMedia(film)))
+    assert not film_length_in_doubt(old_project(film, tmp_path, [cut("a", film, 0, 0, 0, 0)]))
+
+
+# ---- another film on the main track -----------------------------------------------------------------------------
+
+def test_the_full_recording_of_another_film_leaves_both_films_as_long_as_they_are(film, tmp_path):
+    other = tmp_path / "other.mp4"
+    other.write_bytes(b"y")
+    project = recording(film)
+    project.media_pool.append(MediaAsset("other", str(other), duration_ms=60_000,
+                                         video_metadata=dict(has_video=True), audio_metadata=dict(has_audio=False)))
+    for track in (*project.video_tracks, *project.audio_tracks):
+        track.clips.clear()
+    add_video_clip(project, "V1", "other", timeline_in_ms=0, source_out_ms=20_000)
+    project = reopened(project, tmp_path)
+    restore_full_sequence_command(project).redo()
+
+    def as_they_are(project):
+        assert {asset.asset_id == "other": asset.duration_ms for asset in project.media_pool} == {False: LENGTH, True: 60_000}
+        assert project.media.duration_ms == LENGTH
+        assert project.edit_sequence["source_duration_ms"] == sequence_of(project).source_duration_ms == 60_000
+        assert places(project.video_tracks[:1]) == [(0, 60_000, 0, 60_000)]
+        assert not film_length_in_doubt(project)
+
+    project = reopened(project, tmp_path)
+    as_they_are(project)
+    hydrate_media_contract(project, PROBE)
+    as_they_are(project)
+    as_they_are(reopened(project, tmp_path))
 
 
 # ---- projects so old that they saved no length ------------------------------------------------------------------
