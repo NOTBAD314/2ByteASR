@@ -14,7 +14,8 @@ same picture. The clip says what it is in ``clip.effects['nestedSequence'] = {'i
 in ``video_metadata['nestedSequence']``. Nothing else in the project format changes.
 
 The inner clips keep their ids and their media stays in the project's media pool. Their sound stays
-on the main timeline. Clips on the recording track are not nested: that track is the captions' clock.
+on the main timeline and goes where the nest goes (``nest_sound``). Clips on the recording track are
+not nested: that track is the captions' clock.
 An adjustment layer inside a nest changes only what is below it in the nest.
 """
 from __future__ import annotations

@@ -15,6 +15,7 @@ from fractions import Fraction
 
 from PySide6.QtGui import QUndoCommand
 
+from . import nest_sound
 from .studio_edit_sequence import EditSequenceRuntime, VideoSegment, sequence_of, replace_runtime_sequence
 from .studio_media_pool import primary_video_track_id, track_by_id, asset_by_id
 from ..projects.studio_project import AudioClip, VideoClip, sync_linked_av_contract
@@ -262,7 +263,8 @@ def _prepare_playhead_edit(project, action, time_ms, page, locked_speakers, targ
         pairs = [(track, clip) for track in tracks for clip in track.clips if clip.timeline_in_ms < point < clip.timeline_out_ms]
         for track, clip in pairs:
             _editable(project, track.id, clip_ids=(clip.id,))
-        command = RazorSplice.prepare_many(project, pairs, point, page)
+        sounds = nest_sound.cut_by(project, {clip.id for _track, clip in pairs}, point)
+        command = None if sounds else RazorSplice.prepare_many(project, pairs, point, page)
         if command is not None:
             return command, None
         from .caption_revision import current
@@ -285,6 +287,7 @@ def _prepare_playhead_edit(project, action, time_ms, page, locked_speakers, targ
             track = track_by_id(working, track_id)
             _split(working, track, next(c for c in track.clips if c.id == clip_id), point)
             track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
+        _split_sounds(working, sounds, point)
         return _finalize_edit(project, working, '拆分视频片段', page=page,
                               locked_speakers=locked_speakers), None
     if action not in {'ripple_start', 'ripple_end'}:
@@ -361,8 +364,8 @@ def _ripple_sound_settings(working, a, b, moving):
         state['audio_stem_replacements'] = [row for row in moved if row['start'] < row['end']]
 
 
-def _ripple_independent_audio(working, a, b, lanes):
-    """Linked streams are rebuilt from picture. Slice only stand-alone sound here."""
+def _ripple_independent_audio(working, a, b, lanes, only=None):
+    """Linked streams are rebuilt from picture. Slice only stand-alone sound here, or only these clips of it (a piece cut off one joins them)."""
     linked = {g.id for g in working.av_track_groups if g.linked}
     for track in working.audio_tracks:
         if track.id not in lanes:
@@ -370,7 +373,7 @@ def _ripple_independent_audio(working, a, b, lanes):
         kept = []
         for clip in track.clips:
             start, end = clip.timeline_in_ms, clip.timeline_out_ms
-            if end <= a or (clip.linked_video_clip_id and clip.link_group_id in linked):
+            if end <= a or (clip.linked_video_clip_id and clip.link_group_id in linked) or (only is not None and clip.id not in only):
                 kept.append(clip)
                 continue
             if start >= b:
@@ -389,6 +392,8 @@ def _ripple_independent_audio(working, a, b, lanes):
                 right.timeline_in_ms, right.timeline_out_ms = a, end + a - b
                 if right.source_out_ms > right.source_in_ms:
                     kept.append(right)
+                    if only is not None:
+                        only.add(right.id)
         track.clips = kept
 
 
@@ -455,6 +460,9 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
     rigid_shifts = {} if shared_cues and len(ranges) == 1 else None
     moving, apart = _rippled_sound(project, track_ids, include_independent_audio, empty_project_gap)
     main_clips = [clip for track in project.video_tracks if track.id == primary_video_track_id(project) for clip in track.clips]
+    # The sound of a nest, where the stand-alone sound around it stays. Pieces cut off it join the set.
+    nested = set() if empty_project_gap else nest_sound.going_with(
+        project, (clip.id for track in project.video_tracks if track.id in track_ids for clip in track.clips))
     # Descending original-time intervals keep every yet-to-apply timestamp valid.
     for a, b in reversed(ranges):
         skipped.update(ripple_caption_range(working, a, b, locked=locked, shared_cues=shared_cues,
@@ -483,7 +491,13 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
                 for clip in track.clips:
                     if clip.timeline_in_ms >= b:
                         _shift(clip, a-b)
-        _ripple_sound_settings(working, a, b, moving)
+        alone = set()
+        if nested:
+            later = {track.id: {clip.id for clip in track.clips if clip.timeline_out_ms > a}
+                     for track in working.audio_tracks if track.id not in apart}
+            alone = {track_id for track_id, clips in later.items() if clips and clips <= nested}
+            _ripple_independent_audio(working, a, b, later, nested)
+        _ripple_sound_settings(working, a, b, moving | alone)
         if point is not None:
             point = _close(point, a, b)
         if primary_video_track_id(working) in track_ids:
@@ -537,6 +551,7 @@ def reassign_clips_command(project, source_track_id, target_track_id, clip_ids, 
     source.clips = [c for c in source.clips if c.id not in ids]
     for clip in moving:
         _shift(clip, start - origin)
+    nest_sound.shift(working, nest_sound.going_with(project, ids), start - origin)
     target.clips.extend(moving)
     target.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
     if source_track_id != target_track_id:
@@ -594,6 +609,7 @@ def preview_clip_edit(project, drag, locked_speakers=()):
         for item in track.clips:
             if item.id in ids:
                 _shift(item, delta)
+        nest_sound.shift(working, nest_sound.going_with(project, ids), delta)
     else:
         _trim(clip, drag['preview_in'], drag['preview_out'], asset_by_id(project, clip.asset_id))
     track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
@@ -695,19 +711,29 @@ def split_audio_command(project, track_id, clip_id, time_ms, *, page=None):
     point = int(time_ms)
     if not clip.timeline_in_ms < point < clip.timeline_out_ms:
         raise ValueError('切点必须位于音频片段内部')
-    source = clip.source_in_ms + round(Fraction((point - clip.timeline_in_ms) *
-        (clip.source_out_ms - clip.source_in_ms), clip.timeline_out_ms - clip.timeline_in_ms))
-    if not clip.source_in_ms < source < clip.source_out_ms:
+    if not clip.source_in_ms < _source_at(clip, point) < clip.source_out_ms:
         raise ValueError('切点过于贴近片段边界')
     working = _working_copy(project, independent=False, preserve_captions=_split_preserves_captions(project))
-    sound = next(t for t in working.audio_tracks if t.id == track_id)
-    left = next(c for c in sound.clips if c.id == clip_id)
-    right = sound_piece(sequence_of(working), left)
-    left.timeline_out_ms, left.source_out_ms = point, source
-    right.timeline_in_ms, right.source_in_ms = point, source
-    sound.clips.append(right)
-    sound.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
+    _split_sounds(working, {clip_id}, point)
     return _finalize_edit(project, working, '拆分音频片段', page=page)
+
+
+def _source_at(clip, time_ms):
+    return clip.source_in_ms + round(Fraction((time_ms - clip.timeline_in_ms) * (clip.source_out_ms - clip.source_in_ms),
+                                              clip.timeline_out_ms - clip.timeline_in_ms))
+
+
+def _split_sounds(working, sound_ids, time_ms):
+    """Cut these stand-alone sounds in two; one that would leave an empty piece stays whole."""
+    for lane in working.audio_tracks if sound_ids else ():
+        for left in [clip for clip in lane.clips if clip.id in sound_ids]:
+            source = _source_at(left, time_ms)
+            if left.source_in_ms < source < left.source_out_ms:
+                right = sound_piece(sequence_of(working), left)
+                left.timeline_out_ms, left.source_out_ms = time_ms, source
+                right.timeline_in_ms, right.source_in_ms = time_ms, source
+                lane.clips.append(right)
+        lane.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
 
 
 class ClipCollision(ValueError):
@@ -1134,7 +1160,8 @@ def clip_edit_command(project, track_id, action, *, clip_id='', start=None, end=
     if action == 'split':
         from .razor_splice import RazorSplice
         target = next((c for c in original_track.clips if c.id == clip_id), None)
-        if target is not None:
+        sounds = nest_sound.cut_by(project, {clip_id}, int(time_ms))
+        if target is not None and not sounds:
             command = RazorSplice.prepare(project, original_track, target, int(time_ms), page)
             if command is not None:
                 return command
@@ -1188,10 +1215,12 @@ def clip_edit_command(project, track_id, action, *, clip_id='', start=None, end=
         for item in track.clips:
             if item.id in ids:
                 _shift(item, delta)
+        nest_sound.shift(working, nest_sound.going_with(project, ids), delta)
     elif action == 'trim':
         _trim(clip, start, end, asset_by_id(working, clip.asset_id))
     elif action == 'split':
         _split(working, track, clip, int(time_ms))
+        _split_sounds(working, sounds, int(time_ms))
     else:
         raise ValueError(f'未知编辑操作：{action}')
     track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))

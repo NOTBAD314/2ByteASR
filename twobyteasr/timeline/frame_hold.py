@@ -190,6 +190,7 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
     from dataclasses import replace
     from .studio_clip_edit import (_editable, _finalize_edit, _rate, _shift, _split, _working_copy, sound_piece,
                                    video_track_locked)
+    from . import nest_sound
     from .studio_caption_timeline import locked_caption_speakers
     from .studio_edit_sequence import sequence_of
     if reason := why_not(project, track_id, clip_id):
@@ -211,6 +212,8 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
     _onto(segment, picture)
     offset = lambda item: item.timeline_in_ms - Fraction(item.source_in_ms) / _rate(item)
     in_step = chosen.asset_id, chosen.playback_rate, offset(chosen)
+    nested = nest_sound.cut_by(project, (item.id for track in project.video_tracks if not video_track_locked(project, track)
+                                         for item in track.clips), at)
     for track in working.video_tracks:
         if video_track_locked(project, track) or not any(item.timeline_out_ms > at for item in track.clips):
             continue
@@ -236,7 +239,8 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
             if item.linked_video_clip_id:
                 continue                                                   # follows its picture (the linked contract)
             if item.timeline_in_ms < at < item.timeline_out_ms:
-                if (item.asset_id, item.playback_rate) != in_step[:2] or abs(offset(item) - in_step[2]) > 2:
+                if item.id not in nested and ((item.asset_id, item.playback_rate) != in_step[:2]
+                                              or abs(offset(item) - in_step[2]) > 2):
                     continue                                               # music under it plays on
                 right = sound_piece(sequence_of(working), item)
                 cut = item.source_in_ms + round((at - item.timeline_in_ms) * _rate(item))
