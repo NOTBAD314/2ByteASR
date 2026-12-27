@@ -751,8 +751,36 @@ def canvas_asset(project: SubtitleProject) -> MediaAsset | None:
     return next((asset for asset in films if film_size(asset.video_metadata) == held), films[0] if films else primary)
 
 
-def _repair_primary_media_contract(project: SubtitleProject) -> None:
-    """Repair legacy split-brain StudioMedia/MediaAsset state without changing valid edits."""
+def _legacy_film_length_ms(asset: MediaAsset, sequence: Mapping[str, Any]) -> int:
+    """The main film's length as its cuts tell it, for a project so old that it saved none at all.
+
+    Only cuts of that file count, and only where they end in the file. Where a cut ends on the
+    timeline says nothing about the file; it is read only for a cut saved without a source range.
+    """
+    segments = sequence.get("segments")
+    film = _normalized_media_source(asset.canonical_source or sequence.get("source_path"))
+    length = 0
+    for segment in segments if isinstance(segments, list) else ():
+        if not isinstance(segment, Mapping):
+            continue
+        source = _normalized_media_source(segment.get("source_path") or sequence.get("source_path"))
+        if film and source and source != film:
+            continue
+        for side in ("source", "timeline"):
+            start, end = (int(segment.get(f"{side}_{edge}_ms", 0) or 0) for edge in ("in", "out"))
+            if end > start:
+                length = max(length, end)
+                break
+    return length
+
+
+def _repair_primary_media_contract(project: SubtitleProject, *, probed_ms: int = 0) -> None:
+    """Repair legacy split-brain StudioMedia/MediaAsset state without changing valid edits.
+
+    ``probed_ms``: the main film's length as just read from its file. It replaces every saved length,
+    also a longer one. No clip is cut for it: one that already ends past the film keeps its range, can
+    still be moved, split and shortened, and cannot be pulled out further (``studio_clip_edit._trim``).
+    """
 
     from ..media.animated_gif import is_frame_image
     asset = _primary_media_asset(project)
@@ -771,19 +799,13 @@ def _repair_primary_media_contract(project: SubtitleProject) -> None:
     if asset.fingerprint and not project.media.fingerprint:
         project.media.fingerprint = asset.fingerprint
     sequence = _mapping(project.edit_sequence)
-    duration_ms = max(
+    # 2026-12-27: the end of the last cut on the timeline used to count as well, so every save of a
+    # film moved later, copied or parted made the file as long as the timeline.
+    duration_ms = probed_ms or max(
         int(project.media.duration_ms or 0),
         int(asset.duration_ms or 0),
         int(sequence.get("source_duration_ms", 0) or 0),
-    )
-    for segment in sequence.get("segments", ()) if isinstance(sequence.get("segments"), list) else ():
-        if not isinstance(segment, Mapping):
-            continue
-        duration_ms = max(
-            duration_ms,
-            int(segment.get("source_out_ms", 0) or 0),
-            int(segment.get("timeline_out_ms", 0) or 0),
-        )
+    ) or _legacy_film_length_ms(asset, sequence)
     if duration_ms:
         project.media.duration_ms = duration_ms
         asset.duration_ms = duration_ms
@@ -812,7 +834,7 @@ def _repair_primary_media_contract(project: SubtitleProject) -> None:
     if sequence:
         if project.media.path and not str(sequence.get("source_path") or "").strip():
             sequence["source_path"] = project.media.path
-        if duration_ms and int(sequence.get("source_duration_ms", 0) or 0) <= 0:
+        if duration_ms and (probed_ms or int(sequence.get("source_duration_ms", 0) or 0) <= 0):
             sequence["source_duration_ms"] = duration_ms
         for segment in sequence.get("segments", ()) if isinstance(sequence.get("segments"), list) else ():
             if not isinstance(segment, dict):
@@ -833,15 +855,16 @@ def _repair_primary_media_contract(project: SubtitleProject) -> None:
     runtime = getattr(project, "_edit_sequence_runtime", None)
     live = getattr(runtime, "sequence", None)
     if live is not None and duration_ms:
-        grown = int(live.source_duration_ms or 0) <= 0
-        if grown:
+        known = int(live.source_duration_ms or 0)
+        changed = known <= 0 or bool(probed_ms and known != probed_ms)
+        if changed:
             live.source_duration_ms = duration_ms
         for segment in live.segments:
             if segment.source_out_ms <= segment.source_in_ms and segment.timeline_out_ms <= segment.timeline_in_ms:
                 segment.source_out_ms = segment.source_in_ms + duration_ms
                 segment.timeline_out_ms = segment.timeline_in_ms + duration_ms
-                grown = True
-        if grown:
+                changed = True
+        if changed:
             runtime.reindex(validate=False)
 
 
@@ -1229,13 +1252,15 @@ def hydrate_media_contract(
     target.relink_state = "relinked" if target.fingerprint else "linked"
 
     primary = _primary_media_asset(project)
+    probed_ms = 0
     if primary is None or primary.asset_id == target.asset_id or _normalized_media_source(project.media.path) == _normalized_media_source(source):
+        probed_ms = duration_ms
         project.media.path = source
         project.media.display_name = Path(source).name
         project.media.duration_ms = target.duration_ms
         project.media.fingerprint = target.fingerprint
         project.media.width, project.media.height = film_size(target.video_metadata)
-    _repair_primary_media_contract(project)
+    _repair_primary_media_contract(project, probed_ms=probed_ms)
     # Re-probing an existing asset must not restore a deliberately deleted lane.
     _ensure_linked_av_contract(project)
     return target

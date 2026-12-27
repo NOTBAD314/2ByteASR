@@ -912,8 +912,9 @@ def _shift_timing(window, args):
     if not ids:
         raise ToolError('没有选中的字幕（可以用 scope=all 移全部）')
     from .bunny_readback import checked
+    from ..projects.project_range import captions_end_ms
     wanted = set(ids)
-    limit = int(page.project.media.duration_ms or 0)
+    limit = captions_end_ms(page.project)
     clipped = sum(c.start_ms + ms < 0 or bool(limit and c.end_ms+ms > limit)
                   for c in page.project.cues if c.id in wanted)
     expected = {c.id: (max(0, c.start_ms + ms), min(limit,c.end_ms+ms) if limit else c.end_ms+ms)
