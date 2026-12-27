@@ -125,7 +125,7 @@
   "replay": "replay/cases/case_editing_core.py -k ripple_cut_never_gives",
   "fixed": "",
   "priority": 1,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/09-ripple-foreign-translation.patch"
+  "patch": "native/timeline_lab/patches/09-ripple-foreign-translation.patch"
  },
  {
   "id": "R7",
@@ -147,7 +147,7 @@
   "replay": "replay/cases/case_editing_core.py -k removing_the_last_clip_with_sound",
   "fixed": "",
   "priority": 1,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/12-last-sound-of-a-lane.patch"
+  "patch": "native/timeline_lab/patches/12-last-sound-of-a-lane.patch"
  },
  {
   "id": "R8",
@@ -167,7 +167,7 @@
   "replay": "replay/cases/case_editing_core.py -k replacing_a_file_leaves",
   "fixed": "",
   "priority": 2,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/07-locked-lane-relink.patch"
+  "patch": "native/timeline_lab/patches/07-locked-lane-relink.patch"
  },
  {
   "id": "R9",
@@ -189,7 +189,7 @@
   "replay": "replay/cases/case_editing_core.py -k volume_key",
   "fixed": "",
   "priority": 2,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/14-volume-key-lane.patch"
+  "patch": "native/timeline_lab/patches/14-volume-key-lane.patch"
  },
  {
   "id": "R10",
@@ -210,7 +210,7 @@
   "replay": "replay/cases/case_editing_core.py -k divided_translated_caption_in_a_longer",
   "fixed": "",
   "priority": 2,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/17-history-split-log.patch"
+  "patch": "native/timeline_lab/patches/17-history-split-log.patch"
  },
  {
   "id": "R11",
@@ -288,11 +288,10 @@
   "evidence": "函式替換",
   "impact": "例如 Apple 登記了「苹果公司（仅公司名称）」與「苹果（仅水果）」，譯成「我吃了一个水果」不會列入待確認",
   "why": "1.0.2 把同名異譯一律當成衝突，不看備註，而衝突的詞不檢查；給模型的指示仍然是「按 context 選擇」",
-  "fix": "備註不同時恢復 1.0.1 的檢查：兩種譯名都沒出現才提醒。是否刻意放寬要先由產品確認",
+  "fix": "備註互不相同時恢復 1.0.1 的檢查：兩種譯名都沒出現就提醒；2026-12-27 已決定。沒有備註的詞庫衝突維持不提醒",
   "replay": "case_same_name_terms.py",
   "fixed": "",
-  "priority": 2,
-  "decision": true
+  "priority": 2
  },
  {
   "id": "D1",
@@ -335,7 +334,7 @@
   "replay": "replay/cases/case_editing_core.py -k split_over_other_sound",
   "fixed": "",
   "priority": 1,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/11-undo-split-over-sound.patch"
+  "patch": "native/timeline_lab/patches/11-undo-split-over-sound.patch"
  },
  {
   "id": "D3",
@@ -357,7 +356,7 @@
   "replay": "replay/cases/case_editing_core.py -k \"history or going_back_past or same_switch\"",
   "fixed": "",
   "priority": 1,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/01、02、03"
+  "patch": "native/timeline_lab/patches/01、02、03"
  },
  {
   "id": "D4",
@@ -375,11 +374,11 @@
   "evidence": "逐版重播",
   "impact": "鎖定的字幕被改",
   "why": "只在送出時檢查鎖定，結果回來時沒有再檢查",
-  "fix": "補丁 10（是否採用是產品決定）",
+  "fix": "補丁 10；2026-12-27 已決定：鎖定的字幕不能被晚到的結果改動",
   "replay": "replay/cases/case_editing_core.py -k locked_captions_alone",
   "fixed": "",
   "priority": 2,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/10-locked-captions-results.patch"
+  "patch": "native/timeline_lab/patches/10-locked-captions-results.patch"
  },
  {
   "id": "D5",
@@ -394,7 +393,7 @@
   "evidence": "逐版重播",
   "impact": "之後重新辨識可能蓋掉人工修改",
   "why": "保護寫在原字幕編號上，新編號沒有繼承",
-  "fix": "先決定合併後算誰的，再讓新編號繼承保護",
+  "fix": "讓拆分、合併、複製後的新編號繼承保護；2026-12-27 已決定：一句手動、一句自動的合併後也算手動",
   "replay": "replay/cases/case_editing_core.py -k \"stay_protected or stays_protected\"",
   "fixed": "",
   "priority": 2
@@ -419,7 +418,7 @@
   "replay": "replay/cases/case_editing_core.py -k \"another_speed or fast_clip or forty_times or both_edges\"",
   "fixed": "",
   "priority": 2,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/20-trim-drift.patch"
+  "patch": "native/timeline_lab/patches/20-trim-drift.patch"
  },
  {
   "id": "D7",
@@ -439,7 +438,7 @@
   "replay": "replay/cases/case_editing_core.py -k does_not_stretch",
   "fixed": "1.3.3 之後的 main（PR 68）",
   "priority": 2,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/04-main-file-length.patch"
+  "patch": "native/timeline_lab/patches/04-main-file-length.patch"
  },
  {
   "id": "D8",
@@ -460,7 +459,7 @@
   "replay": "replay/cases/case_editing_core.py -k \"took_away or repeats_no or leaves_out\"",
   "fixed": "",
   "priority": 2,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/16、19"
+  "patch": "native/timeline_lab/patches/16、19"
  },
  {
   "id": "D9",
@@ -481,7 +480,7 @@
   "replay": "replay/cases/case_editing_core.py -k \"word_times or neighbouring\"",
   "fixed": "",
   "priority": 2,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/08-joined-word-times.patch"
+  "patch": "native/timeline_lab/patches/08-joined-word-times.patch"
  },
  {
   "id": "D10",
@@ -502,7 +501,7 @@
   "replay": "replay/cases/case_editing_core.py -k detaching_sound_leaves",
   "fixed": "",
   "priority": 2,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/06-locked-sound-lane.patch",
+  "patch": "native/timeline_lab/patches/06-locked-sound-lane.patch",
   "note": "0.8.5～1.2.1 也失敗，但失敗方式不同，不能確認是同一個缺陷"
  },
  {
@@ -525,7 +524,7 @@
   "replay": "replay/cases/case_editing_core.py -k \"paste or copying_beside or unlocking or middle_lane\"",
   "fixed": "",
   "priority": 2,
-  "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/05、13、15、18"
+  "patch": "native/timeline_lab/patches/05、13、15、18"
  },
  {
   "id": "P1",

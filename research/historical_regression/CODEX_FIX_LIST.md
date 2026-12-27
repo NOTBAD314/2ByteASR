@@ -14,7 +14,7 @@
 | **有開著的 PR，只修好一部分** | D3：[NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59) 修好 20 個反例裡的 7 個，其餘仍要用時間軸補丁 01～03 |
 | **還在，沒有人處理，補丁在新 main 上仍有效** | R3（補丁範圍內）、R4、R5、R7、R8、R9、R12、D1、D2、D8、D10、D11；D9 只修前一種，P1 只修產品端 |
 | **還在，沒有人處理，沒有能直接套用的補丁** | R11、R13、D6、P2、S1、S2 |
-| **還在，要先由產品決定** | D4、D5、R14 |
+| **還在，產品已決定，可以動手** | D4（有補丁）、D5、R14（沒有補丁） |
 
 - 「補丁仍有效」的驗法：把 `patches/01`～`06` 與時間軸補丁 01～03、05～19 依序套在 `d0267256` 上，重跑反例。時間軸補丁要**依編號順序**套；14 號單獨套會失敗。
 - 時間軸補丁 04 不必再套（D7 已修好）；20 號（D6）和 [NOTBAD314/2ByteASR#68](https://github.com/NOTBAD314/2ByteASR/pull/68) 改到同一段，要重做。
@@ -76,11 +76,16 @@ python research/historical_regression/replay/replay.py --cases research/historic
 
 表中只寫 `-k` 的，都是 `case_editing_core.py`。
 
-## 要先由產品決定
+## 產品已決定，可以動手
 
-- **D4**：背景翻譯或聽校晚到時，能不能寫進已經鎖定的說話人字幕。不能的話，用時間軸補丁 10。
-- **R14**：同一個詞登記兩種譯名（備註不同）時，1.0.2 起完全不檢查。Apple 登記成「苹果公司（仅公司名称）」與「苹果（仅水果）」，譯成「我吃了一个水果」也不會列入待確認。若不是刻意放寬，備註不同時恢復「兩種都沒出現才提醒」；`test_translation_name_contract.py` 的 `test_context_notes_cannot_silently_waive_name_validation` 修好會通過。重現：`case_same_name_terms.py`。
-- **D5**：手動改過的字幕拆分、合併、複製後，「手動文字」保護要不要跟著走；合併一句手動、一句自動的，算誰的。重現：`case_editing_core.py -k "stay_protected or stays_protected"`。
+使用者在 2026-12-27 決定了下面三項。三項在 main `d0267256` 上都還沒改。
+
+- **D4：鎖定的字幕不能被晚到的結果改動。** 字幕鎖定後才回來的背景翻譯或聽校，一律不寫入。修法：時間軸補丁 10。重現：`case_editing_core.py -k locked_captions_alone`。
+- **D5：保留「手動文字」保護。** 手動改過的字幕拆分、合併、複製或被波紋切斷後，新字幕都要繼承保護；一句手動、一句自動的合併後也算手動。目前沒有補丁：保護記在舊字幕編號上（`studio_commands.py` 寫入 `manual_caption_text`，`studio_reasr.py::protected_reasr_ids` 讀取），要讓新編號繼承。重現：`case_editing_core.py -k "stay_protected or stays_protected"`。
+- **R14：兩種譯名都沒用到就要提醒。** 同一個詞登記了兩種譯名、用備註區分時，譯文兩種都沒出現就列入待確認；用了其中任何一種就通過。這是 1.0.1 以前的行為，1.0.2 起 `validation_issues` 開頭略過了所有標成 `conflict` 的詞。例子：Apple 登記成「苹果公司（仅公司名称）」與「苹果（仅水果）」，譯成「我吃了一个水果」要提醒。
+  - 修法：每一筆都有備註、而且備註互不相同時，不要略過。在 `d0267256` 上試過，`test_translation_name_contract.py` 原本失敗的 `test_context_notes_cannot_silently_waive_name_validation` 轉為通過，`test_term_window.py` 與 `test_multilingual_terms.py` 的衝突測試也都照樣通過。
+  - 範圍：兩個詞庫互相衝突又**沒有備註**時維持不提醒，`test_multilingual_terms.py::test_multi_library_conflict_and_visible_priority` 明確要求這樣，不要改那個測試。
+  - 重現：`case_same_name_terms.py`。
 
 ## 第三優先：小問題
 
