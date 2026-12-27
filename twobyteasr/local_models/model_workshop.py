@@ -226,7 +226,8 @@ class _HiddenProcessBridge(QObject):
         if not run["done"].wait(max(0, timeout_ms) / 1000.0):
             return False
         from PySide6.QtCore import QThread
-        if QThread.currentThread() == self.thread():
+        from ..design.widget_teardown import thread_of
+        if QThread.currentThread() == thread_of(self):
             self._publish_completion(run["generation"])
         return True
 
