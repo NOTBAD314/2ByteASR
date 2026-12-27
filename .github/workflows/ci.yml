@@ -152,14 +152,15 @@ jobs:
           PYTHONUTF8: "1"
           # Name each test in the logs, and show where one is stuck.
           PYTEST_ADDOPTS: -vv -o faulthandler_timeout=300
-        run: python scripts/run_test_suite.py --shard ${{ matrix.shard }}/10 --timeout 600 --skip-hygiene --output tmp/ci
-      - name: List the failures
+        # A failing test does not fail this step. The next one decides, from the results.
+        run: |
+          python scripts/run_test_suite.py --shard ${{ matrix.shard }}/10 --timeout 600 --skip-hygiene --output tmp/ci
+          exit 0
+      - name: Compare the failures with the known ones
         if: ${{ !cancelled() }}
         env:
           PYTHONUTF8: "1"
-        run: |
-          python scripts/report_test_suite.py tmp/ci
-          exit 0
+        run: python scripts/report_test_suite.py tmp/ci --known tests/known_failures.txt
       - name: Keep the results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -183,4 +184,4 @@ jobs:
           pattern: unit-tests-*
           path: results
       - name: Add up the shards
-        run: python3 scripts/report_test_suite.py results --expect 10
+        run: python3 scripts/report_test_suite.py results --expect 10 --known tests/known_failures.txt

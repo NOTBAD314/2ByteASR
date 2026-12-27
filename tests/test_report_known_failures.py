@@ -1,0 +1,133 @@
+"""CI compares the unit tests with a list of known failures: scripts/report_test_suite.py --known."""
+import json
+from pathlib import Path
+import sys
+
+import pytest
+
+from scripts import report_test_suite
+
+ROOT = Path(__file__).resolve().parents[1]
+FILE = 'tests/test_report_known_failures.py'    # any file that exists: entries for files that are gone are reported
+CRASH = 0xC0000409
+
+
+@pytest.fixture
+def report(tmp_path, monkeypatch, capsys):
+    """Report one file's results against a list; gives the exit code and what was printed."""
+    monkeypatch.delenv('GITHUB_STEP_SUMMARY', raising=False)
+
+    def run(known, tests, code=1, timed_out=False, file=FILE, finished=True):
+        folder = tmp_path / 'run' / 'case'
+        folder.mkdir(parents=True)
+        if tests is not None:
+            nodes = {'fail': '<failure message="x">E   boom</failure>', 'skip': '<skipped/>', 'pass': ''}
+            cases = ''.join(f'<testcase name="{name}">{nodes[result]}</testcase>' for name, result in tests.items())
+            (folder / 'junit.xml').write_text(f'<testsuites><testsuite>{cases}</testsuite></testsuites>', 'utf8')
+        result = dict(files=[dict(file=file, artifact_dir='D:\\a\\case', exit_code=code, timed_out=timed_out)],
+                      checks=[], identity_start=dict(test_files=1), counts=dict(passed=0, failed=0, errors=0, skipped=0))
+        if finished:
+            result['passed'] = not code
+        (folder.parent / 'result.json').write_text(json.dumps(result), 'utf8')
+        arguments = ['report', str(folder.parent)]
+        if known is not None:
+            (tmp_path / 'known.txt').write_text('# a cause\n' + known, 'utf8')
+            arguments += ['--known', str(tmp_path / 'known.txt')]
+        monkeypatch.setattr(sys, 'argv', arguments)
+        return report_test_suite.main(), capsys.readouterr().out
+    return run
+
+
+def section(text, title):
+    lines = text.split(title, 1)[1].splitlines()[1:]
+    return [line.strip() for line in lines[:lines.index('')]]
+
+
+def test_a_listed_failure_does_not_count(report):
+    code, text = report(f'fails {FILE}::test_a[x|y z]', {'test_a[x|y z]': 'fail', 'test_b': 'pass'})
+    assert code == 0
+    assert '0 not on the list' in text and f'{FILE}::test_a[x|y z] | boom' in section(text, 'Failing tests')
+
+
+def test_a_failure_that_is_not_listed_counts(report):
+    code, text = report(f'fails {FILE}::test_a', {'test_a': 'fail', 'test_b': 'fail'})
+    assert code == 1
+    assert section(text, 'New: not on the list') == [f'{FILE}::test_b | boom']
+
+
+def test_without_a_list_every_failure_counts(report):
+    code, text = report(None, {'test_a': 'fail'})
+    assert code == 1 and 'known' not in text.splitlines()[0]
+
+
+@pytest.mark.parametrize('result, why', [('pass', 'passes now'), ('skip', 'did not run'), (None, 'did not run')])
+def test_a_listed_test_that_no_longer_fails_is_named_and_does_not_count(report, result, why):
+    tests = {'test_b': 'pass', **({'test_a': result} if result else {})}
+    code, text = report(f'fails {FILE}::test_a', tests, code=0)
+    assert code == 0
+    gone, = section(text, 'No longer as listed')
+    assert gone.startswith(f'fails {FILE}::test_a | {why}')
+
+
+@pytest.mark.parametrize('result', ['pass', 'fail'])
+def test_an_unstable_test_never_counts(report, result):
+    code, text = report(f'unstable {FILE}::test_a', {'test_a': result}, code=int(result == 'fail'))
+    assert code == 0 and 'No longer as listed' not in text
+    assert ('Unstable ones on the list that failed' in text) == (result == 'fail')
+
+
+@pytest.mark.parametrize('kind, tests, code, expected', [
+    ('crashes', {'test_a': 'pass'}, CRASH, 0),
+    ('crashes', None, CRASH, 1),            # it has lost its results
+    ('no-results', None, CRASH, 0),
+    ('no-results', None, 124, 0),
+    ('no-results', {'test_a': 'pass'}, CRASH, 0),
+    ('unstable', {'test_a': 'pass'}, CRASH, 0),
+    ('unstable', None, 124, 0),
+    ('unstable', {'test_a': 'pass'}, 0, 0),
+    ('', {'test_a': 'pass'}, CRASH, 1),
+    ('', None, 124, 1),
+])
+def test_a_file_that_crashes_or_hangs_counts_unless_listed(report, kind, tests, code, expected):
+    known = f'{kind} {FILE}' if kind else ''
+    result, text = report(known, tests, code=code, timed_out=code == 124)
+    assert result == expected
+    assert ('New: not on the list' in text) == bool(expected)
+
+
+def test_a_listed_crash_does_not_hide_a_new_failure_in_the_same_file(report):
+    code, text = report(f'crashes {FILE}', {'test_a': 'fail'}, code=CRASH)
+    assert code == 1 and section(text, 'New: not on the list') == [f'{FILE}::test_a | boom']
+
+
+def test_a_listed_test_without_a_result_is_not_called_repaired(report):
+    code, text = report(f'unstable {FILE}\nfails {FILE}::test_a', None, code=CRASH)
+    assert code == 0 and 'No longer as listed' not in text
+
+
+def test_a_listed_crash_that_is_over_is_named(report):
+    code, text = report(f'crashes {FILE}', {'test_a': 'pass'}, code=0)
+    assert code == 0 and section(text, 'No longer as listed') == [f'crashes {FILE} | ends normally now']
+
+
+def test_entries_of_a_file_that_is_gone_are_named(report):
+    code, text = report('fails tests/test_no_such_file.py::test_a', {'test_a': 'pass'}, code=0)
+    assert code == 0
+    assert section(text, 'No longer as listed') == ['fails tests/test_no_such_file.py::test_a | the file is gone']
+
+
+def test_a_run_that_stopped_before_its_end_counts(report):
+    code, text = report('', {'test_a': 'pass'}, code=0, finished=False)
+    assert code == 1 and 'the run stopped before its end' in text
+
+
+@pytest.mark.parametrize('line', ['fail tests/a.py::test_a', 'tests/a.py::test_a', 'fails tests/a.py',
+                                  'crashes tests/a.py::test_a', 'fails tests/a.py::test_a\nunstable tests/a.py::test_a'])
+def test_a_list_with_a_wrong_line_is_refused(tmp_path, line):
+    (tmp_path / 'known.txt').write_text(line, 'utf8')
+    with pytest.raises(SystemExit, match='not a valid entry, or listed twice'):
+        report_test_suite.known_failures(tmp_path / 'known.txt')
+
+
+def test_the_list_that_ci_uses_can_be_read():
+    assert report_test_suite.known_failures(ROOT / 'tests/known_failures.txt')
