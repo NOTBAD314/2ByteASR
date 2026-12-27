@@ -338,19 +338,34 @@ def candidate_destination(roles, label, anonymous, _seen=frozenset()):
     return label
 
 
+def ignored_track(roles, label):
+    """The ignored label whose track a label's captions were on; None while they are on the timeline."""
+    passed = set()
+    while label in roles and label not in passed:
+        passed.add(label)
+        role = str(roles[label])
+        if role == "ignore":
+            return label
+        label = role[6:] if role.startswith("merge:") else None
+    return None
+
+
 def apply_candidate_role(project, snapshot, label, role, *, decision_source='manual'):
     """One label's new role, applied to the current project in place.
 
     Unlike ``rebuild_selected_speakers`` nothing else is rebuilt from the
     cache: other labels, manual reassignments and deletions stay as they are.
     The captions that still follow the label's previous role (its own track,
-    or its cached cues on the track its role sent them to) move to the new
-    track. Ignoring keeps exactly the captions that were on the track in
-    ``cue_cache``; choosing another role brings those back. Returns ``None``
-    when the role is unchanged. No model is requested.
+    or its cached cues, and what was cut from them since, on the track its
+    role sent them to) move to the new track. Ignoring keeps exactly the
+    captions that were on the track in ``cue_cache``; choosing another role
+    brings those back, through whatever was cut from the film in the meantime
+    (``timeline.set_aside_captions``). Returns ``None`` when the role is
+    unchanged. No model is requested.
     """
     from ..projects.speaker_names import ensure_speaker_names
     from ..projects.studio_project import StudioCue, StudioSpeaker, SubtitleProject
+    from ..timeline import set_aside_captions
 
     background = "GAME_BACKGROUND"
     state = copy.deepcopy(snapshot)
@@ -387,37 +402,54 @@ def apply_candidate_role(project, snapshot, label, role, *, decision_source='man
     result.studio_state = dict(project.studio_state)
     saved = state.setdefault("cue_cache", {})
     cached = {row["id"]: row for row in saved.get(label, []) if isinstance(row, dict) and row.get("id")}
+    # Halves of these captions that already had another speaker when the label joined a track.
+    parted = state.get("parted_captions", {}).get(label, ())
     following = [cue for cue in result.cues if cue.speaker_id == label or (
-        cue.id in cached and old_destination is not None and cue.speaker_id == old_destination)]
+        old_destination is not None and cue.speaker_id == old_destination
+        and set_aside_captions.belongs(cue.id, cached, parted))]
     moving = {cue.id for cue in following}
     present = {cue.id for cue in result.cues}
     for cue in following:
         cached[cue.id] = dict(asdict(cue), speaker_id=label)
-    if new_destination is None:
-        saved[label] = [dict(asdict(cue), speaker_id=label) for cue in following]
-        result.cues = [cue for cue in result.cues if cue.id not in moving]
+    seen = None
+    if old_destination is not None:
+        if new_destination is None:
+            saved[label] = [cached[cue.id] for cue in following]
+            result.cues = [cue for cue in result.cues if cue.id not in moving]
     else:
+        # Ignored with the track it was on: that track's rows are the current ones.
+        track = ignored_track(roles, label) or label
+        rows = [row for row in saved.get(track, []) if isinstance(row, dict) and row.get("id")]
+        if track != label:
+            own = {row["id"] for row in rows if set_aside_captions.belongs(row["id"], cached, parted)}
+            saved[track] = [row for row in rows if row["id"] not in own]
+            rows = [row for row in rows if row["id"] in own]
+        seen = set_aside_captions.seen(result, track)
+        if new_destination is None:
+            saved[label] = [dict(row, speaker_id=label) for row in rows]
+        else:
+            restored = [StudioCue(**copy.deepcopy(row)) for row in rows if row["id"] not in present]
+            if not restored and not cached and state.get("allow_raw_recovery") is not False:
+                # Legacy MOSS labels never had captions: use the raw sentences,
+                # marked for review. API text is never replaced by MOSS text.
+                restored = _raw_cues(result, state, label, set(present))
+                state["newly_restored"] = sorted(set(state.get("newly_restored", [])) | {label})
+            restored = set_aside_captions.come_back(result, restored, seen, label=track, destination=new_destination)
+            cached = {key: row for key, row in cached.items() if key in present}
+            cached.update((cue.id, dict(asdict(cue), speaker_id=label)) for cue in restored)
+            moving.update(cue.id for cue in restored)
+            result.cues.extend(restored)
+    if new_destination is not None:
         for cue in result.cues:
             if cue.id in moving:
                 cue.speaker_id = new_destination
-        if old_destination is None:
-            restored = [row for row in saved.get(label, []) if isinstance(row, dict) and row.get("id") not in present]
-            if restored:
-                for row in restored:
-                    cue = StudioCue(**copy.deepcopy(row))
-                    cue.speaker_id = new_destination
-                    result.cues.append(cue)
-                    cached[cue.id] = dict(row, speaker_id=label)
-            elif not following and state.get("allow_raw_recovery") is not False:
-                # Legacy MOSS labels never had captions: use the raw sentences,
-                # marked for review. API text is never replaced by MOSS text.
-                raw = _raw_cues(result, state, label, present | set(cached))
-                for cue in raw:
-                    cached[cue.id] = asdict(cue)
-                    cue.speaker_id = new_destination
-                result.cues.extend(raw)
-                state["newly_restored"] = sorted(set(state.get("newly_restored", [])) | {label})
         saved[label] = list(cached.values())
+    elsewhere = [] if new_destination in (None, label) else [
+        cue.id for cue in result.cues if cue.id not in moving and set_aside_captions.belongs(cue.id, cached)]
+    if elsewhere or parted:
+        state["parted_captions"] = {**state.get("parted_captions", {}), label: elsewhere}
+        if not elsewhere:
+            del state["parted_captions"][label]
     result.cues.sort(key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
 
     organization = result.generation_metadata.setdefault("speaker_organization", {})
@@ -463,6 +495,7 @@ def apply_candidate_role(project, snapshot, label, role, *, decision_source='man
         state.setdefault('reasons', {})[label] = '用户手动选择；不会再按低占比自动忽略。'
     state['ignored_cue_count'] = sum(len(rows) for key, rows in saved.items() if new_roles.get(key) == 'ignore')
     result.generation_metadata["speaker_recovery"] = state
+    set_aside_captions.settle(result.studio_state, set_aside_captions.waiting(result), label, seen)
     speaker_ids = {speaker.id for speaker in result.speakers}
     if len({cue.id for cue in result.cues}) != len(result.cues):
         raise ValueError("恢复的字幕身份重复。")

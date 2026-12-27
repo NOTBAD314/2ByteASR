@@ -338,10 +338,13 @@ from ..projects.save_ownership import reads_owned_project
 
 @reads_owned_project
 def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), label, empty_project_gap=False,
-                           include_independent_audio=False, video_ids=None):
+                           include_independent_audio=False, video_ids=None, set_aside=None):
     ranges = merge_ranges(ranges)
     if not ranges:
         raise ValueError('没有可删除的有效区间')
+    from . import set_aside_captions
+    if set_aside is None:
+        set_aside = set_aside_captions.waiting(project)
     from .caption_revision import available
     before = available(project)
     if before is not None:
@@ -351,6 +354,9 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
         if bank is not None:
             for name in ('locked_speakers', DISABLED_KEY):
                 light[name]=bank.peek(name,())
+            light.pop(set_aside_captions.KEY, None)
+            if noted := bank.peek(set_aside_captions.KEY):
+                light[set_aside_captions.KEY] = noted
         locked = set(locked_speakers) | set(light.get('locked_speakers', ())) | set(light.get(DISABLED_KEY, ()))
         if page is not None:
             locked.update(getattr(page.timeline, 'locked_speakers', ()))
@@ -367,7 +373,7 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
         command, draft = _prepare_ripple_ranges(media, ranges, page=page, locked_speakers=locked_speakers,
                                                label=label, empty_project_gap=empty_project_gap,
                                                include_independent_audio=include_independent_audio,
-                                               video_ids=video_ids)
+                                               video_ids=video_ids, set_aside=set_aside)
         command.project = project
         command.caption_roots = before, after
         command.before_cues, command.after_cues = before.tree, after.tree
@@ -384,6 +390,7 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
     sequence = sequence_of(working)
     from .studio_caption_timeline import ripple_caption_range, locked_caption_speakers
     locked = locked_caption_speakers(project, page, locked_speakers)
+    set_aside_captions.note(working.studio_state, set_aside, 'cut', locked=locked, ranges=[[a, b] for a, b in ranges])
     skipped = set()
     # A single canonical cut has exactly one old interval and offset for
     # each rigidly shifted row. A compound or legacy edit uses the full diff.
@@ -942,6 +949,10 @@ class ClipEditCommand(QUndoCommand):
             page._resume_after_rolling_edit = False
         try:
             replacement = state._active is None
+            if switch and self.state_keys and vars(project).get('_formal_owner') is not None:
+                # Opened now, a key written below stays in its bank; inside the transaction
+                # the whole field would be lent and the captions would lose their root.
+                vars(project)['_formal_owner'].directory(project, 'studio_state')
             scoped_metadata = self.state_keys | {"intentional_empty_sources"} if self.before_settings == self.after_settings else None
             generation_keys = self.caption_translations.fields if self.caption_translations else ()
             replace_translations = replacement and cues is not None and scoped_metadata is not None

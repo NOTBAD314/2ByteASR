@@ -398,6 +398,8 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
         restore_generated_edit_captions(working, after.source_path)
     else:
         stash_generated_edit_captions(working, dropped)
+    from .set_aside_captions import note_sequence, waiting
+    note_sequence(working.studio_state, waiting(project), before, sequence, restore=restore_stash, locked=locked)
     command = _finalize_edit(project, working, label, page=page, playhead_after=playhead_after,
                              locked_speakers=locked_speakers)
     command.skipped_caption_speakers = frozenset(skipped)

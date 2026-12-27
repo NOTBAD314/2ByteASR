@@ -285,6 +285,14 @@ def rough_cut_apply_command(
         for a, b in reversed(ordered):
             ripple_caption_range(working, a, b, locked=())
         after_cues = working.cues
+        from ..timeline import set_aside_captions
+        if people := set_aside_captions.waiting(project):
+            keys += (set_aside_captions.KEY,)
+            if set_aside_captions.KEY in project.studio_state:
+                before[set_aside_captions.KEY] = copy.deepcopy(project.studio_state[set_aside_captions.KEY])
+            set_aside_captions.note(working.studio_state, people, 'cut', locked=(),
+                                    ranges=[[a, b] for a, b in ordered])
+            after[set_aside_captions.KEY] = working.studio_state[set_aside_captions.KEY]
 
     class RoughCutApplyCommand(EditSequenceCommand):
         def _marks(self, values):

@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from ..i18n import tr
 from ..subtitle_rules import chinese_script
 from ..subtitle_rules.chinese_script import SIMPLIFIED, TRADITIONAL
+from ..timeline import set_aside_captions
 from ..timeline.studio_commands import MutationOrigin, ReplaceCuesCommand
 
 SCRIPT_LABELS = {SIMPLIFIED: '简体中文', TRADITIONAL: '繁体中文'}
@@ -193,6 +194,11 @@ class ConvertChineseScriptCommand(ReplaceCuesCommand):
             self._language_after = self._language_before
         self._words_before, self._words_after = _word_state(project, changes, script)
         self._records_before, self._records_after = _translation_state(project, changes)
+        noted = project.studio_state.get(set_aside_captions.KEY)
+        draft = {set_aside_captions.KEY: noted}
+        if set_project_script:
+            set_aside_captions.note(draft, set_aside_captions.waiting(project), 'script', script=script)
+        self._noted = copy.deepcopy((noted, draft[set_aside_captions.KEY]))
 
     def _mutate(self, cues) -> None:
         super()._mutate(cues)
@@ -211,6 +217,10 @@ class ConvertChineseScriptCommand(ReplaceCuesCommand):
             live = records_of(self.project)
             for cue_id, record in records.items():
                 live[cue_id] = copy.deepcopy(record)
+        if self._noted[0] != self._noted[1]:
+            self.project.studio_state.pop(set_aside_captions.KEY, None)
+            if noted := self._noted[1 if redo else 0]:
+                self.project.studio_state[set_aside_captions.KEY] = copy.deepcopy(noted)
 
 
 def convert_project(page, script: str, *, layer='original', cue_ids=None) -> bool:
@@ -218,18 +228,21 @@ def convert_project(page, script: str, *, layer='original', cue_ids=None) -> boo
     project = getattr(page, 'project', None)
     if project is None or not chinese_script.available(script):
         return False
-    changes = plan_conversion(project, script, cue_ids, layer=layer)
     if layer == 'translation':
-        if not changes:
-            return False
         from types import SimpleNamespace
         from ..subtitle_rules import subtitle_translation as st
         from .studio_bilingual import ApplyTranslationSnapshotCommand
+        # The whole project includes whoever is ignored: their translations stay in the same records.
+        ignored = set_aside_captions.captions(project) if cue_ids is None else []
+        shadow = SimpleNamespace(generation_metadata=project.generation_metadata, cues=[*project.cues, *ignored])
+        changes = plan_conversion(shadow, script, cue_ids, layer=layer)
+        if not changes:
+            return False
         before = st.snapshot(project)
-        shadow = SimpleNamespace(generation_metadata=copy.deepcopy(before), cues=project.cues)
+        shadow.generation_metadata = copy.deepcopy(before)
         st.migrate(shadow)
         records = st.records_of(shadow)
-        by_id = {cue.id: cue for cue in project.cues}
+        by_id = {cue.id: cue for cue in shadow.cues}
         for change in changes:
             record = records[change.cue_id]
             record.setdefault('previous', []).append({**copy.deepcopy(record), 'previous': []})
@@ -237,9 +250,11 @@ def convert_project(page, script: str, *, layer='original', cue_ids=None) -> boo
                           source_text=by_id[change.cue_id].text,
                           source_sha=st.source_sha(by_id[change.cue_id].text), display_script=script)
         st._rebuild_view(shadow)
+        shown = {cue.id for cue in project.cues}
         page.undo_stack.push(ApplyTranslationSnapshotCommand(project, before, st.snapshot(shadow),
-            [change.cue_id for change in changes], label='中文译文简繁转换'))
+            [change.cue_id for change in changes if change.cue_id in shown], label='中文译文简繁转换'))
     else:
+        changes = plan_conversion(project, script, cue_ids)
         if not is_chinese_project(project):
             return False
         if not changes and (cue_ids is not None or chinese_script.project_script(project) == script):
