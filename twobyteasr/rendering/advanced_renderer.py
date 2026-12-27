@@ -188,11 +188,8 @@ def _ffmpeg_filter_path(path: str | os.PathLike[str]) -> str:
 
 
 def _native_segment_project(project: SubtitleProject, start_ms: int, end_ms: int) -> SubtitleProject:
-    native, advanced = split_renderer_cues(project)
-    from .onscreen_plate import plates_only
-    plates = plates_only(project, advanced)
+    native, _advanced = split_renderer_cues(project)
     segment = deepcopy(project)
-    segment._plate_only_ids = frozenset(cue.id for cue in plates)
     segment.cues = []
     segment._caption_clock_ms = getattr(project, '_caption_clock_ms', 0)+start_ms     # parents keep project time
     segment._word_animation_plans = {}
@@ -206,7 +203,7 @@ def _native_segment_project(project: SubtitleProject, start_ms: int, end_ms: int
     # 三十八轮：隐藏的说话人轨不进高保真预览（与导出/压制一致）。
     hidden = getattr(project, "hidden_speaker_ids", None)
     hidden_ids = hidden() if callable(hidden) else frozenset()
-    for source in (*native, *plates):
+    for source in native:
         if source.speaker_id in hidden_ids:
             continue
         if source.end_ms <= start_ms or source.start_ms >= end_ms:

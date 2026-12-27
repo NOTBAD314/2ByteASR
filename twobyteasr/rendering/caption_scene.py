@@ -250,7 +250,6 @@ class SceneRasterizer:
         from .advanced_live_renderer import (render_live_snapshot, render_live_layers,
             composite_live_scene_layers, composition_pivot_for_snapshot)
         from .studio_live_canvas import compiled_scene_for_snapshot
-        from .onscreen_plate import paint_plate
         output = painter = None
         def canvas():
             nonlocal output, painter
@@ -270,7 +269,6 @@ class SceneRasterizer:
             and single.web is None and getattr(single.route, 'engine', None) == 'native'
             and not getattr(single, 'preview_error', '') and not getattr(single, 'interaction_transform', None)
             and getattr(single, 'follow', None) is None
-            and not getattr(single.snapshot, 'onscreen_plate', None)
             and not animated_caption(single))
         prepared_cues = tuple((key, p.fallback if isinstance(p, _FailedCaption) and p.fallback else p)
                              for key, p in prepared_cues)
@@ -293,8 +291,6 @@ class SceneRasterizer:
             self.web_cache.retain((p.snapshot_hash, generation, width, height)
                 for _, p in prepared_cues if p is not None and not isinstance(p, _FailedCaption) and p.web)
 
-        from ..caption_style.bilingual_layout import COMPANION_SUFFIX, is_companion
-        shown = {key for key, p in prepared_cues if hasattr(p, 'snapshot')}
         for cue_id, prepared in prepared_cues:
             row = {'cue_id': cue_id, 'status': 'pending'}
             evidence.append(row)
@@ -311,7 +307,7 @@ class SceneRasterizer:
                        position=[snapshot.position_x, snapshot.position_y-offset],
                        base_position=[snapshot.position_x, snapshot.position_y],
                        collision_offset_y=offset, layout_warnings=list(layout.warnings), local_ms=float(relative))
-            gesture = drag = getattr(prepared, 'interaction_transform', None)
+            gesture = getattr(prepared, 'interaction_transform', None)
             follow = getattr(prepared, 'follow', None)
             detail = 1
             if follow or getattr(snapshot, 'caption_keys', None) or getattr(snapshot, 'caption_opacity', 1.) != 1.:
@@ -323,9 +319,6 @@ class SceneRasterizer:
                     if not prepared.web and any(gesture[key] > own[key]*1.01 for key in ('scale_x', 'scale_y')):
                         detail = 2
                 row['position'] = [gesture['position_x'], gesture['position_y'] - offset]
-            # As in the ASS file: under the caption's own pixels, and a translation brings none of its own.
-            plate = getattr(snapshot, 'onscreen_plate', None) and not (
-                is_companion(cue_id) and cue_id[:-len(COMPANION_SUFFIX)] in shown)
             try:
                 if prepared.web:
                     web = prepared.web
@@ -355,9 +348,6 @@ class SceneRasterizer:
                     output = QImage(image)
                 else:
                     paint = canvas()
-                    if plate:
-                        paint_plate(paint, snapshot, width, height, offset=offset, pose=gesture, drag=drag)
-                        plate = None
                     measured = None
                     if gesture and measure_cue_geometry:
                         measured = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
@@ -392,8 +382,6 @@ class SceneRasterizer:
                     basic = replace(snapshot, style_recipe={}, motion_recipe={'mode':'none'},
                                     shadow={}, glow={}, fill='#FFFFFFFF',
                                     strokes=({'width':2, 'color':'#FF000000', 'alignment':'OUTSIDE'},))
-                    if plate:
-                        paint_plate(canvas(), snapshot, width, height, offset=offset, pose=gesture, drag=drag)
                     canvas().drawImage(output.rect(), render_live_snapshot(basic, width=width, height=height))
                 except Exception as fallback_error:
                     row.update(status='failed', fallback_error=str(fallback_error))
