@@ -1,0 +1,193 @@
+round,seed,scale,scenario,length,failed_at_step,first_wrong,saved_in_full
+L1,3818557617025124521,tiny,locks,60,20,answer/relink_asset/outcome,yes
+L1,5697294040481203498,small,locks,150,20,answer/relink_asset/outcome,yes
+L1,10947691556149840020,small,jobs,150,61,answer/checkout/outcome,yes
+L1,11848774667689899722,small,jobs,150,169,answer/checkout/outcome,yes
+L1,12490724176443175740,small,lanes,150,61,answer/relink_asset/outcome,yes
+L1,13753535520351243792,small,lanes,150,95,answer/relink_asset/outcome,
+L1,17891157930480865435,small,texts,150,90,answer/checkout/outcome,yes
+M1,9510748129778783826,tiny,lanes,60,64,state/delete_gain_key/audio_tracks,yes
+M1,16306077661279119489,tiny,texts,60,29,invariant/merge_cues/division_keeps_all_text: cues[].translation,yes
+N1,1512368905459737132,dense,jobs,120,8,answer/checkout/outcome,yes
+N1,7160019666049292483,tiny,jobs,60,71,answer/checkout/outcome,
+N1,8570010207962912526,tiny,jobs,60,83,answer/checkout/outcome,yes
+N1,9896339260192101716,small,texts,150,34,invariant/merge_cues/division_keeps_all_text: cues[].translation,yes
+N1,18248686044092676193,dense,mixed,120,100,answer/checkout/outcome,yes
+G1,1580633860363918338,small,captions,150,165,state/deliver_job/cues[].translation,yes
+G1,2205674336314904707,tiny,ripple,60,41,state/delete_selection/audio_tracks,yes
+H1,1294175821280307978,small,mixed,150,189,answer/checkout/outcome,yes
+J1,11140490870801301878,small,lanes,150,163,state/delete_selection/video_tracks,yes
+LG,9432248113791029282,small,captions,150,170,answer/undo/outcome,yes
+s1,430349032431466336,small,captions,150,170,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,682696045633492465,small,mixed,150,154,answer/deliver_job/outcome,yes
+s1,1141478400103895372,small,mixed,150,42,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,2232144104485865142,tiny,locks,60,7,fault/set_track_lock/core,yes
+s1,2536258550942245164,small,rates,150,56,answer/checkout/outcome,
+s1,3425107160289914853,small,branches,150,79,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,3959648403557667015,small,captions,150,129,answer/undo/outcome,yes
+s1,4048520197088741404,small,captions,150,100,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,5377838076378105206,small,mixed,150,98,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,5542499134654852654,tiny,locks,60,55,answer/deliver_job/outcome,yes
+s1,5955558554537953062,small,ripple,150,104,answer/checkout/outcome,yes
+s1,7028917771039023853,small,texts,150,30,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,yes
+s1,7409002698304944407,small,jobs,150,145,answer/deliver_job/outcome,yes
+s1,8189989821330889807,small,ripple,150,131,answer/checkout/outcome,yes
+s1,8349597351088470519,tiny,mixed,60,47,answer/deliver_job/outcome,
+s1,8580704544440100852,small,jobs,150,109,answer/deliver_job/outcome,
+s1,9409499940810447940,small,mixed,150,167,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,yes
+s1,10083388859213226373,small,jobs,150,209,answer/checkout/outcome,
+s1,10493606023041415375,tiny,texts,60,16,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,10814750081324997275,tiny,lanes,60,67,state/ripple_start/video_tracks,yes
+s1,11446789791420828359,small,captions,150,89,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,11480987412926501974,small,jobs,150,170,state/ripple_start/video_tracks,yes
+s1,11995996701480966108,tiny,locks,60,16,fault/set_track_lock/core,yes
+s1,12584921793960520685,tiny,jobs,60,30,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,12867339672367836548,tiny,texts,60,61,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,13112440891751845082,tiny,jobs,60,27,state/deliver_job/cues[].translation,yes
+s1,15650846447301917771,tiny,jobs,60,72,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,15693073119087387760,small,texts,150,59,answer/checkout/outcome,yes
+s1,15780422776641633588,small,rates,150,106,answer/ripple_end/outcome,yes
+s1,16092285189688171149,small,ripple,150,82,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,yes
+s1,16434478324467350636,tiny,jobs,60,57,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,16514340241339766209,small,jobs,150,30,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s1,17179148179376710445,small,branches,150,89,invariant/merge_cues/division_keeps_the_translator: cues[].manual_translation,
+s2,1187570478327744445,small,captions,150,18,answer/checkout/outcome,
+s2,2598255806323654447,tiny,captions,60,65,state/clipboard_paste/audio_tracks[].linked_video_track_id,yes
+s2,3498388694125679609,tiny,branches,60,74,state/checkout/audio_tracks,yes
+s2,3626826872918498335,small,mixed,150,135,state/ripple_start/video_tracks[].clips[].timeline_in_ms,yes
+s2,4188417354268660449,small,ripple,150,83,answer/ripple_ranges/outcome,yes
+s2,4350600402246849341,small,rates,150,153,answer/checkout/outcome,
+s2,6413463886674042374,tiny,jobs,60,46,state/clipboard_paste/audio_tracks[].linked_video_track_id,yes
+s2,9806075201249995235,tiny,texts,60,55,state/clipboard_paste/audio_tracks[].linked_video_track_id,yes
+s2,10860016390963682917,small,rates,150,79,answer/checkout/outcome,
+s2,11594217121964341334,small,ripple,150,160,answer/checkout/outcome,
+s2,12066485050575166560,small,ripple,150,103,answer/checkout/outcome,yes
+s2,12169374686805561988,small,jobs,150,215,answer/checkout/outcome,yes
+s2,12388967292885764897,tiny,rates,60,61,state/trim_clip/video_tracks[].clips[].timeline_out_ms,yes
+s2,12560700644628758485,small,captions,150,93,answer/set_translation/outcome,yes
+s2,15146487838131862978,tiny,rates,60,65,state/trim_clip/video_tracks[].clips[].timeline_out_ms,yes
+s2,16177711573617913259,small,texts,150,136,answer/checkout/outcome,yes
+s2,17728766684878246736,small,lanes,150,135,answer/checkout/outcome,
+q1,1995911480329056025,small,mixed,150,176,state/deliver_job/cues[].translation,yes
+q2,1480990381129124926,small,texts,150,52,state/deliver_job/cues[].words,yes
+q2,2022719000881879619,small,texts,150,78,state/edit_word/cues[].words,yes
+q2,2081129212769933299,small,texts,150,3,state/edit_word/cues[].words,yes
+q2,5004362389541394642,small,texts,150,82,state/edit_word/cues[].words,yes
+q2,7393604082739631120,small,texts,150,11,invariant/split_cue/division_keeps_all_text: cues[].translation,yes
+q2,11093634616549372797,tiny,texts,60,5,state/deliver_job/cues[].words,yes
+q2,14402998385134697743,small,texts,150,20,invariant/split_cue/division_keeps_all_text: cues[].translation,yes
+q2,16527403897587193128,small,texts,150,170,answer/set_translation/outcome,yes
+p1,1582423776266003607,small,mixed,150,185,answer/checkout/outcome,yes
+p1,9822240803174599280,small,captions,150,81,answer/checkout/outcome,
+p1,9883778942210102573,small,mixed,150,68,answer/checkout/outcome,yes
+p1,16247700015443706586,tiny,mixed,60,49,answer/checkout/outcome,yes
+p1,16653371987662850775,tiny,captions,60,38,answer/checkout/outcome,
+p1,16960740899241119478,small,ripple,150,169,answer/checkout/outcome,
+p2,633487811582273245,small,captions,150,62,answer/checkout/outcome,yes
+p2,1976792711680470363,small,captions,150,8,answer/checkout/outcome,yes
+p2,7458419591129381749,small,captions,150,69,state/set_cue_interval/cues[].words,yes
+p2,12137591544288138692,tiny,captions,60,54,answer/checkout/outcome,yes
+p3,7758145696617331093,tiny,mixed,60,69,answer/checkout/outcome,yes
+p3,9915987951011877022,tiny,ripple,60,2,answer/ripple_start/outcome,yes
+p4,1660802908073010114,tiny,ripple,60,14,answer/checkout/outcome,yes
+p4,2170020570138642363,medium,mixed,300,86,answer/checkout/outcome,yes
+p4,8201925921517708158,tiny,ripple,60,9,answer/ripple_ranges/outcome,yes
+p4,12996044475040333693,medium,mixed,300,254,answer/checkout/outcome,yes
+p5,7930296535648167206,medium,mixed,300,287,answer/copy_selection/outcome,yes
+p5,8759116460096446384,medium,mixed,300,230,answer/copy_selection/outcome,yes
+p5,11816541985941718083,small,captions,150,150,answer/undo/outcome,yes
+r1,105341396883206330,tiny,locks,60,0,state/open/assets,
+r1,1888579207610649877,tiny,rates,60,43,answer/checkout/outcome,yes
+r1,3764359257772467921,tiny,locks,60,0,state/open/assets,
+r1,6791897765849424158,tiny,mixed,60,0,state/open/assets,yes
+r1,8489117171209172134,tiny,rates,60,23,answer/deliver_job/outcome,yes
+r1,13608149317741381227,tiny,mixed,60,0,state/open/assets,yes
+r1,14501082148355617679,tiny,captions,60,0,state/open/assets,
+r1,14849022756194635923,tiny,ripple,60,19,state/deliver_job/cues[].manual_text,yes
+r1,16860738450190168606,tiny,mixed,60,0,state/open/assets,yes
+r1,17021439475563127536,tiny,captions,60,0,state/open/assets,yes
+r1,17345011755768944963,tiny,captions,60,0,state/open/assets,yes
+r1,17825473830690911591,tiny,ripple,60,0,state/open/assets,yes
+r2,503156872108070777,small,jobs,150,31,state/ripple_end/cues[].manual_text,yes
+r2,916205028548963430,tiny,locks,60,31,state/deliver_job/cues[].words,yes
+r2,1219629853233649034,small,mixed,150,68,state/checkout/cues[].text,yes
+r2,1561778223860826354,small,captions,150,14,state/split_cue/cues[].manual_text,yes
+r2,1672972357594600233,small,lanes,150,8,answer/move_to_track/outcome,yes
+r2,2503709523192553736,small,captions,150,28,state/merge_cues/cues[].manual_text,
+r2,2519351320858680920,tiny,branches,60,2,state/ripple_end/cues[].manual_text,
+r2,3132326207914569706,small,locks,150,72,state/ripple_ranges/cues[].manual_text,yes
+r2,4156928242329851627,tiny,branches,60,3,state/delete_selection/audio_tracks,yes
+r2,4410935991803246133,small,locks,150,35,answer/detach_audio/outcome,yes
+r2,4594467536245595224,small,jobs,150,47,state/deliver_job/cues[].words,
+r2,5199917798701472848,small,mixed,150,44,state/deliver_job/cues[].words,
+r2,5380208300627905095,tiny,mixed,60,70,answer/checkout/outcome,
+r2,5493974693012622838,small,locks,150,175,answer/checkout/outcome,
+r2,5675459878905158701,tiny,captions,60,33,answer/checkout/outcome,
+r2,6258163071739194496,small,ripple,150,84,state/ripple_ranges/cues[].manual_text,yes
+r2,6259587906669026271,small,lanes,150,149,answer/deliver_job/outcome,yes
+r2,6310474134688355263,small,rates,150,116,state/deliver_job/cues[].words,
+r2,6412386822683710351,tiny,jobs,60,3,state/ripple_end/cues[].manual_text,yes
+r2,6869601250494187792,small,captions,150,84,answer/checkout/outcome,
+r2,7130404993655270824,small,rates,150,75,answer/checkout/outcome,
+r2,7202025979089709495,tiny,captions,60,27,state/deliver_job/cues[].words,
+r2,7218482279443124166,tiny,locks,60,46,answer/move_to_track/outcome,
+r2,7410311535770291111,small,captions,150,18,answer/move_to_track/outcome,
+r2,7950467483806759905,small,locks,150,31,state/deliver_job/cues[].translation,yes
+r2,8638127227885374607,tiny,captions,60,49,state/delete_selection/audio_tracks,yes
+r2,9496158090041716958,tiny,mixed,60,0,state/open/audio_tracks,
+r2,9576646654938381218,tiny,captions,60,6,state/merge_cues/cues[].manual_text,
+r2,9716232063330790915,tiny,mixed,60,31,state/ripple_ranges/audio_tracks,yes
+r2,9902825930409318108,small,ripple,150,13,state/split_cue/cues[].manual_text,
+r2,10644343833641098114,small,lanes,150,10,answer/move_to_track/outcome,
+r2,10699502387763865296,tiny,lanes,60,0,state/open/audio_tracks,yes
+r2,11709828285112423325,tiny,mixed,60,67,answer/checkout/outcome,
+r2,12075442430110870076,small,jobs,150,25,answer/deliver_job/outcome,yes
+r2,12422354185885602899,small,rates,150,14,state/merge_cues/cues[].manual_text,
+r2,13185455977457107156,tiny,branches,60,3,answer/move_to_track/outcome,
+r2,13254254181903430406,tiny,locks,60,39,state/deliver_job/cues[].translation,yes
+r2,13295114153485643804,small,mixed,150,19,state/deliver_job/cues[].words,yes
+r2,13583776752408780191,small,mixed,150,111,answer/deliver_job/outcome,
+r2,14329299804160520477,tiny,rates,60,0,state/open/audio_tracks,yes
+r2,14512165149863700152,small,mixed,150,77,answer/checkout/outcome,
+r2,14790710660495083189,tiny,branches,60,1,answer/move_to_track/outcome,yes
+r2,14891166883817441838,tiny,branches,60,4,answer/move_to_track/outcome,
+r2,15438407666541607840,small,captions,150,65,state/split_cue/cues[].manual_text,
+r2,15561897951203079811,tiny,ripple,60,32,state/split_cue/cues[].manual_text,yes
+r2,15915730563353254191,small,lanes,150,10,answer/move_to_track/outcome,yes
+r2,16175538999667450066,small,locks,150,48,answer/deliver_job/outcome,yes
+r2,16558108312723907969,small,locks,150,69,answer/checkout/outcome,
+r2,16563168340411102849,tiny,rates,60,0,state/open/audio_tracks,yes
+r2,16708131367778505624,tiny,locks,60,30,state/deliver_job/cues[].words,
+r2,16913776813455356543,small,rates,150,23,invariant/clipboard_paste/source_inside_file: audio_tracks[].clips[].source,yes
+r2,17218954069203083884,small,ripple,150,62,state/merge_cues/cues[].manual_text,yes
+r2,17267900948877171470,small,locks,150,31,state/copy_selection/cues[].manual_text,yes
+r2,17345011755768944963,tiny,ripple,60,15,answer/checkout/outcome,yes
+r2,18023516303520157135,tiny,lanes,60,8,state/delete_selection/audio_tracks,yes
+r3a,1888579207610649877,tiny,captions,60,22,state/merge_cues/cues[].words,yes
+r3a,3764359257772467921,small,ripple,150,64,answer/checkout/outcome,
+r3a,3971112840894667692,small,captions,150,57,answer/checkout/outcome,
+r3a,4466831514894613450,small,branches,150,69,answer/checkout/outcome,yes
+r3a,5903852329377399587,small,ripple,150,140,answer/checkout/outcome,yes
+r3a,10451258335726295420,small,jobs,150,253,state/shift_cues/cues[].words,yes
+r3a,10486379796367217251,small,captions,150,11,answer/checkout/outcome,
+r3a,10819289213613569523,small,locks,150,43,answer/checkout/outcome,yes
+r3a,11832379713344325423,small,rates,150,149,answer/checkout/outcome,
+r3a,12568580386370945695,small,captions,150,177,answer/checkout/outcome,yes
+r3a,12718204879403217444,small,branches,150,101,answer/checkout/outcome,yes
+r3a,14234746388177640557,tiny,branches,60,20,answer/checkout/outcome,yes
+r3a,14849022756194635923,small,mixed,150,16,answer/checkout/outcome,yes
+r3a,14951162454108247908,small,mixed,150,154,answer/checkout/outcome,yes
+r3a,15649423654413288715,small,branches,150,91,answer/checkout/outcome,
+r3a,17021439475563127536,tiny,ripple,60,63,answer/checkout/outcome,yes
+r3a,17825473830690911591,small,mixed,150,63,answer/checkout/outcome,yes
+r3b,8888641570967825034,small,mixed,150,101,answer/checkout/outcome,yes
+r3b,14127357661373091211,small,mixed,150,84,answer/checkout/outcome,yes
+r3b,15780640978783696842,tiny,mixed,60,67,answer/checkout/outcome,yes
+r4a,1399814388044915605,small,ripple,150,126,answer/checkout/outcome,yes
+r4a,4608500666881529937,small,captions,150,79,state/ripple_ranges/cues[].translation,yes
+r4a,9142057688342214401,small,mixed,150,36,answer/checkout/outcome,yes
+r4a,11125228015356747088,small,captions,150,64,answer/checkout/outcome,
+r4a,16770872928191079727,small,captions,150,102,answer/checkout/outcome,yes
+r4b,6455148447373319909,small,captions,150,35,answer/checkout/outcome,yes
+r4b,11920035742201954034,tiny,captions,60,53,answer/checkout/outcome,yes
+r4b,16211549692838814355,tiny,captions,60,27,answer/checkout/outcome,yes
