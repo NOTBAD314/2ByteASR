@@ -405,6 +405,10 @@ class Lab:
         page.undo_stack.setUndoLimit(self.undo_limit)       # 0: none. The application keeps 500 steps
         return page
 
+    def closed(self):
+        """The page is done with. Its steps go first: Qt owns them, and Python's collector dies on them now and then."""
+        self.page.undo_stack.clear()
+
     def seen(self):
         return read(self.page.payload())
 
@@ -1068,6 +1072,7 @@ def save_and_reopen(lab, a, _b, _c):
     if file == page.path:
         page.write(page.path)
     head = page.head
+    lab.closed()
     lab.page = lab.opened(lab.load(file), page.path)
     if lab.page.head != head: raise Broken('reopening moved the history')
     if json.dumps(lab.page.payload()['asr_evidence'], sort_keys=True) != lab.evidence:
@@ -1102,16 +1107,19 @@ def play(steps, options, seed=0, folder=None, disk=True):
     _NAMES.seed(seed)
     with tempfile.TemporaryDirectory(prefix='history-lab-row-', dir=folder, ignore_cleanup_errors=True) as home:
         lab = LAST = Lab(home, disk=disk, **options)
-        for number, step in enumerate(steps):
-            try:
-                lab.step(*step)
-            except Broken as error:
-                error.steps = list(steps[:number+1])
-                return error
-            except Exception as error:
-                broken = Broken(f'the lab itself: {step[0]} {type(error).__name__}', repr(error))
-                broken.steps, broken.__cause__ = list(steps[:number+1]), error
-                return broken
+        try:
+            for number, step in enumerate(steps):
+                try:
+                    lab.step(*step)
+                except Broken as error:
+                    error.steps = list(steps[:number+1])
+                    return error
+                except Exception as error:
+                    broken = Broken(f'the lab itself: {step[0]} {type(error).__name__}', repr(error))
+                    broken.steps, broken.__cause__ = list(steps[:number+1]), error
+                    return broken
+        finally:
+            lab.closed()
     return None
 
 
