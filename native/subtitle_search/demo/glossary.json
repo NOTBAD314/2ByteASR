@@ -1,0 +1,16 @@
+{
+ "terms": [
+  {"canonical": "迪莫", "aliases": ["底墨"], "category": "spirit"},
+  {"canonical": "喵喵", "aliases": [], "category": "spirit"},
+  {"canonical": "抓挠", "aliases": [], "category": "skill"},
+  {"canonical": "飞踢", "aliases": [], "category": "skill"},
+  {"canonical": "抽枝", "aliases": ["抽汁"], "category": "skill"},
+  {"canonical": "火焰冲锋", "aliases": [], "category": "skill"},
+  {"canonical": "致盲", "aliases": [], "category": "skill"},
+  {"canonical": "针叶寻灵", "aliases": [], "category": "skill"},
+  {"canonical": "终末地", "aliases": ["周末地"], "category": "game_term"},
+  {"canonical": "纪行", "aliases": ["骑行"], "category": "game_term"},
+  {"canonical": "猫宫又奈", "aliases": [{"text": "猫又", "kind": "alias"}], "category": "character"}
+ ],
+ "blocked": [["实力", "势力"]]
+}

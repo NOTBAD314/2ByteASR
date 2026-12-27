@@ -1,0 +1,332 @@
+[
+ {
+  "function": "twobyteasr/caption_design/studio_web_theme_workshop.py::WebThemeWorkshopDialog._stop_preview",
+  "line": 272,
+  "change": "is",
+  "module": "UI事件",
+  "selected": 1,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_round18_theme_first_workshop.py"
+  ],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/studio/studio_source_monitor.py::StudioSourceMonitor._arrange",
+  "line": 2262,
+  "change": ">=",
+  "module": "播放器",
+  "selected": 10,
+  "result": "抓到（靠超過 60 秒的測試）",
+  "caught_by": [
+   "tests/test_source_monitor_layout_20261210.py"
+  ],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/studio/vision_reference_ui.py::install",
+  "line": 369,
+  "change": "(not (precise))",
+  "module": "UI事件",
+  "selected": 30,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_vision_design_ui.py"
+  ],
+  "filename_only": [],
+  "not_selected_checked": 20
+ },
+ {
+  "function": "twobyteasr/app/launch_screen.py::LaunchScreen.draw",
+  "line": 375,
+  "change": "<=",
+  "module": "UI事件",
+  "selected": 3,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_launch_cover.py",
+   "tests/test_launch_screen_b2.py"
+  ],
+  "filename_only": [
+   "tests/test_launch_screen_b2.py"
+  ],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/providers/asr_api_process.py::cloud_request_hints",
+  "line": 49,
+  "change": "!=",
+  "module": "背景任務",
+  "selected": 10,
+  "result": "相關測試全部跑過仍抓不到",
+  "caught_by": [],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/caption_style/text_marks.py::normalize_marks",
+  "line": 92,
+  "change": "(not (a < b and attrs))",
+  "module": "UI事件",
+  "selected": 30,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_caption_marks_integration.py",
+   "tests/test_caption_text_marks.py",
+   "tests/test_lively_marks.py",
+   "tests/test_manual_translation_daily_integration.py",
+   "tests/test_speaker_name_style.py",
+   "tests/test_web_theme_marks.py"
+  ],
+  "filename_only": [
+   "tests/test_caption_text_marks.py"
+  ],
+  "not_selected_checked": 20
+ },
+ {
+  "function": "twobyteasr/puppet/spine_import.py::_Reader.piece",
+  "line": 232,
+  "change": "(not (not count or not triangles or max(triangles) >= count))",
+  "module": "UI事件",
+  "selected": 1,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_puppet_spine.py"
+  ],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/studio/shape_card_widgets.py::FoldBar.paintEvent",
+  "line": 665,
+  "change": "(not (self.note))",
+  "module": "UI事件",
+  "selected": 3,
+  "result": "無法判定：相關測試逾時",
+  "caught_by": [],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/design/fill_picker.py::AngleDial._apply",
+  "line": 692,
+  "change": ">=",
+  "module": "UI事件",
+  "selected": 2,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_fill_editor_redesign.py"
+  ],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/recognition/diagnosis_prompt.py::digest_text",
+  "line": 144,
+  "change": ">",
+  "module": "背景任務",
+  "selected": 4,
+  "result": "相關測試全部跑過仍抓不到",
+  "caught_by": [],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/studio/matte_card.py::MatteCard.fill",
+  "line": 248,
+  "change": "is not",
+  "module": "UI事件",
+  "selected": 1,
+  "result": "抓到（靠超過 60 秒的測試）",
+  "caught_by": [
+   "tests/test_matte_card.py"
+  ],
+  "filename_only": [
+   "tests/test_matte_card.py"
+  ],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/studio/studio_bilingual.py::apply_display",
+  "line": 200,
+  "change": "(not (settings.to_dict() == current.to_dict() and not current.legacy))",
+  "module": "翻譯",
+  "selected": 3,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_bilingual_display_and_translation_flow.py",
+   "tests/test_cleanup_translation_atomic.py"
+  ],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/glossary/glossary_skill.py::_deepseek_gather",
+  "line": 648,
+  "change": "is",
+  "module": "AI校對",
+  "selected": 1,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_glossary_skill.py"
+  ],
+  "filename_only": [
+   "tests/test_glossary_skill.py"
+  ],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/app/bunny_events.py::load",
+  "line": 127,
+  "change": "!=",
+  "module": "UI事件",
+  "selected": 30,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_bunny_resident.py"
+  ],
+  "filename_only": [],
+  "not_selected_checked": 20
+ },
+ {
+  "function": "twobyteasr/rendering/caption_scene.py::CaptionScene._offer_motion",
+  "line": 796,
+  "change": "(not (session is None or not callable(getattr(video.controller, 'post_raw_overla",
+  "module": "播放器",
+  "selected": 12,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_caption_scene_handoff.py"
+  ],
+  "filename_only": [
+   "tests/test_caption_scene_handoff.py"
+  ],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/studio/parenting_ui.py::ParentCard._live_tracking",
+  "line": 1238,
+  "change": "==",
+  "module": "UI事件",
+  "selected": 4,
+  "result": "無法判定：相關測試逾時",
+  "caught_by": [],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/studio/paint_card.py::PaintCard._key_toggled",
+  "line": 636,
+  "change": "in",
+  "module": "UI事件",
+  "selected": 1,
+  "result": "相關測試全部跑過仍抓不到",
+  "caught_by": [],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/recognition/independent_review.py::primary_readings",
+  "line": 73,
+  "change": "==",
+  "module": "AI校對",
+  "selected": 30,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_independent_review_receipts.py"
+  ],
+  "filename_only": [
+   "tests/test_independent_review_receipts.py"
+  ],
+  "not_selected_checked": 20
+ },
+ {
+  "function": "twobyteasr/subtitle_rules/polishing.py::_reference_family",
+  "line": 2087,
+  "change": "!=",
+  "module": "AI校對",
+  "selected": 25,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_daily_review_regressions.py"
+  ],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/studio/text_card.py::TextCard._even_rows",
+  "line": 525,
+  "change": "==",
+  "module": "UI事件",
+  "selected": 30,
+  "result": "無法判定：相關測試逾時",
+  "caught_by": [],
+  "filename_only": [],
+  "not_selected_checked": 20
+ },
+ {
+  "function": "twobyteasr/exports/static_caption_timeline.py::build_caption_timeline",
+  "line": 54,
+  "change": "(not (passthrough))",
+  "module": "匯出",
+  "selected": 11,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_composed_export_frame_count.py",
+   "tests/test_export_reliability_real.py",
+   "tests/test_export_sparse_routes.py",
+   "tests/test_static_caption_cuda.py"
+  ],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/local_models/model_workshop.py::ModelDownloadDialog.__init__",
+  "line": 3666,
+  "change": ">",
+  "module": "背景任務",
+  "selected": 17,
+  "result": "相關測試全部跑過仍抓不到",
+  "caught_by": [],
+  "filename_only": [],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/studio/palette_drop.py::mime_for",
+  "line": 16,
+  "change": "(not (not kind or not key))",
+  "module": "UI事件",
+  "selected": 1,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_editing_palette_drop_20261217.py"
+  ],
+  "filename_only": [
+   "tests/test_editing_palette_drop_20261217.py"
+  ],
+  "not_selected_checked": 10
+ },
+ {
+  "function": "twobyteasr/providers/mosi_asr.py::usable_segments",
+  "line": 291,
+  "change": "(not (not (_seconds(start) and _seconds(end))))",
+  "module": "背景任務",
+  "selected": 9,
+  "result": "抓到",
+  "caught_by": [
+   "tests/test_asr_language_provenance.py",
+   "tests/test_mosi_parallel_requests.py",
+   "tests/test_mosi_phase_timing.py",
+   "tests/test_mosi_resume_pays_once_20261221.py",
+   "tests/test_mosi_segment_timing.py",
+   "tests/test_moss_empty_recovery.py",
+   "tests/test_no_cuda_cloud_asr.py",
+   "tests/test_no_cuda_round2.py",
+   "tests/test_streaming_audio_pipeline.py"
+  ],
+  "filename_only": [],
+  "not_selected_checked": 10
+ }
+]

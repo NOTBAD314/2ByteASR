@@ -77,12 +77,12 @@ def _fit_sequence(result, target):
         if cue.end_ms - cue.start_ms != old.end_ms - old.start_ms:
             # A cut may cross a word. Do not stretch the text or retain stale
             # timestamps as measured evidence for a different interval.
-            from ..timeline.studio_caption_timeline import CLOCK
+            from ..timeline.studio_caption_timeline import CLIP_EDIT, CLOCK, SPLICED
             receipt = instances[key]
             receipt.pop(CLOCK, None)
+            receipt[SPLICED] = True     # opening the project must not put them back on one clock either
             receipt.update(words=[], word_base_words=[], word_base_interval=[cue.start_ms, cue.end_ms],
-                           word_alignment="clip_edit_requires_review", word_base_alignment="clip_edit_requires_review",
-                           needs_review="clip_edit_requires_review")
+                           word_alignment=CLIP_EDIT, word_base_alignment=CLIP_EDIT, needs_review=CLIP_EDIT)
     fitted.cues = mapped
     fitted.studio_state["caption_timeline"]["instances"] = {c.id: instances[c.id] for c in mapped}
     return fitted, True
@@ -111,6 +111,16 @@ class _MergeCaptions(ReplaceCuesCommand):
         _restore(self.project, self.keys, self.delivered if cues is self.after else self.previous)
 
 
+def locked_for_recognition(project, timeline=None) -> str:
+    """Why the whole video cannot be recognized again: every caption is replaced, so a locked one refuses it; '' when it can."""
+    from .studio_text_tools import split_locked
+    cues = getattr(project, "cues", None)
+    if not cues:
+        return ""
+    _free, locked = split_locked(project, [cue.id for cue in cues], timeline, recut=True)
+    return tr("重新识别整片会替换全部字幕；有 {count} 条字幕或译文已锁定，请先解锁", count=len(locked)) if locked else ""
+
+
 def merge_result(window, path, snapshot, context, reference):
     page = window.studio_page
     project = page.project
@@ -137,6 +147,8 @@ def merge_result(window, path, snapshot, context, reference):
     for key in ("translations", "translation_records"):
         if current["generation_metadata"].get(key) != old.get(key):
             raise ValueError(tr("识别期间译文已修改，保留当前编辑"))
+    if reason := locked_for_recognition(project, getattr(page, "timeline", None)):
+        raise ValueError(reason)
 
     # Keep unsaved visual edits unsaved. A later Ctrl+S publishes the live
     # version against the ticket returned by this caption-only disk write.

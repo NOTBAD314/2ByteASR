@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections import Counter
 import copy
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, Sequence
 import uuid
@@ -177,7 +177,28 @@ class MatchScriptCommand(ReplaceCuesCommand):
         super().undo()
 
 
-def apply_match(page, match: ScriptMatch) -> MatchScriptCommand:
+def locked_for_replacement(page) -> str:
+    """Why the whole script cannot be written: it replaces every caption, so a locked one refuses it; '' when it can."""
+    from .studio_text_tools import split_locked
+    project = page.project
+    _free, locked = split_locked(project, [cue.id for cue in project.cues], getattr(page, 'timeline', None), recut=True)
+    return tr('整稿替换会重写全部字幕；有 {count} 条字幕或译文已锁定，请先解锁', count=len(locked)) if locked else ''
+
+
+def _without_locked(page, fixes: Sequence[ReferenceFix]):
+    """The fixes that may be made, and the locked captions the others are for."""
+    from .studio_text_tools import split_locked
+    free, locked = split_locked(page.project, list(dict.fromkeys(fix.cue_id for fix in fixes)), getattr(page, 'timeline', None))
+    free = set(free)
+    return [fix for fix in fixes if fix.cue_id in free], locked
+
+
+def apply_match(page, match: ScriptMatch) -> MatchScriptCommand | None:
+    if reason := locked_for_replacement(page):
+        hint = getattr(page, '_show_studio_hint', None)
+        if callable(hint):
+            hint(reason)
+        return None
     cues, receipts, review = build_replacement(page.project, match)
     command = MatchScriptCommand(page.project, cues, receipts, review, getattr(page, '_changed', None))
     page.undo_stack.push(command)
@@ -202,6 +223,7 @@ def apply_reference_fixes(
     project = getattr(page, 'project', None)
     if project is None or not fixes:
         return None
+    fixes, _locked = _without_locked(page, fixes)
     values = apply_reference_fixes_to_cues(project.cues, fixes)
     if not values:
         return None
@@ -566,7 +588,7 @@ def open_script_match_dialog(page) -> bool:
         diff_btn.setVisible(index == 0 and is_ref)
         diff_btn.setEnabled(not busy)
         apply.setVisible(index == 1 and not is_ref)
-        apply.setEnabled(index == 1 and not is_ref and state['match'] is not None)
+        apply.setEnabled(index == 1 and not is_ref and state['match'] is not None and not locked_for_replacement(page))
         apply_ref.setVisible(index == 1 and is_ref)
         select_all.setVisible(index == 1 and is_ref and ref_table.rowCount() > 0)
         cancel.setEnabled(not busy)
@@ -592,6 +614,8 @@ def open_script_match_dialog(page) -> bool:
                 show_message(str(exc))
 
     def populate_reference_preview(result: ReferenceMatchResult, text: str):
+        fixes, locked = _without_locked(page, result.fixes)
+        result = replace(result, fixes=fixes)
         state['ref_result'] = result
         state['ref_text'] = text
         cue_map = {c.id: c for c in project.cues}
@@ -640,12 +664,15 @@ def open_script_match_dialog(page) -> bool:
                    '应用后可 Ctrl+Z 一步撤回。',
                    fixes=len(result.fixes), cues=affected_cues, untouched=untouched)
             )
+        elif locked:
+            from .studio_text_tools import locked_reason
+            summary.setText(locked_reason(project, locked, getattr(page, 'timeline', None)))
         else:
             summary.setText(
                 tr('未检出同音专名错字，其余 {untouched} 句保持不动。可点「AI 参考」再做语义核对，或直接划词加入词库。',
                    untouched=len(project.cues))
             )
-        show_message('')
+        show_message(tr('跳过锁定的字幕 {count} 条', count=len(locked)) if locked else '')
         go(1)
 
     def run_preview():
@@ -682,7 +709,7 @@ def open_script_match_dialog(page) -> bool:
                '替换后可用 Ctrl+Z 一步恢复。',
                count=len(match.lines), coverage=round(match.coverage * 100), review=match.review_count)
         )
-        show_message('')
+        show_message(locked_for_replacement(page))
         go(1)
 
     def run_reference_diff():
@@ -711,6 +738,14 @@ def open_script_match_dialog(page) -> bool:
         if not cues:
             show_message(tr('这个工程里还没有字幕'))
             return
+        from .studio_text_tools import locked_reason, split_locked
+        timeline = getattr(page, 'timeline', None)
+        free, locked = split_locked(project, [cue.id for cue in cues], timeline)
+        if not free:
+            show_message(locked_reason(project, locked, timeline))
+            return
+        free = set(free)
+        cues = [cue for cue in cues if cue.id in free]
         language = _project_language(project, parse_script(text))
         from .studio_analysis_request import connect_result, retain_worker
         worker = _create_ai_worker(cues, text, runtime_settings, language)
@@ -721,6 +756,8 @@ def open_script_match_dialog(page) -> bool:
         def on_ok(result: ReferenceMatchResult):
             state['ai_worker'] = None
             populate_reference_preview(result, left.toPlainText())
+            if locked and not status.text():
+                show_message(tr('跳过锁定的字幕 {count} 条', count=len(locked)))
 
         def on_fail(reason: str):
             state['ai_worker'] = None
@@ -737,6 +774,9 @@ def open_script_match_dialog(page) -> bool:
             run_preview()
             if state['match'] is None:
                 return
+        if reason := locked_for_replacement(page):
+            show_message(reason)
+            return
         apply_match(page, state['match'])
         dialog.accept()
 

@@ -1649,6 +1649,17 @@ class StudioMediaFlowMixin:
                 options['recognition_language'] = spoken
             return options
 
+        def refused_by_lock() -> bool:
+            from .studio_full_recognition import locked_for_recognition
+            # A stretch has its own check; the local analysis makes a separate project.
+            replaces = not range_info and not local_analysis.isChecked()
+            reason = locked_for_recognition(project, getattr(self, "timeline", None)) if replaces else ""
+            problem.setText(reason)
+            problem.setVisible(bool(reason))
+            if reason:
+                QTimer.singleShot(0, fit_card)
+            return bool(reason)
+
         def dispatch(action: str, lanes=None) -> None:
             modal = getattr(host, "_modal_host", None)
             if action == "configure":
@@ -1672,6 +1683,8 @@ class StudioMediaFlowMixin:
                     or str(project.media.path or '') != media_path):
                 bind_text(problem, '工程或媒体已变化，请关闭窗口后重新开始识别。')
                 problem.show()
+                return
+            if refused_by_lock():
                 return
             if local_analysis.isChecked():
                 if (str(primary_model.currentData()) not in {'moss','firered','qwen_local','whisper_turbo','paraformer','haas_ja','cohere_transcribe','cohere_transcribe_nano'}
@@ -1763,6 +1776,8 @@ class StudioMediaFlowMixin:
                     QTimer.singleShot(0, fit_card)
                     return
                 dispatch("start_final")
+                return
+            if refused_by_lock():
                 return
             if self._recognition_needs_track_picker(project):
                 # Several audio tracks: which ones is the user's call. The

@@ -1,0 +1,25 @@
+Subject: [PATCH 11/20] Split overlapping sound the general way
+
+The fast razor put the halves back by position. With other sound starting or
+overlapping at the cut, undo failed and left the cut in the project.
+
+Defect 12 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/timeline/razor_splice.py | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/twobyteasr/timeline/razor_splice.py b/twobyteasr/timeline/razor_splice.py
+index f3067ba..1f84d90 100644
+--- a/twobyteasr/timeline/razor_splice.py
++++ b/twobyteasr/timeline/razor_splice.py
+@@ -61,6 +61,10 @@ class RazorSplice(QUndoCommand):
+                 if len(sounds) != 1:
+                     return None
+                 j, sound = sounds[0]
++                # Other sound may overlap: then the halves need not lie next to each other in the lane's order of time.
++                if (j and (audio.clips[j-1].timeline_in_ms, audio.clips[j-1].timeline_out_ms) >= (sound.timeline_in_ms, point)
++                        or j+1 < len(audio.clips) and audio.clips[j+1].timeline_in_ms <= point):
++                    return None
+                 if (sound.asset_id != clip.asset_id or sound.link_group_id != group.id or sound.playback_rate != 1
+                         or any(getattr(sound,k) != getattr(clip,k) for k in bounds)):
+                     return None

@@ -58,6 +58,7 @@ from .studio_text_tools import (
     clock_ms,
     find_occurrences,
     format_preview_row,
+    locked_caption_ids,
     scope_cue_ids,
     values_from_occurrences,
     occurrence_conflicts,
@@ -238,6 +239,7 @@ class TextReplaceBinding(PreviewBinding):
     mode: str = 'both'
     tracks: tuple | None = None
     entries: tuple = ()
+    track_locks: bool = True
 
     @classmethod
     def _document_fingerprint(cls, project, *, trust_rows=False):
@@ -245,18 +247,20 @@ class TextReplaceBinding(PreviewBinding):
         return text_key(project)
 
     @classmethod
-    def capture(cls, project, *, snapshot=None):
+    def capture(cls, project, *, snapshot=None, track_locks=True):
         from ..projects.studio_runtime_state import state_for
         from .text_search_snapshot import text_key
-        key = snapshot.key if snapshot is not None else text_key(project)
+        key = snapshot.key if snapshot is not None else text_key(project,track_locks=track_locks)
         return cls(project, project.project_id, state_for(project).revision,
                    key, key, snapshot.mode if snapshot else 'both',
-                   snapshot.tracks if snapshot else None, snapshot.entries if snapshot else ())
+                   snapshot.tracks if snapshot else None, snapshot.entries if snapshot else (),
+                   track_locks)
 
     def matches(self, project):
         from .text_search_snapshot import text_key
         return (project is self.project and project.project_id == self.project_id
-                and text_key(project,mode=self.mode,tracks=self.tracks) == self.document_fingerprint)
+                and text_key(project,mode=self.mode,tracks=self.tracks,
+                             track_locks=self.track_locks) == self.document_fingerprint)
 
 
 class _GlossaryReviewThread(QThread):
@@ -279,13 +283,9 @@ class _GlossaryReviewThread(QThread):
             self.failed.emit(str(exc))
 
 
-def _locked_ids(page) -> list[str]:
+def _locked_ids(page) -> frozenset[str]:
     project = page.session.project if page is not None else None
-    if project is None:
-        return []
-    state = getattr(project, "studio_state", {}) or {}
-    raw = state.get("locked_cue_ids") if isinstance(state, dict) else []
-    return [str(item) for item in (raw or [])]
+    return locked_caption_ids(project, getattr(page, "timeline", None))
 
 
 def _scope_cue_ids(page, scope: str) -> list[str]:
@@ -1250,6 +1250,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self.project_entity_box.setEnabled(self.text_targets.mode_value()=='original')
         self._update_target_summary()
         self.finished.connect(self._restore_focus)
+        if (locks := getattr(getattr(self._page, 'timeline', None), 'subtitle_lock_changed', None)) is not None:
+            locks.connect(self._track_locks_changed)
         if not defer_project:
             getattr(self._page.session.undo_stack, 'captionsIndexChanged', self._page.session.undo_stack.indexChanged).connect(self._external_text_change)
             self._stack_connected = True
@@ -1801,6 +1803,11 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         # prewarming so the connection cannot invalidate Qt's polish state.
         if self.isVisible() and not self._applying:
             self._queue_live_search()
+
+    @Slot()
+    def _track_locks_changed(self):
+        if self.lock_box.isChecked():
+            self._external_text_change(0)
 
     def done(self, result):
         from ..playback.playback_gc_budget import note_gui_interaction

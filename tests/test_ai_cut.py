@@ -193,6 +193,35 @@ def test_read_back_keeps_sounds_that_are_still_missing(app, media, tmp_path):
     assert back['shots'][2]['sounds'] == [{'media': 'sfx', 'note': '「生活费」放大强调音效', 'at': 0.5}]
 
 
+def test_read_back_keeps_pictures_whose_file_is_still_missing(app, media, tmp_path):
+    """A picture with no file yet is a card on the timeline; it stays the picture that was asked for, so that it
+    shows once the file is there. What a person changed on the card is kept."""
+    import shutil
+    project, _path = _project(media, tmp_path)
+    raw = sheet(media)
+    raw['media']['late'] = str(tmp_path / 'late.mp4')
+    asked = {'media': 'late', 'in': 1.0, 'out': 2.5, 'audio': 'duck', 'fit': 'contain'}
+    raw['shots'][0]['picture'][0] = dict(asked)
+    report = cc.compile_now(project, raw, generated_dir=tmp_path / 'gen')
+    sidecar = dict(raw, compiled=report.compiled)
+    assert ('s01', '素材 late 打不开') in report.missing
+    back = cc.read_back(project, sidecar)
+    assert back['shots'][0]['picture'][0] == asked and set(back['media']) == {'pv', 'kv', 'bear', 'late'}
+    # a person shortens the card, or says something else on it
+    card = cc.track_named(project, '画面').clips[0]
+    card.timeline_out_ms -= 1000
+    changed = cc.read_back(project, sidecar)['shots'][0]['picture'][0]
+    assert changed == {'media': 'late', 'in': 1.0, 'dur': 2.0, 'audio': 'duck', 'fit': 'contain'}
+    card.effects['contentLayer']['doc']['text'] = '待替换：雪山航拍'
+    assert cc.read_back(project, sidecar)['shots'][0]['picture'][0] == {'placeholder': '待替换：雪山航拍', 'dur': 2.0}
+    # the file arrives: the sheet read back before shows it, as it was asked for
+    shutil.copy(media / 'pv.mp4', tmp_path / 'late.mp4')
+    report = cc.compile_now(project, back, generated_dir=tmp_path / 'gen', previous=sidecar)
+    assert not any('late' in what for _shot, what in report.missing)
+    first = cc.track_named(project, '画面').clips[0]
+    assert (first.source_in_ms, first.source_out_ms, first.transform.fit_mode) == (1000, 2500, 'contain')
+
+
 def test_indexing_reads_screen_text_and_keeps_going_when_it_cannot(media, tmp_path, monkeypatch):
     """2026-12-14: the text rows used a field the scanner does not have, so any footage with words on it stopped
     the window's AI round; a scan that fails (a project on a network share) now leaves the shots and cuts."""
