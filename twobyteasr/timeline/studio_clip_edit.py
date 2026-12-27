@@ -94,6 +94,16 @@ def _split_preserves_captions(project):
             and not project.studio_state.get("link_imports"))
 
 
+def _settings_now(project, root):
+    """``studio_state`` without its caption fields, as it is now. ``root.light`` is from when the project was opened."""
+    bank = getattr(vars(project).get('_formal_owner'), 'banks', {}).get('studio_state')
+    if bank is None:
+        return marshal.loads(root.light)
+    from ..projects.edit_journal import KEY as journal
+    from .studio_caption_timeline import KEY
+    return {key: bank.peek(key) for key in bank if key not in (KEY, 'term_word_overrides', 'cue_statuses', journal)}
+
+
 def _working_copy(project, *, independent=True, preserve_captions=False, ripple_receipts=False):
     working = copy.copy(project)
     # The draft has a separately prepared edit sequence. Any state lookup
@@ -256,7 +266,7 @@ def _prepare_playhead_edit(project, action, time_ms, page, locked_speakers, targ
                 media=copy.copy(project)
             vars(media).pop('_caption_revision',None)
             vars(media).pop('_studio_state_runtime',None)
-            media.cues,media.studio_state,media.generation_metadata=[],marshal.loads(root.light),{}
+            media.cues,media.studio_state,media.generation_metadata=[],_settings_now(project,root),{}
             media._caption_extent=root.tree.max_end_ms
             command,draft=_prepare_playhead_edit(media,action,time_ms,page,locked_speakers,target_track_id)
             command.project=project
@@ -346,11 +356,7 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
     before = available(project)
     if before is not None:
         from .studio_caption_timeline import DISABLED_KEY
-        light = marshal.loads(before.light)
-        bank=getattr(vars(project).get('_formal_owner'),'banks',{}).get('studio_state')
-        if bank is not None:
-            for name in ('locked_speakers', DISABLED_KEY):
-                light[name]=bank.peek(name,())
+        light = _settings_now(project, before)
         locked = set(locked_speakers) | set(light.get('locked_speakers', ())) | set(light.get(DISABLED_KEY, ()))
         if page is not None:
             locked.update(getattr(page.timeline, 'locked_speakers', ()))
