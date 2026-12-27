@@ -188,7 +188,8 @@ def _open_captions(working, at, width, locked):
 def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None, directory=None):
     """The picture at ``at_ms`` stands for ``hold_ms``; what follows moves on by as much."""
     from dataclasses import replace
-    from .studio_clip_edit import _editable, _finalize_edit, _rate, _shift, _split, _working_copy, video_track_locked
+    from .studio_clip_edit import (_editable, _finalize_edit, _rate, _shift, _split, _working_copy, sound_piece,
+                                   video_track_locked)
     from .studio_caption_timeline import locked_caption_speakers
     from .studio_edit_sequence import sequence_of
     if reason := why_not(project, track_id, clip_id):
@@ -237,8 +238,7 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
             if item.timeline_in_ms < at < item.timeline_out_ms:
                 if (item.asset_id, item.playback_rate) != in_step[:2] or abs(offset(item) - in_step[2]) > 2:
                     continue                                               # music under it plays on
-                right = copy.deepcopy(item)
-                right.id = 'audio-' + uuid.uuid4().hex[:12]
+                right = sound_piece(sequence_of(working), item)
                 cut = item.source_in_ms + round((at - item.timeline_in_ms) * _rate(item))
                 item.timeline_out_ms, item.source_out_ms = at, cut
                 right.timeline_in_ms, right.source_in_ms = at, cut

@@ -190,7 +190,7 @@ class DeleteTrackCommand(QUndoCommand):
         except ImportError:
             pass
         else:
-            reconcile_transitions(working)
+            reconcile_transitions(working, project)
         duration = timeline_duration_ms(working)
         for name in ('in_point_ms', 'out_point_ms'):
             value = getattr(self.after_sequence, name)

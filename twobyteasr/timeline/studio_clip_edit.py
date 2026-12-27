@@ -185,7 +185,7 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
     except ImportError:
         pass
     else:
-        reconcile_transitions(working)
+        reconcile_transitions(working, project)
     for original in project.video_tracks:
         after = next((t for t in working.video_tracks if t.id == original.id), None)
         if after is None:
@@ -302,6 +302,14 @@ def merge_ranges(ranges):
     return merged
 
 
+def sound_piece(sequence, clip):
+    """The second piece of a sound cut on its own: a copy with its own ID that remembers what it was cut from."""
+    piece = copy.copy(clip)
+    piece.id = 'audio-' + uuid.uuid4().hex[:12]
+    sequence.segment_lineage[piece.id] = list(dict.fromkeys([clip.id, *sequence.segment_lineage.get(clip.id, ())]))
+    return piece
+
+
 def _ripple_independent_audio(working, a, b):
     """Linked streams are rebuilt from picture. Slice only stand-alone sound here."""
     linked = {g.id for g in working.av_track_groups if g.linked}
@@ -325,9 +333,7 @@ def _ripple_independent_audio(working, a, b):
                 if left.source_out_ms > left.source_in_ms:
                     kept.append(left)
             if end > b:
-                right = copy.copy(clip)
-                if start < a:
-                    right.id = 'audio-' + uuid.uuid4().hex[:12]
+                right = sound_piece(sequence_of(working), clip) if start < a else copy.copy(clip)
                 right.source_in_ms += round((b - start) * _rate(clip))
                 right.timeline_in_ms, right.timeline_out_ms = a, end + a - b
                 if right.source_out_ms > right.source_in_ms:
@@ -639,8 +645,7 @@ def split_audio_command(project, track_id, clip_id, time_ms, *, page=None):
     working = _working_copy(project, independent=False, preserve_captions=_split_preserves_captions(project))
     sound = next(t for t in working.audio_tracks if t.id == track_id)
     left = next(c for c in sound.clips if c.id == clip_id)
-    right = copy.deepcopy(left)
-    right.id = 'audio-' + uuid.uuid4().hex[:12]
+    right = sound_piece(sequence_of(working), left)
     left.timeline_out_ms, left.source_out_ms = point, source
     right.timeline_in_ms, right.source_in_ms = point, source
     sound.clips.append(right)
