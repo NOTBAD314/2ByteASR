@@ -186,7 +186,7 @@
   "impact": "調好的音量遺失",
   "why": "1.3.2 收掉空軌時沒有看關鍵幀",
   "fix": "補丁 14",
-  "replay": "replay/cases/case_editing_core.py -k volume_keys_on_a_lane",
+  "replay": "replay/cases/case_editing_core.py -k volume_key",
   "fixed": "",
   "priority": 2,
   "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/14-volume-key-lane.patch"
@@ -354,7 +354,7 @@
   "impact": "歷史抽屜失效（字段已在历史之外改变）",
   "why": "歷史比對把只供記帳的欄位（版本計數、第一次改時間時記下的顯示區間等）也當成內容差異",
   "fix": "補丁 01、02、03",
-  "replay": "replay/cases/case_editing_core.py -k history",
+  "replay": "replay/cases/case_editing_core.py -k \"history or going_back_past or same_switch\"",
   "fixed": "",
   "priority": 1,
   "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/01、02、03"
@@ -395,7 +395,7 @@
   "impact": "之後重新辨識可能蓋掉人工修改",
   "why": "保護寫在原字幕編號上，新編號沒有繼承",
   "fix": "先決定合併後算誰的，再讓新編號繼承保護",
-  "replay": "replay/cases/case_editing_core.py -k stay_protected",
+  "replay": "replay/cases/case_editing_core.py -k \"stay_protected or stays_protected\"",
   "fixed": "",
   "priority": 2
  },
@@ -437,7 +437,7 @@
   "why": "修補主影片長度的步驟，連已經量過長度的檔案也取時間軸用到的最大值",
   "fix": "補丁 04",
   "replay": "replay/cases/case_editing_core.py -k does_not_stretch",
-  "fixed": "",
+  "fixed": "1.3.3 之後的 main（PR 68）",
   "priority": 2,
   "patch": "claude/rust-property-testing 分支的 native/timeline_lab/patches/04-main-file-length.patch"
  },

@@ -3,6 +3,23 @@
 每一項都在 1.3.3（`4d3ca878`）重現過。編號對應 [defects.json](data/defects.json)，成因與證據見 [REPORT.md](REPORT.md)。
 補丁都**沒有套用**，只在 Linux、無視窗環境測過；套用後請在 Windows 主環境再跑一次。
 
+## 目前狀態（2026-12-27，main `d0267256`）
+
+全部反例在這個提交和當時 17 個開著的 PR 的最新提交上各跑了一次，逐項數字在 [main_status.csv](data/main_status.csv)。1.3.3 仍開著的 27 個裡：
+
+| 狀態 | 項目 |
+|---|---|
+| **已修好** | D7：[NOTBAD314/2ByteASR#68](https://github.com/NOTBAD314/2ByteASR/pull/68) |
+| **有開著的 PR，反例全部通過** | R6：[NOTBAD314/2ByteASR#70](https://github.com/NOTBAD314/2ByteASR/pull/70)（[NOTBAD314/2ByteASR#72](https://github.com/NOTBAD314/2ByteASR/pull/72) 的內容也在裡面）；R10：[NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59) |
+| **有開著的 PR，只修好一部分** | D3：[NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59) 修好 20 個反例裡的 7 個，其餘仍要用時間軸補丁 01～03 |
+| **還在，沒有人處理，補丁在新 main 上仍有效** | R3（補丁範圍內）、R4、R5、R7、R8、R9、R12、D1、D2、D8、D10、D11；D9 只修前一種，P1 只修產品端 |
+| **還在，沒有人處理，沒有能直接套用的補丁** | R11、R13、D6、P2、S1、S2 |
+| **還在，要先由產品決定** | D4、D5、R14 |
+
+- 「補丁仍有效」的驗法：把 `patches/01`～`06` 與時間軸補丁 01～03、05～19 依序套在 `d0267256` 上，重跑反例。時間軸補丁要**依編號順序**套；14 號單獨套會失敗。
+- 時間軸補丁 04 不必再套（D7 已修好）；20 號（D6）和 [NOTBAD314/2ByteASR#68](https://github.com/NOTBAD314/2ByteASR/pull/68) 改到同一段，要重做。
+- `d0267256` 的完整反例裡，沒有任何一個從通過變成失敗。
+
 開始前：
 
 1. 不要為了通過測試而修改測試。`replay/cases/` 裡的案例描述正確行為，修好就會通過。
@@ -26,15 +43,7 @@ python research/historical_regression/replay/replay.py --cases research/historic
 python research/historical_regression/replay/replay.py --cases research/historical_regression/replay/cases/case_editing_core.py --stub-missing -k "ripple_cut_never_gives" --versions 0.9.3,0.9.4,HEAD
 ```
 
-時間軸相關的補丁來自另一個分支 `claude/rust-property-testing`（草稿 PR [NOTBAD314/2ByteASR#29](https://github.com/NOTBAD314/2ByteASR/pull/29)），下表簡稱「時間軸補丁」。取得方式：
-
-```bash
-git fetch origin claude/rust-property-testing
-```
-
-```bash
-git checkout FETCH_HEAD -- native/timeline_lab
-```
+時間軸相關的補丁來自 [NOTBAD314/2ByteASR#29](https://github.com/NOTBAD314/2ByteASR/pull/29)，已經合併進 main，在 `native/timeline_lab/patches/`，下表簡稱「時間軸補丁」。
 
 ## 第一優先：會產生錯誤內容、打不開工程或不能復原
 
@@ -46,7 +55,7 @@ git checkout FETCH_HEAD -- native/timeline_lab
 | 4 | **D2** | 切割點上另有重疊的獨立聲音時，復原失敗，切口留在工程裡 | 時間軸補丁 11 | `case_editing_core.py -k split_over_other_sound` |
 | 5 | **R6** | 波紋刪除後，剩下的字幕得到另一句的譯文 | 時間軸補丁 09 | `case_editing_core.py -k ripple_cut_never_gives` |
 | 6 | **R4** | 套用 AI 圖形樣式後，預覽與匯出播的是內建彈出，不是卡片上看到的動效 | 恢復 0.8.0 的 `authored_motion_tracks` 與 `overrides_style_motion`。參考 [patches/02](patches/02-ai-graph-motion.patch) | `case_graph_motion.py` |
-| 7 | **D3** | 復原過文字、時間、移動或手打譯文後，歷史打不開較早的狀態 | 時間軸補丁 01、02、03 | `case_editing_core.py -k history` |
+| 7 | **D3** | 復原過文字、時間、移動或手打譯文後，歷史打不開較早的狀態 | 時間軸補丁 01、02、03 | `case_editing_core.py -k "history or going_back_past or same_switch"` |
 
 ## 第二優先：保護失效、最後一步失敗、長時間累積的誤差
 
@@ -57,10 +66,10 @@ git checkout FETCH_HEAD -- native/timeline_lab
 | **R12** | 物件遮罩追蹤完成後，寫著用時與範圍的結果卡片和「再追一次」等按鈕一閃就沒 | 遮罩面板記住自己最後寫入的歷史位置，不要只看「正在寫入」旗標。參考 [patches/06](patches/06-mask-tracking-result.patch)。套用後，專案裡三個沒改過、目前失敗的遮罩測試也會通過 | `case_mask_tracking.py` |
 | **R13** | 連續兩次當掉後選「不保存」，下次開啟又自動帶回更早那次的內容 | 從復原檔開啟後，第一次成功寫出自己的復原檔時，把來源那份刪掉（先確認內容沒變），別的視窗的檔案不動。會刪使用者的復原檔，所以只寫作法、沒有附補丁；`test_dont_save_takes_the_recovery_point_with_it` 目前失敗，它還要求一併清掉別的檔案，與 1.3.1 的決定衝突，要先決定以哪個為準 | `case_discarded_recovery.py` |
 | **R8**、**D10** | 更換來源檔、拆出聲音會改動已鎖定的軌 | 時間軸補丁 07、06 | `-k replacing_a_file_leaves`、`-k detaching_sound_leaves` |
-| **R9** | 沒有聲音的軌，最後一段畫面消失時音量關鍵幀一起不見 | 時間軸補丁 14 | `-k volume_keys_on_a_lane` |
+| **R9** | 沒有聲音的軌，最後一段畫面消失時音量關鍵幀一起不見 | 時間軸補丁 14 | `-k volume_key` |
 | **R10** | 64 句以上的工程拆分有譯文的字幕後，歷史不能再往回走 | 時間軸補丁 17 | `-k divided_translated_caption_in_a_longer` |
-| **D6** | 非 1 倍速片段每拉一次邊緣就偏一點 | 時間軸補丁 20 | `-k "another_speed or fast_clip or forty_times or both_edges"` |
-| **D7** | 存檔把主影片長度拉長到時間軸結尾 | 時間軸補丁 04 | `-k does_not_stretch` |
+| **D6** | 非 1 倍速片段每拉一次邊緣就偏一點 | 時間軸補丁 20，在新 main 上要重做 | `-k "another_speed or fast_clip or forty_times or both_edges"` |
+| **D7**（已修好） | 存檔把主影片長度拉長到時間軸結尾 | [NOTBAD314/2ByteASR#68](https://github.com/NOTBAD314/2ByteASR/pull/68) 已合併 | `-k does_not_stretch` |
 | **D8** | 清空的譯文拆分後又被填回；合併拆過的片段會重複譯文 | 時間軸補丁 19、16 | `-k "took_away or repeats_no or leaves_out"` |
 | **D9** | 合併交換過先後的字幕後，逐字時間遺失；相鄰兩字先後改過也會 | 時間軸補丁 08 只修前一種；後一種還沒有補丁 | `-k "word_times or neighbouring"` |
 | **D11** | 貼上、換軌與空軌的四種邊界 | 時間軸補丁 05、13、15、18 | `-k "paste or copying_beside or unlocking or middle_lane"` |
@@ -71,7 +80,7 @@ git checkout FETCH_HEAD -- native/timeline_lab
 
 - **D4**：背景翻譯或聽校晚到時，能不能寫進已經鎖定的說話人字幕。不能的話，用時間軸補丁 10。
 - **R14**：同一個詞登記兩種譯名（備註不同）時，1.0.2 起完全不檢查。Apple 登記成「苹果公司（仅公司名称）」與「苹果（仅水果）」，譯成「我吃了一个水果」也不會列入待確認。若不是刻意放寬，備註不同時恢復「兩種都沒出現才提醒」；`test_translation_name_contract.py` 的 `test_context_notes_cannot_silently_waive_name_validation` 修好會通過。重現：`case_same_name_terms.py`。
-- **D5**：手動改過的字幕拆分、合併、複製後，「手動文字」保護要不要跟著走；合併一句手動、一句自動的，算誰的。
+- **D5**：手動改過的字幕拆分、合併、複製後，「手動文字」保護要不要跟著走；合併一句手動、一句自動的，算誰的。重現：`case_editing_core.py -k "stay_protected or stays_protected"`。
 
 ## 第三優先：小問題
 
@@ -92,7 +101,7 @@ git checkout FETCH_HEAD -- native/timeline_lab
 python research/historical_regression/impact/impact.py --base origin/main --fail-on-risk
 ```
 
-2. **讓 CI 真的執行測試，發行提交不要標 `[skip ci]`。** 套件已由 [NOTBAD314/2ByteASR#30](https://github.com/NOTBAD314/2ByteASR/pull/30) 補齊，但完整測試仍在收集階段被下列 13 個檔案擋住，其餘 2,104 個都沒有跑。[NOTBAD314/2ByteASR#38](https://github.com/NOTBAD314/2ByteASR/pull/38) 已把整套測試分成十份在 Windows 跑完，合併它就能看到全部結果；13 個檔案仍要逐一處理：
+2. **讓 CI 真的執行測試，發行提交不要標 `[skip ci]`。** 套件已由 [NOTBAD314/2ByteASR#30](https://github.com/NOTBAD314/2ByteASR/pull/30) 補齊，完整測試也因為 [NOTBAD314/2ByteASR#38](https://github.com/NOTBAD314/2ByteASR/pull/38) 在 2026-12-27 合併而開始執行：分成十份，一個檔案出錯不再擋住其他檔案。下列 13 個檔案仍然無法匯入，要逐一處理：
 
 | 原因 | 測試檔（省略 `test_`） | 處理 |
 |---|---|---|
