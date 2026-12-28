@@ -524,8 +524,16 @@ def _pack_grouping_turns(packing_order,use_ai,language,token_windows,max_rows,ma
         queue_turn(body, local=False)
     if remote_rows:
         batches.extend(('mixed', part, False) for part in split_items_for_api(remote_rows,
-            max_cues=max_rows,max_chars=max_chars))
+            max_cues=max_rows,max_chars=max_chars,spoken_on=_spoken_on))
     return _PackedGroupingBatches(batches, turn_count=len(turns))
+
+
+def _spoken_on(left, right):
+    """The speaker goes on without a pause. No request can join two captions across the edge of its batch."""
+    from .ai_boundary_policy import CLAUSE_PAUSE_SECONDS
+    # Two rows that start together are two copies of one line, not one after the other.
+    return (left.speaker == right.speaker and left.start < right.start < left.end + CLAUSE_PAUSE_SECONDS
+            and not str(left.text or '').rstrip().endswith(('。', '！', '？', '!', '?', '…')))
 
 
 def _clear_short_utterance(batch, firered_tokens=()):

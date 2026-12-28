@@ -79,7 +79,20 @@ def split_boundary_cohesion_term(left_text, right_text):
     return ""
 
 
-def split_items_for_api(items, max_cues=API_BATCH_MAX_CUES, max_chars=API_BATCH_MAX_CHARS):
+def _rows_for_the_next_batch(current, item, max_cues, max_chars, spoken_on):
+    """How many rows at the end of a full batch belong with the row after it."""
+    rows = [*current, item]
+    if spoken_on is not None:
+        for count in range(min(4, len(current))):
+            if not spoken_on(rows[-2 - count], rows[-1 - count]):
+                if count and count < max_cues and sum(len(row.text) + 32 for row in rows[-1 - count:]) <= max_chars:
+                    return count
+                break
+    return int(len(current) > 1 and bool(split_boundary_cohesion_term(current[-1].text, item.text)))
+
+
+def split_items_for_api(items, max_cues=API_BATCH_MAX_CUES, max_chars=API_BATCH_MAX_CHARS, *, spoken_on=None):
+    """``spoken_on(left, right)``: nobody pauses between these rows. A batch then ends up to three rows earlier, at a pause."""
     batches = []
     current = []
     current_chars = 0
@@ -90,16 +103,10 @@ def split_items_for_api(items, max_cues=API_BATCH_MAX_CUES, max_chars=API_BATCH_
             len(current) >= max_cues
             or current_chars + cost > max_chars
         ):
-            carry = None
-            if (
-                len(current) > 1
-                and split_boundary_cohesion_term(current[-1].text, item.text)
-            ):
-                carry = current.pop()
-                current_chars -= len(carry.text) + 32
-            batches.append(current)
-            current = [carry] if carry is not None else []
-            current_chars = len(carry.text) + 32 if carry is not None else 0
+            kept = len(current) - _rows_for_the_next_batch(current, item, max_cues, max_chars, spoken_on)
+            batches.append(current[:kept])
+            current = current[kept:]
+            current_chars = sum(len(row.text) + 32 for row in current)
         current.append(item)
         current_chars += cost
 
