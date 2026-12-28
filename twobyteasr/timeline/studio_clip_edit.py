@@ -15,7 +15,7 @@ from fractions import Fraction
 
 from PySide6.QtGui import QUndoCommand
 
-from . import nest_sound
+from . import grade_cut, nest_sound
 from ..playback.chapter_progress_bar import follow_film
 from .studio_edit_sequence import EditSequenceRuntime, VideoSegment, sequence_of, replace_runtime_sequence
 from .studio_media_pool import primary_video_track_id, track_by_id, asset_by_id
@@ -639,7 +639,7 @@ def preview_clip_edit(project, drag, locked_speakers=()):
                 _shift(item, delta)
         nest_sound.shift(working, nest_sound.going_with(project, ids), delta)
     else:
-        _trim(clip, drag['preview_in'], drag['preview_out'], asset_by_id(project, clip.asset_id))
+        trim_picture(working, clip, drag['preview_in'], drag['preview_out'], asset_by_id(project, clip.asset_id))
     track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
     _check_collisions(track_by_id(project, source), track)
     if source == primary_video_track_id(project):
@@ -695,6 +695,13 @@ def _trim(clip, start, end, asset):
     clip.timeline_in_ms, clip.timeline_out_ms = start, end
 
 
+def trim_picture(project, clip, start, end, asset):
+    """``_trim`` for a clip with a picture: every picture that stays keeps its colour."""
+    before = clip.timeline_in_ms
+    _trim(clip, start, end, asset)
+    grade_cut.begin_later(project, clip, clip.id, clip.timeline_in_ms - before)
+
+
 def _shift(clip, delta):
     clip.timeline_in_ms += delta
     clip.timeline_out_ms += delta
@@ -745,6 +752,7 @@ def _split(project, track, clip, time_ms):
     right = copy.deepcopy(clip)
     right.id = 'clip-' + uuid.uuid4().hex[:12]
     right.source_in_ms, right.timeline_in_ms = source, time_ms
+    grade_cut.begin_later(project, right, clip.id, time_ms - clip.timeline_in_ms)
     clip.source_out_ms, clip.timeline_out_ms = source, time_ms
     sequence.segment_lineage[right.id] = list(dict.fromkeys([clip.id, *sequence.segment_lineage.get(clip.id, [])]))
     track.clips.append(right)
@@ -1286,7 +1294,7 @@ def clip_edit_command(project, track_id, action, *, clip_id='', start=None, end=
                 _shift(item, delta)
         nest_sound.shift(working, nest_sound.going_with(project, ids), delta)
     elif action == 'trim':
-        _trim(clip, start, end, asset_by_id(working, clip.asset_id))
+        trim_picture(working, clip, start, end, asset_by_id(working, clip.asset_id))
     elif action == 'split':
         _split(working, track, clip, int(time_ms))
         _split_sounds(working, sounds, int(time_ms))
