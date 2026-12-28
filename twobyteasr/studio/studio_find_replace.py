@@ -518,6 +518,12 @@ def replace_card_html(text: str, hits: list[TextOccurrence], colors: dict[str, s
             f'</tr></table>')
 
 
+def _found_by(row) -> str:
+    """How 智能查找 came to these words, such as 同音; '' for words written as they were typed."""
+    from .smart_search_job import LEVELS
+    return ' / '.join(dict.fromkeys(str(tr(name)) for hit in row if (name := LEVELS.get(hit.reason, ''))))
+
+
 class _PreviewRowDelegate(QStyledItemDelegate):
     """Paints a row's rich text next to the normal check box; plain rows draw as before."""
 
@@ -582,24 +588,36 @@ def _option_chip(text: str, *, checked: bool = False) -> QPushButton:
 CUE_PREFILL_PREFERENCE = 'find_prefills_current_cue'
 
 
-def cue_prefill_enabled(page) -> bool:
+# 2026-12-27: 「智能查找」, off unless turned on in the card, then kept.
+SMART_FIND_PREFERENCE = 'find_smart'
+
+
+def _find_preference(page, name) -> bool:
     read = getattr(page, '_studio_preferences', None)
     try:
-        return callable(read) and read().get(CUE_PREFILL_PREFERENCE) is True
+        return callable(read) and read().get(name) is True
     except Exception:  # noqa: BLE001 - a preference read never stops the card from opening
         return False
 
 
-def save_cue_prefill(enabled) -> None:
+def _save_find_preference(name, enabled) -> None:
     from ..app.application_settings import _write_settings_json
 
     def update(payload):
         existing = payload.get('studio_preferences')
         preferences = dict(existing) if isinstance(existing, dict) else {}
-        preferences[CUE_PREFILL_PREFERENCE] = bool(enabled)
+        preferences[name] = bool(enabled)
         payload['studio_preferences'] = preferences
 
     _write_settings_json(update)
+
+
+def cue_prefill_enabled(page) -> bool:
+    return _find_preference(page, CUE_PREFILL_PREFERENCE)
+
+
+def save_cue_prefill(enabled) -> None:
+    _save_find_preference(CUE_PREFILL_PREFERENCE, enabled)
 
 
 def _chip_row(chips) -> QWidget:
@@ -1168,7 +1186,19 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self.word_box = _option_chip("全词匹配")
         self.regex_box = _option_chip("正则表达式")
         self.body_box = _option_chip("仅正文")
-        for box in (self.case_box, self.word_box, self.regex_box, self.body_box, self.lock_box):
+        # 2026-12-27: the search engine (caption_search) answers; without its program there is no such option.
+        from .caption_search import program
+        self._smart_available = program() is not None
+        self.smart_box = _option_chip('智能查找')
+        install_themed_icon(self.smart_box, 'fa5s.magic', 'secondary')
+        bind_text(self.smart_box, '也找繁简、数字写法、拼音、同音、容易听错的字和词库里的别名。'
+                  '不是照原样写的结果会标明是怎么找到的，要自己勾选才会替换。', property='toolTip')
+        if not self._smart_available:
+            self.smart_box.hide()       # it is shown with the card, not here: it has no parent yet
+        self.smart_box.setChecked(_find_preference(self._page, SMART_FIND_PREFERENCE))
+        self.smart_box.toggled.connect(lambda on: _save_find_preference(SMART_FIND_PREFERENCE, on))
+        self.regex_box.toggled.connect(lambda on: self.smart_box.setEnabled(not on))   # a pattern says exactly what it means
+        for box in (self.smart_box, self.case_box, self.word_box, self.regex_box, self.body_box, self.lock_box):
             box.toggled.connect(self._queue_live_search)
         self.project_entity_box = _option_chip(tr('记录为本工程已确认实体'))
         bind_text(self.project_entity_box, '确认只用于本素材；其它出现位置仍需逐项预览，不写入全局词库。', property='toolTip')
@@ -1190,7 +1220,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         for box in (self.body_box, self.project_entity_box, self.cue_prefill_box):
             box.toggled.connect(lambda *_args: self._show_more_options(False))
         self._more_options_open = False
-        layout.addWidget(_chip_row((self.lock_box, self.case_box, self.word_box, self.regex_box,
+        layout.addWidget(_chip_row((self.lock_box, self.smart_box, self.case_box, self.word_box, self.regex_box,
                                     self.body_box, self.project_entity_box, self.cue_prefill_box,
                                     self.more_options_button)))
         self._show_more_options(False)
@@ -1206,6 +1236,11 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         head = card_layout.itemAt(0).layout()
         head.setContentsMargins(8, 2, 2, 0)
         self.status_label.setWordWrap(False)
+        self.smart_note = QLabel()
+        self.smart_note.setObjectName('findSmartNote')
+        self.smart_note.setWordWrap(True)
+        self.smart_note.hide()
+        card_layout.insertWidget(1, self.smart_note)
         self.preview.setObjectName("findResultCards")
         self.preview.setSpacing(2)
         self.preview.setFrameShape(QFrame.Shape.NoFrame)
@@ -1214,7 +1249,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self.preview.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.preview.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._empty_row, self._empty_hint = card.empty_row()
-        bind_text(self._empty_hint, '也可以在字幕里选字后右键「批量替换相同文字…」')
+        self._show_smart_note([])
         card_layout.addWidget(self._empty_row)
         layout.addWidget(self.result_card, 1)
         yield from budget.checkpoint()
@@ -1488,10 +1523,13 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             return
         rows = self.preview.count() if self._preview_hits else 0
         if not rows and getattr(self,'_keep_result_height',False):return
-        self.layout().activate()
+        for layout in (self.result_card.layout(), self.root.layout(), self.layout()):
+            layout.activate()       # from the inside out: a line just shown or hidden counts already
+        # The options wrap to a second line where one is too narrow; a plain size hint counts one line.
+        wrapped = self.layout().totalMinimumHeightForWidth(self.width())
         if rows:
             self.setMaximumHeight(16777215)
-            fixed = self.height() - self.preview.height()
+            fixed = wrapped - self.preview.minimumSizeHint().height()
             limit, wanted, spacing = px(360), 0, self.preview.spacing()
             for index in range(rows):
                 wanted += self.preview.sizeHintForRow(index) + 2 * spacing
@@ -1499,7 +1537,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
                     break
             target = fixed + min(wanted + 2 * self.preview.frameWidth() + 4, limit)
         else:
-            target = self.minimumSizeHint().height()
+            target = max(self.minimumSizeHint().height(), wrapped)
         screen = self.screen()
         if screen is not None:
             target = min(target, screen.availableGeometry().height() - px(40))
@@ -1552,7 +1590,29 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
                 self.case_box.isChecked(), self.word_box.isChecked(), self.regex_box.isChecked(),
                 self.body_box.isChecked(), self.lock_box.isChecked(), self.text_targets.mode_value(),
                 self.text_targets.track.currentData(),
-                self._scope_query_key(),getattr(self._page.session,'generation',None))
+                self._scope_query_key(),getattr(self._page.session,'generation',None),self._smart_on())
+
+    def _smart_on(self) -> bool:
+        return self.smart_box.isChecked() and not self.regex_box.isChecked() and self._smart_available
+
+    def _show_smart_note(self, hits, left_out='') -> None:
+        """Under the count: what 智能查找 found but did not tick, and the everyday words it left out.
+        Beside an empty list: what else there is to try."""
+        smart = self._smart_on()
+        guessed = sum(not hit.default_selected for hit in hits) if smart else 0
+        if guessed and left_out:
+            bind_text(self.smart_note, '{count} 处不是照原样写的，没有替你勾选。太常见而没列出的词：{words}',
+                      count=guessed, words=left_out)
+        elif guessed:
+            bind_text(self.smart_note, '{count} 处不是照原样写的，没有替你勾选。', count=guessed)
+        elif left_out:
+            bind_text(self.smart_note, '太常见而没列出的词：{words}', words=left_out)
+        self.smart_note.setVisible(bool(guessed or left_out))
+        if (self.find_edit.text().strip() and not hits and not smart and self._smart_available
+                and not self.regex_box.isChecked()):
+            bind_text(self._empty_hint, '没有照原样写的。打开「智能查找」还能找同音、听错的字、繁简和拼音')
+        else:
+            bind_text(self._empty_hint, '也可以在字幕里选字后右键「批量替换相同文字…」')
 
     def _apply_from_keyboard(self) -> None:
         if not self.find_edit.text():
@@ -1586,10 +1646,11 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         return replace_card_html(text, [hit], colors)
 
     def _preview_rows(self, hits: list[TextOccurrence]) -> list[list[TextOccurrence]]:
-        # One card per cue: two matches in one sentence are ticked together.
-        rows: dict[str, list[TextOccurrence]] = {}
+        # One card per cue: two matches in one sentence are ticked together. What 智能查找 only guessed has
+        # a card of its own beside words written as typed, so ticking one never takes the other along.
+        rows: dict[tuple, list[TextOccurrence]] = {}
         for hit in hits:
-            rows.setdefault(hit.target_key, []).append(hit)
+            rows.setdefault((hit.target_key, hit.default_selected), []).append(hit)
         return list(rows.values())
 
     def _rows_html(self, row: list[TextOccurrence], text: str, colors) -> str:
@@ -1603,6 +1664,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             speaker = next((s.name for s in project.speakers if s.id == entry.speaker_id), entry.speaker_id or "")
             parts = [target_label(entry.target)] if self.text_targets.mode_value() != "original" else []
             meta = " · ".join(dict.fromkeys(part for part in (*parts, speaker) if part))
+        found = _found_by(row)
+        meta = " · ".join(part for part in (meta, found) if part)
         return replace_card_html(text, row, colors, meta)
 
     def _show_more_options(self, open_: bool) -> None:
@@ -1626,6 +1689,20 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             return extras
         needle = self.find_edit.text().strip()
         replacement = self.replace_edit.text().strip()
+        spellings = list(dict.fromkeys(hit.original for hit in hits)) if self._smart_on() else [needle]
+        if spellings != [needle]:
+            # The words that were changed are the evidence, not the ones typed to find them.
+            if not replacement:
+                return extras
+            if self.project_entity_box.isChecked():
+                from ..glossary.project_entity_confirmations import confirmation_receipt
+                project = self._page.session.project
+                extras["review_receipt"] = {**confirmation_receipt(project, spellings[0], replacement, {h.cue_id for h in hits}),
+                                            'aliases': spellings}
+                extras["glossary_ids"] = project.glossary_ids
+            elif len(spellings) == 1:
+                extras["learn_pair"] = (spellings[0], replacement)
+            return extras
         from .studio_text_tools import STANDALONE_SEARCH_PUNCTUATION
         if needle in STANDALONE_SEARCH_PUNCTUATION:
             return extras  # punctuation edits do not teach terminology
@@ -1687,6 +1764,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             self._preview_hits = []
             self._preview_row_hits = []
             self.preview.clear()
+            self._show_smart_note([])
             self._refresh_status()
             return
         self._refresh_status()
@@ -1731,7 +1809,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
                 bind_text(self.status_label, '正在查找…')
             return
         self.count_badge.set_count(len(hits))
-        if not hits:
+        if not hits or self._smart_on() and not checked:
             self.next_button.setEnabled(False)
         if self._show_replacement_summary():
             return

@@ -73,6 +73,17 @@ jobs:
           path: native/twobyte_engine/artifacts
           if-no-files-found: error
           retention-days: 14
+      # The program behind 智能查找 in the find card, with the same Rust version and after its own tests.
+      - name: Build the subtitle search
+        run: |
+          $env:RUSTUP_TOOLCHAIN = (Get-Content licenses/native-engine-crates.json -Raw | ConvertFrom-Json).rust_std.version
+          python -X utf8 scripts/build_subtitle_search.py --test
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: subtitle-search
+          path: native/subtitle_search/artifacts
+          if-no-files-found: error
+          retention-days: 14
 
   # Every test file in a process of its own, so one that cannot be imported,
   # crashes Python or hangs costs only its own result.
@@ -96,6 +107,10 @@ jobs:
       - *checkout
       - *python
       - *packages
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: subtitle-search
+          path: native/subtitle_search/artifacts
       # The FFmpeg, Node and browser builds that the Windows release ships (licenses/COMPONENTS.md), where the app looks for them.
       - name: Install FFmpeg, Node and the renderer with its browser
         run: |
