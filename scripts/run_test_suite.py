@@ -18,6 +18,11 @@ ROOT=Path(__file__).resolve().parents[1]
 # With --jobs these run after the others, one at a time, for the reason given.
 ALONE={
     'test_studio_state_freeze_sharing':'takes 300 to 580 s of its 600 s on GitHub\'s Windows machines with nothing beside it',
+    'test_cloud_preflight_and_fusion_speed':'fails when its own work takes 5 s or more',
+    'test_eyedropper_session':'waits for ever when its dialog needs more than 50 ms to open',
+    'test_long_recording_delivery':'fails when its own work takes 2 s or more',
+    'test_shape_pen_editor':'fails when a step of a drag takes more than 10 ms',
+    'test_w3d_playback_seek_glossary_fluidity':'fails when one step of scrolling takes longer than a picture at 60 per second',
 }
 
 
