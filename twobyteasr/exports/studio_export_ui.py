@@ -736,7 +736,7 @@ class SubtitleExportDialog(QDialog):
         self._subtitle_poll = QTimer(self)
         self._subtitle_poll.setInterval(30)
         self._subtitle_poll.timeout.connect(self._poll_subtitle_export)
-        self.destroyed.connect(self._subtitle_task.cancel.set)
+        self.destroyed.connect(lambda *_, cancel=self._subtitle_task.cancel: cancel.set())
         self._subtitle_task.start()
         self._subtitle_poll.start()
 
@@ -1142,7 +1142,7 @@ class StudioExportWorkspace(QWidget):
         self._subtitle_poll = QTimer(self)
         self._subtitle_poll.setInterval(30)
         self._subtitle_poll.timeout.connect(self._poll_workspace_subtitle)
-        self.destroyed.connect(self._subtitle_task.cancel.set)
+        self.destroyed.connect(lambda *_, cancel=self._subtitle_task.cancel: cancel.set())
         self._subtitle_task.start()
         self._subtitle_poll.start()
 
