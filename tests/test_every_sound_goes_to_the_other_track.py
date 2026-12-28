@@ -3,11 +3,14 @@
 Dragging it there used to drop the second sound without a word: looking at the drag already noted that the new track
 had been given its lanes, so none was made on release. Without a drag the new lane was there, but muted, and the
 volume the user had set on the sound was gone."""
+import copy
+
 import pytest
 
 from tests.sync_marks import capture_audio_graph, document, film, marks
 from twobyteasr.projects.studio_project import VideoClip, load_project, save_project, stream_lane_tracks
-from twobyteasr.timeline.studio_clip_edit import preview_clip_edit, reassign_clips_command
+from twobyteasr.timeline import further_sounds
+from twobyteasr.timeline.studio_clip_edit import clip_edit_command, preview_clip_edit, reassign_clips_command
 from twobyteasr.timeline.studio_transitions import set_transition
 
 LATER = 1500
@@ -157,3 +160,48 @@ def test_other_clips_of_the_track_keep_their_sounds(project):
     drag(project)
     after = marks(project)
     assert {item: after[item] for item in before} == before
+
+
+def asset(project):
+    return next(row for row in project.media_pool if row.asset_id == 'x')
+
+
+@pytest.mark.parametrize('noted', [None, 3, '', ['V2']], ids=['no note', 'a number', 'empty', 'a list'])
+@pytest.mark.parametrize('streams', [2, 'aac', None, [7, 'aac'], {'a': 1, 'b': 2}], ids=['a number', 'a word', 'none', 'odd rows', 'a mapping'])
+def test_a_file_whose_sounds_are_noted_oddly_can_still_be_cut_and_moved(project, streams, noted):
+    """An old project, or one changed by another program, may hold something else where the list of sounds belongs."""
+    for lane in project.audio_tracks:
+        if lane.stream_ordinal >= 0:
+            lane.clips = []
+    held = asset(project).audio_metadata = {'has_audio': True, 'streams': streams, **({} if noted is None else {'stream_lanes_for': noted})}
+    before = document(project), dict(held)
+    for make in (lambda: drag(project), lambda: cut(project)):
+        command = make()
+        assert document(project) != before[0]
+        command.undo()
+        assert (document(project), asset(project).audio_metadata) == before
+
+
+def cut(project):
+    command = clip_edit_command(project, 'V2', 'split', clip_id='x', time_ms=12_000)
+    command.redo()
+    return command
+
+
+def test_a_file_that_now_has_one_sound_keeps_its_note_while_a_drag_is_looked_at(project):
+    asset(project).audio_metadata['streams'] = asset(project).audio_metadata['streams'][:1]
+    test_looking_at_a_drag_changes_nothing(project)
+
+
+def test_undo_takes_the_first_note_of_a_file_away_again(project):
+    before = {**asset(project).audio_metadata}
+    before.pop('stream_lanes_for')
+    after = {**before, 'stream_lanes_for': ['V3']}
+    drafted = copy.copy(project)
+    drafted.media_pool = [copy.copy(row) for row in project.media_pool]
+    asset(project).audio_metadata, asset(drafted).audio_metadata = dict(before), dict(after)
+    changed = further_sounds.changed_notes(project, drafted)
+    further_sounds.put_notes(project, changed, True)
+    assert asset(project).audio_metadata == after
+    further_sounds.put_notes(project, changed, False)
+    assert asset(project).audio_metadata == before

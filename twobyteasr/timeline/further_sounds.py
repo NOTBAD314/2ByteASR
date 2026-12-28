@@ -9,18 +9,24 @@ from __future__ import annotations
 import copy
 
 from . import nest_sound
+from ..media.audio_streams import asset_streams
 from ..projects.studio_project import stream_lane_tracks
 
 NOTES = "stream_lanes_for"
 
 
+def _noted(asset):
+    return (asset.audio_metadata or {}).get(NOTES)
+
+
 def _notes(asset):
-    return list((asset.audio_metadata or {}).get(NOTES) or ())
+    noted = _noted(asset)
+    return list(noted) if isinstance(noted, (list, tuple)) else []
 
 
 def own_notes(asset):
     """``asset`` itself, or for a file with several sounds a copy whose notes can change without changing the project."""
-    if len((asset.audio_metadata or {}).get("streams") or ()) < 2:
+    if len(asset_streams(asset)) < 2 and not _notes(asset):
         return asset
     asset = copy.copy(asset)
     asset.audio_metadata = dict(asset.audio_metadata)
@@ -28,16 +34,19 @@ def own_notes(asset):
 
 
 def changed_notes(project, after):
-    """``{asset_id: (notes before, notes after)}`` of an edit."""
-    before = {asset.asset_id: _notes(asset) for asset in project.media_pool}
-    return {asset.asset_id: (before[asset.asset_id], notes) for asset in after.media_pool
-            if asset.asset_id in before and (notes := _notes(asset)) != before[asset.asset_id]}
+    """``{asset_id: (notes before, notes after)}`` of an edit, as they stand in the file; None where there are none."""
+    before = {asset.asset_id: _noted(asset) for asset in project.media_pool}
+    return {asset.asset_id: (copy.copy(before[asset.asset_id]), copy.copy(noted)) for asset in after.media_pool
+            if asset.asset_id in before and (noted := _noted(asset)) != before[asset.asset_id]}
 
 
 def put_notes(project, changed, forward):
     for asset in project.media_pool:
         if asset.asset_id in changed:
-            asset.audio_metadata = {**asset.audio_metadata, NOTES: list(changed[asset.asset_id][forward])}
+            noted = changed[asset.asset_id][forward]
+            asset.audio_metadata = {**asset.audio_metadata, NOTES: copy.copy(noted)}
+            if noted is None:
+                del asset.audio_metadata[NOTES]
 
 
 def take_along(working, source_id, target_id, clip_ids):
