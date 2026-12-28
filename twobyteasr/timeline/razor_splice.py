@@ -61,6 +61,10 @@ class RazorSplice(QUndoCommand):
                 if len(sounds) != 1:
                     return None
                 j, sound = sounds[0]
+                # Other sound may overlap: then the halves need not lie next to each other in the lane's order of time.
+                if (j and (audio.clips[j-1].timeline_in_ms, audio.clips[j-1].timeline_out_ms) >= (sound.timeline_in_ms, point)
+                        or j+1 < len(audio.clips) and audio.clips[j+1].timeline_in_ms <= point):
+                    return None
                 if (sound.asset_id != clip.asset_id or sound.link_group_id != group.id or sound.playback_rate != 1
                         or any(getattr(sound,k) != getattr(clip,k) for k in bounds)):
                     return None

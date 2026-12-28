@@ -965,7 +965,9 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
             if (group is not None and group.linked and audio_track is not None
                     and group.id == f"av-{video_track.id.lower()}-{audio_track.id.lower()}"
                     and audio_track.linked_video_track_id == video_track.id
-                    and not audio_track.clips and audio_track.stream_ordinal < 0
+                    # Sound of pictures that have gone goes below; the lane is as good as empty.
+                    and not any(not c.linked_video_clip_id or c.linked_video_clip_id in {v.id for v in video_track.clips}
+                                for c in audio_track.clips) and audio_track.stream_ordinal < 0
                     and audio_track.id != project.studio_state.get("audio_master_track_id")
                     and audio_track.id not in (project.studio_state.get("audio_track_gain_db") or {})
                     and audio_track.name == audio_track.id and audio_track.enabled
