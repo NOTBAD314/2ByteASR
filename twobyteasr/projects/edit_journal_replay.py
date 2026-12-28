@@ -1,7 +1,7 @@
 """Going to a recorded step of the edit history: check it against the project, then apply it.
 
 A jump first checks that the project still holds what the step recorded, so that nothing done
-outside the history is lost. Nine things change without anybody editing the project, and a
+outside the history is lost. Ten things change without anybody editing the project, and a
 difference in them alone is no such edit:
   * ``appearance_generation`` counts repaints: every undo and redo raises it again. The step puts
     the count it recorded back;
@@ -21,6 +21,8 @@ difference in them alone is no such edit:
   * an opening takes the words of a caption that was cut through away again where an older version
     had laid them on one clock (``_forget_one_clock_words`` there), and marks the caption. The step
     is then taken without its words: they were on the wrong side of the cut;
+  * that mark (``evidence_clock_spliced``) is no edit of its own. Until 2026-12-28 going back in the
+    history could lose it, and an older version never writes it. The steps tell whether it belongs there;
   * editing a caption that is empty on purpose takes the user's confirmation of that away
     (``intentional_empty_sources``), and the step does not say so.
 
@@ -123,9 +125,7 @@ def _known_cut(receipt):
 def _own_receipt(receipt):
     if not isinstance(receipt, dict):
         return receipt
-    marked = CUT_MARK in receipt and _known_cut(receipt)
-    return {key: value for key, value in receipt.items()
-            if key != INTERVAL and (key != CLOCK or value) and not (marked and key == CUT_MARK)}
+    return {key: value for key, value in receipt.items() if key not in (INTERVAL, CUT_MARK) and (key != CLOCK or value)}
 
 
 def _wordless(receipt):
@@ -359,14 +359,14 @@ def _typed_captions(records):
     return {identity: where[text] for identity, text in typed.items() if ids[text] == 1 == places[text]}
 
 
-def replay_step(data, records, reverse, find_words=None, named=None, places=None, rows=None):
+def replay_step(data, records, reverse, find_words=None, named=None, places=None, rows=None, earlier=None):
     """Apply one step's records, or take them back.
 
     Records about the same caption, word receipt or translation stand together, and are met
     together: what one field may hold depends on the others. ``find_words(data)`` does what an
     opening does for captions without words; it is asked when a step was made after one.
     ``named`` are the captions the step names and ``rows`` the clips and so on; ``places`` serves
-    all steps of one jump."""
+    all steps of one jump. ``earlier(path)`` is what the steps before this one left at ``path``."""
     places = places or CaptionPlaces()
     places.begin(data, records, named, reverse)
     places.rows.begin(data, records, rows, reverse)
@@ -386,9 +386,7 @@ def replay_step(data, records, reverse, find_words=None, named=None, places=None
             run = _meet_caption(data['cues'][place], run, reverse, standing)
         elif kind == 'instances':
             receipt = data[RECEIPTS[0]][RECEIPTS[1]][RECEIPTS[2]][key]
-            # Older versions cut a caption without marking it. Before that cut there is nothing to mark.
-            marked = (reverse and CUT_MARK in receipt and _known_cut(receipt)
-                      and all(record[0][4] != CUT_MARK for record in run))
+            unsaid = reverse and _known_cut(receipt) and all(record[0][4] != CUT_MARK for record in run)
             run = _meet_receipt(receipt, run, reverse)
         elif kind == 'records':
             _meet_translation(data[TRANSLATIONS[0]][TRANSLATIONS[1]]['records'][key], run, reverse, whole)
@@ -404,8 +402,10 @@ def replay_step(data, records, reverse, find_words=None, named=None, places=None
             else:
                 replay(data, places.rows.found(record, reverse), reverse)
                 places.rows.passed(record, reverse)
-        if kind == 'instances' and marked and not _known_cut(receipt):
-            del receipt[CUT_MARK]
+        if kind == 'instances' and unsaid and not _known_cut(receipt):
+            # The step cut the caption and says nothing of the mark. Either an earlier one had made it (a caption
+            # joined to a cut one has it too), or an older version made the step: it marked nothing.
+            _set(receipt, [CUT_MARK], earlier([*RECEIPTS, key, CUT_MARK]) if earlier else None)
         if kind == 'records':
             _drop_nameless_context(data[TRANSLATIONS[0]][TRANSLATIONS[1]]['records'][key])
 
@@ -557,6 +557,8 @@ def _meet_receipt(receipt, run, reverse):
         asked.setdefault(tuple(record[0][4:]), record[2] if reverse else record[1])
         if record[0][4] == INTERVAL:
             _set(receipt, record[0][4:], record[1] if reverse else record[2])
+    if (CUT_MARK,) in asked:
+        _set(receipt, [CUT_MARK], asked[(CUT_MARK,)])       # going back could lose it (until 2026-12-28)
     run = [record for record in run if record[0][4] != INTERVAL]
     clock = asked.get((CLOCK,))
     if clock is not None and not receipt.get(CLOCK) and not (clock and clock[0]):

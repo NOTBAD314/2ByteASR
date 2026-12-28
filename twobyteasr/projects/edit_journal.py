@@ -231,6 +231,27 @@ def joined(left, right):
     return JournalRecords(*parts)
 
 
+def last_written(steps, path):
+    """What the newest step that names ``path`` left there: ``[value]``, ``[]`` for nothing; None when none does.
+
+    ``steps`` are the ``delta`` of each step, the newest first. Records that never write the last key of
+    ``path`` are not unpacked, and of a ripple only its later root is read: it holds every word receipt."""
+    word = path[-1].encode()
+    for delta in steps:
+        for part in reversed(delta.parts if isinstance(delta, JournalRecords) else (delta,)):
+            if isinstance(part, CaptionChange):
+                part = [[path[:1], [], [part.after.field(path[0])]]]
+            elif isinstance(part, bytes):
+                data = zlib.decompress(part) if part[:1] == b'\x78' else part
+                part = marshal.loads(data) if word in data else ()
+            for written, _old, new, *_splice in reversed(part):
+                if written == path[:len(written)]:
+                    for key in path[len(written):]:
+                        new = [new[0][key]] if new and key in new[0] else []
+                    return new
+    return None
+
+
 def compact_node(node):
     delta = node.get('delta') if isinstance(node, dict) else None
     if isinstance(delta, list) and len(delta) >= PACK_FROM:
