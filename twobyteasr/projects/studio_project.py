@@ -205,6 +205,11 @@ class VideoTransform:
             self.fit_mode = "contain"
 
 
+def span_fits_speed(timeline_ms: int, source_ms: int, rate: float) -> bool:
+    """Both ends are rounded to whole milliseconds, so a span may be off by that much."""
+    return abs(timeline_ms * rate - source_ms) <= max(1.0, rate)
+
+
 @dataclass
 class VideoClip:
     id: str
@@ -234,7 +239,7 @@ class VideoClip:
         self.timeline_out_ms = max(self.timeline_in_ms, int(self.timeline_out_ms or expected_out))
         # Integer source/project endpoints each quantize to milliseconds. A
         # split at a fractional rate must not move its shared project edge.
-        if abs((self.timeline_out_ms - self.timeline_in_ms) * self.playback_rate - (self.source_out_ms - self.source_in_ms)) > max(1.0, self.playback_rate):
+        if not span_fits_speed(self.timeline_out_ms - self.timeline_in_ms, self.source_out_ms - self.source_in_ms, self.playback_rate):
             self.timeline_out_ms = expected_out
         self.enabled = bool(self.enabled)
         self.audio_enabled = bool(self.audio_enabled)
@@ -361,8 +366,7 @@ class AudioClip:
         expected_out = self.timeline_in_ms + round((self.source_out_ms - self.source_in_ms) / self.playback_rate)
         self.timeline_out_ms = max(self.timeline_in_ms, int(self.timeline_out_ms or expected_out))
         if (not self.linked_video_clip_id
-                and abs((self.timeline_out_ms - self.timeline_in_ms) * self.playback_rate
-                        - (self.source_out_ms - self.source_in_ms)) > max(1.0, self.playback_rate)):
+                and not span_fits_speed(self.timeline_out_ms - self.timeline_in_ms, self.source_out_ms - self.source_in_ms, self.playback_rate)):
             self.timeline_out_ms = expected_out
         self.stream_index = max(0, int(self.stream_index or 0))
         self.linked_video_clip_id = str(self.linked_video_clip_id or "").strip()
