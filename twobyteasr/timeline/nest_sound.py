@@ -80,9 +80,22 @@ def _settings(project, lane):
             (state.get("audio_track_gain_db") or {}).get(lane.id), (state.get(CURVES) or {}).get(lane.id))
 
 
+def lane_like(working, lane):
+    """An empty lane that sounds like this one: switches, solo and volume. The caller puts it in its place."""
+    from ..projects.studio_project import _next_audio_track_id
+    state, new = working.studio_state, copy.copy(lane)
+    new.id = _next_audio_track_id(working)
+    new.name = new.id if lane.name == lane.id else lane.name
+    new.clips = []
+    if lane.id in (state.get("audio_solo_track_ids") or ()):
+        state["audio_solo_track_ids"] = [*state["audio_solo_track_ids"], new.id]
+    if lane.id in (state.get("audio_track_gain_db") or {}):
+        state["audio_track_gain_db"] = {**state["audio_track_gain_db"], new.id: state["audio_track_gain_db"][lane.id]}
+    return new
+
+
 def _part_lane(working, lane, going):
     """Take these sounds off a lane onto an ordinary one that sounds the same: one made this way before, or a new one."""
-    from ..projects.studio_project import _next_audio_track_id
     from .audio_keyframes import KEY as CURVES
     from .studio_transitions import part_sounds
     state, names = working.studio_state, {sound.id for sound in going}
@@ -96,16 +109,11 @@ def _part_lane(working, lane, going):
         and not any(clip.linked_video_clip_id or clip.timeline_in_ms < sound.timeline_out_ms
                     and sound.timeline_in_ms < clip.timeline_out_ms for clip in other.clips for sound in going)), None)
     if target is None:
-        target = copy.copy(lane)
-        target.id = _next_audio_track_id(working)
-        target.name = target.id if lane.name == lane.id else lane.name
-        target.clips, target.stream_ordinal, target.linked_video_track_id = [], -1, ""
+        target = lane_like(working, lane)
+        target.stream_ordinal, target.linked_video_track_id = -1, ""
         working.audio_tracks.insert(working.audio_tracks.index(lane) + 1, target)
-        if lane.id in (state.get("audio_solo_track_ids") or ()):
-            state["audio_solo_track_ids"] = [*state["audio_solo_track_ids"], target.id]
-        for key in ("audio_track_gain_db", CURVES):
-            if lane.id in (state.get(key) or {}):
-                state[key] = {**state[key], target.id: copy.deepcopy(state[key][lane.id])}
+        if lane.id in (state.get(CURVES) or {}):
+            state[CURVES] = {**state[CURVES], target.id: copy.deepcopy(state[CURVES][lane.id])}
         if replaced:
             state["audio_stem_replacements"] = [*state["audio_stem_replacements"],
                                                 *({**copy.deepcopy(row), "source": target.id} for row in replaced)]
