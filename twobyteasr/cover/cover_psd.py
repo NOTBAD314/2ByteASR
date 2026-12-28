@@ -16,6 +16,7 @@ import tempfile
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage, QTransform
 
+from ..storage.atomic_files import replace_atomic
 from .cover_document import CoverDocument
 from .cover_render import CoverRenderer, text_font
 
@@ -30,7 +31,7 @@ def atomic_bytes(path, data):
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temp, path)
+        replace_atomic(temp, path)
     finally:
         if os.path.exists(temp):
             os.unlink(temp)

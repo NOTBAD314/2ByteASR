@@ -41,7 +41,7 @@ MOVE_SOUNDS = {
     'cheer': 'cheer', 'dance': 'cheer', 'spin': 'spin', 'dizzy': 'dizzy', 'tumble': 'bonk',
     'tickle': 'giggle', 'blow': 'puff', 'lean_nap': 'snore', 'curl_nap': 'snore', 'doze': 'snore',
     'flick': 'pop', 'heart_hands': 'sparkle', 'beam': 'sparkle', 'wake': 'pop', 'pout': 'hmph',
-    'turn_away': 'hmph', 'shy': 'shy', 'push': 'tap', 'sit': 'plop', 'read': 'page',
+    'turn_away': 'hmph', 'shy': 'shy', 'push': 'tap', 'heave': 'tap', 'sit': 'plop', 'read': 'page',
     'wave': 'pat', 'ears_up': 'pip', 'yawn': 'yawn', 'wipe_brow': 'puff', 'glint': 'sparkle',
     # 2026-12-08: nuzzling the pointer, rolling onto her back and up again. 2026-12-11: rolling on her
     # back is quiet (her purr and her kicks speak for her; it used to start with a giggle each time).

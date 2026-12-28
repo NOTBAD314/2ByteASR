@@ -46,8 +46,9 @@ def test_short_range_does_not_request_unsampled_whole_clip_out(tmp_path,monkeypa
     calls=install_index(monkeypatch,job,media)
     video_export.preflight_video_job(Path('ffmpeg.exe'),job)
     rows=receipt(job)
-    assert max(row['timeline_frame_index'] for row in rows)==127
-    assert max(Fraction(row['source_pts']) for row in rows)==Fraction(127,60)
+    # 2.117 s is 127 frames stored in whole milliseconds, so the last one is frame 126.
+    assert max(row['timeline_frame_index'] for row in rows)==126
+    assert max(Fraction(row['source_pts']) for row in rows)==Fraction(126,60)
     assert not any(row['boundary_clamped'] for row in rows)
     assert calls==[str(Path(job.media_path).resolve())]
     assert job.video_graph==before and job.duration_seconds==2.117

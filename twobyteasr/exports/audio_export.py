@@ -64,7 +64,7 @@ def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1, sample_rate=MIX_SA
             from ..playback.audio_engine import SEEK_PREROLL_MS
             seek_preroll = min(SEEK_PREROLL_MS / 1000, source_start) if source_start >= .25 else 0.
             seek = ('-ss', f'{source_start - seek_preroll:.6f}') if source_start >= .25 else ()
-            span = (b-a)*rate + seek_preroll + (source_start if source_start < .25 else 0)
+            span = (b-a)*rate + seek_preroll + (source_start if source_start < .25 else 0) + (.1 if abs(rate-1.) > .001 else 0)
             input_args = (*seek, '-t', f'{span:.6f}', '-i', source)
         if input_args not in input_indices:
             input_indices[input_args] = input_offset + len(input_indices)

@@ -108,9 +108,14 @@ def replace_curve_command(project, lane, kind, curve, *, settings=None):
         after['duck_settings'] = deepcopy(settings)
 
     class CurveCommand(QUndoCommand):
+        retired = None
+
         def apply(self, record):
+            lanes = (list(project.audio_tracks), list(project.av_track_groups))
             dirty = DirtyDomain.AUDIO_TRACKS | DirtyDomain.AUDIO_GAIN | DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS
             with state_for(project).transaction(project, action_id=self.text(), dirty=dirty, snapshot_cues=False):
+                if self.retired:
+                    project.audio_tracks, project.av_track_groups = map(list, self.retired)
                 bank = project.studio_state.setdefault(KEY, {})
                 if record:
                     bank[lane] = deepcopy(record)
@@ -118,6 +123,8 @@ def replace_curve_command(project, lane, kind, curve, *, settings=None):
                     bank.pop(lane, None)
                 if not bank:
                     project.studio_state.pop(KEY, None)
+            # Without its last key, an empty lane of silent pictures is a default one again; validation takes it away.
+            self.retired = lanes if len(project.audio_tracks) < len(lanes[0]) else None
 
         def redo(self):
             self.apply(after)

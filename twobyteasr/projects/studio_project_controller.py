@@ -34,6 +34,7 @@ from .studio_project import (
     ProjectValidationError,
     StudioMedia,
     SubtitleProject,
+    film_length_in_doubt,
     hydrate_media_contract,
     load_project,
     project_content_fingerprint,
@@ -700,6 +701,7 @@ class StudioProjectController:
                 or int(primary_asset.duration_ms or 0) <= 0
                 or "has_video" not in primary_asset.video_metadata
                 or "has_audio" not in primary_asset.audio_metadata
+                or film_length_in_doubt(project)
             )
             if needs_contract_probe:
                 # A cold ffprobe can take seconds on long FLV recordings. It
@@ -818,6 +820,14 @@ class StudioProjectController:
         # Reopening the same path on this page is a new recovery owner.
         from uuid import uuid4
         page._autosave_session_id = uuid4().hex
+        source = vars(project).get('_loaded_recovery_source') if recovered_autosave else None
+        if source is not None:
+            from .studio_project import continue_autosave_from, session_autosave_path
+            try:
+                continue_autosave_from(session_autosave_path(
+                    project.project_id, requested_path, page._autosave_session_id), source[0])
+            except OSError as exc:      # the file it came from is gone: nothing left to bring back
+                page._studio_trace('RECOVERY_SOURCE_NOT_NOTED', error=str(exc))
         page._subtitle_consistency_result = consistency
         page._manual_selection_hold = False
         visibility = project.studio_state.get("subtitle_track_visibility", {})
@@ -1440,8 +1450,8 @@ class StudioProjectController:
             if choice != 'ignore':
                 break
             try:
-                from .studio_project import discard_autosave
-                discard_autosave(candidate)
+                from .studio_project import decline_autosave
+                decline_autosave(candidate)
                 break
             except OSError as exc:
                 error = str(exc)

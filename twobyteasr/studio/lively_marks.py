@@ -276,7 +276,7 @@ def run_lively_marks(page, *, selected: bool = False, scope: str | None = None, 
     dialog.setAutoReset(False)
     cancel = threading.Event()
     mailbox: queue.Queue = queue.Queue()
-    dialog.canceled.connect(cancel.set)
+    dialog.canceled.connect(lambda: cancel.set())  # not the bound method: the thread lets go last
 
     def work():
         try:

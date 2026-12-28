@@ -19,7 +19,7 @@ from . import nest_sound
 from ..playback.chapter_progress_bar import follow_film
 from .studio_edit_sequence import EditSequenceRuntime, VideoSegment, sequence_of, replace_runtime_sequence
 from .studio_media_pool import primary_video_track_id, track_by_id, asset_by_id
-from ..projects.studio_project import AudioClip, VideoClip, sync_linked_av_contract
+from ..projects.studio_project import AudioClip, VideoClip, span_fits_speed, sync_linked_av_contract
 from ..projects.studio_runtime_state import DirtyDomain as D, state_for, _json_snapshot, encode_snapshot
 
 
@@ -389,7 +389,8 @@ def _ripple_independent_audio(working, a, b, lanes, only=None):
                     kept.append(left)
             if end > b:
                 right = sound_piece(sequence_of(working), clip) if start < a else copy.copy(clip)
-                right.source_in_ms += round((b - start) * _rate(clip))
+                right.source_in_ms = _settled_cut(clip.source_in_ms + round((b - start) * _rate(clip)),
+                    (end - b, lambda cut: clip.source_out_ms - cut, float(clip.playback_rate or 1.0)))
                 right.timeline_in_ms, right.timeline_out_ms = a, end + a - b
                 if right.source_out_ms > right.source_in_ms:
                     kept.append(right)
@@ -443,6 +444,7 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
         command.caption_roots = before, after
         command.before_cues, command.after_cues = before.tree, after.tree
         command.root_ranges = tuple((a, max(b,before.tree.max_end_ms)) for a,b in ranges)
+        _hand_typed_after_cut(command, before, after)
         command.skipped_caption_speakers = frozenset(locked.intersection(before.tree.lanes))
         return command, draft
     shared_cues = _split_preserves_captions(project)
@@ -514,6 +516,30 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
                              locked_speakers=locked_speakers, rigid_shifts=rigid_shifts)
     command.skipped_caption_speakers = frozenset(skipped)
     return command, working if shared_cues else None
+
+
+def _hand_typed_after_cut(command, before, after):
+    """A ripple through a caption with typed text: what is left of it, on either side, stays typed."""
+    from .hand_typed import HandedOn, is_typed, typed_texts, KEY as TYPED
+    manual = typed_texts(command.project)
+    if not manual:
+        return
+    steps, node = [], after
+    while node is not before:
+        steps.append(node)
+        node = node.parent
+    owners = {}             # a caption made by these cuts: the one it was before them
+    for step in reversed(steps):
+        for key, packed in step.wire_geometry.items():
+            for row in marshal.loads(packed):
+                owners[row['id']] = owners.get(key, key)
+    pairs = [((before.tree.get_by_id(origin),), (row,)) for key, origin in owners.items()
+             if is_typed(manual, origin) and (row := after.tree.get_by_id(key)) is not None]
+    typed = HandedOn(command.project, pairs, typed=True)
+    if typed:
+        command.state_keys = command.state_keys | {TYPED}
+        command.before_state[TYPED] = encode_snapshot(dict(manual))
+        command.after_state[TYPED] = encode_snapshot(typed.values(manual, True))
 
 
 def reassign_clips_command(project, source_track_id, target_track_id, clip_ids, *,
@@ -638,11 +664,32 @@ def _trim(clip, start, end, asset):
         begin_earlier(clip, asset, round((clip.timeline_in_ms - start) * _rate(clip)) - clip.source_in_ms)
     # Interpolate inside the two committed endpoints, avoiding cumulative
     # half-millisecond rounding when repeatedly trimming a speed-adjusted clip.
-    # Restoration outside those endpoints uses the unchanged requested rate.
+    # Restoration outside those endpoints uses the unchanged requested rate,
+    # measured from the other end of the clip: measured from the edge itself,
+    # forty pulls of a millisecond would each round on their own.
+    # A clip can already end past its file (a project saved with too long a film, read again since):
+    # its start can still be trimmed; ``high`` above keeps its end from going any further.
+    last = max(asset_duration, clip.source_out_ms)
     rate = Fraction(clip.source_out_ms-clip.source_in_ms, clip.timeline_out_ms-clip.timeline_in_ms)
-    source_start = clip.source_in_ms + round((start - clip.timeline_in_ms) * (rate if start >= clip.timeline_in_ms else _rate(clip)))
-    source_end = clip.source_out_ms + round((end - clip.timeline_out_ms) * (rate if end <= clip.timeline_out_ms else _rate(clip)))
-    if not 0 <= source_start < source_end <= asset_duration:
+    source_start = clip.source_in_ms + round((start - clip.timeline_in_ms) * rate)
+    source_end = clip.source_out_ms + round((end - clip.timeline_out_ms) * rate)
+    if start < clip.timeline_in_ms:
+        source_start = max(0, min(clip.source_in_ms, clip.source_out_ms - round((clip.timeline_out_ms - start) * _rate(clip))))
+    if end > clip.timeline_out_ms:
+        source_end = min(last, max(clip.source_out_ms, clip.source_in_ms + round((end - clip.timeline_in_ms) * _rate(clip))))
+    # Both edges past the same end: nothing of the old span is left to interpolate in.
+    if end <= clip.timeline_in_ms:
+        source_end = source_start + round((end - start) * _rate(clip))
+    elif start >= clip.timeline_out_ms:
+        source_start = source_end - round((end - start) * _rate(clip))
+    speed = float(clip.playback_rate or 1.0)
+    if start > clip.timeline_in_ms:
+        source_start = _settled_cut(source_start, (end - start, lambda cut: source_end - cut, speed))
+    elif end < clip.timeline_out_ms:
+        source_end = _settled_cut(source_end, (end - start, lambda cut: cut - source_start, speed))
+    elif start < clip.timeline_in_ms and end > clip.timeline_out_ms:
+        source_end = min(last, _settled_cut(source_end, (end - start, lambda cut: cut - source_start, speed)))
+    if not 0 <= source_start < source_end <= last:
         raise ValueError('裁切超出可用素材范围')
     clip.source_in_ms, clip.source_out_ms = source_start, source_end
     clip.timeline_in_ms, clip.timeline_out_ms = start, end
@@ -651,6 +698,22 @@ def _trim(clip, start, end, asset):
 def _shift(clip, delta):
     clip.timeline_in_ms += delta
     clip.timeline_out_ms += delta
+
+
+def _settled_cut(source, *spans):
+    """``source`` or the nearest one that leaves every span its length.
+
+    ``spans`` give (timeline length, source length for a cut, rate) of what is
+    kept. Each cut rounds once more; after a few the source no longer matches
+    the speed, and validation would move the clip's other end to make it so."""
+    return next((cut for cut in (source, source - 1, source + 1, source - 2, source + 2)
+                 if all(span_fits_speed(length, material(cut), rate) for length, material, rate in spans)), source)
+
+
+def _cut_between(clip, point, source):
+    rate = float(clip.playback_rate or 1.0)
+    return _settled_cut(source, (point - clip.timeline_in_ms, lambda cut: cut - clip.source_in_ms, rate),
+                        (clip.timeline_out_ms - point, lambda cut: clip.source_out_ms - cut, rate))
 
 
 def split_origin(project, track, clip):
@@ -676,6 +739,7 @@ def _split(project, track, clip, time_ms):
     origin = split_origin(project, track, clip)
     source = origin.source_in_ms + round(Fraction((time_ms-origin.timeline_in_ms) *
         (origin.source_out_ms-origin.source_in_ms), origin.timeline_out_ms-origin.timeline_in_ms))
+    source = _cut_between(clip, time_ms, source)
     if not clip.source_in_ms < source < clip.source_out_ms:
         raise ValueError('切点过于贴近片段边界')
     right = copy.deepcopy(clip)
@@ -721,8 +785,9 @@ def split_audio_command(project, track_id, clip_id, time_ms, *, page=None):
 
 
 def _source_at(clip, time_ms):
-    return clip.source_in_ms + round(Fraction((time_ms - clip.timeline_in_ms) * (clip.source_out_ms - clip.source_in_ms),
+    source = clip.source_in_ms + round(Fraction((time_ms - clip.timeline_in_ms) * (clip.source_out_ms - clip.source_in_ms),
                                               clip.timeline_out_ms - clip.timeline_in_ms))
+    return _cut_between(clip, time_ms, source)
 
 
 def _split_sounds(working, sound_ids, time_ms):
@@ -1037,6 +1102,8 @@ class ClipEditCommand(QUndoCommand):
         if page:
             page._defer_clip_edit_seek = True
             page._resume_after_rolling_edit = False
+        if switch and self.state_keys:
+            project.studio_state, project.generation_metadata       # both banks exist before the switch
         try:
             replacement = state._active is None
             scoped_metadata = self.state_keys | {"intentional_empty_sources"} if self.before_settings == self.after_settings else None

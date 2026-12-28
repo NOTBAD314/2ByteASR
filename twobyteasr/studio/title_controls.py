@@ -54,7 +54,7 @@ class ArtControls(QWidget):
             return
         from ..caption_design.title_fonts import install_wenkai
         event = self.stop = threading.Event()
-        self.destroyed.connect(event.set)
+        self.destroyed.connect(lambda *_: event.set())  # not the bound method: the thread lets go last
         self.font_button.setText(tr('取消下载'))
         def work():
             try:

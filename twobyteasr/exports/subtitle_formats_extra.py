@@ -9,8 +9,9 @@ and ``verify_rows`` compares what was parsed back with what was meant.
 * BCC (Bilibili CC JSON): seconds with three decimals, ``location`` 2
   (bottom), lines joined by ``\\n``.
 * FCPXML 1.9: one Basic Title per caption on a gap, one lane per speaker;
-  times are whole frames of the project's frame rate, so read-back allows
-  half a frame of rounding.
+  the start and the end each go to the nearest whole frame of the project's
+  frame rate, so captions that touch still touch, and read-back allows for
+  that rounding.
 * 剪映: a draft folder ``<name>_剪映草稿`` with ``draft_content.json`` (text
   tracks per speaker, or one 原文 and one 译文 track) and
   ``draft_meta_info.json``; captions that overlap inside one track move to an
@@ -142,8 +143,18 @@ def frame_rate(fps: float | None) -> tuple[float, int, int]:
     return nominal, num, den
 
 
-def _rational(ms: int, num: int, den: int) -> str:
-    frames = round(Fraction(int(ms), 1000) * den / num)
+def _frame(ms: int, num: int, den: int) -> int:
+    """The whole frame nearest to a time."""
+    return round(Fraction(int(ms), 1000) * den / num)
+
+
+def _frame_span(cue, num: int, den: int) -> tuple[int, int]:
+    """(first frame, frame after the last): both ends rounded by themselves, never shorter than one frame."""
+    start = _frame(cue.start_ms, num, den)
+    return start, max(start + 1, _frame(cue.end_ms, num, den))
+
+
+def _rational(frames: int, num: int, den: int) -> str:
     return f"{frames * num}/{den}s" if frames else "0s"
 
 
@@ -160,7 +171,8 @@ def compile_fcpxml(cues: Sequence, *, name: str, fps: float | None = None, width
     nominal, num, den = frame_rate(fps)
     width, height = int(width or 1920), int(height or 1080)
     cues = list(cues)
-    total = max([cue.end_ms for cue in cues] or [1000])
+    spans = [_frame_span(cue, num, den) for cue in cues]
+    total = max([end for _, end in spans] or [_frame(1000, num, den)])
     lanes = lanes or {}
     root = ET.Element("fcpxml", version="1.9")
     resources = ET.SubElement(root, "resources")
@@ -171,19 +183,15 @@ def compile_fcpxml(cues: Sequence, *, name: str, fps: float | None = None, width
     event = ET.SubElement(library, "event", name="2ByteASR")
     project = ET.SubElement(event, "project", name=name)
     sequence = ET.SubElement(project, "sequence", format="r1", duration=_rational(total, num, den),
-                             tcStart="0s", tcFormat="DF" if num == 1001 else "NDF")
+                             tcStart="0s", tcFormat="DF" if nominal in (29.97, 59.94) else "NDF")
     spine = ET.SubElement(sequence, "spine")
     gap = ET.SubElement(spine, "gap", name="Gap", offset="0s", start="0s", duration=_rational(total, num, den))
     y = -int(height * 0.42)
-    for index, cue in enumerate(cues, 1):
+    for index, (cue, (start, end)) in enumerate(zip(cues, spans), 1):
         text = _lines(cue.text)
-        start = _rational(cue.start_ms, num, den)
-        duration_ms = max(1, cue.end_ms - cue.start_ms)
-        duration = _rational(duration_ms, num, den)
-        if duration == "0s":
-            duration = f"{num}/{den}s"
-        title = ET.SubElement(gap, "title", ref="r2", lane=str(lanes.get(cue.speaker_id, 1)), offset=start,
-                              duration=duration, name=text.replace("\n", " ")[:40] or "字幕")
+        title = ET.SubElement(gap, "title", ref="r2", lane=str(lanes.get(cue.speaker_id, 1)),
+                              offset=_rational(start, num, den), duration=_rational(end - start, num, den),
+                              name=text.replace("\n", " ")[:40] or "字幕")
         ET.SubElement(title, "param", name="Position", key="9999/999166631/999166633/1/100/101",
                       value=f"0 {y}")
         holder = ET.SubElement(title, "text")
@@ -389,6 +397,7 @@ def bilingual_rows(original: Sequence, translated: Sequence) -> list[Row]:
 
 def verify_rows(format_name: str, content: str, expected: Sequence[Row]) -> tuple[int, list[dict], bool]:
     """(rows read back, mismatches, structure ok) for one written file."""
+    shortest = 0.0                                              # ms the format makes a caption last at least
     try:
         if format_name == "vtt":
             actual = parse_vtt(content)
@@ -397,8 +406,8 @@ def verify_rows(format_name: str, content: str, expected: Sequence[Row]) -> tupl
         elif format_name == "bcc":
             actual, tolerance = parse_bcc(content), 0.0
         elif format_name == "fcpxml":
-            actual, frame = parse_fcpxml(content)
-            tolerance = frame / 2 + 1
+            actual, shortest = parse_fcpxml(content)            # one frame
+            tolerance = shortest / 2 + 1
         elif format_name == "jianying":
             actual, tolerance = parse_jianying(content), 0.0
         else:
@@ -412,8 +421,8 @@ def verify_rows(format_name: str, content: str, expected: Sequence[Row]) -> tupl
     else:
         actual_sorted, expected_sorted = list(actual), list(expected)
     for index, (got, want) in enumerate(zip(actual_sorted, expected_sorted), 1):
-        # FCPXML rounds the start and the duration to whole frames separately.
-        if abs(got.start_ms - want.start_ms) > tolerance or abs(got.end_ms - want.end_ms) > tolerance * 2:
+        end_ms = max(want.end_ms, got.start_ms + shortest)
+        if abs(got.start_ms - want.start_ms) > tolerance or abs(got.end_ms - end_ms) > tolerance:
             mismatches.append({"subtitle_number": index, "field": "timestamps", "reason": "时间戳核对不一致",
                                "actual": [got.start_ms, got.end_ms], "expected": [want.start_ms, want.end_ms]})
         if got.text != want.text:

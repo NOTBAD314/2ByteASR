@@ -67,6 +67,29 @@ def motion_command(project, cue_ids, *, motion=None, words=None, changed=None, l
         text='应用字幕动效',changed=changed,merge_token=merge_token)
 
 
+def authored_motion_tracks(visual_graph):
+    """The motion tracks a style's visual graph authors itself (AI / custom motion)."""
+    motion = visual_graph.get('motionGraph') if isinstance(visual_graph, dict) else None
+    return list(motion.get('tracks') or []) if isinstance(motion, dict) else []
+
+
+def overrides_style_motion(effect, authored_tracks=()):
+    """Whether a cue effect replaces the motion its style already carries.
+
+    A choice made on the motion page is marked ``motion_override`` and always wins. An
+    unmarked effect never displaces authored graph motion: applying an AI graph recipe also
+    stores a compat entrance (``pop``) for interchange, which is not a choice.
+    """
+    effect = validate_effect(effect)
+    if effect.get('motion_override'):
+        return True
+    if authored_tracks:
+        return False
+    return (effect['entry']['type'] not in WORD_MODES | {'none', 'emphasis'}
+            or effect['exit']['type'] != 'none'
+            or effect.get('loop', {}).get('type', 'none') != 'none')
+
+
 def native_motion_graph(effect, duration_ms):
     """One cue-relative graph for native effects on raster/advanced renderers."""
     effect = validate_effect(effect)

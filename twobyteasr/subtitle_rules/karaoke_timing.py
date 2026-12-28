@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import Iterable, Sequence
+from typing import Iterable, Mapping, Sequence
 
 KEY = "karaoke"
 VERSION = 1
@@ -233,12 +233,33 @@ def make_timing(text: str, duration_ms: int, split: str, spans, marks, source: s
             "spans": [[int(a), int(b)] for a, b in spans], "marks": [int(m) for m in marks]}
 
 
+def on_shown_text(timing: dict, styled) -> dict:
+    """The same timing on the caption as its punctuation style shows it.
+
+    ``styled`` is the ``punctuation_style.StyledText`` of ``timing["text"]``. The style changes no
+    letter, so units and times stay; a mark or space it adds rides with the unit before it, as in
+    ``split_units``. Units of one converted formula (``$x^2$`` → x²) have no text of their own any
+    more: they become one unit that lasts as long as they did together.
+    """
+    starts, marks = [0], [timing["marks"][0]]
+    for (a, b), mark in zip(timing["spans"][1:], timing["marks"][1:]):
+        place = styled.shown_range(a, b)
+        if place is not None and place[0] > starts[-1]:
+            starts.append(place[0])
+            marks.append(mark)
+    return {**timing, "text": styled.text, "marks": [*marks, timing["marks"][-1]],
+            "spans": [[a, b] for a, b in zip(starts, [*starts[1:], len(styled.text)])]}
+
+
 def status(cue) -> str:
-    """"none", "ok", "text_changed" or "duration_changed"."""
+    """"none", "ok", "text_changed" or "duration_changed".
+
+    A display copy with the speaker's name in front is judged by its caption text alone.
+    """
     timing = timing_of(cue)
     if timing is None:
         return "none"
-    if timing.get("text") != cue.text:
+    if timing.get("text") != getattr(cue, "_speaker_name_body", cue.text):
         return "text_changed"
     if int(timing.get("duration_ms", -1)) != cue.end_ms - cue.start_ms or timing["marks"][-1] > cue.end_ms - cue.start_ms:
         return "duration_changed"
@@ -256,6 +277,11 @@ def rescale(timing: dict, duration_ms: int) -> dict:
     old = max(1, int(timing["duration_ms"]))
     marks = _clean([m * duration_ms / old for m in timing["marks"]], int(duration_ms))
     return {**timing, "duration_ms": int(duration_ms), "marks": marks}
+
+
+def cut_tail(timing: dict, duration_ms: int) -> dict:
+    """The same units on a caption shown only for its first ``duration_ms``; earlier boundaries stay where they are."""
+    return {**timing, "duration_ms": int(duration_ms), "marks": _clean(timing["marks"], int(duration_ms))}
 
 
 def drag(marks: Sequence[int], index: int, value: int, duration_ms: int) -> list[int]:
@@ -321,6 +347,11 @@ def realign(project, cue, split: str | None = None, words: Sequence[WordTime] | 
 # ASS
 
 
+def _one_kind_of_break(text: str) -> str:
+    from ..caption_style.caption_text_layout import normalized_caption_text
+    return normalized_caption_text(text)
+
+
 def _escape_piece(text: str) -> str:
     # A literal backslash must not escape the next karaoke unit's opening brace.
     return (text.replace("\\", "\\\u2060").replace("{", "｛").replace("}", "｝").replace("\r\n", "\n")
@@ -340,48 +371,72 @@ def karaoke_pieces(timing: dict) -> list[tuple[str, int]]:
     return pieces
 
 
-def karaoke_ass_text(timing: dict, tag: str = "kf", shown_text: str | None = None, prefix: str = "") -> str | None:
+def _shares(tag: str, centiseconds: int, pieces: Sequence[str]) -> list[int]:
+    """The time of one unit, shared by its ``pieces``: a unit whose look changes inside it.
+
+    A renderer fills a unit only up to such a change, and the rest when its time is over. So every piece
+    gets a tag. ``\\kf`` goes on through them by letter count; the other two light the whole unit at once,
+    as near as whole centiseconds allow (libass lights ``\\k0`` too early).
+    """
+    if tag != "kf":
+        return [1] * (len(pieces) - 1) + [max(1, centiseconds - len(pieces) + 1)]
+    weights = [_letters(piece) for piece in pieces]
+    stops = [round(centiseconds * sum(weights[:n]) / sum(weights)) for n in range(len(weights) + 1)]
+    return [max(1, b - a) for a, b in zip(stops, stops[1:])]
+
+
+def karaoke_ass_text(timing: dict, tag: str = "kf", shown_text: str | None = None, prefix: str = "",
+                     *, opening: str = "", looks: Mapping[int, str] | None = None) -> str | None:
     """Caption text with ``\\k``/``\\kf``/``\\ko`` tags, or None when ``shown_text`` cannot carry the units.
 
     ``shown_text`` is the caption as the ASS export draws it: the timed text
     plus automatic line breaks or spaces, after an optional speaker ``prefix``.
+    ``opening`` is a tag block for the sung part, written after the prefix, which is not sung.
+    ``looks`` (``marked_glyphs.karaoke_looks``) are the tag blocks of marked words, by the
+    position in ``shown_text`` they start at.
     """
     if tag not in ASS_TAGS:
         raise ValueError(f"unknown karaoke tag: {tag}")
     text = timing["text"]
-    shown = text if shown_text is None else shown_text
-    if prefix and shown.startswith(prefix):
-        head, shown = shown[:len(prefix)], shown[len(prefix):]
-    else:
-        head = ""
+    # The layout writes every kind of line break as one \n.
+    shown = _one_kind_of_break(text if shown_text is None else shown_text)
+    head = len(prefix) if prefix and shown.startswith(prefix) else 0
+    units = [(char, number) for number, (a, b) in enumerate(timing["spans"])
+             for char in _one_kind_of_break(text[a:b])]
     # Walk the shown text against the timed text; extra characters may only be breaks/spaces.
-    owner: list[int] = []
-    unit_of = []
-    for number, (a, b) in enumerate(timing["spans"]):
-        unit_of.extend([number] * (b - a))
+    ends = [head] * len(timing["spans"])
     source = 0
     current = 0
-    for char in shown:
-        if source < len(text) and char == text[source]:
-            current = unit_of[source] if source < len(unit_of) else current
-            owner.append(current)
+    for position in range(head, len(shown)):
+        char = shown[position]
+        if source < len(units) and char == units[source][0]:
+            current = units[source][1]
             source += 1
-        elif char in " \n 　":
-            owner.append(current)
-        else:
+        elif char not in " \n\xa0\u3000":
             return None
-    if source != len(text):
+        ends[current] = position + 1
+    if source != len(units):
         return None
-    texts = [""] * len(timing["spans"])
-    for char, number in zip(shown, owner):
-        texts[number] += char
-    marks = timing["marks"]
-    stops = [round(m / 10) for m in marks]
-    out = [_escape_piece(head)] if head else []
+    looks = looks or {}
+
+    def parts(start: int, end: int) -> list[tuple[str, str]]:
+        """(tag block, text) of ``shown[start:end]``, cut where another look begins."""
+        cuts = [start, *sorted(at for at in looks if start < at < end), end]
+        return [(looks.get(a, ""), shown[a:b]) for a, b in zip(cuts, cuts[1:])]
+
+    out = [look + _escape_piece(piece) for look, piece in parts(0, head)] if head else []
+    out.append(opening)
+    stops = [round(m / 10) for m in timing["marks"]]
     if stops[0] > 0:
         out.append("{\\%s%d}" % (tag, stops[0]) if tag == "k" else "{\\k%d}" % stops[0])
-    for number, piece in enumerate(texts):
-        out.append("{\\%s%d}%s" % (tag, max(1, stops[number + 1] - stops[number]), _escape_piece(piece)))
+    start = head
+    for number, end in enumerate(ends):
+        end = max(start, end)
+        pieces = parts(start, end)
+        times = _shares(tag, max(1, stops[number + 1] - stops[number]), [piece for _look, piece in pieces])
+        # The look before the tag, so that a tag is followed by its letters.
+        out.extend("%s{\\%s%d}%s" % (look, tag, time, _escape_piece(piece)) for (look, piece), time in zip(pieces, times))
+        start = end
     return "".join(out)
 
 

@@ -1,7 +1,12 @@
-"""Offline checks for files intended to be published to GitHub."""
+"""Offline checks for files intended to be published to GitHub.
+
+Any finding fails the check, as before a release. CI runs it with --known and a
+list of the known findings, and then only a finding that is not listed fails it.
+"""
 
 from __future__ import annotations
 
+import argparse
 import re
 import json
 import hashlib
@@ -126,8 +131,54 @@ def approved_example_media(errors):
     return approved
 
 
-def main() -> int:
+def fingerprint(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()[:16]
+
+
+def occurrences(patterns: tuple[re.Pattern[str], ...], text: str) -> dict[str, int]:
+    """{fingerprint of a matching text: the first line it is on}. Never the text itself: CI logs are public."""
+    found: dict[str, int] = {}
+    for pattern in patterns:
+        for match in pattern.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            mark = fingerprint(match[0].encode("utf-8"))
+            found[mark] = min(line, found.get(mark, line))
+    return found
+
+
+def compare_with_known(errors: list[str], contents: dict[str, dict[str, int]], known_path: Path) -> int:
+    """Fail only for findings that are not on the list, and name the entries that are gone.
+
+    An entry is the finding as the check prints it. For a finding about a file's content, the fingerprint of
+    that content follows, so that another key, path or recording in a listed file is still a new finding.
+    """
+    known = {line.strip() for line in known_path.read_text(encoding="utf-8").splitlines()}
+    known = {line for line in known if line and not line.startswith("#")}
+    found: dict[str, int] = {}
+    for error in errors:
+        found.update({f"{error} | {mark}": line for mark, line in contents.get(error, {}).items()} or {error: 0})
+    new = sorted(set(found) - known)
+    gone = sorted(known - set(found))
+    if new:
+        print(f"[发布检查失败] {len(new)} 项不在已知清单中：")
+        for entry in new:
+            print(f"- {entry}")
+            if found[entry]:
+                print(f"    第 {found[entry]} 行")
+    if gone:
+        print(f"[清单已过时] 以下 {len(gone)} 项已不存在，请从 {known_path.name} 删除：")
+        for entry in gone:
+            print(f"- {entry}")
+    print(f"共 {len(found)} 项，其中 {len(found) - len(new)} 项已知，{len(new)} 项新增。")
+    return 1 if new else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--known", type=Path, help="list of known findings, which do not count; for CI, not for a release")
+    args = parser.parse_args(argv or [])
     errors: list[str] = []
+    contents: dict[str, dict[str, int]] = {}
     approved_media=approved_example_media(errors)
     files = public_files()
     if not (ROOT / "LICENSE").is_file():
@@ -148,6 +199,8 @@ def main() -> int:
             errors.append(f"不应发布的路径：{relative}")
         if path.suffix.lower() in FORBIDDEN_SUFFIXES and relative not in approved_media:
             errors.append(f"不应发布的大文件类型：{relative}")
+            if args.known and path.is_file():
+                contents[errors[-1]] = {fingerprint(path.read_bytes()): 0}
         if path.suffix.lower() not in TEXT_SUFFIXES and path.name not in TEXT_NAMES:
             continue
         if path.suffix.lower() == ".bat":
@@ -163,15 +216,15 @@ def main() -> int:
         except FileNotFoundError:
             # 已从磁盘删除但仍留在 git 索引中的文件（待 git add -A 提交删除）
             continue
-        for pattern in SECRET_PATTERNS:
-            if pattern.search(text):
-                errors.append(f"疑似真实密钥：{relative}")
-                break
-        for pattern in PRIVATE_PATH_PATTERNS:
-            if not is_evidence_archive and pattern.search(text):
-                errors.append(f"疑似本机用户绝对路径：{relative}")
-                break
+        if found := occurrences(SECRET_PATTERNS, text):
+            errors.append(f"疑似真实密钥：{relative}")
+            contents[errors[-1]] = found
+        if not is_evidence_archive and (found := occurrences(PRIVATE_PATH_PATTERNS, text)):
+            errors.append(f"疑似本机用户绝对路径：{relative}")
+            contents[errors[-1]] = found
 
+    if args.known:
+        return compare_with_known(errors, contents, args.known)
     if errors:
         print("[发布检查失败]")
         for error in sorted(set(errors)):
@@ -182,4 +235,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

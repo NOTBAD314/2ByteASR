@@ -422,11 +422,22 @@ class KaraokeEditorDialog(QDialog):
         super().done(code)
 
 
+def _locked_reason(page, cue) -> str:
+    from .studio_text_tools import caption_locked, locked_reason
+    timeline = getattr(page, "timeline", None)
+    return locked_reason(page.project, [cue], timeline) if caption_locked(page.project, cue, timeline) else ""
+
+
 def apply_timing(page, cue_id: str, timing: dict | None) -> bool:
     """Write (or remove, with None) a caption's K axis as one undoable step."""
     project = page.project
     cue = next((item for item in project.cues if item.id == cue_id), None)
     if cue is None:
+        return False
+    if reason := _locked_reason(page, cue):
+        hint = getattr(page, "_show_studio_hint", None)
+        if callable(hint):
+            hint(reason)
         return False
     transform = dict(cue.transform or {})
     if timing is None:
@@ -457,6 +468,10 @@ def open_karaoke_editor(page, cue_id: str = "", *, exec_dialog: bool = True):
     if cue is None or not cue.text.strip():
         from ..design.studio_theme import studio_message_box
         studio_message_box(page, QMessageBox.Icon.Information, tr("K 轴编辑"), tr("请先选中一条有文字的字幕。"))
+        return None
+    if reason := _locked_reason(page, cue):
+        from ..design.studio_theme import studio_message_box
+        studio_message_box(page, QMessageBox.Icon.Information, tr("K 轴编辑"), reason)
         return None
     dialog = KaraokeEditorDialog(page, cue)
     if not exec_dialog:

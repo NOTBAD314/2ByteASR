@@ -532,10 +532,14 @@ class SetCueTranslationCommand(QUndoCommand):
                 | DirtyDomain.NATIVE_SUBTITLE
                 | DirtyDomain.QC
                 | DirtyDomain.AUTOSAVE
+                # The render snapshot reads translations again only for this domain.
+                | DirtyDomain.PROJECT_METADATA
             ),
             cue_ids=(self.cue_id,),
             mutate=mutate,
             changed=self.changed,
+            studio_state_keys=(),
+            generation_metadata_keys=("translations",),
         )
 
     def redo(self) -> None:
@@ -545,7 +549,8 @@ class SetCueTranslationCommand(QUndoCommand):
         self._apply(self.before)
 
     def mergeWith(self, other: QUndoCommand) -> bool:
-        if not isinstance(other, SetCueTranslationCommand) or self.cue_id != other.cue_id:
+        if (not isinstance(other, SetCueTranslationCommand) or self.cue_id != other.cue_id
+                or getattr(self, '_merge_sealed', False)):
             return False
         self.after = other.after
         return True
@@ -594,6 +599,7 @@ class ReplaceCuesCommand(QUndoCommand):
         self._selection_after = selection_after
 
         self._translation_states = None
+        self._hand_typed = None
 
     def _apply(self, cues: list[StudioCue], selection_override: str | None = None) -> None:
         delta = self._delta if self._delta.owns(cues) else None
@@ -668,6 +674,8 @@ class ReplaceCuesCommand(QUndoCommand):
             for key, value in receipts[1 if cues is self.after else 0].items():
                 if value is None: live.pop(key, None)
                 else: live[key] = copy.deepcopy(value)
+        if self._hand_typed is not None:
+            self._hand_typed.apply(self.project, cues is self.after)
 
     def redo(self) -> None:
         self._apply(self.after, self._selection_after)
@@ -735,12 +743,13 @@ class SpliceCuesCommand(QUndoCommand):
 
     A subclass that changes more in the same step (a deleted track also removes its
     speaker) sets ``also(forward)``, run inside the transaction after the splice, with
-    ``also_dirty``, ``also_cue_ids`` and ``also_state_keys``.
+    ``also_dirty``, ``also_cue_ids``, ``also_state_keys`` and ``also_generation_keys``.
     """
     also = None
     also_dirty = DirtyDomain.NONE
     also_cue_ids = frozenset()
     also_state_keys = ()
+    also_generation_keys = ()
 
     def __init__(
         self,
@@ -776,6 +785,8 @@ class SpliceCuesCommand(QUndoCommand):
             self._translations=TranslationSplice(project,self._before_cues,self._after_cues,stamp=translation_stamp)
         from .studio_caption_timeline import caption_replacement_receipts
         self._caption_before, self._caption_after = caption_replacement_receipts(project, self._before_cues, self._after_cues)
+        from .hand_typed import HandedOn, families
+        self._hand_typed = HandedOn(project, families(self._before_cues, self._after_cues))
         self.changed = changed
         self.origin = MutationOrigin(origin)
         self._selection_before = state_for(project).selected_cue_id
@@ -857,6 +868,7 @@ class SpliceCuesCommand(QUndoCommand):
                 for key,value in caption_receipts.items():
                     if value is None:receipts.pop(key,None)
                     else:receipts[key]=copy.deepcopy(value)
+            self._hand_typed.apply(self.project, inserted_source is self._after_cues)
             if self.also is not None:
                 self.also(inserted_source is self._after_cues)
 
@@ -881,8 +893,8 @@ class SpliceCuesCommand(QUndoCommand):
             snapshot_cues=False,
             sync_caption_words=caption_receipts is None, identified_splice=True,
             local_caption_state=True, entries_replaced=caption_receipts is not None,
-            studio_state_keys=("caption_timeline","term_word_overrides",*self.also_state_keys),
-            generation_metadata_keys=("translations","translation_records"),
+            studio_state_keys=("caption_timeline","term_word_overrides",*self._hand_typed.keys,*self.also_state_keys),
+            generation_metadata_keys=("translations","translation_records",*self.also_generation_keys),
         )
 
     def redo(self) -> None:
@@ -1155,6 +1167,12 @@ class SpeakerStateCommand(QUndoCommand):
         self._before_cues = {key: copy.deepcopy(before[key]) for key in differing if key in before}
         self._after_cues = {key: copy.deepcopy(after_by_id[key]) for key in differing if key in after_by_id}
         self.changed = changed
+
+    @property
+    def moves(self) -> dict[str, str | None]:
+        """The captions this step changes and the speaker each ends up with; None: it is taken away."""
+        after = self._after_cues
+        return {key: after[key].speaker_id if key in after else None for key in dict.fromkeys((*self._before_cues, *after))}
 
     @property
     def before_cues(self) -> list[StudioCue]:
@@ -1751,6 +1769,8 @@ def merge_cues_command(
         command = ReplaceCuesCommand(project, replacement, "Merge subtitles", changed, selection_after=merged.id)
         from .studio_caption_timeline import caption_replacement_receipts
         command._merge_caption_states = caption_replacement_receipts(project, matches, [merged])
+        from .hand_typed import HandedOn
+        command._hand_typed = HandedOn(project, [(matches, [merged])])
     from ..subtitle_rules.subtitle_translation import merged_snapshot
     command._translation_states = merged_snapshot(project, matches, merged)
     command._translations.follow(command._after_cues if hasattr(command, '_after_cues') else command.after,
@@ -2359,8 +2379,9 @@ class BatchTimingCommand(QUndoCommand):
 
 
 def set_cues_timing_offset_command(project: SubtitleProject, cue_ids: Iterable[str], offset_ms: int, *, text: str = "Timing offset", changed: ChangedCallback | None = None) -> BatchTimingCommand:
+    from ..projects.project_range import captions_end_ms
     selected = {str(item) for item in cue_ids}
-    duration = int(project.media.duration_ms or 0)
+    duration = captions_end_ms(project)
     changes: dict[str, tuple[int, int]] = {}
     for cue in project.cues:
         if cue.id not in selected:

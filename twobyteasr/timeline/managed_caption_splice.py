@@ -29,6 +29,7 @@ class ManagedSplice(QUndoCommand):
         runtime.entity_epoch_sequence += 1
         self.epoch = runtime.entity_epoch_sequence
         self.selection = runtime.selected_cue_id, selection
+        self.hand_typed = None
 
     def _apply(self, forward):
         a, b = self.caption_roots if forward else self.caption_roots[::-1]
@@ -37,10 +38,15 @@ class ManagedSplice(QUndoCommand):
         if selected and b.tree.get_by_id(selected) is None:
             selected = ''
         dirty = D.CUE_MODEL|D.CUE_CONTENT|D.CUE_TIMING|D.TIMELINE_INDEX|D.TIMELINE_PIXELS|D.NATIVE_SUBTITLE|D.QC|D.AUTOSAVE
+        if self.hand_typed:
+            self.project.studio_state, self.project.generation_metadata       # both banks exist before the switch
         with runtime.transaction(self.project, action_id=self.text(), dirty=dirty, affected_cue_ids=self.ids,
                                  affected_ranges=self.caption_roots[1].dirty_ranges, selection_after=selected,
+                                 studio_state_keys=self.hand_typed.keys if self.hand_typed else None,
                                  replace_cues=True, caption_switch=(a,b)):
             b.install(self.project, previous=a)
+            if self.hand_typed:
+                self.hand_typed.apply(self.project, forward)
             for key in self.ids:
                 epoch = (self.epoch if b.tree.get_by_id(key) is not None else None) if forward else self.old_epochs[key]
                 if epoch:
@@ -126,7 +132,11 @@ def prepare(project, action, ids, inserted, changed):
     selected = command._selection_after or runtime.selected_cue_id
     if selected and after.tree.get_by_id(selected) is None:
         selected = after.tree[min(rank(selected),len(after.tree)-1)].id if len(after.tree) and tree.get_by_id(selected) else ''
-    return ManagedSplice(project,root,after.seal(),after.splice_ids,command.text(),selected,changed)
+    result = ManagedSplice(project,root,after.seal(),after.splice_ids,command.text(),selected,changed)
+    if action == 'merge':
+        from .hand_typed import HandedOn
+        result.hand_typed = HandedOn(project, [(old, children)])
+    return result
 
 
 class ManagedIntervals(ManagedSplice):

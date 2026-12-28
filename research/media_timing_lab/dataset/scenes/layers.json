@@ -1,0 +1,39 @@
+{
+ "schema": "mtlab.scene/1",
+ "id": "layers",
+ "group": "layers",
+ "title": "上層影片覆蓋接縫",
+ "question": "上層開始與結束的那一格是否正確？",
+ "plan": {
+  "schema": "mtlab.plan/1",
+  "name": "layers",
+  "fps": "60",
+  "sample_rate": 48000,
+  "start": "0",
+  "duration": "2",
+  "quantum": "1/1000",
+  "clips": [{"source": "A", "timeline": ["0", "1"], "media": ["1/5", "6/5"], "rate": "1"}, {"source": "A", "timeline": ["1", "2"], "media": ["2", "3"], "rate": "1"}, {"source": "B", "timeline": ["717/1000", "1283/1000"], "media": ["1001/1000", "1567/1000"], "rate": "1", "layer": 1}],
+  "sound": null,
+  "cues": []
+ },
+ "sources": {
+  "A": {"recipe": {"id": "src-30", "key": 34, "container": "mp4", "video": {"rate": "30", "vfr": "", "seed": 1, "seconds": "4", "start": "0", "codec": "libx264", "gop": 250, "b_frames": 3, "pyramid": true, "open_gop": false, "colour": ""}, "audio": [{"codec": "aac", "rate": 48000, "seconds": "4", "start": "0", "channels": 1, "kbps": 160}]}, "video": {"time_base": "1/15360", "first": 0, "origin": "0", "runs": [[512, 120]]}, "audio": [{"rate": 48000, "samples": 192000, "start": "0", "priming": 0, "padding": 0, "tick": "1/48000"}]},
+  "B": {"recipe": {"id": "src-60", "key": 37, "container": "mp4", "video": {"rate": "60", "vfr": "", "seed": 1, "seconds": "4", "start": "0", "codec": "libx264", "gop": 250, "b_frames": 3, "pyramid": true, "open_gop": false, "colour": ""}, "audio": [{"codec": "aac", "rate": 48000, "seconds": "4", "start": "0", "channels": 1, "kbps": 160}]}, "video": {"time_base": "1/15360", "first": 0, "origin": "0", "runs": [[256, 240]]}, "audio": [{"rate": 48000, "samples": 192000, "start": "0", "priming": 0, "padding": 0, "tick": "1/48000"}]}
+ },
+ "answers": {
+  "rule": "snap",
+  "total_frames": 120,
+  "black_frames": "",
+  "total_samples": 96000,
+  "sample_rate": 48000,
+  "clips": [{"clip": 0, "source": "A", "project_ms": [0, 1000], "source_ms": [200, 1200], "rate": "1", "output_frames": [0, 42], "first_visible": 6, "last_visible": 27, "source_frames": "6,6-7,7-8,8-9,9-10,10-11,11-12,12-13,13-14,14-15,15-16,16-17,17-18,18-19,19-20,20-21,21-22,22-23,23-24,24-25,25-26,26-27"}, {"clip": 1, "source": "A", "project_ms": [1000, 2000], "source_ms": [2000, 3000], "rate": "1", "output_frames": [77, 119], "first_visible": 68, "last_visible": 89, "source_frames": "68-69,69-70,70-71,71-72,72-73,73-74,74-75,75-76,76-77,77-78,78-79,79-80,80-81,81-82,82-83,83-84,84-85,85-86,86-87,87-88,88-89,89"}, {"clip": 2, "source": "B", "project_ms": [717, 1283], "source_ms": [1001, 1567], "rate": "1", "output_frames": [43, 76], "first_visible": 60, "last_visible": 93, "source_frames": "60-93"}],
+  "sound": [{"output_samples": [0, 48000], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "9600", "last_source_sample": "57600"}, {"output_samples": [48000, 96000], "source": "A", "stream": 0, "sample_rate": 48000, "first_source_sample": "96000", "last_source_sample": "144000"}, {"output_samples": [34416, 61584], "source": "B", "stream": 0, "sample_rate": 48000, "first_source_sample": "48048", "last_source_sample": "75216"}],
+  "audio_seams": [0, 34416, 48000, 61584, 96000],
+  "captions": []
+ },
+ "other_rules": {
+  "start": {"total_frames": 120, "frames_unlike_the_answer": 1},
+  "center": {"total_frames": 120, "frames_unlike_the_answer": 0},
+  "trim": {"total_frames": 120, "frames_unlike_the_answer": 2}
+ }
+}

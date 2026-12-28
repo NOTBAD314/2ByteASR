@@ -183,8 +183,8 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     end = max(clip.timeline_out_ms for _index, _track, clip in found)
     mattes = clip_matte.for_nest(working, ids, start, end)          # 轨道遮罩: what cuts these layers goes in with them
     for _index, track, clip in [*found, *(_located(working, mattes["remove"])[0])]:
-        if not can_detach_clip_audio(working, track.id, clip.id):
-            detach_clip_audio(working, track.id, clip.id)          # the sound stays on the main timeline
+        if not can_detach_clip_audio(working, track.id, clip.id, locked_too=True):
+            detach_clip_audio(working, track.id, clip.id, locked_too=True)          # the sound stays on the main timeline
     nest_sound.stay(working, ids | mattes["remove"])               # and so do all sounds of a file with several
     family = parenting.Family.of(working)
     for _index, _track, clip in found:
