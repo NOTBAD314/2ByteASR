@@ -53,13 +53,15 @@ def stay(working, clip_ids):
             _part_lane(working, lane, going)
         else:
             lane.stream_ordinal, lane.linked_video_track_id = -1, ""
+    muted = {sound.id: lane.muted for lane in working.audio_tracks for sound in lane.clips}
     for track in working.video_tracks:
         leaving = [clip for clip in track.clips if clip.id in clip_ids]
         for clip in leaving:
             first = linked_audio_clip(working, track.id, clip.id)
             heard = track.enabled and clip.enabled and (clip.audio_enabled or first is None)
             for sound in (*([first] if first else ()), *further[clip.id]):
-                sound.enabled = bool(sound.enabled and heard)      # what was silent stays silent
+                # What was silent stays silent. The mute of the video track is one of its first sound only.
+                sound.enabled = bool(sound.enabled and heard and not (sound is first and track.muted and not muted[sound.id]))
                 release_sound(working, sound)
                 clip.audio_enabled = False
         # A file that is put on this track again is new there: it gets the lanes for its further sounds once more.
