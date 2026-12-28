@@ -49,7 +49,7 @@ class RecoveryInspection:
 
 def inspect_recovery(path,official):
     from .studio_project import (ProjectValidationError,autosave_fingerprint_sidecar,
-        load_project,project_content_fingerprint,recoverable_autosave)
+        load_project_to_edit,project_content_fingerprint,recoverable_autosave)
     candidate=recoverable_autosave(path,official=official)
     if candidate is None:return None
     before,checkpoint=signature(path),signature(candidate)
@@ -60,7 +60,7 @@ def inspect_recovery(path,official):
     equivalent=bool(sidecar and str(sidecar.get('content_fingerprint') or '')==fingerprint)
     if not equivalent:
         try:
-            recovered=load_project(candidate)
+            recovered=load_project_to_edit(candidate)   # as the official file was read, or they differ
             equivalent=project_content_fingerprint(recovered)==fingerprint
         except (OSError,ProjectValidationError):invalid=True
     return RecoveryInspection(project_id=official.project_id,official_path=str(Path(path).resolve()),

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QInputDialog, QScrollArea
 from .caption_text_tools import CaptionInputEdit as InputLatencyTextEdit
 from PySide6.QtWidgets import QPlainTextEdit
 from PySide6.QtGui import QKeyEvent
+from ..storage.half_characters import whole
 from ..i18n import tr
 from ..subtitle_rules.subtitle_translation import TARGET_LABELS, container_target, mark_manual_intent
 
@@ -30,7 +31,7 @@ def copy_translation(page):
         return False
     view = page.project.generation_metadata.get("translations", {})
     cues = {cue.id: cue for cue in page.project.cues}
-    entries = [{"text": view[key], "start_ms": cues[key].start_ms, "end_ms": cues[key].end_ms}
+    entries = [{"text": whole(view[key]), "start_ms": cues[key].start_ms, "end_ms": cues[key].end_ms}
                for key in selected_ids(page) if view.get(key)]
     if not entries:
         return False

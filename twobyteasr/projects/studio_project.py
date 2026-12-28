@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from ..storage.half_characters import AS_JSON, whole
 from ..storage.atomic_files import replace_atomic
 from .field_flags import flag
 from .project_snapshot import copy_json_value
@@ -1890,7 +1891,7 @@ def _atomic_json_write(path: Path, payload: Mapping[str, Any], *, compact: bool 
     )
     temporary = Path(temporary_name)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+        with os.fdopen(descriptor, "w", encoding="utf-8", errors=AS_JSON, newline="\n") as stream:
             if compact and cooperative:
                 # The detached proofreading writer must let the GUI run while
                 # large receipts are encoded. The one-shot C encoder holds
@@ -1934,7 +1935,7 @@ def _atomic_json_blob_write(path: Path, content: str | Iterable[str]) -> dict[st
     fsync_ms = 0.0
     from ..diagnostics.save_trace import phase
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+        with os.fdopen(descriptor, "w", encoding="utf-8", errors=AS_JSON, newline="\n") as stream:
             with phase('file.temp_write_flush'):
                 if isinstance(content, str):
                     stream.write(content)
@@ -2516,8 +2517,22 @@ def save_project_revision(
     return target, phases
 
 
+# These records name files and the media made from them; a name has to stay what it is on the disk.
+_FILE_FIELDS = frozenset(("media", "media_pool", "video_tracks", "audio_tracks", "av_track_groups",
+                          "edit_sequence", "report_path"))
+
+
+def load_project_to_edit(path: str | os.PathLike[str]) -> SubtitleProject:
+    """``load_project`` for the Studio: its text holds no half character (see ``half_characters``).
+
+    The editor hashes, draws, searches and sends caption text in many places, and each of them needs
+    text that UTF-8 can express. The file itself only changes with the next save.
+    """
+    return load_project(path, whole_text=True)
+
+
 @project_io("load")
-def load_project(path: str | os.PathLike[str], *, apply_annotations=True) -> SubtitleProject:
+def load_project(path: str | os.PathLike[str], *, apply_annotations=True, whole_text=False) -> SubtitleProject:
     project_path = Path(path)
     try:
         from .project_read_cache import identity, read_payload
@@ -2543,6 +2558,8 @@ def load_project(path: str | os.PathLike[str], *, apply_annotations=True) -> Sub
     from .media_graph_integrity import validate_autosave_integrity, graph_counts
     try:
         expected = validate_autosave_integrity(payload)
+        if whole_text:
+            payload = {key: value if key in _FILE_FIELDS else whole(value) for key, value in payload.items()}
         # 2026-10-21: projects saved after a 「已选」 batch style edit carry one
         # dead derived style per subtitle; every later commit paid for all of them.
         # Drop them from the raw data: building them first cost seconds per open.
@@ -3092,7 +3109,7 @@ def _save_frozen_autosave_revision(revision, project_path, base, *, session_id: 
     fingerprint_started = time.perf_counter()
     digest = hashlib.sha256()
     for chunk in _text_chunks(fingerprint):
-        digest.update(chunk.encode("utf-8"))
+        digest.update(chunk.encode("utf-8", AS_JSON))
     _write_autosave_fingerprint_sidecar(
         target, {"project_id": revision.project_id}, fingerprint=digest.hexdigest(), generation=generation,
     )
@@ -3478,7 +3495,7 @@ def _content_fingerprint_payload(payload: dict, *, parts: Mapping[str, str] | No
         })
     else:
         encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    return hashlib.sha256(encoded.encode("utf-8", AS_JSON)).hexdigest()
 
 
 def project_content_fingerprint(project: SubtitleProject) -> str:
