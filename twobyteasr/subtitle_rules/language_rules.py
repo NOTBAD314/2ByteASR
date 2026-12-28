@@ -325,7 +325,7 @@ def is_european(language=None) -> bool:
     return (active_task_language() if language is None else normalize_language(language)) in EUROPEAN
 
 
-_JA_PAUSE_PUNCTUATION = re.compile(r"[、。，．,]+")
+_JA_PAUSE_PUNCTUATION = re.compile(r"(?:[、。．]|[，,](?!(?<=[0-9].)[0-9]{3}(?![0-9])))+")  # not the comma of 12,800
 
 
 def japanese_display_source(text: str) -> str:

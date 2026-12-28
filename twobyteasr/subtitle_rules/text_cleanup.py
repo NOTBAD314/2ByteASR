@@ -1,4 +1,6 @@
 """Language-aware display cleanup, also used for catalog labels before ASR loads."""
+import re
+
 from ..recognition.run_context import get_runtime_context
 
 
@@ -24,6 +26,11 @@ def clean_subtitle_text(text):
         from twobyteasr.subtitle_rules.european_text import clean as european_clean
         return european_clean(str(text).replace("\r", " ").replace("\n", " "))
     from twobyteasr.subtitle_rules.chinese_punctuation import clean as chinese_clean
+    from twobyteasr.subtitle_rules.language_rules import is_japanese
+    if is_japanese():
+        # 12,800円 keeps its comma; the Chinese rules write every comma between digits as ，.
+        text = re.sub(r"(?<=[0-9]),(?=[0-9]{3}(?![0-9]))", "\ue002", str(text))
+        return chinese_clean(text, keep=_glossary_spellings_to_keep()).replace("\ue002", ",")
     return chinese_clean(text, keep=_glossary_spellings_to_keep())
 
 

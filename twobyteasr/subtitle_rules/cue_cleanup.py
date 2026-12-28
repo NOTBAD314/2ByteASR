@@ -1,5 +1,6 @@
 """Post-grouping cleanup for dangling, short, and repeated subtitle cues."""
 
+import copy
 import re
 
 from subtitle_core import *  # noqa: F401,F403
@@ -506,8 +507,8 @@ def _join_japanese_cues(cues, *, max_chars, max_seconds, sentences):
     interjection). The best join is made first, again and again: a seam that is
     not a strong break before one that is, then the smaller gap, then the
     shorter joined line. A joined line that crosses a strong break gets a
-    space, the way repeated short lines are shown; content characters never
-    change.
+    space, the way repeated short lines are shown, and so do two numbers that
+    meet at the seam; content characters never change.
     """
     from twobyteasr.subtitle_rules.language_rules import is_japanese, japanese_strong_breaks
     if not is_japanese() or len(cues) < 2:
@@ -553,7 +554,8 @@ def _join_japanese_cues(cues, *, max_chars, max_seconds, sentences):
     while (best := best_join()) is not None:
         strong, _gap, _length, seam = best
         left, right = rows[seam], rows[seam + 1]
-        separator = " " if strong and not re.search(r"[\s！？!?]$", left.text) else ""
+        separator = " " if (strong and not re.search(r"[\s！？!?]$", left.text)
+                            or _numbers_meet(left.text, right.text)) else ""
         merged.append(f"{left.text}|{right.text}")
         import copy
         # A legal join owns both parent spans, even when the short response
@@ -630,13 +632,36 @@ def drop_placeholder_source_rows(cues, segments):
     return stats
 
 
+def _numbers_meet(before, after):
+    """Joined as they are, the end of one line and the beginning of the next would read as one number."""
+    return str(before)[-1:].isdecimal() and str(after)[:1].isdecimal()
+
+
+def _numbers_apart(rows):
+    """A space between two lines of one speaker that end and begin with digits: 12 + 3个人 is not 123个人.
+
+    Only the Chinese and Japanese rules join lines without a space of their own.
+    """
+    from .segmentation_profiles import current_profile
+    if current_profile().code not in ("zh", "ja"):
+        return rows
+    last = {}
+    for row in sorted(rows, key=lambda row: (row.start, row.end, row.segment_id)):
+        before, last[row.speaker] = last.get(row.speaker), row
+        if before is not None and _numbers_meet(before.text, row.text):
+            copied = copy.copy(row)
+            copied.text = " " + row.text
+            rows[next(index for index, item in enumerate(rows) if item is row)] = copied
+    return rows
+
+
 def prepare_effective_sources(segments, *, speech_regions=None):
     """Recognition-only normalization before source snapshots and caches.
 
     Keep caller objects and raw ASR evidence. IDs are retained; opening,
     saving and exporting human-edited projects never call this function.
     """
-    rows = list(segments)
+    rows = _numbers_apart(list(segments))
     from ..recognition.caption_arbitration import placeholder_transcript
     markers = [row for row in rows if placeholder_transcript(row.text)]
     if not markers:

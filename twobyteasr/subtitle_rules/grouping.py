@@ -2382,8 +2382,11 @@ def group_subtitles(
     elif not _validate_grouped_sources(ordered_segments, cues):
         postprocess_fallback = True
         cues = fallback_group(ordered_segments, firered_tokens, speech_regions)
+    from ..providers.asr_provider_snapshot import strip_boundary_space
     for cue_id, cue in enumerate(cues, 1):
         cue.cue_id = cue_id
+        # A space where two captions meet is the boundary itself: it goes to neither.
+        cue.text = strip_boundary_space(cue.text)
     from .grouping_contract import attach_grouping_spans
     attach_grouping_spans(ordered_segments,cues)
     finalize_marks.append(('source_contract', time.perf_counter()))
