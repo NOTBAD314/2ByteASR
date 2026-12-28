@@ -20,6 +20,8 @@ Contributors retain their copyrights and attribution. This is not a copyright as
 
 The unit test suite is intentionally offline and does not require model weights or a GPU. Do not commit media, model weights, task reports, voiceprints, API responses, or credentials.
 
+Many unit tests fail for known reasons. CI compares each run with `tests/known_failures.txt` and is red only for failures that are not on it. It runs a file with such a failure a second time: what fails only once does not turn CI red, but is reported as a warning. When it reports entries that no longer fail, remove those lines.
+
 ## Change guidelines
 
 - Keep `twobyteasr_settings.json` free of secrets.

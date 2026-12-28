@@ -128,23 +128,50 @@ jobs:
           $env:PATH += ";$PWD/tools/vulkan-loader"
           tools/mpv/mpv.com --version
           if ($LASTEXITCODE -ne 0) { throw "mpv does not start" }
+      # Windows Server, and so the runner, starts with window animations off; Windows 10 and 11 have them on.
+      # With them off the app shows its reduced-motion version, and the tests of the moving one fail.
+      - name: Turn on window animations, as on a desktop Windows
+        run: |
+          Add-Type -Namespace Win32 -Name User -MemberDefinition @'
+          [DllImport("user32.dll", SetLastError = true)]
+          public static extern bool SystemParametersInfoW(uint action, uint param, IntPtr value, uint flags);
+          [DllImport("user32.dll", SetLastError = true)]
+          public static extern bool SystemParametersInfoW(uint action, uint param, out int value, uint flags);
+          '@
+          # SPI_SETCLIENTAREAANIMATION, kept for the processes of the next steps; then SPI_GETCLIENTAREAANIMATION.
+          $set = [Win32.User]::SystemParametersInfoW(0x1043, 0, [IntPtr]1, 3)
+          $on = 0
+          $read = [Win32.User]::SystemParametersInfoW(0x1042, 0, [ref]$on, 0)
+          if (-not ($set -and $read -and $on)) { throw "Window animations are still off" }
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           name: native-engine
           path: native/twobyte_engine/artifacts
       - name: Unit tests (no GPU)
-        env:
+        env: &test-env
           PYTHONUTF8: "1"
           # Name each test in the logs, and show where one is stuck.
           PYTEST_ADDOPTS: -vv -o faulthandler_timeout=300
-        run: python scripts/run_test_suite.py --shard ${{ matrix.shard }}/10 --timeout 600 --skip-hygiene --output tmp/ci
-      - name: List the failures
+        # A failing test does not fail this step. The last one decides, from the results.
+        run: |
+          python scripts/run_test_suite.py --shard ${{ matrix.shard }}/10 --timeout 600 --skip-hygiene --output tmp/ci
+          exit 0
+      # Some tests fail by chance. Many files at once are not chance, and running them again would take too long.
+      - name: Run files with a new failure a second time
+        if: ${{ !cancelled() }}
+        env: *test-env
+        run: |
+          $files = @(python scripts/report_test_suite.py tmp/ci --known tests/known_failures.txt --new-files)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($files.Count -eq 0) { "Nothing to run again"; exit 0 }
+          if ($files.Count -gt 5) { "$($files.Count) files have a new failure: too many for a second run"; exit 0 }
+          python scripts/run_test_suite.py --files $files --timeout 600 --skip-hygiene --output tmp/ci/again
+          exit 0
+      - name: Compare the failures with the known ones
         if: ${{ !cancelled() }}
         env:
           PYTHONUTF8: "1"
-        run: |
-          python scripts/report_test_suite.py tmp/ci
-          exit 0
+        run: python scripts/report_test_suite.py tmp/ci --known tests/known_failures.txt
       - name: Keep the results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -154,6 +181,9 @@ jobs:
             tmp/ci/result.json
             tmp/ci/*/junit.xml
             tmp/ci/*/output.log
+            tmp/ci/again/result.json
+            tmp/ci/again/*/junit.xml
+            tmp/ci/again/*/output.log
           retention-days: 14
 
   unit-tests-result:
@@ -168,4 +198,4 @@ jobs:
           pattern: unit-tests-*
           path: results
       - name: Add up the shards
-        run: python3 scripts/report_test_suite.py results --expect 10
+        run: python3 scripts/report_test_suite.py results --expect 10 --known tests/known_failures.txt

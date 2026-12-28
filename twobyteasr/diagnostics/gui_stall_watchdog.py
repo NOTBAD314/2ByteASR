@@ -31,6 +31,8 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, Qt, QTimer
 
+from .thread_stacks import ThreadStacks
+
 
 BEAT_MS = 50
 try:
@@ -80,13 +82,8 @@ def _recording_allowed():
     return recorder is None or getattr(recorder, 'standard_recording', getattr(recorder, 'recording', True))
 
 
-def _frame_chain(frame) -> tuple[str, ...]:
-    chain = []
-    while frame is not None and len(chain) < STACK_DEPTH:
-        code = frame.f_code
-        chain.append(f"{Path(code.co_filename).name}:{frame.f_lineno}:{code.co_name}")
-        frame = frame.f_back
-    return tuple(chain)
+def _frame_chain(frames) -> tuple[str, ...]:
+    return tuple(f"{Path(path).name}:{line}:{name}" for path, line, name in frames[:STACK_DEPTH])
 
 
 class GuiStallWatchdog(QObject):
@@ -104,6 +101,7 @@ class GuiStallWatchdog(QObject):
         self._stall_started = 0.0
         self._last_sampled_beat = None
         self._stall_samples: Counter[tuple[str, ...]] = Counter()
+        self._stacks = ThreadStacks()
         self._stall_ongoing_written = False
         self._pending: list[dict] = []
         self._records = 0
@@ -303,10 +301,10 @@ class GuiStallWatchdog(QObject):
                         self._stall_ongoing_written = False
                         self._stall_dump_written = False
                         self._stall_native = None
-                frame = sys._current_frames().get(self._main_ident)
-                if frame is not None:
-                    self._stall_samples[_frame_chain(frame)] += 1
-                del frame
+                # As text: a held frame would keep a paintEvent's QPainter open (see thread_stacks).
+                frames = self._stacks.read().get(self._main_ident)
+                if frames:
+                    self._stall_samples[_frame_chain(frames)] += 1
                 if age >= 500.0 and self._stall_native is None and self._native_probes:
                     self._stall_native = self._run_native_probes()
                 if age >= HANG_DUMP_S * 1000.0 and not self._stall_dump_written:

@@ -11,6 +11,8 @@ from PySide6.QtCore import QPoint, QThread, Qt
 from PySide6.QtGui import QRegion, QSurface, QWindow
 from shiboken6 import isValid
 
+from .widget_teardown import thread_of
+
 
 def _valid(value):
     if value is None:
@@ -43,7 +45,7 @@ def flush_existing_widget_backing_store(root, page):
             return reject("unsupported", "native_child_required")
         if root.window() is not root or page.window() is not root:
             return reject("unsupported", "different_widget_root")
-        if root.thread() != QThread.currentThread() or page.thread() != root.thread():
+        if thread_of(root) != QThread.currentThread() or thread_of(page) != thread_of(root):
             return reject("unavailable", "wrong_thread")
         if not root.testAttribute(Qt.WidgetAttribute.WA_WState_Created) or not page.testAttribute(Qt.WidgetAttribute.WA_WState_Created):
             return reject("unavailable", "native_window_not_created")
