@@ -20,11 +20,6 @@ LINE = "you and me again"
 WORDS = ((0, 1000), (1000, 1200), (1200, 1400), (1400, 2000))            # 第一個字拖得很長
 MEASURED = [dict(text=LINE, start_ms=0, end_ms=2000, words=[dict(start_ms=a, end_ms=b, posterior=.9) for a, b in WORDS])]
 
-not_added = pytest.mark.xfail(strict=True, raises=(KeyError, AssertionError),
-                              reason="已知缺陷：加入對齊好的歌詞時找不到檔案路徑就中斷，一句都沒有加進去")
-left_behind = pytest.mark.xfail(strict=True, raises=AssertionError,
-                                reason="已知缺陷：字幕搬動之後，重新對齊仍用搬動前的時間，前面的字全部擠成 0.01 秒")
-
 
 def film():
     project = SubtitleProject(StudioMedia("D:/song.mp4", duration_ms=60_000), cues=[StudioCue("talk", 0, 1000, "大家好")])
@@ -38,7 +33,6 @@ def matched(project, start=20_000):
     return lyrics._import_plan(project, request, MEASURED)
 
 
-@not_added
 def test_matched_lyrics_are_added_as_their_own_track_and_can_be_taken_back(tmp_path):
     project = film()
     command = ImportSubtitlesCommand(project, matched(project))
@@ -50,7 +44,6 @@ def test_matched_lyrics_are_added_as_their_own_track_and_can_be_taken_back(tmp_p
     assert [cue.text for cue in project.cues] == ["大家好"]
 
 
-@not_added
 def test_the_window_puts_the_lyrics_on_the_timeline(tmp_path, monkeypatch):
     """真實工作室頁面：選範圍、貼歌詞、等對齊完成、按「新增歌词轨道」。"""
     (tmp_path / "model").mkdir()
@@ -111,7 +104,6 @@ def test_each_word_is_timed_as_it_was_sung():
     assert unit_times(project, cue) == ([20_000, 21_000, 21_200, 21_400, 22_000], "lyrics")
 
 
-@left_behind
 @pytest.mark.parametrize("shift", [-5000, -300, 300, 5000, 25_000])
 def test_word_times_move_with_the_caption(shift):
     project, cue = with_lyrics()
@@ -119,7 +111,6 @@ def test_word_times_move_with_the_caption(shift):
     assert unit_times(project, cue)[0] == [time + shift for time in (20_000, 21_000, 21_200, 21_400, 22_000)]
 
 
-@left_behind
 def test_word_times_move_when_something_before_the_song_is_cut():
     project, cue = with_lyrics()
     project.video_tracks[0].locked = False
