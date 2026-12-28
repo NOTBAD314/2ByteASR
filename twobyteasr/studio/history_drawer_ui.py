@@ -3,6 +3,7 @@ from . import edit_journal_capture as local
 from copy import deepcopy
 from dataclasses import fields
 from datetime import datetime, timezone
+from functools import reduce
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -16,6 +17,7 @@ from ..projects.document_read import FieldDirectory, read_cues, read_fields, rea
 from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
                                      joined, named_captions, plain_graph, same_graph)
 from ..projects.edit_journal_replay import CaptionPlaces, replay, replay_step
+from ..projects.edit_journal_rows import named_rows, part as _part
 from ..projects.save_ownership import access
 from ..projects.studio_project import SubtitleProject, borrowed_record
 from ..projects.studio_revisions import EDIT_JOURNAL_KEY
@@ -111,6 +113,24 @@ def _diff(before, after):
     return result
 
 
+def _named_rows(project, records):
+    """The clips, tracks and so on that a step with these records is about."""
+    def live(path):
+        first, *rest = path
+        value = (sequence_of(project) if first == 'edit_sequence' else read_fields(project, first)
+                 if first == 'studio_state' else getattr(project, first))
+        try:
+            return reduce(_part, rest, value)
+        except (KeyError, IndexError, AttributeError):
+            return ()
+    if isinstance(records, JournalRecords):
+        records = records.written()
+        # A ripple can keep nested sequences beside its captions, which are not written out here.
+        records = [record for record in records if record[0][0] != 'studio_state']
+    with access(project):
+        return named_rows(records, live)
+
+
 def _ancestors(graph, node):
     seen = set()
     while node != ROOT:
@@ -159,7 +179,7 @@ def _prepare(project, graph, source, target):
             if field not in data:
                 data[field] = _plain(project, field)
         replay_step(data, changes, reverse, lambda known: _find_words(project, known),
-                    graph['nodes'][node].get('captions'), places)
+                    graph['nodes'][node].get('captions'), places, graph['nodes'][node].get('rows'))
     if not data:
         return {}
     payload = {'schema_version': project.schema_version, 'project_id': project.project_id, 'media': _plain(project, 'media'), **data}
@@ -382,6 +402,9 @@ class HistoryStack(QUndoStack):
                             label=str(label), delta=delta, star=False)
                 if captions:
                     item['captions'] = captions
+                rows = _named_rows(project, delta)
+                if rows:
+                    item['rows'] = rows
                 # Nodes are append-only. Pinned saves have already frozen the
                 # dictionary, and sibling branches retain their parent links.
                 graph['nodes'][target] = compact_node(item)

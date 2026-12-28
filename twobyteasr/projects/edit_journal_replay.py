@@ -24,7 +24,8 @@ difference in them alone is no such edit:
   * editing a caption that is empty on purpose takes the user's confirmation of that away
     (``intentional_empty_sources``), and the step does not say so.
 
-A step knows its captions by their place in the list. ``CaptionPlaces`` finds where they stand now.
+A step knows its captions by their place in the list. ``CaptionPlaces`` finds where they stand now,
+and ``edit_journal_rows`` does the same for clips, tracks and the other lists.
 
 No Qt here. ``edit_journal`` makes and stores the records.
 """
@@ -35,6 +36,7 @@ from copy import deepcopy
 from itertools import groupby
 
 from .edit_journal import splices_captions
+from .edit_journal_rows import RowPlaces
 
 COUNTER = 'appearance_generation'
 NOTE = 'display_handoff'
@@ -263,6 +265,7 @@ class CaptionPlaces:
     def __init__(self):
         self.shifted = self.guessed = False
         self.offset = 0
+        self.rows = RowPlaces()     # the same for everything but captions
 
     def begin(self, data, records, named, reverse):
         """The step ``records`` (in the order they were made) comes next."""
@@ -356,15 +359,17 @@ def _typed_captions(records):
     return {identity: where[text] for identity, text in typed.items() if ids[text] == 1 == places[text]}
 
 
-def replay_step(data, records, reverse, find_words=None, named=None, places=None):
+def replay_step(data, records, reverse, find_words=None, named=None, places=None, rows=None):
     """Apply one step's records, or take them back.
 
     Records about the same caption, word receipt or translation stand together, and are met
     together: what one field may hold depends on the others. ``find_words(data)`` does what an
     opening does for captions without words; it is asked when a step was made after one.
-    ``named`` are the captions the step names, ``places`` serves all steps of one jump."""
+    ``named`` are the captions the step names and ``rows`` the clips and so on; ``places`` serves
+    all steps of one jump."""
     places = places or CaptionPlaces()
     places.begin(data, records, named, reverse)
+    places.rows.begin(data, records, rows, reverse)
     records = list(reversed(records)) if reverse else records
     if find_words is not None and any(_wants_words(data, record, reverse) for record in records):
         find_words(data)
@@ -397,7 +402,8 @@ def replay_step(data, records, reverse, find_words=None, named=None, places=None
                 replay(data, places.splice(record, reverse), reverse)
                 places.passed(record, reverse)
             else:
-                replay(data, record, reverse)
+                replay(data, places.rows.found(record, reverse), reverse)
+                places.rows.passed(record, reverse)
         if kind == 'instances' and marked and not _known_cut(receipt):
             del receipt[CUT_MARK]
         if kind == 'records':
