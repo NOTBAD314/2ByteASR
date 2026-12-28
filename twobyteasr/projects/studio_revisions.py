@@ -18,6 +18,7 @@ from typing import Any
 from ..timeline.studio_edit_sequence import sequence_of
 from .studio_project import (
     PROJECT_SCHEMA_VERSION,
+    STYLE_FIELDS_WRITTEN_WHEN_SET,
     StudioCue,
     StudioMedia,
     StudioSpeaker,
@@ -344,9 +345,11 @@ class RenderStyleDTO:
         })
 
     def to_dict(self) -> dict[str, Any]:
+        # Must agree with SubtitleProject.to_dict, or fingerprints differ.
         return {
             field: getattr(self, field)
             for field in self.__dataclass_fields__
+            if getattr(self, field) or field not in STYLE_FIELDS_WRITTEN_WHEN_SET
         }
 
 
