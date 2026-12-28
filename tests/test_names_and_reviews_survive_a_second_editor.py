@@ -225,10 +225,6 @@ def test_the_menu_speaks_about_the_proposal_under_the_mouse(opened, monkeypatch)
         assert f"批量替换「{word}」" in text and f"「{other}」" not in text and f"删掉误判别名「{word}」" in text
 
 
-ONE_CHARACTER = pytest.mark.xfail(strict=True, reason="產品缺陷 36：斷詞不認得的名字（可丽 → 可莉）只剩下不同的那一個字，全片替換與「记住」都會用「丽 → 莉」")
-
-
-@ONE_CHARACTER
 def test_replacing_a_suggested_name_everywhere_leaves_other_words_alone(opened, monkeypatch):
     page, _path = opened("整個名字", ["看芙宁那来", "放在那边"], ("芙宁那", "芙宁娜"))
     shown = []
@@ -237,7 +233,6 @@ def test_replacing_a_suggested_name_everywhere_leaves_other_words_alone(opened, 
     assert shown and page.replace_plan("project")["values"] == {"c0": "看芙宁娜来"}
 
 
-@ONE_CHARACTER
 def test_remembering_a_corrected_name_never_changes_other_words(opened):
     """把「可丽」改成「可莉」後按「记住」：下一次辨識用這個詞庫時，「美丽」要維持原樣。"""
     from twobyteasr.glossary.terminology import snapshot_glossaries
