@@ -59,7 +59,6 @@ def test_trimming_the_film_elsewhere_does_not_turn_measured_words_into_guesses(r
     assert [clock for cue in realigned.cues for _word, clock in caption_word_clocks(realigned, cue)] == source
 
 
-@pytest.mark.xfail(strict=True, reason="已知缺陷 34：下載的字幕重新對齊後，移動影片時字幕跟著走，字的時間卻留在原地")
 def test_measured_words_move_with_their_caption_when_the_film_moves(realigned):
     before = spoken(realigned)
     cut(realigned, "trim", start=1000, end=80_000)
