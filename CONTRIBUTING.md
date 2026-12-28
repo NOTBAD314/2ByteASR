@@ -22,6 +22,8 @@ The unit test suite is intentionally offline and does not require model weights 
 
 Many unit tests fail for known reasons. CI compares each run with `tests/known_failures.txt` and is red only for failures that are not on it. It runs a file with such a failure a second time: what fails only once does not turn CI red, but is reported as a warning. When it reports entries that no longer fail, remove those lines.
 
+The release hygiene check works the same way in CI, with `tests/known_hygiene_findings.txt`. Before a release it runs without that list, and every finding counts.
+
 ## Change guidelines
 
 - Keep `twobyteasr_settings.json` free of secrets.
