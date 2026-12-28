@@ -309,8 +309,30 @@ def recognition_words(project, cue) -> list[WordTime]:
 _TERMS = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 
 
+def _lyrics_moved(project, cue, words) -> int | None:
+    """How far the caption has moved since its lyrics were aligned; None when nobody can say.
+
+    Its receipt keeps count (``evidence_clock_offset_ms``). Lyrics added by 1.1.5 to 1.2.1 have no
+    such count: there a caption of the same length was only moved, and one with an edge in its old
+    place, or with all its words still inside, was only made longer or shorter.
+    """
+    from ..timeline.studio_caption_timeline import CLOCK, KEY as RECEIPTS, cut_through
+    receipt = ((project.studio_state.get(RECEIPTS) or {}).get("instances") or {}).get(cue.id) or {}
+    if CLOCK in receipt:
+        return int(receipt[CLOCK])
+    if cut_through(receipt):
+        return None
+    start, end = cue.start_ms - int(words[0]["start_ms"]), cue.end_ms - int(words[-1]["end_ms"])
+    if start == end:
+        return start
+    return 0 if not start or not end or start < 0 < end else None
+
+
 def lyrics_words(project, cue) -> list[WordTime]:
-    """Word times a lyrics alignment stored for this caption (one per term of its text)."""
+    """Word times a lyrics alignment stored for this caption (one per term of its text).
+
+    They are stored as measured, on the project clock of that moment, and follow the caption here.
+    """
     from ..projects.subtitle_import import IMPORT_KEY
     source = ((project.generation_metadata.get(IMPORT_KEY) or {}).get("cues") or {}).get(cue.id) or {}
     words = source.get("words") or ()
@@ -319,7 +341,11 @@ def lyrics_words(project, cue) -> list[WordTime]:
     terms = list(_TERMS.finditer(cue.text.replace("’", "'")))
     if len(terms) != len(words):
         return []
-    return [WordTime(t.start(), t.end(), int(w["start_ms"]) - cue.start_ms, int(w["end_ms"]) - cue.start_ms)
+    moved = _lyrics_moved(project, cue, words)
+    if moved is None:
+        return []
+    begin = cue.start_ms - moved
+    return [WordTime(t.start(), t.end(), int(w["start_ms"]) - begin, int(w["end_ms"]) - begin)
             for t, w in zip(terms, words)]
 
 
