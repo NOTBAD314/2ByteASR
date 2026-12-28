@@ -72,7 +72,8 @@ def refusal(project, clip_ids):
         return "主录像轨上的片段决定字幕时间，不能嵌套；请先把它们移到其他轨道"
     if any(video_track_locked(project, track) for _index, track, _clip in found):
         return "轨道已锁定，请先解锁"
-    return ""
+    from .nest_sound import cannot_stay
+    return cannot_stay(project, clip_ids)
 
 
 def _working(project):
@@ -169,7 +170,7 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     Returns ``(command, {'sequence_id', 'track_id', 'clip_id'})``. ValueError when they cannot be nested.
     """
     from ..projects.studio_project import VideoClip
-    from . import clip_matte, parenting
+    from . import clip_matte, nest_sound, parenting
     from .studio_media_pool import (can_detach_clip_audio, detach_clip_audio, prune_emptied_tracks,
                                     remove_video_clip, sync_linked_av_contract)
     reason = refusal(project, clip_ids)
@@ -184,6 +185,7 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     for _index, track, clip in [*found, *(_located(working, mattes["remove"])[0])]:
         if not can_detach_clip_audio(working, track.id, clip.id, locked_too=True):
             detach_clip_audio(working, track.id, clip.id, locked_too=True)          # the sound stays on the main timeline
+    nest_sound.stay(working, ids | mattes["remove"])               # and so do all sounds of a file with several
     family = parenting.Family.of(working)
     for _index, _track, clip in found:
         ref = family.parent_of(clip.id)
