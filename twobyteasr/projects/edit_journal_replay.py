@@ -3,7 +3,8 @@
 A jump first checks that the project still holds what the step recorded, so that nothing done
 outside the history is lost. Seven things change without anybody editing the project, and a
 difference in them alone is no such edit:
-  * ``appearance_generation`` counts repaints: every undo and redo raises it again;
+  * ``appearance_generation`` counts repaints: every undo and redo raises it again. The step puts
+    the count it recorded back;
   * a caption can end a little early to give way to the next speaker (``display_handoff``).
     Edits nearby and every opening plan that again. The caption's own end is in the note;
   * a translation nobody has edited yet is given the context it is first seen in when a
@@ -245,8 +246,6 @@ def replay_step(data, records, reverse, find_words=None):
             continue        # a log of the last fifty translation runs, and adoptions are among them
         for record in run:
             replay(data, record, reverse)
-        if kind == 'cues' and any(_changes_look(record[0]) for record in run):
-            data['cues'][key][COUNTER] = int(data['cues'][key].get(COUNTER) or 0) + 1
         if kind == 'instances' and marked and not _known_cut(receipt):
             del receipt[CUT_MARK]
         if kind == 'records':
@@ -288,7 +287,11 @@ def _successor(row, end, standing):
 
 
 def _meet_caption(row, run, reverse, standing):
-    """The records of ``run`` still to be applied to ``row``, once its repaints and its giving way are settled."""
+    """The records of ``run`` still to be applied to ``row``, once its repaints and its giving way are settled.
+
+    The count of that time comes back as it is, like after an undo: the previews tell pictures apart by their content."""
+    for path, *sides in (record for record in run if record[0][2] == COUNTER):
+        row[COUNTER] = sides[0 if reverse else 1][0]
     run = [record for record in run if record[0][2] != COUNTER]
     showing = [record for record in run if record[0][2] == 'end_ms' or record[0][2:4] == ['transform', NOTE]]
     if not showing or _fits(row, 2, showing, reverse):
@@ -496,25 +499,3 @@ def _drop_nameless_context(translation):
     if not translation.get('source_context_identity'):
         for key in CONTEXT:
             translation.pop(key, None)
-
-
-def _look(row):
-    """What the picture of a caption depends on. Giving way to the next speaker only ends it earlier."""
-    transform = {key: value for key, value in (row.get('transform') or {}).items() if key != NOTE}
-    return {**{key: value for key, value in row.items() if key not in (COUNTER, 'start_ms', 'end_ms')}, 'transform': transform}
-
-
-def _changes_look(path):
-    return path[2] not in (COUNTER, 'start_ms', 'end_ms') and path[2:4] != ['transform', NOTE]
-
-
-def raise_counters(rows, before):
-    """Every caption of ``rows`` that looks different from ``before`` (by id) is to be painted again.
-
-    One that comes back whole looks as it did when it was recorded, and keeps the count of that time."""
-    for row in rows:
-        previous = before.get(row['id'])
-        if previous is None:
-            continue
-        count = int(previous.get(COUNTER) or 0)
-        row[COUNTER] = count if _look(row) == _look(previous) else max(int(row.get(COUNTER) or 0), count) + 1

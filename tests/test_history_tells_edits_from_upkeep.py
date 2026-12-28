@@ -13,10 +13,15 @@ import pytest
 
 from tests.test_history_returns_to_every_step import (
     BOTH, app, content, head, prepared, recording, split, there_and_back, workspace)  # noqa: F401
+from tests.studio_layers import studio
 from tests.test_managed_recognition_project_20261207 import opened
+from tests.test_w2e_object_mask_and_tracking import await_gui
+from twobyteasr.caption_style.visual_snapshot import build_visual_cue_snapshot
 from twobyteasr.projects import edit_journal, edit_journal_replay
-from twobyteasr.projects.document_read import read_cue_by_id
-from twobyteasr.projects.studio_project import load_project, save_project
+from twobyteasr.projects.document_read import read_cue_by_id, read_cues
+from twobyteasr.projects.studio_project import StudioCue, load_project, save_autosave_revision, save_project
+from twobyteasr.rendering.advanced_preview import AdvancedPreviewIdentity, AdvancedPreviewStateMachine
+from twobyteasr.rendering.caption_playback_cache import materialize_captions
 from twobyteasr.subtitle_rules import subtitle_translation as translation
 from twobyteasr.studio.studio_bilingual import ManualTranslationCommand
 from twobyteasr.timeline import studio_caption_timeline as timeline
@@ -72,38 +77,152 @@ def test_a_caption_that_was_repainted_can_still_be_taken_out_whole(tmp_path, man
     assert stack.checkout(halves) and content(project) == after
 
 
-def test_only_captions_that_look_different_are_painted_again(tmp_path):
+def everything(project):
+    """連重畫計數也算在內。"""
+    return content(project), counts(project)
+
+
+def counts(project):
+    return {cue.id: cue.appearance_generation for cue in read_cues(project)}
+
+
+@BOTH
+@pytest.mark.parametrize("overlaps", [False, True], ids=["", "overlaps"])
+def test_a_jump_brings_the_repaint_counts_back(tmp_path, managed, overlaps):
+    """跳回同一步，整份工程和當時一樣，計數也一樣。"""
+    project, stack = prepared(tmp_path, managed, overlaps)
+    seen = {head(project): everything(project)}
+    for step in (lambda: text(project, "c3", "改過的文字"),
+                 lambda: commands.SetCueFieldsCommand(project, "c3", {"appearance_override": {"font_size": 60}}, "樣式"),
+                 lambda: split(project, "c10"),
+                 lambda: commands.delete_cues_command(project, {"c3"}),
+                 lambda: text(project, "c20", "另一句也改了")):
+        stack.push(step())
+        seen[head(project)] = everything(project)
+    assert len({tuple(count.items()) for _, count in seen.values()}) > 3
+    for node in [*seen, *reversed(seen), *list(seen)[::2]]:
+        assert head(project) == node or stack.checkout(node)
+        assert everything(project) == seen[node]
+
+
+def test_a_jump_leaves_the_counts_of_other_captions_alone(tmp_path):
+    """復原、重做讓計數往上加。之後的跳轉只放回那幾步碰過的字幕的計數。"""
     project, stack = prepared(tmp_path, False)
-    start = head(project)
+    start, before = head(project), counts(project)
     stack.push(text(project, "c3", "改過的文字"))
+    first = head(project)
+    stack.push(text(project, "c5", "另一句也改了"))
     stack.undo()
     stack.redo()
-    counts = {cue.id: cue.appearance_generation for cue in project.cues}
-    stack.checkout(start)
-    now = {cue.id: cue.appearance_generation for cue in project.cues}
-    assert now.pop("c3") > counts.pop("c3") and now == counts
+    raised = counts(project)
+    assert raised["c5"] > before["c5"] + 1
+    assert stack.checkout(first) and counts(project) == {**raised, "c5": before["c5"]}
+    assert stack.checkout(start) and counts(project) == before
 
 
-def test_a_caption_that_comes_back_whole_keeps_its_count(tmp_path):
-    """和復原一樣：刪掉的一句回來，樣子就是當時的樣子；只有回來之後又換了樣子才重畫。"""
+def test_a_late_picture_of_another_branch_is_not_shown_for_the_same_count(tmp_path):
+    """兩條分支上的同一句可以有一樣的計數。預覽看的是畫面內容，不會把另一條分支的畫面拿來用。"""
     project, stack = prepared(tmp_path, False)
-    start = head(project)
-    stack.push(text(project, "c3", "改過的文字"))
-    changed, count = head(project), {cue.id: cue.appearance_generation for cue in project.cues}
-    stack.push(commands.delete_cues_command(project, {"c3"}))
-    deleted = head(project)
-    assert stack.checkout(changed)
-    assert {cue.id: cue.appearance_generation for cue in project.cues} == count
-    assert stack.checkout(deleted) and stack.checkout(start)
-    assert {cue.id: cue.appearance_generation for cue in project.cues} == {**count, "c3": count["c3"] + 1}
+    start, state, pictures = head(project), AdvancedPreviewStateMachine(), {}
+    for size in (60, 80):
+        stack.push(commands.SetCueFieldsCommand(project, "c3", {"appearance_override": {"font_size": size}}, "樣式"))
+        picture = AdvancedPreviewIdentity.from_snapshot(build_visual_cue_snapshot(project, "c3"), width=640, height=360, motion_time_ms=300)
+        pictures[head(project)] = picture, state.select(picture, cache_hit=False)
+        stack.checkout(start)
+    (first, asked), (second, _) = pictures.values()
+    assert first.appearance_generation == second.appearance_generation
+    assert first.snapshot_hash != second.snapshot_hash and first.request_key != second.request_key
+    assert not state.publish_ready(first, state.generation, "first.png")
+    # Back on the first branch the picture is asked for again. The old answer still does not count.
+    stack.checkout(next(iter(pictures)))
+    again = AdvancedPreviewIdentity.from_snapshot(build_visual_cue_snapshot(project, "c3"), width=640, height=360, motion_time_ms=300)
+    assert (again.snapshot_hash, again.appearance_generation) == (first.snapshot_hash, first.appearance_generation)
+    generation = state.select(again, cache_hit=False)
+    assert generation > asked and not state.publish_ready(first, generation, "first.png")
+    assert state.publish_ready(again, generation, "again.png")
 
 
-def test_ending_earlier_for_the_next_speaker_is_no_reason_to_paint_again():
-    row = {"id": "a", "text": "a", "start_ms": 0, "end_ms": 900, "appearance_generation": 4,
-           "transform": {NOTE: {"version": "editorial-handoff-v1"}}}
-    rows = [{**row, "end_ms": 1000, "transform": {}, "appearance_generation": 0}, {**row, "id": "b", "transform": {"scale": 2}}]
-    edit_journal_replay.raise_counters(rows, {"a": row, "b": {**row, "id": "b"}})
-    assert [item["appearance_generation"] for item in rows] == [4, 5]
+# ---- 跳轉之後的畫面與自動存檔 ----------------------------------------------------
+
+def looks(cues):
+    return {cue.id: (cue.text, cue.end_ms, dict(cue.appearance_override)) for cue in cues}
+
+
+@BOTH
+def test_the_canvas_and_the_autosave_have_the_captions_of_the_step(tmp_path, managed):
+    """兩者讀的都是剪輯頁手上的那份快照。跳轉之後，那份快照不能還是跳轉之前的字幕。"""
+    project = recording(False)
+    if managed:
+        project = opened(save_project(project, tmp_path / "work.2byteproj"))
+    page, stack = workspace(project)
+    seen, shown, untouched = {head(project): content(project)}, None, set()
+    for step in (lambda: text(project, "c3", "改過的文字"),
+                 lambda: commands.SetCueFieldsCommand(project, "c5", {"appearance_override": {"font_size": 60}}, "樣式"),
+                 lambda: commands.delete_cues_command(project, {"c7"})):
+        stack.push(step())
+        seen[head(project)] = content(project)
+    for number, node in enumerate([*seen, *reversed(seen)]):
+        assert head(project) == node or stack.checkout(node)
+        captions = looks(read_cues(project))
+        render = page._revision_store.materialize_render()
+        shown, _, _ = materialize_captions(render, shown)
+        assert looks(shown.project.cues) == captions
+        untouched.update(id(cue) for cue in render.timeline_cues or render.cues if cue.id == "c20")
+        revision = page._revision_store.refresh_persistence(number + 1)
+        file, _ = save_autosave_revision(revision, tmp_path / "work.2byteproj", tmp_path / "autosaves")
+        recovered = load_project(file)
+        assert head(recovered) == node and looks(recovered.cues) == captions
+    assert len(untouched) == 1      # a caption no step has touched is not prepared again
+
+
+def test_the_whole_studio_page_shows_the_step(tmp_path, monkeypatch):
+    """字幕列表、編輯框與時間軸都換成那一步的字幕，選取的那一列也還在。"""
+    with studio(tmp_path, monkeypatch, cues=[StudioCue(f"c{n}", n * 1500, n * 1500 + 1200, f"第{n}句") for n in range(8)]) as page:
+        project, stack = page.project, page.undo_stack
+        painted = set()
+        page.cue_model.dataChanged.connect(lambda first, last, *_: painted.update(range(first.row(), last.row() + 1)))
+        page.select_cue("c4")
+        steps = {head(project): looks(read_cues(project))}
+        for step in (lambda: text(project, "c4", "改過的文字"),
+                     lambda: commands.SetCueFieldsCommand(project, "c2", {"start_ms": 3200, "end_ms": 4000}, "時間"),
+                     lambda: commands.delete_cues_command(project, {"c6"})):
+            stack.push(step())
+            steps[head(project)] = looks(read_cues(project))
+
+        def shown():
+            rows = [page.cue_model.cue_at(row) for row in range(page.cue_model.rowCount())]
+            return looks(rows), looks(page.timeline._timeline_cue_by_id.values()), page.subtitle_edit_input.toPlainText()
+
+        for node in (*reversed(steps), *steps):
+            if head(project) == node:
+                continue
+            painted.clear()
+            assert stack.checkout(node)
+            expected = steps[node], steps[node], steps[node]["c4"][0]
+            await_gui(lambda: shown() == expected, shown)
+            row = page.cue_model.row_for_cue_id("c4")
+            assert row in painted and page.cue_table.currentIndex().row() == row
+
+
+@BOTH
+def test_a_project_recovered_after_a_jump_goes_on_through_its_history(tmp_path, managed):
+    """跳轉之後程式當掉，從自動存檔復原：內容和歷史位置要對得上，每一步都還到得了。"""
+    project = recording(False)
+    if managed:
+        project = opened(save_project(project, tmp_path / "work.2byteproj"))
+    page, stack = workspace(project)
+    seen = [head(project)]
+    for value in ("改過的文字", "再改一次"):
+        stack.push(text(project, "c3", value))
+        seen.append(head(project))
+    words = ["", "改過的文字", "再改一次"]
+    words[0] = next(cue.text for cue in recording(False).cues if cue.id == "c3")
+    assert stack.checkout(seen[1])
+    file, _ = save_autosave_revision(page._revision_store.refresh_persistence(1), tmp_path / "work.2byteproj", tmp_path / "autosaves")
+    recovered = load_project(file)
+    stack = workspace(recovered)[1]
+    for place in (0, 2, 1, 0):
+        assert stack.checkout(seen[place]) and read_cue_by_id(recovered, "c3").text == words[place]
 
 
 # ---- 讓位給下一位說話人 ----------------------------------------------------------
