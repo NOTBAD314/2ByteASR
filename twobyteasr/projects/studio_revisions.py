@@ -1234,7 +1234,7 @@ class StudioRevisionStore:
                 for cue in project.cues:
                     prior = previous.get(cue.id)
                     if prior is None or (cue.id in affected and cue.id not in retimed):
-                        # A history jump names every caption. One that is still equal keeps its object.
+                        # A history jump can name every caption. One that is still equal keeps its object.
                         captured = RenderCueDTO.capture(cue, freeze=freeze_presentation)
                         prior = prior if prior == captured else captured
                     elif cue.id in retimed:
