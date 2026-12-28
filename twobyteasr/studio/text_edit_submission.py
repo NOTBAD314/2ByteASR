@@ -77,6 +77,11 @@ def submit_text_changes(page, values, expected, *, label, operation='replace', o
             # can reach sys.excepthook while push() still returns normally.
             # Validate/commit in Python first; push then registers that exact
             # completed transaction without executing it a second time.
+            # The history compares before and after the push, so it has to be
+            # given what was there before this early commit.
+            from .edit_journal_capture import capture, scope
+            spec = scope(command)
+            command._journal_before = (spec, capture(project, spec))
             command._apply(command.after)
             actual = entry_lookup(project, targets=[live[key].target for key in accepted])
             for key, value in accepted.items():
