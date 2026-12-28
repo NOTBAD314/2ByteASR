@@ -9936,5 +9936,10 @@
   "相近": "Parecido",
   "搜命令、字幕、素材、效果…也能问「刚刚那个技能」": "Busque comandos, legendas, mídia… ou pergunte “刚刚那个技能”",
   "字幕：听起来或写法相近": "Legendas: som ou grafia parecidos",
-  "问一句话": "Pergunte com uma frase"
+  "问一句话": "Pergunte com uma frase",
+  "；锁定的 {count} 条文本没有改": "; textos bloqueados sem alteração: {count}",
+  "这条字幕或它的轨道已锁定，请先解锁": "Esta legenda ou a faixa dela está bloqueada. Desbloqueie-a primeiro.",
+  " · 锁定的字幕里 {count} 处不改": " · {count} em legendas bloqueadas não mudam",
+  "这些字幕都已锁定，没有修改；请先解锁": "Todas estas legendas estão bloqueadas; nada foi alterado. Desbloqueie-as primeiro.",
+  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Linhas unificadas: {count}; bloqueadas sem alteração: {kept}. Pode ser desfeito de uma vez."
 }

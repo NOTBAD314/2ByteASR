@@ -9964,5 +9964,10 @@
   "相近": "Proche",
   "搜命令、字幕、素材、效果…也能问「刚刚那个技能」": "Cherchez commandes, sous-titres… ou demandez « 刚刚那个技能 »",
   "字幕：听起来或写法相近": "Sous-titres : son ou graphie proche",
-  "问一句话": "Poser une question"
+  "问一句话": "Poser une question",
+  "；锁定的 {count} 条文本没有改": " ; textes verrouillés laissés tels quels : {count}",
+  "这条字幕或它的轨道已锁定，请先解锁": "Ce sous-titre ou sa piste est verrouillé ; déverrouillez-le d'abord.",
+  " · 锁定的字幕里 {count} 处不改": " · {count} dans des sous-titres verrouillés restent inchangées",
+  "这些字幕都已锁定，没有修改；请先解锁": "Tous ces sous-titres sont verrouillés ; rien n'a été modifié. Déverrouillez-les d'abord.",
+  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Lignes unifiées : {count} ; verrouillées laissées telles quelles : {kept}. Annulable en une fois."
 }
