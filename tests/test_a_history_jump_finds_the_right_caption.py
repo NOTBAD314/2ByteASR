@@ -196,6 +196,16 @@ def test_a_deleted_caption_comes_back_between_its_neighbours(tmp_path, managed, 
     assert stack.checkout(steps[1][0]) and order(project) == without_it
 
 
+@pytest.mark.parametrize("gone", [("c1", "c6"), ("c1", "c4")], ids=["the one after gone", "the one before gone"])
+def test_a_caption_that_stood_out_of_order_comes_back_to_its_neighbour(tmp_path, gone):
+    """清單不一定照時間排：移到最後面的一句仍站在第六個位置，放回來也要在那裡。"""
+    late = 53 * 2400 + 10_000
+    project, _stack, steps = made(tmp_path, False, fields("c5", start_ms=late, end_ms=late + 1000), delete("c5"))
+    project, stack = outside(project, tmp_path, False, without(*gone))
+    assert stack.checkout(steps[1][0])
+    assert order(project)[2:5] == [key for key in ("c3", "c4", "c5", "c6", "c7") if key not in gone][:3]
+
+
 # ---- 找不到或說不準就拒絕，什麼都不改 ------------------------------------------------
 
 def refuses(project, stack, target, match):
@@ -232,6 +242,40 @@ def test_a_change_behind_the_edited_caption_does_not_stop_a_jump(tmp_path, manag
     for node, _content in [steps[0], steps[2], steps[1]]:
         assert stack.checkout(node)
     assert text(project, "c5") == "好" and "c6" in order(project)
+
+
+def row(key):
+    return {"id": key, "text": f"{key} 的字"}
+
+
+def sorted_step():
+    """整份字幕換了次序的一步，和它記的字幕。"""
+    out = []
+    edit_journal.changes({"cues": [row(key) for key in "abc"]}, {"cues": [row(key) for key in "cab"]}, [], out)
+    return out, {"c": 0, "a": 1, "b": 2}
+
+
+def test_a_step_that_sorted_the_captions_can_be_taken_back_and_made_again():
+    step, named = sorted_step()
+    data = {"cues": [row(key) for key in "cab"]}
+    edit_journal_replay.replay_step(data, step, True, named=named)
+    assert data == {"cues": [row(key) for key in "abc"]}
+    edit_journal_replay.replay_step(data, step, False, named=named)
+    assert data == {"cues": [row(key) for key in "cab"]}
+
+
+@pytest.mark.parametrize("now, reverse", [("abxc", False), ("xcab", True)])
+def test_a_step_that_sorted_the_captions_is_refused_when_they_stand_elsewhere(now, reverse):
+    """這種步驟說的就是位置，重做到一半時同一個編號會出現兩次，不能用找的。"""
+    step, named = sorted_step()
+    with pytest.raises(ValueError, match="已在历史之外改变"):
+        edit_journal_replay.replay_step({"cues": [row(key) for key in now]}, step, reverse, named=named)
+
+
+def test_a_place_behind_the_last_caption_is_said_in_words():
+    """以前畫面上是一句「list index out of range」。"""
+    with pytest.raises(ValueError, match="已在历史之外改变"):
+        edit_journal_replay.replay_step({"cues": [row("a")]}, [[["cues", 1, "style_id"], ["x"], ["y"]]], True)
 
 
 # ---- 舊版留下的歷史 ---------------------------------------------------------------
@@ -277,7 +321,7 @@ def test_an_older_history_of_an_untouched_project_goes_everywhere(tmp_path, mana
 def test_two_captions_given_the_same_text_at_once_are_not_told_apart():
     """舊記錄裡一次把兩句改成同樣的字：分不出誰是誰，就照原來的位置核對。"""
     step = [[["cues", 0, "text"], ["甲"], ["好"]], [["cues", 1, "text"], ["乙"], ["好"]],
-            [["studio_state", "manual_caption_text"], [], [{"a": "好", "b": "好"}]]]
+            [["studio_state", "manual_caption_text"], [], [{"b": "好", "a": "好"}]]]
     data = {"cues": [{"id": "a", "text": "好"}, {"id": "b", "text": "好"}], "studio_state": {"manual_caption_text": {"a": "好", "b": "好"}}}
     edit_journal_replay.replay_step(data, step, True)
     assert data == {"cues": [{"id": "a", "text": "甲"}, {"id": "b", "text": "乙"}], "studio_state": {}}
