@@ -91,7 +91,7 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
     from .video_export import paint_layer
     from ..timeline.clip_time_mapper import project_to_source_exact
     from ..rendering.advanced_renderer import split_renderer_cues,compile_composition_data
-    from ..rendering.ass_compiler import compile_ass
+    from ..rendering.ass_compiler import compile_ass, for_rgb_picture
     from ..system.processes import run_hidden_subprocess
     from ..timeline.studio_edit_sequence import timeline_duration_ms
     started=time.perf_counter();directory=Path(directory)
@@ -148,7 +148,7 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
             if any(c.start_ms<=ms<c.end_ms for c in native):
                 # Production libass evaluates at the frozen project time.
                 raw=temp/'video.png';image.save(str(raw))
-                ass=temp/'frame.ass';ass.write_text(compile_ass(project,cues=native),encoding='utf-8-sig')
+                ass=temp/'frame.ass';ass.write_text(for_rgb_picture(compile_ass(project,cues=native)),encoding='utf-8-sig')
                 from ..rendering.advanced_renderer import _ffmpeg_filter_path
                 rendered=temp/'native.png'
                 filters=f'settb=1/1000000,setpts=PTS+{float(ms/1000):.9f}/TB,ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(Path(__file__).resolve().parents[2]/"assets/fonts")}'

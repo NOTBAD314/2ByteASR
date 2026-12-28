@@ -794,6 +794,39 @@ def _quality_arguments(encoder: str, settings: RenderSettings) -> list[str]:
     return ["-b:v", f"{settings.bitrate_kbps}k", "-maxrate", f"{settings.max_bitrate_kbps}k", "-bufsize", f"{int(settings.max_bitrate_kbps) * 2}k"]
 
 
+# FFmpeg gives the letters video-range colours, as the script says ("YCbCr Matrix: TV.709"), whatever the picture
+# is. On an RGB or full-range picture they come out washed out: white is 236 there.
+CAPTION_PICTURE = 'scale=out_range=tv,format=yuv420p|yuv422p|yuv444p|yuv420p10le|yuv422p10le|yuv444p10le'
+
+
+@lru_cache(maxsize=64)
+def _in_video_range(probe, path, size, modified):
+    try:
+        found = _run_probe([probe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt,color_range",
+                            "-of", "json", path])
+        stream = json.loads(found.stdout)["streams"][0]
+    except (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError):
+        return True
+    pixels = str(stream.get("pix_fmt") or "yuv420p")
+    return pixels.startswith(("yuv4", "yuva4", "nv", "p0", "p2", "p4")) and stream.get("color_range") != "pc"
+
+
+def washes_captions(ffmpeg_path, job: RenderJob) -> bool:
+    """Whether a source of this job is RGB or uses all 256 levels (many phones, action cameras, screen recorders)."""
+    probe = Path(ffmpeg_path).with_name("ffprobe.exe" if os.name == "nt" else "ffprobe")
+    if not probe.is_file():
+        return False
+    graph = job.direct_video_graph
+    for path in {asset.get("canonical_source") for asset in graph.get("media_pool", ())} if graph else {job.media_path}:
+        try:
+            identity = os.stat(path)
+        except (OSError, TypeError):
+            continue
+        if not _in_video_range(str(probe), str(path), identity.st_size, identity.st_mtime_ns):
+            return True
+    return False
+
+
 def native_ass_filter(job: RenderJob) -> str:
     """The libass filter for this job's captions, or ``null`` without captions."""
     if not job.ass_path:
@@ -836,6 +869,8 @@ def build_render_command(
         command.remove('-xerror')
     slices = [(float(start), float(end)) for start, end in (job.edit_segments or ())]
     ass_filter = native_ass_filter(job)
+    if job.ass_path and not job.export_context.get('native_windows') and washes_captions(ffmpeg_path, job):
+        ass_filter = f'{CAPTION_PICTURE},{ass_filter}'
     scale = f"scale={settings.width}:{settings.height}" if settings.width and settings.height else ""
     canvas = (job.export_context or {}).get('caption_canvas', {})
     if scale and canvas.get('relayout') and not job.direct_video_graph:
