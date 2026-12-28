@@ -128,16 +128,24 @@ def test_an_export_still_stops_when_its_window_is_gone(window, tmp_path, monkeyp
     assert not task.artifacts and not list(tmp_path.glob("*.srt"))
 
 
-def test_the_font_download_does_not_touch_its_panel(monkeypatch, last):
+def font_panel(monkeypatch, install):
+    """The panel with its download running; its button can be pressed once it has looked whether the font is there."""
     from twobyteasr.caption_design import title_fonts
     from twobyteasr.studio.title_controls import ArtControls
-    asked = []
     monkeypatch.setattr(title_fonts, "wenkai_installed", lambda: False)
-    monkeypatch.setattr(title_fonts, "install_wenkai", lambda cancel_check: asked.append(cancel_check()))
+    monkeypatch.setattr(title_fonts, "install_wenkai", install)
     panel = ArtControls(None)
-    panel.toggle()
+    button = panel.findChild(QPushButton, "aiWenkaiInstall")
+    wait(button.isEnabled)
+    button.click()
+    return panel, button
+
+
+def test_the_font_download_does_not_touch_its_panel(monkeypatch, last):
+    asked = []
+    panel, button = font_panel(monkeypatch, lambda cancel_check: asked.append(cancel_check()))
     wait(lambda: panel.stop is None)
-    assert asked == [False] and not panel.findChild(QPushButton, "aiWenkaiInstall").isEnabled()
+    assert asked == [False] and not button.isEnabled()
     before = connected(panel, "destroyed(QObject*)")
     last()
     assert connected(panel, "destroyed(QObject*)") == before
@@ -145,8 +153,6 @@ def test_the_font_download_does_not_touch_its_panel(monkeypatch, last):
 
 
 def test_the_font_download_stops_when_its_panel_is_gone(monkeypatch):
-    from twobyteasr.caption_design import title_fonts
-    from twobyteasr.studio.title_controls import ArtControls
     stopped = threading.Event()
 
     def install(cancel_check):
@@ -155,10 +161,7 @@ def test_the_font_download_stops_when_its_panel_is_gone(monkeypatch):
             time.sleep(.005)
         if cancel_check():
             stopped.set()
-    monkeypatch.setattr(title_fonts, "wenkai_installed", lambda: False)
-    monkeypatch.setattr(title_fonts, "install_wenkai", install)
-    panel = ArtControls(None)
-    panel.toggle()
+    panel, _button = font_panel(monkeypatch, install)
     panel.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     assert stopped.wait(10)
