@@ -161,8 +161,7 @@ def three_words(big, world):
 
 @pytest.mark.parametrize("big, world", [
     (2300, 2600),
-    pytest.param(1400, 1700, marks=pytest.mark.xfail(strict=True, reason=(
-        "產品缺陷：剪掉中間的詞後，前半句被移到較長的後半句的時間，兩句疊在一起"))),
+    (1400, 1700),
 ])
 def test_removing_a_word_leaves_the_words_around_it_where_they_are_said(big, world):
     project = three_words(big, world)
