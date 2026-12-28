@@ -229,6 +229,15 @@ def _native_segment_project(project: SubtitleProject, start_ms: int, end_ms: int
     return segment
 
 
+def native_captions(project: SubtitleProject, start_ms: int, end_ms: int) -> SubtitleProject:
+    """The captions libass draws in this range: whole, and in project time, where the burn-in sets its clock.
+
+    A caption cut to the range would start its fade, movement and keyframes over on the first frame."""
+    film = _native_segment_project(project, 0, max((cue.end_ms for cue in project.cues), default=0))
+    film.cues = [cue for cue in film.cues if cue.end_ms > start_ms and cue.start_ms < end_ms]
+    return film
+
+
 def _run_streaming_process(command: list[str], *, cwd: Path | None = None,
                            on_line: Callable[[str], None] | None = None,
                            cancelled: Callable[[], bool] | None = None,
@@ -1508,7 +1517,7 @@ class AdvancedRendererBackend:
                     static_bounds=sparse['bounds'] if sparse else None, moving_bounds=regions,
                     canvas=[width,height], global_and_large_layers='full canvas'))
             start_ms, end_ms = round(start * 1000), round((start + duration) * 1000)
-            native_project = _native_segment_project(project, start_ms, end_ms)
+            native_project = native_captions(project, start_ms, end_ms)
             if native_project.cues:
                 native_ass.write_text(compile_ass(native_project), encoding="utf-8-sig")
             partial = Path(temp_name) / f"output.partial{output.suffix}"
@@ -1516,7 +1525,15 @@ class AdvancedRendererBackend:
             slices = [(float(a), float(b)) for a, b in (getattr(job, "edit_segments", ()) or ())]
             scale_chain = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
             if native_ass.is_file():
-                scale_chain += f",ass=filename={_ffmpeg_filter_path(native_ass)}"
+                from ..exports.studio_render import CAPTION_PICTURE
+                native_filter = f"{CAPTION_PICTURE},ass=filename={_ffmpeg_filter_path(native_ass)}"
+                burn = native_filter
+                if start > 0 and not slices:        # to project time and back; the slices below have ``ass_origin``
+                    origin = f"round({start:.9f}/TB)"
+                    burn = f"setpts=PTS+{origin},{burn},setpts=PTS-{origin}"
+                scale_chain += f",{burn}"
+            else:
+                native_filter = None
             delay = max(0.0, overlay_start - start)
             audio_map = "0:a?"
             if slices:
@@ -1590,7 +1607,6 @@ class AdvancedRendererBackend:
             pix = job.settings.pixel_format or "yuv420p"
             if job.direct_video_graph:
                 from ..exports.export_filtergraph import compile_video_filtergraph
-                native_filter = f'ass=filename={_ffmpeg_filter_path(native_ass)}' if native_ass.is_file() else None
                 composite.extend(compile_video_filtergraph(ffmpeg_path, job, 'null',
                     caption_filter=native_filter, caption_overlays=[sparse] if sparse else (), video_overlays=overlay_inputs))
             else:

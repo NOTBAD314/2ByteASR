@@ -72,7 +72,11 @@ def onset_words(text, anchors, start_ms, end_ms, evidence_ref):
 def cue_start_anchors(project, cue):
     if project is None:
         return []
-    receipt = project.studio_state.get("caption_timeline", {}).get("instances", {}).get(cue.id, {})
+    return starts_in(project.studio_state.get("caption_timeline", {}).get("instances", {}).get(cue.id, {}), cue)
+
+
+def starts_in(receipt, cue):
+    """The known word starts of ``cue``, whose receipt this is, where it is now."""
     if receipt.get("anchor_base_text") != cue.text:
         return []  # A text edit must not keep stale character indexes.
     base = receipt.get("anchor_base_interval", ())
@@ -168,16 +172,20 @@ def _shown_pieces(clips, link):
     return run, run[0][0]==source_lo and run[-1][1]==source_hi
 
 
+def following(receipt, start_ms, end_ms):
+    """The link of a caption that is where its clip put it: None without one, and once it was timed by hand."""
+    link = (receipt or {}).get("link_follow")
+    return link if link and link["timeline_interval"] in (None, [start_ms, end_ms]) else None
+
+
 def part_basis(project, cue):
     """What the parts of a caption take over when a cut divides it between words:
     (link, or None when it no longer follows its clip; known word starts).
     None in a project without downloads. Read it before the parts' receipts are written."""
     if not project.studio_state.get("link_imports"):
         return None
-    link = project.studio_state["caption_timeline"]["instances"].get(cue.id, {}).get("link_follow")
-    if link and link["timeline_interval"] not in (None, [cue.start_ms, cue.end_ms]):
-        link = None  # timed by hand
-    return link, cue_start_anchors(project, cue)
+    receipt = project.studio_state["caption_timeline"]["instances"].get(cue.id)
+    return following(receipt, cue.start_ms, cue.end_ms), cue_start_anchors(project, cue)
 
 
 def source_span(project, basis, start_ms, end_ms):
@@ -202,9 +210,7 @@ def source_span(project, basis, start_ms, end_ms):
 def follow_again(project, was, receipt):
     """A caption put back as it was before a generated edit follows its clip again.
     ``was``: its stored row, with the time it had then."""
-    link = receipt.get("link_follow")
-    if (project.studio_state.get("link_imports") and link
-            and link["timeline_interval"] == [was["start_ms"], was["end_ms"]]):
+    if project.studio_state.get("link_imports") and (link := following(receipt, was["start_ms"], was["end_ms"])):
         link["timeline_interval"] = None
 
 
@@ -222,11 +228,16 @@ def bind_part(project, basis, part, lo, offset, source, cut_word, *, on="", cut_
     receipt = project.studio_state["caption_timeline"]["instances"][part.id]
     receipt.pop("link_follow", None)
     if link and on:
-        link = dict(link, instance_id=on) if link["clip_id"] in cut_from else None
+        link = dict(link, instance_id=on) if {link["clip_id"], link.get("instance_id")}.intersection(cut_from) else None
     if link and source:
         receipt["link_follow"] = dict(link, source_interval=list(source), timeline_interval=None)
         if cut_word:
             receipt["link_follow"]["cut_word"] = True
+    keep_starts(receipt, anchors, part, lo, offset, source)
+
+
+def keep_starts(receipt, anchors, part, lo, offset, source=None):
+    """The known word starts of a caption that ``part`` takes over; see ``bind_part``."""
     rows = []
     for anchor in anchors:
         at = anchor["char_start"]-lo
@@ -248,6 +259,12 @@ def bind_part(project, basis, part, lo, offset, source, cut_word, *, on="", cut_
         rows.append(row)
     receipt.update(segment_anchors=rows, anchor_base_text=part.text,
                    anchor_base_interval=[part.start_ms, part.end_ms])
+
+
+def shown_source(project, link):
+    """The part of the recording that a caption following ``link`` is shown on, as [start, end]; None without one."""
+    run = _shown_pieces(_linked_clips(project, link), link)[0]
+    return [run[0][0], run[-1][1]] if run else None
 
 
 def _follow_words(receipt, old, original, cue, shown, complete):

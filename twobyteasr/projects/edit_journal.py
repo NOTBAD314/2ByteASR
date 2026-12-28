@@ -4,6 +4,12 @@ The saved form is unchanged: ``studio_state['editor_branch_journal_v1']`` holds
 ``{head, nodes: {id: {parent, time, label, delta, star}}}`` and ``delta`` is a list
 of ``[path, old, new(, splice start)]``.
 
+A record knows a caption by its place in the list only. ``captions`` in a node, ``{caption id: its
+place after the step}``, names them (2026-12-28): captions are also added and removed outside the
+history, and the caption that then stands at a recorded place may hold the same text or style.
+A node without a changed caption has no ``captions``, and neither has one of an older version.
+``rows`` does the same for clips, tracks and the other lists (``edit_journal_rows``).
+
 2026-12-07: one ripple on 10,000 bilingual captions moves every later caption and
 its word receipts, 22,000-45,000 records. Building them copied and compared every
 caption twice inside the key press (3-8 s), and each save compared the whole
@@ -77,6 +83,38 @@ def changes(old, new, path, out):
         out.append([path, [old], [new]])
 
 
+def splices_captions(record):
+    """Whether this record puts captions into the list or takes them out."""
+    return record[0] == ['cues'] and len(record) == 4 and isinstance(record[3], int)
+
+
+def named_captions(records, rows):
+    """``{caption id: its place}`` for the captions these records go by. ``rows`` are the captions after them.
+
+    A caption that comes back after it was taken out belongs between its neighbours, so these are named too.
+    A ripple that is not written out yet is left out: it moves every later caption, and their times tell
+    when one stands elsewhere."""
+    if isinstance(records, JournalRecords):
+        return {}
+    places = set()
+    if any(map(splices_captions, records)):
+        # From the last record back to the first: ``now`` holds where each caption of that time ends up.
+        now = list(range(len(rows)))
+        for record in reversed(records):
+            if splices_captions(record):
+                _path, old, new, start = record
+                places.update(now[max(start-1, 0):start], now[start+len(new):start+len(new)+1])
+                now[start:start+len(new)] = [None] * len(old)
+            elif record[0][0] == 'cues' and len(record[0]) > 1:
+                places.update(now[record[0][1]:record[0][1]+1])
+        places.discard(None)
+    else:
+        places.update(record[0][1] for record in records if record[0][0] == 'cues' and len(record[0]) > 1)
+    found = ((place, rows[place]) for place in sorted(places)) if len(places) <= 64 else (
+        (place, row) for place, row in enumerate(rows) if place in places)
+    return {row.id: place for place, row in found}
+
+
 class CaptionChange:
     """The caption half of one ripple: two immutable roots and the small state beside them."""
     __slots__ = ('before', 'after', 'small')
@@ -130,6 +168,10 @@ class JournalRecords(Sequence):
         for part in self.parts:
             result.extend(_unpack(part) if isinstance(part, bytes) else part.records())
         return result
+
+    def written(self):
+        """The records that are written out: all but the caption half of a ripple."""
+        return [record for part in self.parts if isinstance(part, bytes) for record in _unpack(part)]
 
     @property
     def deferred(self):

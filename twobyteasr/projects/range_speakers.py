@@ -41,6 +41,9 @@ def orphan_range_speakers(project):
     # Canonical captions include hidden and disabled tracks. A UI filter is
     # never evidence that an identity has no references.
     referenced = {cue.speaker_id for cue in project.cues}
+    from ..timeline.set_aside_captions import holders, left_out
+    if waiting := left_out(project):        # captions a highlight left out come back to their track
+        referenced.update(map(holders(project), {entry['cue']['speaker_id'] for entry in waiting}))
     protected = set(project.studio_state.get('locked_speakers') or ())
     protected.update((project.studio_state.get('speaker_roles') or {}).get('manual') or {})
     protected.update((project.generation_metadata.get('speaker_organization') or {}).get('manual') or {})

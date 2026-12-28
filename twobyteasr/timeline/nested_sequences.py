@@ -171,8 +171,7 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     """
     from ..projects.studio_project import VideoClip
     from . import clip_matte, nest_sound, parenting
-    from .studio_media_pool import (can_detach_clip_audio, detach_clip_audio, prune_emptied_tracks,
-                                    remove_video_clip, sync_linked_av_contract)
+    from .studio_media_pool import prune_emptied_tracks, remove_video_clip, sync_linked_av_contract
     reason = refusal(project, clip_ids)
     if reason:
         raise ValueError(reason)
@@ -182,10 +181,7 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     start = min(clip.timeline_in_ms for _index, _track, clip in found)
     end = max(clip.timeline_out_ms for _index, _track, clip in found)
     mattes = clip_matte.for_nest(working, ids, start, end)          # 轨道遮罩: what cuts these layers goes in with them
-    for _index, track, clip in [*found, *(_located(working, mattes["remove"])[0])]:
-        if not can_detach_clip_audio(working, track.id, clip.id, locked_too=True):
-            detach_clip_audio(working, track.id, clip.id, locked_too=True)          # the sound stays on the main timeline
-    nest_sound.stay(working, ids | mattes["remove"])               # and so do all sounds of a file with several
+    nest_sound.stay(working, ids | mattes["remove"])               # every sound stays on the main timeline
     family = parenting.Family.of(working)
     for _index, _track, clip in found:
         ref = family.parent_of(clip.id)

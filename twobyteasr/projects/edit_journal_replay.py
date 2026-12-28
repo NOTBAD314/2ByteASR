@@ -24,12 +24,19 @@ difference in them alone is no such edit:
   * editing a caption that is empty on purpose takes the user's confirmation of that away
     (``intentional_empty_sources``), and the step does not say so.
 
+A step knows its captions by their place in the list. ``CaptionPlaces`` finds where they stand now,
+and ``edit_journal_rows`` does the same for clips, tracks and the other lists.
+
 No Qt here. ``edit_journal`` makes and stores the records.
 """
 from __future__ import annotations
 
+from collections import Counter
 from copy import deepcopy
 from itertools import groupby
+
+from .edit_journal import splices_captions
+from .edit_journal_rows import RowPlaces
 
 COUNTER = 'appearance_generation'
 NOTE = 'display_handoff'
@@ -44,6 +51,7 @@ EVIDENCE_CLOCK = 'evidence_clock_offset_ms'
 PLACED = (CLOCK, EVIDENCE_CLOCK, 'word_base_interval')
 CUT_MARK = 'evidence_clock_spliced'
 CONFIRMED = ['studio_state', 'intentional_empty_sources']
+SHIFTED = '字幕的位置已在历史之外改变，未覆盖当前内容'
 
 
 def _observed(context):
@@ -243,12 +251,125 @@ def _replay_speakers(cues, old, new):
                 cue['transform'][NOTE] = deepcopy(updated[4])
 
 
-def replay_step(data, records, reverse, find_words=None):
+class CaptionPlaces:
+    """Where the captions that the steps of one jump are about stand now.
+
+    Not everything that adds, removes or sorts captions goes through the history: an older version
+    edits the project without knowing it, a repair of the AI is taken back, one sound lane is recognised
+    again. The recorded places are off then, and another caption that stands there may well hold the same
+    text or style. So each caption is looked up by the id its step names (``edit_journal.named_captions``).
+
+    Steps of older versions name none. Until a caption was met at another place than recorded, theirs are
+    taken as they are; a jump that needs both is refused, because it could change the wrong caption."""
+
+    def __init__(self):
+        self.shifted = self.guessed = False
+        self.offset = 0
+        self.rows = RowPlaces()     # the same for everything but captions
+
+    def begin(self, data, records, named, reverse):
+        """The step ``records`` (in the order they were made) comes next."""
+        self.data = data
+        self.sorts = any(record[0][0] == 'cues' and record[0][2:] == ['id'] for record in records)
+        named = named or _typed_captions(records)
+        ends = [record[3] + len(record[1]) + len(record[2]) if splices_captions(record) else record[0][1] + 1
+                for record in records if record[0][0] == 'cues' and (len(record[0]) > 1 or splices_captions(record))]
+        # Who stands where, as far as the step tells: at first after the step, where ``named`` is right.
+        self.names = [None] * (max([*ends, *(place + 1 for place in named.values())], default=0) + sum(
+            len(record[1]) + len(record[2]) for record in records if splices_captions(record)) + 1)
+        for identity, place in named.items():
+            self.names[place] = identity
+        if not reverse:
+            for record in reversed(records):
+                self.passed(record, True)
+
+    def passed(self, record, reverse):
+        """This record was applied, or taken back: from now on others stand there."""
+        path, old, new, *start = record
+        if reverse:
+            old, new = new, old
+        if splices_captions(record):
+            self.names[start[0]:start[0]+len(old)] = [row.get('id') for row in new]
+        elif path[0] == 'cues' and path[2:] == ['id'] and new:
+            self.names[path[1]] = new[0]
+
+    def _find(self, identity, recorded):
+        """The place of this caption, None when it is gone. The one recorded and one as far off as the last come first."""
+        rows = self.data['cues']
+        place = next((at for at in (recorded, recorded + self.offset)
+                      if 0 <= at < len(rows) and rows[at].get('id') == identity), None)
+        if place is None:
+            place = next((at for at, row in enumerate(rows) if row.get('id') == identity), None)
+        if place is None or place == recorded:
+            return place
+        if self.guessed or self.sorts:      # a step that sorts the captions is about their places
+            raise ValueError(SHIFTED)
+        self.shifted, self.offset = True, place - recorded
+        return place
+
+    def caption(self, recorded):
+        """Where the caption stands that a record found at ``recorded``."""
+        identity = self.names[recorded]
+        if identity is None:
+            if self.shifted or recorded >= len(self.data['cues']):
+                raise ValueError(SHIFTED)
+            self.guessed = True
+            return recorded
+        place = self._find(identity, recorded)
+        if place is None:
+            raise ValueError('这一步改过的字幕已不在工程里，未覆盖当前内容')
+        return place
+
+    def splice(self, record, reverse):
+        """``record`` with the place where the captions it takes out stand, or those it brings back belong."""
+        path, old, new, start = record
+        gone, back = (new, old) if reverse else (old, new)
+        place = self._find(gone[0].get('id'), start) if gone else self._opening(start, back)
+        return [path, old, new, start if place is None else place]     # when it is gone, ``replay`` refuses
+
+    def _opening(self, start, back):
+        before, after = self.names[start-1] if start else None, self.names[start]
+        if not (before or after or self.shifted):
+            return start
+        for neighbour, place in ((before, start - 1), (after, start)):
+            found = self._find(neighbour, place) if neighbour else None
+            if found is not None:
+                return found + start - place
+        # Its neighbours are gone or unknown: where it belongs by its time.
+        self.shifted = True
+        rows = self.data['cues']
+        return next((at for at, row in enumerate(rows) if row['start_ms'] > back[0]['start_ms']), len(rows))
+
+
+def _typed_captions(records):
+    """The captions of a step that names none, as far as what was typed tells: ``{caption id: its place}``.
+
+    A typed text is kept under the id of its caption too (``timeline.hand_typed``). A text that several
+    captions got in this step says nothing."""
+    typed, shown = {}, {}
+    for path, _old, new, *more in records:
+        if path == ['cues'] and more:
+            return {}
+        if path[:2] == ['studio_state', 'manual_caption_text'] and new:
+            typed.update(new[0] if len(path) == 2 else {path[2]: new[0]})
+        elif path[0] == 'cues' and path[2:] == ['text'] and new:
+            shown[path[1]] = new[0]
+    ids, places = Counter(typed.values()), Counter(shown.values())
+    where = {text: place for place, text in shown.items()}
+    return {identity: where[text] for identity, text in typed.items() if ids[text] == 1 == places[text]}
+
+
+def replay_step(data, records, reverse, find_words=None, named=None, places=None, rows=None):
     """Apply one step's records, or take them back.
 
     Records about the same caption, word receipt or translation stand together, and are met
     together: what one field may hold depends on the others. ``find_words(data)`` does what an
-    opening does for captions without words; it is asked when a step was made after one."""
+    opening does for captions without words; it is asked when a step was made after one.
+    ``named`` are the captions the step names and ``rows`` the clips and so on; ``places`` serves
+    all steps of one jump."""
+    places = places or CaptionPlaces()
+    places.begin(data, records, named, reverse)
+    places.rows.begin(data, records, rows, reverse)
     records = list(reversed(records)) if reverse else records
     if find_words is not None and any(_wants_words(data, record, reverse) for record in records):
         find_words(data)
@@ -257,7 +378,12 @@ def replay_step(data, records, reverse, find_words=None):
     for (kind, key), run in groupby(records, _subject):
         run = list(run)
         if kind == 'cues':
-            run = _meet_caption(data['cues'][key], run, reverse, standing)
+            place = places.caption(key)
+            for record in run:
+                places.passed(record, reverse)
+            if place != key:
+                run = [[['cues', place, *path[2:]], *sides] for path, *sides in run]
+            run = _meet_caption(data['cues'][place], run, reverse, standing)
         elif kind == 'instances':
             receipt = data[RECEIPTS[0]][RECEIPTS[1]][RECEIPTS[2]][key]
             # Older versions cut a caption without marking it. Before that cut there is nothing to mark.
@@ -272,7 +398,12 @@ def replay_step(data, records, reverse, find_words=None):
             _meet_confirmations(data[CONFIRMED[0]], run, reverse)
             continue
         for record in run:
-            replay(data, record, reverse)
+            if splices_captions(record):
+                replay(data, places.splice(record, reverse), reverse)
+                places.passed(record, reverse)
+            else:
+                replay(data, places.rows.found(record, reverse), reverse)
+                places.rows.passed(record, reverse)
         if kind == 'instances' and marked and not _known_cut(receipt):
             del receipt[CUT_MARK]
         if kind == 'records':

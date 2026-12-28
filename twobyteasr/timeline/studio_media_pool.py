@@ -519,17 +519,15 @@ def sound_on_a_locked_lane(project: SubtitleProject, track_id: str, clip_id: str
                                      for lane in project.audio_tracks)
 
 
-def can_detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str, *, locked_too: bool = False) -> str:
-    """'' when the clip's sound can become its own clip, else the reason.
-
-    ``locked_too``: the picture goes into a nest; its sound stays where it is, on a locked lane as well."""
+def can_detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str) -> str:
+    """'' when the clip's sound can become its own clip, else the reason."""
     track = track_by_id(project, track_id)
     if track.locked:
         return "轨道已锁定"
     clip = next((item for item in track.clips if item.id == clip_id), None)
     if clip is None or linked_audio_clip(project, track_id, clip_id) is None:
         return "这个片段没有连着的音频"
-    if not locked_too and sound_on_a_locked_lane(project, track_id, clip_id):
+    if sound_on_a_locked_lane(project, track_id, clip_id):
         return "轨道已锁定"
     from ..media.audio_streams import asset_streams
     if len(asset_streams(asset_by_id(project, clip.asset_id))) > 1:
@@ -537,13 +535,13 @@ def can_detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str,
     return ""
 
 
-def detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str, *, locked_too: bool = False) -> AudioClip:
+def detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str) -> AudioClip:
     """Split a video clip into picture and sound (2026-10-25, 「分离音频」).
 
     The video clip keeps playing silently; its sound stays where it was as an
     independent clip (same range, stream and gain) that moves on its own.
     """
-    reason = can_detach_clip_audio(project, track_id, clip_id, locked_too=locked_too)
+    reason = can_detach_clip_audio(project, track_id, clip_id)
     if reason:
         raise ValueError(reason)
     clip = next(item for item in track_by_id(project, track_id).clips if item.id == clip_id)
@@ -929,6 +927,14 @@ def set_video_clip_redactions(project: SubtitleProject, track_id: str, clip_id: 
     if clip is None:
         raise KeyError(clip_id)
     clip.effects = merged_clip_effects(clip.effects, {"redactions": list(boxes or [])})
+
+
+def switch_sounds_on(project: SubtitleProject, clip_ids) -> None:
+    """Let these sound clips be heard again: a nest keeps the sound of what was switched off, and keeps it silent."""
+    for lane in project.audio_tracks:
+        for sound in lane.clips:
+            if sound.id in clip_ids:
+                sound.enabled = True
 
 
 def set_video_clip_audio_enabled(

@@ -3,6 +3,7 @@ from . import edit_journal_capture as local
 from copy import deepcopy
 from dataclasses import fields
 from datetime import datetime, timezone
+from functools import reduce
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -12,10 +13,11 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidg
 
 from ..design.studio_theme import apply_secondary_surface_theme
 from ..i18n import bind_text
-from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_value
+from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_records_only, read_value
 from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
-                                     joined, plain_graph, same_graph)
-from ..projects.edit_journal_replay import replay, replay_step
+                                     joined, named_captions, plain_graph, same_graph)
+from ..projects.edit_journal_replay import CaptionPlaces, replay, replay_step
+from ..projects.edit_journal_rows import named_rows, part as _part
 from ..projects.save_ownership import access
 from ..projects.studio_project import SubtitleProject, borrowed_record
 from ..projects.studio_revisions import EDIT_JOURNAL_KEY
@@ -111,6 +113,24 @@ def _diff(before, after):
     return result
 
 
+def _named_rows(project, records):
+    """The clips, tracks and so on that a step with these records is about."""
+    def live(path):
+        first, *rest = path
+        value = (sequence_of(project) if first == 'edit_sequence' else read_fields(project, first)
+                 if first == 'studio_state' else getattr(project, first))
+        try:
+            return reduce(_part, rest, value)
+        except (KeyError, IndexError, AttributeError):
+            return ()
+    if isinstance(records, JournalRecords):
+        records = records.written()
+        # A ripple can keep nested sequences beside its captions, which are not written out here.
+        records = [record for record in records if record[0][0] != 'studio_state']
+    with access(project):
+        return named_rows(records, live)
+
+
 def _ancestors(graph, node):
     seen = set()
     while node != ROOT:
@@ -150,7 +170,7 @@ def _prepare(project, graph, source, target):
     common = next(node for node in backward if node in destinations)
     route = [(node, True) for node in backward[:backward.index(common)]]
     route.extend((node, False) for node in reversed(forward[:forward.index(common)]))
-    data = {}
+    data, places = {}, CaptionPlaces()
     for node, reverse in route:
         changes = list(graph['nodes'][node]['delta'])
         for change in changes:
@@ -158,7 +178,8 @@ def _prepare(project, graph, source, target):
             field = change[0][0]
             if field not in data:
                 data[field] = _plain(project, field)
-        replay_step(data, changes, reverse, lambda known: _find_words(project, known))
+        replay_step(data, changes, reverse, lambda known: _find_words(project, known),
+                    graph['nodes'][node].get('captions'), places, graph['nodes'][node].get('rows'))
     if not data:
         return {}
     payload = {'schema_version': project.schema_version, 'project_id': project.project_id, 'media': _plain(project, 'media'), **data}
@@ -367,7 +388,7 @@ class HistoryStack(QUndoStack):
             return self.command(0)
         return None
 
-    def _finish(self, project, old_index, old_front, before, label, target=None, delta=None, node=None):
+    def _finish(self, project, old_index, old_front, before, label, target=None, delta=None, node=None, captions=None):
         graph = self.graph
         head = graph['head']
         if target is None:
@@ -379,6 +400,11 @@ class HistoryStack(QUndoStack):
                 # export snapshot (marshal) refuses, so every export failed after it (2026-12-13).
                 item = dict(parent=head, time=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
                             label=str(label), delta=delta, star=False)
+                if captions:
+                    item['captions'] = captions
+                rows = _named_rows(project, delta)
+                if rows:
+                    item['rows'] = rows
                 # Nodes are append-only. Pinned saves have already frozen the
                 # dictionary, and sibling branches retain their parent links.
                 graph['nodes'][target] = compact_node(item)
@@ -428,10 +454,12 @@ class HistoryStack(QUndoStack):
                        _diff(before,_capture(project)))
             if indirect:
                 records.extend(indirect)
+            captions = named_captions(records, read_records_only(project))
             if self.macro_depth:
                 self._macro_records = joined(self._macro_records, records)
+                self._macro_captions.update(captions)
             else:
-                self._finish(project,index,front,None,label,delta=records)
+                self._finish(project,index,front,None,label,delta=records,captions=captions)
         finally:
             if spec: vars(project).pop("_journal_handoff_capture",None)
             self.recording = bool(self.macro_depth)
@@ -440,7 +468,7 @@ class HistoryStack(QUndoStack):
         project = self._bind()
         if not self.macro_depth and project:
             self.macro = (project, self.index(), self._front_at_limit(), None, text)
-            self._macro_records = []
+            self._macro_records, self._macro_captions = [], set()
             self.macro_node = uuid4().hex
             self.recording = True
         self.macro_depth += 1
@@ -451,7 +479,10 @@ class HistoryStack(QUndoStack):
         self.macro_depth -= 1
         if not self.macro_depth and self.recording:
             try:
-                self._finish(*self.macro,delta=self._macro_records,node=self.macro_node)
+                # Later commands of the macro can have moved them: named by their places at its end.
+                rows = enumerate(read_records_only(self.macro[0])) if self._macro_captions else ()
+                self._finish(*self.macro,delta=self._macro_records,node=self.macro_node,
+                             captions={row.id: place for place, row in rows if row.id in self._macro_captions})
             finally:
                 self.recording = False
 

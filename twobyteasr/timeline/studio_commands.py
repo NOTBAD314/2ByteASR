@@ -1245,6 +1245,51 @@ class SpeakerStateCommand(QUndoCommand):
         self._apply(False)
 
 
+class _BankPatch:
+    """What a prepared copy changed in some banks of a JSON field, entry by entry, for undo and redo.
+
+    Whoever comes back from being ignored brings word times, translations and more: a handful of
+    entries in banks that also hold those of every other caption."""
+
+    INNER = {"caption_timeline": "instances", "translation_records": "records"}
+
+    def __init__(self, before, after, keys):
+        from ..projects.studio_runtime_state import encode_snapshot
+        self.changes = []
+        for key in keys:
+            old, new = before.get(key), after.get(key)
+            if old is new or old == new:
+                continue
+            inner = self.INNER.get(key)
+            entries = [bank if inner is None else (bank or {}).get(inner) for bank in (old, new)]
+            if not all(isinstance(rows, dict) for rows in entries):
+                self.changes.append((key, None, encode_snapshot(old), encode_snapshot(new)))
+                continue
+            left, right = entries
+            changed = [name for name in left.keys() | right.keys()
+                       if name not in left or name not in right or left[name] != right[name]]
+            self.changes.append((key, inner, *(
+                {name: encode_snapshot(rows[name]) if name in rows else None for name in changed} for rows in entries)))
+
+    def apply(self, field, forward):
+        """``field`` is a new dictionary; the banks in it are replaced, not changed."""
+        import marshal
+        for key, inner, old, new in self.changes:
+            value = new if forward else old
+            if isinstance(value, bytes):
+                field[key] = marshal.loads(value)
+                if field[key] is None:
+                    del field[key]
+                continue
+            bank = dict(field[key] if inner is None else field[key][inner])
+            for name, packed in value.items():
+                if packed is None:
+                    bank.pop(name, None)
+                else:
+                    bank[name] = marshal.loads(packed)
+            field[key] = bank if inner is None else {**field[key], inner: bank}
+
+
 class SetCandidateRoleCommand(SpeakerStateCommand):
     """One speaker role, with only its owned metadata in the undo record."""
 
@@ -1266,6 +1311,9 @@ class SetCandidateRoleCommand(SpeakerStateCommand):
                 **policy, 'ignored': {}, 'reverted_by_user': True}
         self.before_order = project.studio_state.get("speaker_track_order")
         self.after_order = recovered.studio_state.get("speaker_track_order")
+        from .set_aside_captions import KEY, STATE_KEYS, METADATA_KEYS
+        self._state = _BankPatch(project.studio_state, recovered.studio_state, (KEY, *STATE_KEYS))
+        self._metadata = _BankPatch(project.generation_metadata, recovered.generation_metadata, METADATA_KEYS)
         self.error = ""
 
     def _restore(self, forward):
@@ -1277,8 +1325,10 @@ class SetCandidateRoleCommand(SpeakerStateCommand):
         for key in self.KEYS:
             metadata.pop(key, None)
         metadata.update(values)
+        self._metadata.apply(metadata, forward)
         project.generation_metadata = metadata
         project.studio_state = dict(project.studio_state)
+        self._state.apply(project.studio_state, forward)
         order = self.after_order if forward else self.before_order
         if order is None:
             project.studio_state.pop("speaker_track_order", None)
