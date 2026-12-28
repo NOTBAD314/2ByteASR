@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from .studio_selection import ClipSelection, expand_linked_selection, _duplicate
 from .studio_clip_edit import _working_copy
+from .hand_typed import KEY as TYPED, is_typed
 from .studio_caption_timeline import KEY, locked_caption_speakers
 
 
@@ -20,6 +21,7 @@ class MediaSnapshot:
     receipts: dict
     translations: dict
     start: int
+    typed: frozenset = frozenset()
 
 
 def capture(project, selection, locked=()):
@@ -45,7 +47,7 @@ def capture(project, selection, locked=()):
     audios = lanes(project.audio_tracks, chosen.audio_ids)
     groups = [copy(g) for g in project.av_track_groups if g.linked
               and any(g.video_track_id == lane.id for _, lane in videos)]
-    cues, receipts, translations = [], {}, {}
+    cues, receipts, translations, typed = [], {}, {}, frozenset()
     if chosen.cue_ids:
         draft = _working_copy(project)
         cues = [deepcopy(c) for c in draft.cues if c.id in chosen.cue_ids]
@@ -55,9 +57,10 @@ def capture(project, selection, locked=()):
         records = (_migrated_container(project.generation_metadata, project.cues)[0] or {}).get('records', {})
         receipts = {c.id: deepcopy(source[c.id]) for c in cues if c.id in source}
         translations = {c.id: deepcopy(records[c.id]) for c in cues if c.id in records}
+        typed = frozenset(c.id for c in cues if is_typed(draft.studio_state.get(TYPED), c.id))
     start = min([c.timeline_in_ms for _, lane in videos + audios for c in lane.clips]
                 + [c.start_ms for c in cues])
-    return MediaSnapshot(project.project_id, chosen, videos, audios, groups, cues, receipts, translations, start)
+    return MediaSnapshot(project.project_id, chosen, videos, audios, groups, cues, receipts, translations, start, typed)
 
 
 def _restore(tracks, rows):
