@@ -1,0 +1,33 @@
+Subject: [PATCH 04/20] Keep the measured length of the main file
+
+The length of the main file was stretched to the end of the timeline, so clips
+could be pulled past the end of the file.
+
+Defect 4 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/projects/studio_project.py | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/twobyteasr/projects/studio_project.py b/twobyteasr/projects/studio_project.py
+index cea272e..e0401f6 100644
+--- a/twobyteasr/projects/studio_project.py
++++ b/twobyteasr/projects/studio_project.py
+@@ -771,12 +771,12 @@ def _repair_primary_media_contract(project: SubtitleProject) -> None:
+     if asset.fingerprint and not project.media.fingerprint:
+         project.media.fingerprint = asset.fingerprint
+     sequence = _mapping(project.edit_sequence)
+-    duration_ms = max(
+-        int(project.media.duration_ms or 0),
+-        int(asset.duration_ms or 0),
+-        int(sequence.get("source_duration_ms", 0) or 0),
+-    )
+-    for segment in sequence.get("segments", ()) if isinstance(sequence.get("segments"), list) else ():
++    duration_ms = max(int(project.media.duration_ms or 0), int(asset.duration_ms or 0))
++    # Only a file whose length was never measured is as long as its use.
++    if not duration_ms:
++        duration_ms = int(sequence.get("source_duration_ms", 0) or 0)
++    known = bool(duration_ms)
++    for segment in sequence.get("segments", ()) if not known and isinstance(sequence.get("segments"), list) else ():
+         if not isinstance(segment, Mapping):
+             continue
+         duration_ms = max(

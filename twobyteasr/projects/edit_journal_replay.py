@@ -1,9 +1,10 @@
 """Going to a recorded step of the edit history: check it against the project, then apply it.
 
 A jump first checks that the project still holds what the step recorded, so that nothing done
-outside the history is lost. Seven things change without anybody editing the project, and a
+outside the history is lost. Eight things change without anybody editing the project, and a
 difference in them alone is no such edit:
-  * ``appearance_generation`` counts repaints: every undo and redo raises it again;
+  * ``appearance_generation`` counts repaints: every undo and redo raises it again. The step puts
+    the count it recorded back;
   * a caption can end a little early to give way to the next speaker (``display_handoff``).
     Edits nearby and every opening plan that again. The caption's own end is in the note;
   * a translation nobody has edited yet is given the context it is first seen in when a
@@ -16,7 +17,10 @@ difference in them alone is no such edit:
   * an opening finds the words of a caption that has none in the recognition evidence
     (``studio_caption_timeline.recover_caption_words``) and says so in ``word_recovery``;
   * undoing a first entry can leave an empty list, an empty text or a default where nothing
-    was written before (``_nothing``), and another branch may never have had the container.
+    was written before (``_nothing``), and another branch may never have had the container;
+  * an opening takes the words of a caption that was cut through away again where an older version
+    had laid them on one clock (``_forget_one_clock_words`` there), and marks the caption. The step
+    is then taken without its words: they were on the wrong side of the cut.
 
 No Qt here. ``edit_journal`` makes and stores the records.
 """
@@ -32,8 +36,11 @@ TRANSLATIONS = ['generation_metadata', 'translation_records']
 RECEIPTS = ['studio_state', 'caption_timeline', 'instances']
 INTERVAL, CLOCK = 'display_interval', 'word_clock_offset_ms'
 RECOVERY, WORDS = 'word_recovery', ('words', 'word_base_words')
+MATCHED = ('word_alignment', 'word_base_alignment')
 # Where the words of a caption stand. An opening that finds them writes these anew.
-PLACED = (CLOCK, 'evidence_clock_offset_ms', 'word_base_interval')
+EVIDENCE_CLOCK = 'evidence_clock_offset_ms'
+PLACED = (CLOCK, EVIDENCE_CLOCK, 'word_base_interval')
+CUT_MARK = 'evidence_clock_spliced'
 
 
 def _observed(context):
@@ -96,10 +103,18 @@ def _same_translations(path, now, then):
         _same_translations([*path, key], now[key], then[key]) for key in now.keys() & then.keys())
 
 
+def _known_cut(receipt):
+    """Whether a word receipt says without the mark that a deletion went through its caption."""
+    from ..timeline.studio_caption_timeline import cut_through
+    return cut_through({key: value for key, value in receipt.items() if key != CUT_MARK})
+
+
 def _own_receipt(receipt):
     if not isinstance(receipt, dict):
         return receipt
-    return {key: value for key, value in receipt.items() if key != INTERVAL and (key != CLOCK or value)}
+    marked = CUT_MARK in receipt and _known_cut(receipt)
+    return {key: value for key, value in receipt.items()
+            if key != INTERVAL and (key != CLOCK or value) and not (marked and key == CUT_MARK)}
 
 
 def _wordless(receipt):
@@ -109,16 +124,29 @@ def _wordless(receipt):
             'word_alignment': before, 'word_base_alignment': before, CLOCK: 0}
 
 
+def _silenced(receipt):
+    """Whether a caption stands as an opening leaves it that took the words of an older version away."""
+    from ..timeline.studio_caption_timeline import CLIP_EDIT, NO_WHOLE_WORD
+    return (not receipt.get('words') and receipt.get('word_alignment') in (NO_WHOLE_WORD, CLIP_EDIT)
+            and _known_cut(receipt))
+
+
 def _same_receipt(now, then):
     if now == then or _own_receipt(now) == _own_receipt(then):
         return True
-    if not isinstance(now, dict) or not isinstance(then, dict) or bool(now.get(RECOVERY)) == bool(then.get(RECOVERY)):
+    if not isinstance(now, dict) or not isinstance(then, dict):
         return False
-    found, bare = (now, then) if now.get(RECOVERY) else (then, now)
-    apart = {INTERVAL, *PLACED, *WORDS, 'word_base_alignment'}
-    found = _wordless(found)
-    return not bare.get('words') and all(found.get(key, '') == bare.get(key, '')
-                                         for key in found.keys() | bare.keys() if key not in apart)
+
+    def agree(first, second, *more):
+        first, second = _own_receipt(first), _own_receipt(second)
+        apart = {*PLACED, *WORDS, 'word_base_alignment', *more}
+        return all(first.get(key, '') == second.get(key, '') for key in first.keys() | second.keys() if key not in apart)
+    if bool(now.get(RECOVERY)) != bool(then.get(RECOVERY)):
+        found, bare = (now, then) if now.get(RECOVERY) else (then, now)
+        if not bare.get('words') and agree(_wordless(found), bare):
+            return True
+    now = _wordless(now) if now.get(RECOVERY) else now
+    return bool(then.get('words')) and CUT_MARK not in then and _silenced(now) and agree(now, then, *MATCHED, RECOVERY)
 
 
 def _same_receipts(now, then):
@@ -221,18 +249,26 @@ def replay_step(data, records, reverse, find_words=None):
     records = list(reversed(records)) if reverse else records
     if find_words is not None and any(_wants_words(data, record, reverse) for record in records):
         find_words(data)
+    standing = [dict(row) for row in data['cues']] if any(record[0][2:] == ['end_ms'] for record in records) else ()
+    whole = _whole_translations(records)
     for (kind, key), run in groupby(records, _subject):
         run = list(run)
         if kind == 'cues':
-            run = _meet_caption(data['cues'][key], run, reverse)
+            run = _meet_caption(data['cues'][key], run, reverse, standing)
         elif kind == 'instances':
-            run = _meet_receipt(data[RECEIPTS[0]][RECEIPTS[1]][RECEIPTS[2]][key], run, reverse)
+            receipt = data[RECEIPTS[0]][RECEIPTS[1]][RECEIPTS[2]][key]
+            # Older versions cut a caption without marking it. Before that cut there is nothing to mark.
+            marked = (reverse and CUT_MARK in receipt and _known_cut(receipt)
+                      and all(record[0][4] != CUT_MARK for record in run))
+            run = _meet_receipt(receipt, run, reverse)
         elif kind == 'records':
-            _meet_translation(data[TRANSLATIONS[0]][TRANSLATIONS[1]]['records'][key], run, reverse)
+            _meet_translation(data[TRANSLATIONS[0]][TRANSLATIONS[1]]['records'][key], run, reverse, whole)
         elif kind == 'history' and not _fits(data[TRANSLATIONS[0]][TRANSLATIONS[1]].get('history'), 3, run, reverse):
             continue        # a log of the last fifty translation runs, and adoptions are among them
         for record in run:
             replay(data, record, reverse)
+        if kind == 'instances' and marked and not _known_cut(receipt):
+            del receipt[CUT_MARK]
         if kind == 'records':
             _drop_nameless_context(data[TRANSLATIONS[0]][TRANSLATIONS[1]]['records'][key])
 
@@ -263,8 +299,20 @@ def _fits(value, depth, records, reverse):
     return True
 
 
-def _meet_caption(row, run, reverse):
-    """The records of ``run`` still to be applied to ``row``, once its repaints and its giving way are settled."""
+def _successor(row, end, standing):
+    """The next speaker's caption that ``row`` gives way to when it ends at ``end``, by the rule that shortens captions."""
+    from ..subtitle_rules.display_timing import editorial_handoff_reason
+    left = {**row, 'speaker': row['speaker_id']}
+    return next((other for other in standing if other['start_ms'] == end and other['id'] != row['id'] and editorial_handoff_reason(
+        left, {**other, 'speaker': other['speaker_id']}) == 'bounded_tail_handoff'), None)
+
+
+def _meet_caption(row, run, reverse, standing):
+    """The records of ``run`` still to be applied to ``row``, once its repaints and its giving way are settled.
+
+    The count of that time comes back as it is, like after an undo: the previews tell pictures apart by their content."""
+    for path, *sides in (record for record in run if record[0][2] == COUNTER):
+        row[COUNTER] = sides[0 if reverse else 1][0]
     run = [record for record in run if record[0][2] != COUNTER]
     showing = [record for record in run if record[0][2] == 'end_ms' or record[0][2:4] == ['transform', NOTE]]
     if not showing or _fits(row, 2, showing, reverse):
@@ -275,7 +323,17 @@ def _meet_caption(row, run, reverse):
     then = _recorded_timing(timing[::-1], 2 if reverse else 1, start)
     later = _recorded_timing(timing, 1 if reverse else 2, start)
     if then['own'] not in (None, _own_end(start, end, note)):
-        raise ValueError('字幕时间已在历史之外改变，未覆盖当前内容')
+        # A ripple moves a caption that gives way and leaves its note behind, so the step names no note.
+        # Undoing that puts the caption back at its full length. Let it give way again as the step found it.
+        successor = _successor(row, then['own'], standing) if note is None and then['start'] == start else None
+        if successor is None:
+            raise ValueError('字幕时间已在历史之外改变，未覆盖当前内容')
+        row['end_ms'] = then['own']
+        row['transform'][NOTE] = dict(
+            version='editorial-handoff-v1', base_display_interval_ms=[start, end], display_interval_ms=[start, then['own']],
+            reason='bounded_tail_handoff', adjustment_ms=then['own'] - end, acoustic_overlap_claim='unchanged',
+            successor_id=successor['id'])
+        return run
     if later['own'] is not None:
         row['transform'].pop(NOTE, None)
         row['end_ms'] = later['own']
@@ -312,14 +370,20 @@ def _recorded_timing(records, side, start):
     return {**known, 'own': own}
 
 
-def _wants_words(data, record, reverse):
-    """Whether the step was made on words that this caption does not have (now)."""
+def _asks_words(record, reverse):
+    """Whether this record about a word receipt was made on words."""
     path = record[0]
-    if path[:3] != RECEIPTS or len(path) < 5 or path[4] not in WORDS:
+    if path[4] not in WORDS:
         return False
     then = record[2] if reverse else record[1]
     listed = len(path) == 5 and len(record) == 3
-    if not (then and then[0] if listed else then or len(path) > 5 or record[3]):
+    return bool(then and then[0] if listed else then or len(path) > 5 or record[3])
+
+
+def _wants_words(data, record, reverse):
+    """Whether the step was made on words that this caption does not have (now)."""
+    path = record[0]
+    if path[:3] != RECEIPTS or len(path) < 5 or not _asks_words(record, reverse):
         return False
     receipt = ((data[RECEIPTS[0]].get(RECEIPTS[1]) or {}).get(RECEIPTS[2]) or {}).get(path[3])
     return receipt is not None and not receipt.get(path[4])
@@ -341,7 +405,11 @@ def _meet_receipt(receipt, run, reverse):
             if path[0] == PLACED[2]:
                 _set(receipt, path, then)   # where words stood that there are none of
     fields = {record[0][4] for record in run}
-    if not run or not receipt.get(RECOVERY) or RECOVERY in fields:
+    if not run:
+        return run
+    if not receipt.get(RECOVERY) or RECOVERY in fields:
+        if CUT_MARK not in fields and _silenced(receipt) and not _fits(receipt, 4, run, reverse):
+            return _meet_silenced(receipt, run, asked, reverse)
         return run
     # Words are recorded when their caption moves. If they are not, it had none at that step.
     if 'words' not in fields and _moves(run) or not _fits(receipt, 4, run, reverse):
@@ -352,10 +420,31 @@ def _meet_receipt(receipt, run, reverse):
             if path[0] in PLACED or path[0] == 'word_base_alignment':
                 _set(bare, path, then)
         if not _fits(bare, 4, run, reverse):
-            raise ValueError('字幕的逐字时间已在历史之外改变，未覆盖当前内容')
+            if CUT_MARK in fields or not _silenced(bare):
+                raise ValueError('字幕的逐字时间已在历史之外改变，未覆盖当前内容')
+            run = _meet_silenced(bare, run, asked, reverse)
         receipt.clear()
         receipt.update(bare)
     return run
+
+
+def _meet_silenced(receipt, run, asked, reverse):
+    """The records of ``run`` still to be applied to the receipt of a cut caption whose words an opening
+    took away: all but those about words it no longer has, and about a clock taken away with them."""
+    words = any(_asks_words(record, reverse) for record in run)
+    ends_bare = any(record[0][4:] == ['words'] and not (record[1] if reverse else record[2]) for record in run)
+    gone = {*WORDS, RECOVERY} if words else set()
+    if words and not ends_bare:
+        gone.update(MATCHED)
+    if EVIDENCE_CLOCK not in receipt and asked.get((EVIDENCE_CLOCK,)):
+        gone.add(EVIDENCE_CLOCK)
+    if words and ends_bare and not reverse:
+        # The way back brings those words again. They must still say that an opening found them.
+        receipt.setdefault(RECOVERY, {'source': 'project_asr_evidence', 'previous_alignment': receipt[MATCHED[0]]})
+    for path, then in asked.items():
+        if path[0] not in gone and path[0] in (*PLACED, *(MATCHED if words else ())):
+            _set(receipt, path, then)
+    return [record for record in run if record[0][4] not in gone]
 
 
 def _moves(run):
@@ -379,7 +468,26 @@ def _set(receipt, path, value):
         receipt[path[0]] = [value[0] if index == path[1] else item for index, item in enumerate(receipt[path[0]])]
 
 
-def _meet_translation(translation, run, reverse):
+def _whole_translations(records):
+    """The translation records that a step wrote down whole, because it added them or took them away."""
+    return [value for path, *sides in records if path[:3] == [*TRANSLATIONS, 'records'] and len(path) == 4
+            and [] in sides[:2] for side in sides[:2] for value in side if isinstance(value, dict)]
+
+
+def _kept_context(translation, changed, whole):
+    """Whether a step that changed the text of a translation, and names no context, left the one it had.
+
+    What the step wrote down whole tells. A split at the cursor changes the record in place, and the
+    other half is a copy of it. Every other step writes a new record, with its own time, origin or
+    earlier texts, and that has the same context only where the halves of such a split are joined again:
+    the half that was taken in had one too."""
+    anew = changed & {'updated_at', 'origin', 'previous'}
+    if not anew:
+        whole = [record for record in whole if record.get('updated_at') == translation.get('updated_at')]
+    return bool(whole or not anew) and all(record.get('source_context_identity') for record in whole)
+
+
+def _meet_translation(translation, run, reverse, whole=()):
     """Undo an adoption the step does not know, and put the context it recorded in place of one
     that only an opening filled in, or left out."""
     recorded = {record[0][4]: (record[2] if reverse else record[1]) for record in reversed(run)
@@ -395,8 +503,8 @@ def _meet_translation(translation, run, reverse):
         translation.update(before)
     recorded = {key: value for key, value in recorded.items() if key in CONTEXT}
     now = {key: translation[key] for key in CONTEXT if key in translation}
-    # A new text comes in a new record. If the step names no context, neither record had one.
-    then = {} if not recorded and {record[0][4] for record in others} & {'text', 'source_sha'} else dict(now)
+    changed = {record[0][4] for record in others}
+    then = {} if not recorded and changed & {'text', 'source_sha'} and not _kept_context(translation, changed, whole) else dict(now)
     for key, value in recorded.items():
         then.pop(key, None)
         then.update({key: value[0]} if value else {})
@@ -412,14 +520,3 @@ def _drop_nameless_context(translation):
     if 'source_context_identity' not in translation:
         for key in CONTEXT:
             translation.pop(key, None)
-
-
-def raise_counters(rows, before):
-    """Every caption of ``rows`` that looks different from ``before`` (by id) is to be painted again."""
-    apart = {COUNTER, 'start_ms', 'end_ms'}
-    for row in rows:
-        previous = before.get(row['id'])
-        if previous is None:
-            row[COUNTER] = int(row.get(COUNTER) or 0) + 1
-        elif any(previous.get(key) != value for key, value in row.items() if key not in apart):
-            row[COUNTER] = max(int(row.get(COUNTER) or 0), int(previous.get(COUNTER) or 0)) + 1

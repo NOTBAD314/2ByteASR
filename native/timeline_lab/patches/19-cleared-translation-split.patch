@@ -1,0 +1,31 @@
+Subject: [PATCH 19/20] Keep a translation a person took away empty in both halves
+
+A person took the translation of a caption away. After the caption was divided,
+the next machine translation filled the second half again; a cut through the
+caption and a join already kept that decision.
+
+Defect 28 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/subtitle_rules/subtitle_translation.py | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/twobyteasr/subtitle_rules/subtitle_translation.py b/twobyteasr/subtitle_rules/subtitle_translation.py
+index 1b0cdf5..79dbec1 100644
+--- a/twobyteasr/subtitle_rules/subtitle_translation.py
++++ b/twobyteasr/subtitle_rules/subtitle_translation.py
+@@ -910,7 +910,14 @@ def split_snapshot(project, parent, left, right, *, stamp=None) -> tuple[dict, d
+     old = records.get(parent.id)
+     text = str((old or {}).get('text') or '') if isinstance(old, Mapping) else ''
+     if not text.strip():
+-        return before, _json_copy(before)
++        if not (isinstance(old, Mapping) and old.get('cleared')):
++            return before, _json_copy(before)
++        # A person took this translation away: that holds for both halves.
++        shadow.generation_metadata[RECORDS_KEY] = container
++        records[right.id] = _record('', right.text, origin=ORIGIN_MANUAL, target=container_target_value(container),
++                                    cleared=True, updated_at=stamp)
++        _rebuild_view(shadow)
++        return before, snapshot(shadow)
+     shadow.generation_metadata[RECORDS_KEY] = container
+     target = container_target_value(container)
+     reference = copy.deepcopy(old.get('split_from')) if isinstance(old.get('split_from'), Mapping) else {

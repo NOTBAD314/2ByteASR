@@ -98,10 +98,13 @@ def build_word_animation(project, cue, text=None, *, effect=None, sheet=None):
     # Re-running SequenceMatcher here used to stall every draft refresh.
     prefix = getattr(cue, '_speaker_name_prefix', '')
     source_cue = cue
-    if prefix:
+    # The measured words belong to the text as written: neither the name in front nor the project's
+    # punctuation style, which may hide a ？, makes them those of an edited caption.
+    written = getattr(cue, '_manuscript_text', cue._speaker_name_body if prefix else cue.text)
+    if written != cue.text:
         import copy
         source_cue = copy.copy(cue)
-        source_cue.text = cue._speaker_name_body
+        source_cue.text = written
     from .bilingual_layout import is_companion
     if is_companion(cue.id) or (cue.transform or {}).get('_language_materialized')=='translation':
         # A companion ID resembles a projected source ID, but is another

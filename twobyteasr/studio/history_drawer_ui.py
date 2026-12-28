@@ -14,7 +14,7 @@ from ..design.studio_theme import apply_secondary_surface_theme
 from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_value
 from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
                                      joined, plain_graph, same_graph)
-from ..projects.edit_journal_replay import raise_counters, replay, replay_step
+from ..projects.edit_journal_replay import replay, replay_step
 from ..projects.save_ownership import access
 from ..projects.studio_project import SubtitleProject, borrowed_record
 from ..projects.studio_revisions import EDIT_JOURNAL_KEY
@@ -160,9 +160,6 @@ def _prepare(project, graph, source, target):
         replay_step(data, changes, reverse, lambda known: _find_words(project, known))
     if not data:
         return {}
-    if 'cues' in data:
-        with access(project):
-            raise_counters(data['cues'], {cue.id: borrowed_record(cue) for cue in read_cues(project)})
     payload = {'schema_version': project.schema_version, 'project_id': project.project_id, 'media': _plain(project, 'media'), **data}
     for name in ('media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups', 'styles', 'speakers'):
         if name not in payload and (('cues' in data and name in ('styles', 'speakers')) or
@@ -181,7 +178,10 @@ def _apply(project, replacements):
         dirty |= CUE_DOMAINS | DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.QC
     if {'media', 'media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups', 'edit_sequence'} & replacements.keys():
         dirty |= MEDIA_DOMAINS | SEQUENCE_DOMAINS | DirtyDomain.TRANSFORM | DirtyDomain.AUDIO_GAIN | DirtyDomain.ASSET_CATALOG
-    with state_for(project).transaction(project, action_id='history.checkout', dirty=dirty,
+    # The canvas, the caption list, the editor and the autosave take captions that are not named here
+    # for unchanged. The records come back whole, so every caption from before and after is named.
+    named = {cue.id for cue in (*read_cues(project), *replacements.get('cues', ()))} if dirty & CUE_DOMAINS else ()
+    with state_for(project).transaction(project, action_id='history.checkout', dirty=dirty, affected_cue_ids=named,
             replace_cues='cues' in replacements, replace_media=bool(MEDIA_DOMAINS & dirty)):
         for name, value in replacements.items():
             if name == 'edit_sequence':
@@ -211,6 +211,7 @@ class HistoryStack(QUndoStack):
     documentIndexChanged = Signal(int)
     captionsIndexChanged = Signal(int)
     inspectorIndexChanged = Signal(int)
+    travelled = Signal(object)  # undo, redo or a jump, with its state delta; the journal head has moved
 
     def __init__(self, page):
         super().__init__(page)
@@ -219,6 +220,7 @@ class HistoryStack(QUndoStack):
         self.route = []
         self.recording = False
         self.macro_depth = 0
+        self.macro_node = None
         self._notified_delta = None
         self.indexChanged.connect(self._notify_domains)
         self.indexChanged.connect(self._moved)
@@ -293,6 +295,27 @@ class HistoryStack(QUndoStack):
         if self.recording or self.bound is None or self.page.project is not self.bound or index >= len(self.route):
             return
         self._publish(self.bound, {**self.graph, 'head': self.route[index]})
+        self.travelled.emit(self._notified_delta)
+
+    def here(self):
+        """The step the project stands on; inside a macro, the step that macro will become."""
+        self._bind()
+        return self.macro_node if self.macro_depth else self.graph['head']
+
+    def held(self, steps):
+        """Those of ``steps`` the project still contains: not undone, not on another branch."""
+        self._bind()
+        missing = set(steps)
+        if self.macro_depth:
+            missing.discard(self.macro_node)
+        try:
+            for node in _ancestors(self.graph, self.graph['head']):
+                if not missing:
+                    break
+                missing.discard(node)
+        except ValueError:
+            pass  # A damaged journal: what lies behind the damage cannot be proven to be there.
+        return set(steps) - missing
 
     def clear(self):
         self.route, self.bound = [], None
@@ -303,14 +326,14 @@ class HistoryStack(QUndoStack):
             return self.command(0)
         return None
 
-    def _finish(self, project, old_index, old_front, before, label, target=None, delta=None):
+    def _finish(self, project, old_index, old_front, before, label, target=None, delta=None, node=None):
         graph = self.graph
         head = graph['head']
         if target is None:
             if delta is None:
                 delta = _diff(before, _capture(project))
             if delta:
-                target = uuid4().hex
+                target = node or uuid4().hex
                 # A macro's label is whatever its caller passed, often tr(...): a str subclass the
                 # export snapshot (marshal) refuses, so every export failed after it (2026-12-13).
                 item = dict(parent=head, time=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
@@ -377,6 +400,7 @@ class HistoryStack(QUndoStack):
         if not self.macro_depth and project:
             self.macro = (project, self.index(), self._front_at_limit(), None, text)
             self._macro_records = []
+            self.macro_node = uuid4().hex
             self.recording = True
         self.macro_depth += 1
         super().beginMacro(text)
@@ -386,7 +410,7 @@ class HistoryStack(QUndoStack):
         self.macro_depth -= 1
         if not self.macro_depth and self.recording:
             try:
-                self._finish(*self.macro,delta=self._macro_records)
+                self._finish(*self.macro,delta=self._macro_records,node=self.macro_node)
             finally:
                 self.recording = False
 
@@ -403,6 +427,7 @@ class HistoryStack(QUndoStack):
             self._finish(project, index, front, None, '', target)
         finally:
             self.recording = False
+        self.travelled.emit(self._notified_delta)
         return True
 
     def star(self, target):

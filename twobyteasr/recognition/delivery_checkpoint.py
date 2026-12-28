@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import copy
-import hashlib
-import json
 import time
 
 from .task_journal import public_config, digest
@@ -69,6 +67,9 @@ def save(context, legacy, arguments, *, translation=None):
     report = getattr(legacy.task_reporting, '_active_report', None) or {}
     payload = {'arguments': values, 'context': {k:copy.deepcopy(getattr(context,k)) for k in _FIELDS if hasattr(context,k)},
                'report': {k:copy.deepcopy(v) for k,v in report.items() if k != 'events'}, 'translation': translation}
+    if translation is not None:
+        from .translation_overlap import stored_binding
+        payload['translation_binding'] = stored_binding(arguments['cues'], context)
     journal.publish(f'delivery:{context.media_index}', payload, dependency(context))
 
 
@@ -114,9 +115,13 @@ def resume(context, legacy, payload):
     if context.polishing_summary:
         legacy.task_reporting._active_report['polishing_summary']=copy.deepcopy(context.polishing_summary)
     if payload.get('translation') is not None:
-        binding = hashlib.sha256(json.dumps([(str(c.cue_id),c.text,c.speaker) for c in arguments['cues']],
-            ensure_ascii=False,sort_keys=True,default=str).encode('utf-8')).hexdigest()
-        context.translation_ready = {'binding': binding, 'metadata': payload['translation']}
+        from .translation_overlap import binding, stored_binding
+        # Compare with what was recorded when the translation was saved. A value
+        # computed only now would always match, also after its inputs changed.
+        if payload.get('translation_binding') == stored_binding(arguments['cues'], context):
+            context.translation_ready = {'binding': binding(arguments['cues'], context), 'metadata': payload['translation']}
+        else:
+            legacy.record_run_event('translation_late_result_rejected', reason='saved_translation_inputs_changed')
     arguments.update(legacy=legacy,runtime_context=context,started=time.perf_counter())
     legacy.record_run_event('delivery_checkpoint_resumed', cues=len(arguments['cues']), model_calls=0)
     return complete_media_run(**arguments)

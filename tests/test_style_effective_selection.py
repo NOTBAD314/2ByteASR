@@ -10,17 +10,28 @@ from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialogButtonBox
 
-from tests.test_studio_style_controller import _page, _finish
+from tests.test_studio_style_controller import _page, _finish, _only_the_selection
 from twobyteasr.caption_style.style_resolution import resolve_cue_visual
 from twobyteasr.timeline.selection_scope import SelectionScope
 from twobyteasr.projects.studio_project import load_project, save_project
 
 
 @pytest.fixture
-def page(tmp_path, monkeypatch):
+def page(request, tmp_path, monkeypatch):
     app, widget = _page(tmp_path, monkeypatch)
+    # Style edits reach the whole film by default (1.2.0); these tests are about the selection.
+    if getattr(request, "param", "selected") == "selected":
+        _only_the_selection(widget)
     yield widget
     _finish(widget)
+
+
+# What holds for the selection holds here for the default range as well.
+in_both_ranges = pytest.mark.parametrize("page", ["selected", "all"], indirect=True)
+each_selection = pytest.mark.parametrize(
+    "page,kind",
+    [("selected", "single"), ("selected", "multi"), ("selected", "all"), ("selected", "group"), ("all", "all")],
+    ids=["single", "multi", "all", "group", "all-whole film"], indirect=["page"])
 
 
 def visuals(project):
@@ -41,7 +52,7 @@ def choose(page, kind):
     return {"a", "c"}
 
 
-@pytest.mark.parametrize("kind", ["single", "multi", "all", "group"])
+@each_selection
 @pytest.mark.parametrize("field,value", [("font_size", 91), ("outline_width", 4.5)])
 def test_selection_applies_only_the_edited_field(page, tmp_path, kind, field, value):
     selected = choose(page, kind)
@@ -98,6 +109,16 @@ def test_new_multiselection_preserves_explicit_scope_without_applying_style(page
     ("outline2_width", 3.5), ("outline2_color", "#FFCC8800"),
 ])
 def test_other_controls_keep_each_cues_other_fields(page, field, value):
+    other_controls_keep_each_cues_other_fields(page, field, value)
+
+
+@pytest.mark.parametrize("page", ["all"], indirect=True)
+def test_the_font_of_the_whole_film_keeps_each_cues_other_fields(page):
+    # The third cue has this font already, so nothing about it changes.
+    other_controls_keep_each_cues_other_fields(page, "font_family", "Microsoft YaHei UI")
+
+
+def other_controls_keep_each_cues_other_fields(page, field, value):
     choose(page, "multi")
     if field.startswith('outline2_'):
         page.style_outline2.setChecked(True)
@@ -157,7 +178,11 @@ def test_secondary_group_members_include_folded_cues_and_exclude_locks(page, exp
             assert style == before[cue_id]
 
 
-@pytest.mark.parametrize('scope', [SelectionScope.all(3, 'a'), SelectionScope.row_range(0, 1, active_id='a')])
+@pytest.mark.parametrize(
+    'page,scope',
+    [('selected', SelectionScope.all(3, 'a')), ('selected', SelectionScope.row_range(0, 1, active_id='a')),
+     ('all', SelectionScope.all(3, 'a'))],
+    ids=['scope0', 'scope1', 'scope0-whole film'], indirect=['page'])
 def test_compact_selection_survives_commit_and_inspector_refresh(page, scope):
     page.cue_controller.apply_selection_scope(scope)
     page.style_font_size.setValue(79)
@@ -167,6 +192,7 @@ def test_compact_selection_survives_commit_and_inspector_refresh(page, scope):
     assert set(page._style_target_ids()) == set(scope.materialize(['a', 'b', 'c']))
 
 
+@in_both_ranges
 def test_color_dialog_focus_does_not_shrink_selection_or_commit_mixed_values(page):
     choose(page, 'multi')
     before = visuals(page.project)
@@ -230,15 +256,18 @@ def test_clock_observation_and_row_seek_do_not_replace_manual_multiselection(pag
     assert page.selected_cue_ids() == []
 
 
+@in_both_ranges
 def test_timeline_select_all_keeps_its_existing_locked_track_rule(page):
     page.timeline.locked_speakers.add('S02')
     page.timeline.select_all_clips()
+    assert set(page.selected_cue_ids()) == {'a', 'c'}
     assert set(page._style_target_ids()) == {'a', 'c'}
     page.style_font_size.setValue(67)
     page._commit_style_now()
     assert visuals(page.project)['b'].font_size == 72
 
 
+@in_both_ranges
 def test_glow_toggle_commits_once_without_a_delayed_duplicate(page):
     choose(page, 'multi')
     count = page.undo_stack.count()
@@ -247,7 +276,7 @@ def test_glow_toggle_commits_once_without_a_delayed_duplicate(page):
     assert page.undo_stack.count() == count+1
 
 
-@pytest.mark.parametrize('kind', ['single', 'multi', 'all', 'group'])
+@each_selection
 def test_fill_editor_commit_uses_the_same_effective_selection(page, kind):
     from twobyteasr.caption_style.style_recipe import FillSpec
     from twobyteasr.caption_style.visual_snapshot import build_visual_cue_snapshot
@@ -267,6 +296,7 @@ def test_fill_editor_commit_uses_the_same_effective_selection(page, kind):
     assert visuals(page.project) == before
 
 
+@in_both_ranges
 def test_size_edit_preserves_existing_overrides_and_updates_only_same_named_transform(page, tmp_path):
     a, b = page.project.cues[:2]
     a.appearance_override = {'primary_color':'#FF123456', 'outline_width':7}
