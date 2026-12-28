@@ -148,7 +148,8 @@ def test_someone_split_off_again_has_their_own_name_and_colour(tmp_path, earlier
         speaker.id: (speaker.name, speaker.color) for speaker in film().speakers}
 
 
-def test_someone_ignored_before_is_counted_in_and_can_be_ignored_again_by_undo():
+def test_someone_ignored_before_stays_ignored_and_can_still_come_back():
+    """使用者忽略的人不算在「只有一人」裡：確認之後仍是忽略，之後還是能把他的字幕找回來。"""
     project = film()
     project = apply_candidate_role(project, project.generation_metadata["speaker_recovery"], "PASSER", "ignore")
     before = copy.deepcopy((lines(project), project.generation_metadata, project.studio_state))
@@ -156,7 +157,9 @@ def test_someone_ignored_before_is_counted_in_and_can_be_ignored_again_by_undo()
     command.redo()
     assert not command.error
     roles = project.generation_metadata["speaker_recovery"]["roles"]
-    assert roles == {"HOST": "main", "SHY": "merge:HOST", "PASSER": "merge:HOST", "GUEST": "merge:HOST"}
+    assert roles == {"HOST": "main", "SHY": "merge:HOST", "PASSER": "ignore", "GUEST": "merge:HOST"}
+    back = apply_candidate_role(project, project.generation_metadata["speaker_recovery"], "PASSER", "unconfirmed")
+    assert lines(back) == [(*row[:4], "PASSER" if row[4] == "PASSER" else "HOST") for row in lines(film())]
     command.undo()
     assert (lines(project), project.generation_metadata, project.studio_state) == before
     back = apply_candidate_role(project, project.generation_metadata["speaker_recovery"], "PASSER", "unconfirmed")

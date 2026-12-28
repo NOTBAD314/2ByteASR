@@ -187,10 +187,7 @@ def test_a_role_that_makes_no_sense_is_refused(label, role):
     lambda project: ripple_ranges_command(project, [(8000, 10_000), (25_000, 28_000)]),
     lambda project: generate_edit_command(project, [pick("h", 4000, 28_000)]),
     lambda project: ConvertChineseScriptCommand(project, "zh-Hant")], ids=["trim the start", "cut two ranges", "highlight", "traditional"])
-@pytest.mark.parametrize("role", [
-    pytest.param("ignore", marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-        "忽略某位說話人之後剪了片（或轉了繁體），再恢復這個人：收起來的字幕沒有跟著動，回來時停在剪之前的時間"))),
-    "game", "merge:HOST"])
+@pytest.mark.parametrize("role", ["ignore", "game", "merge:HOST"])
 def test_edits_made_meanwhile_reach_the_person_set_aside(role, edit):
     straight = film()
     edit(straight).redo()
@@ -201,7 +198,6 @@ def test_edits_made_meanwhile_reach_the_person_set_aside(role, edit):
     assert rows(project) == rows(straight)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="併入別人之後切開的字幕，分回來時後半句還留在別人名下")
 @pytest.mark.parametrize("role", ["game", "merge:HOST"])
 def test_a_caption_split_while_together_parts_as_a_whole(role):
     project = film()
