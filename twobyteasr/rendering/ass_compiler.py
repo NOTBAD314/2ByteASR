@@ -222,26 +222,17 @@ def _dialogue_line(
 def onscreen_plate_text(cue, play_res_x: int, play_res_y: int) -> str:
     """The plate under an on-screen-text (花字) cue: a rectangle over the original words' box.
 
-    2026-12-09 (user): 「背景中位色底板遮盖」. The plate has the size of the words that were in the
-    picture (``transform['onscreen_text']['box']``, fractions of the frame, plus a margin), not
-    of the cue's own text, so a shorter translation still covers the original. Empty without a
-    plate colour. An ASS drawing (``\\p1``) event; the cue's own event follows it and is drawn on top.
+    Empty without a plate colour. An ASS drawing (``\\p1``) event; the cue's own events follow it
+    and are drawn on top. Its place and size: ``caption_style.onscreen_plate``. A drawing takes the
+    scale of its style, so the scale of the caption is reset.
     """
-    info = cue.transform.get('onscreen_text') if isinstance(getattr(cue, 'transform', None), dict) else None
-    if not isinstance(info, dict) or not info.get('plate_color'):
+    from ..caption_style.onscreen_plate import plate_of
+    plate = plate_of(cue, play_res_x, play_res_y)
+    if plate is None:
         return ''
-    try:
-        x, y, w, h = (float(value) for value in info['box'])
-    except (KeyError, TypeError, ValueError):
-        return ''
-    margin = max(4.0, h * play_res_y * .18)
-    left, top = max(0.0, x * play_res_x - margin), max(0.0, y * play_res_y - margin)
-    width = min(play_res_x - left, w * play_res_x + 2 * margin)
-    height = min(play_res_y - top, h * play_res_y + 2 * margin)
-    if width <= 0 or height <= 0:
-        return ''
-    colour = _ass_color(str(info['plate_color']), '#000000')[-6:]
-    return (rf'{{\an7\pos({_ass_number(left)},{_ass_number(top)})\bord0\shad0\blur0.8\1c&H{colour}&\1a&H00&\p1}}'
+    left, top, width, height, colour = plate
+    colour = _ass_color(colour, '#000000')[-6:]
+    return (rf'{{\an7\pos({_ass_number(left)},{_ass_number(top)})\fscx100\fscy100\bord0\shad0\blur0.8\1c&H{colour}&\1a&H00&\p1}}'
             f'm 0 0 l {_ass_number(width)} 0 {_ass_number(width)} {_ass_number(height)} 0 {_ass_number(height)}{{\\p0}}')
 
 
@@ -400,6 +391,8 @@ def _ass_lines(
     from ..caption_style.glyph_sheet import caption_sheet
     from ..caption_style.bilingual_layout import is_companion
     from types import SimpleNamespace
+    from ..caption_style.onscreen_plate import PLATE_ONLY, has_plate, under_original
+    plated = {cue.id for cue in cues if has_plate(cue)}
     plan_effects = {key for key, effect in effects.items() if needs_word_plan(effect)}
     lines = [
         "[Script Info]",
@@ -513,6 +506,16 @@ def _ass_lines(
         if plan and getattr(cue, '_speaker_name_prefix', ''):
             from ..caption_style.word_animation import remap_word_animation
             plan = remap_word_animation(dict(plan, static_prefix=cue._speaker_name_prefix), caption.text)
+        # First of the cue's rows, for every kind of motion: rows on one layer are
+        # painted in file order, and the letter events below use layer 0 and up.
+        plate = '' if under_original(cue.id, plated) else onscreen_plate_text(cue, play_res_x, play_res_y)
+        if plate:
+            if lines[-1].startswith('; CaptionPivot='):
+                lines.append('; CaptionPlate')      # for apply_caption_keys, as the pivot is
+            lines.append(_dialogue_line(start_ms=cue.start_ms, end_ms=cue.end_ms, style_id=style_id, speaker=speaker,
+                                        text=plate, frame_rate=frame_rate))
+        if cue.id in plated and cue.transform['onscreen_text'].get(PLATE_ONLY):
+            continue        # another renderer draws the words
         if plan.get('units'):
             from .letter_motion_ass import compile_letter_events
             lines.extend(compile_letter_events(cue,caption,cue_styles[cue.id],plan,play_res_x,play_res_y,speaker,frame_rate,effect))
@@ -524,10 +527,6 @@ def _ass_lines(
             return _base_motion_tags(compile_effect_text(escaped_text(), effect, cue_duration_ms=cue_duration),cue,cue_styles[cue.id])
         text = animated_text()
         resolved_style = cue_styles[cue.id]
-        plate = onscreen_plate_text(cue, play_res_x, play_res_y)
-        if plate:
-            lines.append(_dialogue_line(start_ms=cue.start_ms, end_ms=cue.end_ms, style_id=style_id, speaker=speaker,
-                                        text=plate, frame_rate=frame_rate))
         lines.append(f"; CaptionStyle cue={cue.id} hash={caption.style_hash} lines={caption.line_count} width={caption.measured_width:g}")
         # Static appearance belongs to the resolved style; legacy recipe tags
         # may animate placement/opacity but cannot repaint fill/stroke/shadow.
