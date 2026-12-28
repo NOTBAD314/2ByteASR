@@ -653,20 +653,6 @@ def restore_snapshot(project, state: Mapping[str, Any]) -> None:
             mark_manual_intent(project, cue_id)
 
 
-def translation_revisions(project) -> dict[str, int]:
-    """Session-only monotonic edits; undo must not resurrect an in-flight request."""
-    revisions = getattr(project, "_translation_revisions", None)
-    if revisions is None:
-        revisions = {}
-        project._translation_revisions = revisions
-    return revisions
-
-
-def mark_manual_intent(project, cue_id: str) -> None:
-    revisions = translation_revisions(project)
-    revisions[str(cue_id)] = revisions.get(str(cue_id), 0) + 1
-
-
 def _has_term_configuration(meta):
     value = meta.get('translation_terminology')
     return bool(isinstance(value, Mapping) and value.get('libraries') or meta.get('translation_glossary'))

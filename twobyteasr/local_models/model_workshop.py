@@ -3339,10 +3339,6 @@ class ModelCard(QFrame):
                 break
             parent = parent.parentWidget()
 
-    def showEvent(self, event):
-        super().showEvent(event)
-        self._queue_owner_columns()
-
     def changeEvent(self, event):
         super().changeEvent(event)
         if hasattr(self, 'language_row') and event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange):
@@ -3366,6 +3362,7 @@ class ModelCard(QFrame):
             self._resize_pending = False
             self._apply_resize()
         super().showEvent(event)
+        self._queue_owner_columns()
 
     def _apply_resize(self):
         available_width = self.width()
