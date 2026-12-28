@@ -169,9 +169,10 @@ jobs:
           PYTEST_ADDOPTS: -vv -o faulthandler_timeout=300
         # A failing test does not fail this step. The last one decides, from the results.
         run: |
-          python scripts/run_test_suite.py --shard ${{ matrix.shard }}/10 --timeout 600 --skip-hygiene --output tmp/ci
+          python scripts/run_test_suite.py --shard ${{ matrix.shard }}/10 --jobs 3 --timeout 600 --hang-timeout 60 --known tests/known_failures.txt --skip-hygiene --output tmp/ci
           exit 0
       # Some tests fail by chance. Many files at once are not chance, and running them again would take too long.
+      # The second run takes one file at a time, so a failure that only comes from the other files beside it ends here.
       - name: Run files with a new failure a second time
         if: ${{ !cancelled() }}
         env: *test-env

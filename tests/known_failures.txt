@@ -4,6 +4,8 @@
 #   fails <file>::<test>     the test fails
 #   crashes <file>           the file ends with a crash, but its tests have results
 #   no-results <file>        the file crashes or hangs before its tests have results, so none of them is checked
+#   hangs <file>             the same for a file that always hangs: CI stops it after 60 s instead of 600 s, so once it is
+#                            repaired take the line out, also when the report does not name it because it needs longer
 #   unstable <file>[::<test>]  the result changes from run to run: it counts neither when it fails nor when it passes
 #
 # The list goes by name only. A test on it that starts to fail for another reason is not noticed.
@@ -1315,17 +1317,19 @@ crashes tests/test_studio_project_controller.py
 crashes tests/test_studio_timeline_tool_interaction.py
 crashes tests/test_subtitle_layout_controls.py
 
-# The file crashes or hangs before it writes its results. Six of the seven that hang wait for a message box to be closed.
+# The file crashes before it writes its results.
 no-results tests/test_first_media_plan_hex_round.py
-no-results tests/test_home_acceptance_feedback.py
 no-results tests/test_loading_raster_budget.py
-no-results tests/test_p3_model_selection.py
-no-results tests/test_p8c_r5_closure.py
-no-results tests/test_round42_studio_recognition.py
-no-results tests/test_run_reentry_guard.py
 no-results tests/test_studio_ui.py
-no-results tests/test_subtitle_consistency_loading.py
-no-results tests/test_timeline_local_only.py
+
+# The file hangs before it writes its results. Six of the seven wait for a message box to be closed.
+hangs tests/test_home_acceptance_feedback.py
+hangs tests/test_p3_model_selection.py
+hangs tests/test_p8c_r5_closure.py
+hangs tests/test_round42_studio_recognition.py
+hangs tests/test_run_reentry_guard.py
+hangs tests/test_subtitle_consistency_loading.py
+hangs tests/test_timeline_local_only.py
 
 # Unstable: the test failed in some of the full runs and passed in others, or the file crashed or hung in some.
 unstable tests/test_add_mode_end_mark.py::test_batch_replace_finds_and_removes_the_automatic_final_marks

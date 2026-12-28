@@ -1,5 +1,6 @@
 """Complete, per-file Qt regression run. Never stops after N failures."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import datetime
 import json
 import hashlib
@@ -14,6 +15,10 @@ import xml.etree.ElementTree as ET
 import psutil
 
 ROOT=Path(__file__).resolve().parents[1]
+# With --jobs these run after the others, one at a time, for the reason given.
+ALONE={
+    'test_studio_state_freeze_sharing':'takes 300 to 580 s of its 600 s on GitHub\'s Windows machines with nothing beside it',
+}
 
 
 def stop_test_process(child):
@@ -43,14 +48,31 @@ def shard_of(files, shard):
     return files[index-1::total]
 
 
+def run_all(files,jobs,run):
+    """(place in files, run(file)) of every file, as they end: up to `jobs` at a time, then the ALONE ones."""
+    alone=lambda file:jobs>1 and Path(file.split('::',1)[0]).stem in ALONE
+    for workers,part in ((jobs,[n for n,file in enumerate(files) if not alone(file)]),(1,[n for n,file in enumerate(files) if alone(file)])):
+        pool=ThreadPoolExecutor(workers)
+        try:
+            places={pool.submit(run,files[n]):n for n in part}
+            for done in as_completed(places):yield places[done],done.result()
+        finally:
+            pool.shutdown(cancel_futures=True)
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--output',type=Path)
     parser.add_argument('--timeout',type=int,default=300)
+    parser.add_argument('--hang-timeout',type=int,help='the limit for the files that --known lists as "hangs"')
+    parser.add_argument('--known',type=Path,help='list of known failures, for --hang-timeout')
+    parser.add_argument('--jobs',type=int,default=1,help='how many test files run at the same time')
     parser.add_argument('--files',nargs='+')
     parser.add_argument('--shard',metavar='K/N',help='run only the Kth of N equal parts of the test files')
     parser.add_argument('--skip-hygiene',action='store_true',help='leave out the release hygiene check, for CI, which runs it as its own step')
     args=parser.parse_args()
+    if args.jobs<1:parser.error('--jobs needs 1 or more')
+    if (args.hang_timeout is None)!=(args.known is None):parser.error('--hang-timeout and --known go together')
     out=(args.output or ROOT/'tmp'/('tests-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))).resolve()
     if not out.is_relative_to(ROOT/'tmp') or out.exists():raise ValueError('fresh repository tmp directory required')
     out.mkdir(parents=True)
@@ -70,6 +92,10 @@ def main():
     if args.shard:files=shard_of(files,args.shard)
     sys.path.insert(0,str(ROOT))
     from twobyteasr.diagnostics.build_identity import source_snapshot_sha256
+    hanging=set()
+    if args.known:
+        from scripts.report_test_suite import known_failures
+        hanging={file for file,kind in known_failures(args.known).items() if kind=='hangs'}
     def identity():
         source_sha,source_count=source_snapshot_sha256(ROOT)
         digest=hashlib.sha256()
@@ -98,19 +124,24 @@ def main():
         process=subprocess.run([sys.executable,*argv],cwd=ROOT,env=env,capture_output=True,creationflags=flags)
         result['checks'].append(dict(name=label,exit_code=process.returncode))
         (out/(label+'.log')).write_bytes(process.stdout+process.stderr)
-    for index,file in enumerate(files):
+    def run_file(file):
         test_file_name=Path(file.split('::',1)[0]).stem
         name=test_file_name+('-'+hashlib.sha256(file.encode()).hexdigest()[:8] if '::' in file else '')
         folder=out/name;folder.mkdir()
         file_env=dict(env,LOCALAPPDATA=str(folder/'local'),APPDATA=str(folder/'roaming'),
             TEMP=str(folder/'temp'),TMP=str(folder/'temp'))
         (folder/'temp').mkdir()
+        # This integration file installs multiple real offline venvs;
+        # individual pip operations already have a 600 s bound.
+        file_timeout=max(args.timeout,1800) if test_file_name=='test_environment_preflight' else args.timeout
+        options=[]
+        if file in hanging:
+            file_timeout=min(file_timeout,args.hang_timeout)
+            # Its log still shows where it is stuck.
+            options=['-o',f'faulthandler_timeout={file_timeout//2}']
         began=time.monotonic();xml=folder/'junit.xml'
         with (folder/'output.log').open('wb') as log:
-            child=subprocess.Popen([sys.executable,str(ROOT/'scripts/isolated_pytest.py'),file,'--junitxml='+str(xml)],cwd=ROOT,env=file_env,stdout=log,stderr=subprocess.STDOUT,creationflags=flags)
-            # This integration file installs multiple real offline venvs;
-            # individual pip operations already have a 600 s bound.
-            file_timeout=max(args.timeout,1800) if test_file_name=='test_environment_preflight' else args.timeout
+            child=subprocess.Popen([sys.executable,str(ROOT/'scripts/isolated_pytest.py'),file,'--junitxml='+str(xml),*options],cwd=ROOT,env=file_env,stdout=log,stderr=subprocess.STDOUT,creationflags=flags)
             try:code=child.wait(file_timeout);timeout=False
             except subprocess.TimeoutExpired:
                 timeout=True
@@ -137,9 +168,13 @@ def main():
         row=dict(file=file,artifact_dir=str(folder),exit_code=code,timed_out=timeout,seconds=round(time.monotonic()-began,3),counts=counts)
         if receipt_error:
             row['receipt_error'] = receipt_error
-        result['files'].append(row)
-        for key,value in counts.items():result['counts'][key]+=value
-        save();print(json.dumps(dict(progress=f'{index+1}/{len(files)}',**row)),flush=True)
+        return row
+    ended={}
+    for place,row in run_all(files,args.jobs,run_file):
+        ended[place]=row
+        result['files']=[ended[n] for n in sorted(ended)]
+        for key,value in row['counts'].items():result['counts'][key]+=value
+        save();print(json.dumps(dict(progress=f'{len(ended)}/{len(files)}',**row)),flush=True)
     if not args.skip_hygiene:
         with (out/'hygiene.log').open('wb') as log:
             check=subprocess.run([sys.executable,'scripts/check_release_hygiene.py'],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,creationflags=flags)

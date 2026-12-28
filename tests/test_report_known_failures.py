@@ -250,3 +250,27 @@ def test_a_file_without_a_second_run_counts(report_twice, tmp_path):
 @pytest.mark.parametrize('known, expected', [('', f'{FILE}\n'), (f'fails {FILE}::test_a\nunstable {FILE}::test_b', '')])
 def test_the_files_to_run_again_are_those_with_a_new_failure(report_twice, known, expected):
     assert report_twice(({'test_a': 'fail', 'test_b': 'fail'}, 1), None, known, '--new-files') == (0, expected)
+
+
+@pytest.mark.parametrize('tests,code,timed_out,gone', [
+    (None, 124, True, []),
+    (None, CRASH, False, []),
+    ({'test_a': 'pass'}, 0, False, [f'hangs {FILE} | ends normally now']),
+])
+def test_a_file_listed_as_hanging_never_counts_and_is_named_once_it_ends(report, tests, code, timed_out, gone):
+    result, text = report(f'hangs {FILE}', tests, code=code, timed_out=timed_out)
+    assert result == 0
+    assert (section(text, 'No longer as listed') if gone else []) == gone and ('No longer as listed' in text) == bool(gone)
+
+
+def test_a_new_failure_counts_in_a_file_that_was_listed_as_hanging(report):
+    code, text = report(f'hangs {FILE}', {'test_a': 'fail', 'test_b': 'pass'})
+    assert code == 1
+    assert section(text, 'New: not on the list') == [f'{FILE}::test_a | boom']
+
+
+@pytest.mark.parametrize('line', [f'hangs {FILE}::test_a'])
+def test_only_a_whole_file_can_be_listed_as_hanging(tmp_path, line):
+    (tmp_path / 'known.txt').write_text(line, 'utf8')
+    with pytest.raises(SystemExit):
+        report_test_suite.known_failures(tmp_path / 'known.txt')

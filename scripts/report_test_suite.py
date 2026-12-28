@@ -66,7 +66,7 @@ def known_failures(path):
         line=line.strip()
         if not line or line.startswith('#'):continue
         kind,_,name=line.partition(' ')
-        if kind not in (('fails','unstable') if '::' in name else ('crashes','no-results','unstable')) or name in known:
+        if kind not in (('fails','unstable') if '::' in name else ('crashes','no-results','hangs','unstable')) or name in known:
             raise SystemExit(f'{path}, line {number}: not a valid entry, or listed twice: {line}')
         known[name]=kind
     return known
@@ -81,12 +81,13 @@ def compare(known,files):
     for name,kind in known.items():
         if '::' in name and kind=='fails':listed.setdefault(name.split('::',1)[0],[]).append(name.split('::',1)[1])
     for file,why,result in files:
-        kind=known.get(file)
+        kind=listed_kind=known.get(file)
+        if kind=='hangs':kind='no-results'  # the same here; only scripts/run_test_suite.py stops these sooner
         state='no-results' if result is None else 'crashes' if why else ''
         if state and kind=='unstable':unstable.append(f'{file}: {why}')
         elif state and kind not in (state,'no-results'):new.append((file,'',f'{file}: {why}'))
         elif kind in ('crashes','no-results') and state!=kind:
-            gone.append(f'{kind} {file} | '+('has test results now, but still crashes or hangs' if state else 'ends normally now'))
+            gone.append(f'{listed_kind} {file} | '+('has test results now, but still crashes or hangs' if state else 'ends normally now'))
         if result is None:continue
         ran,failed=result
         for name,reason in failed:
