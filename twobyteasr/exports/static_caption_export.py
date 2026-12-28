@@ -89,7 +89,7 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
     project = materialize_display_project(project)
     from ..rendering.advanced_renderer import split_renderer_cues, _run_streaming_process, _ffmpeg_filter_path, _native_segment_project
     from ..rendering.ass_compiler import compile_ass
-    from .studio_render import select_encoder, _quality_arguments, encoder_preset, export_progress, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX, STAGE_VALIDATE
+    from .studio_render import CAPTION_PICTURE, select_encoder, _quality_arguments, encoder_preset, export_progress, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX, STAGE_VALIDATE
     from .export_validation import validate_output, output_validation_options
     output=Path(job.output_path).resolve()
     if output.exists() and not job.overwrite_existing:raise FileExistsError(output)
@@ -295,7 +295,7 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         if native.cues:
             ass=temp/'native.ass';ass.write_text(compile_ass(native),encoding='utf-8-sig')
             fonts = Path(__file__).resolve().parents[2]/'assets/fonts'
-            native_filter=f'ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(fonts)}'
+            native_filter=f'{CAPTION_PICTURE},ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(fonts)}'
             from fractions import Fraction
             from .cut_frames import HALF
             from .native_frame_windows import _caption_clock

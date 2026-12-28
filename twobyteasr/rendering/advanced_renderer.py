@@ -1516,7 +1516,11 @@ class AdvancedRendererBackend:
             slices = [(float(a), float(b)) for a, b in (getattr(job, "edit_segments", ()) or ())]
             scale_chain = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
             if native_ass.is_file():
-                scale_chain += f",ass=filename={_ffmpeg_filter_path(native_ass)}"
+                from ..exports.studio_render import CAPTION_PICTURE
+                native_filter = f"{CAPTION_PICTURE},ass=filename={_ffmpeg_filter_path(native_ass)}"
+                scale_chain += f",{native_filter}"
+            else:
+                native_filter = None
             delay = max(0.0, overlay_start - start)
             audio_map = "0:a?"
             if slices:
@@ -1590,7 +1594,6 @@ class AdvancedRendererBackend:
             pix = job.settings.pixel_format or "yuv420p"
             if job.direct_video_graph:
                 from ..exports.export_filtergraph import compile_video_filtergraph
-                native_filter = f'ass=filename={_ffmpeg_filter_path(native_ass)}' if native_ass.is_file() else None
                 composite.extend(compile_video_filtergraph(ffmpeg_path, job, 'null',
                     caption_filter=native_filter, caption_overlays=[sparse] if sparse else (), video_overlays=overlay_inputs))
             else:
