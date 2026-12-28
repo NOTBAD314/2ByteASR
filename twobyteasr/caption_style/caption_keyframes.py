@@ -2,7 +2,8 @@
 from copy import deepcopy
 from math import isfinite
 
-from ..timeline.easing import is_valid
+from ..timeline.curve_cut import cut_out
+from ..timeline.easing import is_valid, parts
 from ..timeline.video_keyframes import sample
 
 FIELDS = ('position_x', 'position_y', 'scale_x', 'scale_y', 'rotation', 'opacity')
@@ -35,6 +36,32 @@ def shown(cue, language, base, project_ms):
     row = layer(cue, language)
     return sampled(dict(base, opacity=row.get('opacity', 1.)), row.get('keyframes', {}),
                    project_ms - cue.start_ms)
+
+
+def _curves(cue):
+    for row in (cue.transform or {}).get('language_layers', {}).values():
+        if row.get('keyframes'):
+            yield row['keyframes']
+
+
+def start_later(cue, elapsed_ms):
+    """This piece of a caption begins ``elapsed_ms`` into the whole one. Keys before that stay, at negative
+    stamps: they shape the way to the next key, and the pieces put together again have the whole path."""
+    for curves in _curves(cue) if elapsed_ms else ():
+        curves.update({key: [[stamp - elapsed_ms, *rest] for stamp, *rest in points] for key, points in curves.items()})
+
+
+def cut_keys(cue, start_ms, end_ms):
+    """Take ``[start_ms, end_ms)``, counted from the caption's start, out of the keys of a caption that spans it."""
+    def part(points):
+        def pieces(left, right, low, high):
+            span = right[0] - left[0]
+            return [[round(left[0] + begin * span), sample(points, left[0] + begin * span, 0), curve]
+                    for begin, _, curve in parts(left[2], (low - left[0]) / span, (high - left[0]) / span)]
+        return pieces
+    for curves in _curves(cue):
+        curves.update({key: cut_out(points, start_ms, end_ms, lambda ms, points=points: sample(points, ms, 0), part(points))
+                       for key, points in curves.items()})
 
 
 def put(curves, key, stamp, value, ease=None):

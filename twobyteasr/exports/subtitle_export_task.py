@@ -22,6 +22,8 @@ class SubtitleExportTask:
         self.snapshot = snapshot
         self.project_id = snapshot.project_id
         self.revision = snapshot.revision
+        # Connect signals to a function that sets this, never to ``cancel.set`` itself: the export's thread can
+        # be the last to let go of this task, and Qt would then take the connection apart on that thread.
         self.cancel = threading.Event()
         self.done = threading.Event()
         self.work = SubtitleExportWork(self.cancel)

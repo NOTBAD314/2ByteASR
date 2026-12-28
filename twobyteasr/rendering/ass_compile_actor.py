@@ -224,7 +224,7 @@ class AssCompileActor:
                 state = revision.studio_state
                 if isinstance(state, FrozenMap):
                     state = FrozenMap(tuple((k,v) for k,v in state.items if k != "caption_timeline"))
-                wire_revision = replace(revision, studio_state=state, timeline_cues=None)
+                wire_revision = replace(revision, studio_state=state, timeline_cues=None, word_sources=())
                 connection.send((generation, wire_revision))
                 while not connection.poll(0.05):
                     if self._stopping:

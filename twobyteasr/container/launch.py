@@ -19,7 +19,7 @@ def configure() -> None:
 
 def seed_settings(path: Path | None = None) -> None:
     from copy import deepcopy
-    from twobyteasr.settings import DEFAULT_SETTINGS, project_settings_path, save_runtime_settings
+    from twobyteasr.storage.settings import DEFAULT_SETTINGS, project_settings_path, save_runtime_settings
     path = path if path is not None else project_settings_path()
     if path.exists():
         return

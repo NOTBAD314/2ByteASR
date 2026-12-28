@@ -4,7 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSettings, QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from ..i18n import bind_text
+from ..i18n import bind_text, current_language, join_text, tr
 from ..subtitle_rules.punctuation_style import MODE_NONE, MODE_ORIGINAL, project_mode
 
 LABEL_SETTING = "subtitle/label_combined_txt"
@@ -12,6 +12,14 @@ JIANYING_SETTING = "subtitle/jianying_mode"
 JIANYING_CHOICES = (("speaker", "按说话人分轨"), ("bilingual", "原文 / 译文分轨"))
 KARAOKE_SETTING = "subtitle/karaoke_tag"
 KARAOKE_CHOICES = (("", "不写"), ("kf", "\\kf 渐变"), ("k", "\\k 逐字"), ("ko", "\\ko 描边"))
+
+KARAOKE_NUMBERS = 6         # captions without tags named in the hint
+KARAOKE_ROWS = 20           # and in its tooltip, with time and text
+
+
+def _clock(milliseconds):
+    seconds = max(0, int(milliseconds)) // 1000
+    return f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
 
 
 def saved_txt_labels():
@@ -95,10 +103,6 @@ class SubtitleTextOptions(QWidget):
         self.jianying_row.hide()
         layout.addWidget(self.jianying_row)
         # K-axis captions: ASS karaoke tags, shown while ASS is chosen and some caption has a K axis.
-        from ..subtitle_rules.karaoke_timing import status as karaoke_status
-        states = [karaoke_status(cue) for cue in getattr(project, "cues", ())]
-        self._karaoke_ready = states.count("ok")
-        self._karaoke_stale = sum(state in ("text_changed", "duration_changed") for state in states)
         self.karaoke_row = QWidget()
         karaoke = QVBoxLayout(self.karaoke_row)
         karaoke.setContentsMargins(0, 2, 0, 0)
@@ -117,14 +121,35 @@ class SubtitleTextOptions(QWidget):
         self.karaoke_hint = QLabel()
         self.karaoke_hint.setObjectName("exportHint")
         self.karaoke_hint.setWordWrap(True)
-        if self._karaoke_stale:
-            bind_text(self.karaoke_hint, "有 {count} 条字幕改过文字或时长，K 轴和字幕不匹配，这些字幕导出时不写 K 轴；请在「K 轴编辑」里重新对齐。",
-                      count=self._karaoke_stale)
-        else:
-            bind_text(self.karaoke_hint, "{count} 条字幕有 K 轴，会写成 Aegisub 能读的卡拉 OK 标签。", count=self._karaoke_ready)
+        self._count_karaoke(project)
         karaoke.addWidget(self.karaoke_hint)
         self.karaoke_row.hide()
         layout.addWidget(self.karaoke_row)
+
+    def _count_karaoke(self, project, layers=()):
+        """Say what the ASS files will hold: how many lines get tags, and which timed ones do not."""
+        from .karaoke_lines import karaoke_lines
+        lines = karaoke_lines(project, layers)
+        self._karaoke_ready, self._karaoke_stale = lines.ready, lines.stale
+        self._karaoke_animated = lines.animated
+        parts, rows = [], []
+        if lines.ready:
+            parts.append(tr("{count} 条字幕有 K 轴，会写成 Aegisub 能读的卡拉 OK 标签。", count=lines.ready))
+        if lines.animated:
+            comma = "、" if current_language() in ("zh", "zh-Hant", "ja") else ", "
+            numbers = comma.join(str(number) for number, _cue in lines.animated[:KARAOKE_NUMBERS])
+            parts.append(tr("{count} 条字幕用了逐字、循环或特殊进出场动效，动效保留，不写卡拉 OK 标签：第 {numbers} 条。",
+                            count=len(lines.animated),
+                            numbers=numbers + (" …" if len(lines.animated) > KARAOKE_NUMBERS else "")))
+            rows = [f"{number}  {_clock(cue.start_ms)}  {' '.join(cue.text.split())[:30]}"
+                    for number, cue in lines.animated[:KARAOKE_ROWS]]
+            if len(lines.animated) > KARAOKE_ROWS:
+                rows.append("…")
+        if lines.stale:
+            parts.append(tr("有 {count} 条字幕改过文字或时长，K 轴和字幕不匹配，这些字幕导出时不写 K 轴；请在「K 轴编辑」里重新对齐。",
+                            count=lines.stale))
+        bind_text(self.karaoke_hint, join_text(parts, "\n"))
+        bind_text(self.karaoke_hint, join_text(rows, "\n"), property="toolTip")
 
     def options(self, project, formats, mode):
         from .studio_subtitle_export import SubtitleExportOptions
@@ -133,10 +158,13 @@ class SubtitleTextOptions(QWidget):
                                      jianying_mode=self.jianying.value() or "speaker",
                                      karaoke_tag=(self.karaoke.value() if self._karaoke_ready and "ass" in formats else ""))
 
-    def refresh(self, project, formats, mode, *, selection=None):
+    def refresh(self, project, formats, mode, *, selection=None, layers=()):
         formats = set(formats)
         self.jianying_row.setVisible("jianying" in formats)
-        self.karaoke_row.setVisible("ass" in formats and bool(self._karaoke_ready or self._karaoke_stale))
+        if "ass" in formats:
+            self._count_karaoke(project, layers)
+        self.karaoke_row.setVisible("ass" in formats and bool(
+            self._karaoke_ready or self._karaoke_animated or self._karaoke_stale))
         active = "txt" in formats and mode in {"combined", "both"}
         self.labels.setEnabled(active)
         self.preview.setVisible(active and self._sample)

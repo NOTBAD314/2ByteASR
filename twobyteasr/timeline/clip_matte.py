@@ -389,11 +389,14 @@ def _trimmed(clip, start, end):
     first, last = max(start, clip.timeline_in_ms), min(end, clip.timeline_out_ms)
     if first >= last:
         return None
+    from .grade_cut import carried
     rate = (clip.source_out_ms - clip.source_in_ms) / max(1, clip.timeline_out_ms - clip.timeline_in_ms)
     copied = copy.deepcopy(clip)
     copied.source_in_ms = clip.source_in_ms + round((first - clip.timeline_in_ms) * rate)
     copied.source_out_ms = clip.source_out_ms - round((clip.timeline_out_ms - last) * rate)
     copied.timeline_in_ms, copied.timeline_out_ms = first, last
+    if first > clip.timeline_in_ms:
+        copied.effects = carried(copied.effects, first - clip.timeline_in_ms)
     return copied
 
 

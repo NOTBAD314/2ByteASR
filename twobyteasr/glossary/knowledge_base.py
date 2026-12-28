@@ -43,6 +43,7 @@ import unicodedata
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
+from ..storage.atomic_files import replace_atomic
 
 KINDS = {'streamer': '主播', 'project': '游戏或项目', 'general': '通用'}
 KIND_ORDER = ('streamer', 'project', 'general')
@@ -207,7 +208,7 @@ def _atomic_write(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
             handle.write(text)
-        os.replace(temp, path)
+        replace_atomic(temp, path)
     except BaseException:
         Path(temp).unlink(missing_ok=True)
         raise

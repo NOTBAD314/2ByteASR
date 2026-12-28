@@ -170,7 +170,6 @@ def test_an_inserted_freeze_keeps_the_colour_of_that_moment(brightening, tmp_pat
 
 
 @needs_ffmpeg
-@pytest.mark.xfail(strict=True, reason="調色關鍵幀從片段開頭算起；切開後右半段沒有跟著換算，亮度從頭再來一次")
 def test_cutting_a_clip_does_not_change_its_picture(brightening, tmp_path):
     from PySide6.QtGui import QImage
     from tests.test_freeze_frame_20261208 import FFMPEG

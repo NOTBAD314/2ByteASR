@@ -73,6 +73,8 @@ class RefineCuesCommand(QUndoCommand):
             self.before_receipts.update(old or {})
             self.after_receipts.update(new or {})
         self.translations_after = translation.snapshot(shadow)
+        from .hand_typed import HandedOn, families
+        self.hand_typed = HandedOn(project, [pair for _, _, before, after in self.splices for pair in families(before, after)])
         for index, _after_index, before, after in reversed(self.splices):
             after_ids[index:index + len(before)] = [cue.id for cue in after]
         if len(after_ids) != len(set(after_ids)):
@@ -108,6 +110,7 @@ class RefineCuesCommand(QUndoCommand):
                         instances.pop(key, None)
                     else:
                         instances[key] = copy.deepcopy(value)
+            self.hand_typed.apply(self.project, not reverse)
 
         _commit_mutation(self.project, action_id=self.text(),
             dirty=DirtyDomain.CUE_MODEL | DirtyDomain.CUE_CONTENT | DirtyDomain.CUE_TIMING

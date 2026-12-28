@@ -1,7 +1,8 @@
 """An open Studio project as the engine's rows. Reads only, through the Studio's own listing of texts.
 
-Not wired into the Studio. `ProjectFeed` shows what the wiring needs: whole rows once, and after that only the captions
-that `StateDelta.affected_cue_ids` names.
+The Studio itself compares frozen texts before each search (`twobyteasr/studio/caption_search.py`). `ProjectFeed` is the
+other way, for something that stays open beside the project: whole rows once, and after that only the captions that
+`StateDelta.affected_cue_ids` names.
 """
 from __future__ import annotations
 

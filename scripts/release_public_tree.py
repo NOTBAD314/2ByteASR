@@ -36,9 +36,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # browser helper...); the Mac Studio then stopped while building its paint card (2026-12-19).
 # puppet/: the GPL source of the separately downloaded puppet core pack; tests/ builds and runs it (2026-12-10).
 # native/twobyte_engine/: the Rust source of the 3D engine module inside the installer (2026-12-12, 1.3.0).
+# native/subtitle_search/: the Rust source of the subtitle search program inside the installer (2026-12-27).
 SCOPED_PREFIXES = ("twobyteasr/", "scripts/", "packaging/", "installer/", "launcher/", "lexicons/",
                    "licenses/", ".github/workflows/", "docs/releases/", "docs/api-setup/", "renderer/", "tests/",
-                   "assets/", "puppet/", "native/twobyte_engine/")
+                   "assets/", "puppet/", "native/twobyte_engine/", "native/subtitle_search/")
 # The build snapshot admits only vetted audio under assets/ (build_release.PUBLIC_DIAGNOSTIC_AUDIO);
 # its .zip files are the bunny's own sound and atlas packs.
 ASSET_MEDIA_SUFFIXES = {".wav", ".zip"}
@@ -49,12 +50,13 @@ TEST_INPUT_FILES = {"tests/package_layering_baseline.json"}
 # was deleted from the source.  Licences are append-only, docs/releases/ keeps every
 # release's notes and pictures, and puppet/ and root files are not in the snapshot.
 SNAPSHOT_TREES = ("twobyteasr/", "scripts/", "packaging/", "installer/", "launcher/", "lexicons/", "renderer/",
-                  ".github/workflows/", "docs/api-setup/", "tests/", "assets/", "native/twobyte_engine/")
+                  ".github/workflows/", "docs/api-setup/", "tests/", "assets/", "native/twobyte_engine/",
+                  "native/subtitle_search/")
 ROOT_FILES = {"LICENSE", "THIRD_PARTY_NOTICES.md", "PROJECT_LICENSE.md", "SOURCE_DELIVERY.md",
               "BUILD_FROM_SOURCE.md", "CHANGELOG.md", "CONTRIBUTING.md", "UPDATING.md", "RELEASING.md",
               "2byteasr_version.json", "dependencies.lock.json", "game_profiles.json", "glossary.txt",
               "requirements-main.txt"}
-EXCLUDED_PREFIXES = ("native/twobyte_engine/artifacts/", "renderer/node_modules/", "renderer/public/", "renderer/prebuilt-export/",
+EXCLUDED_PREFIXES = ("native/twobyte_engine/artifacts/", "native/subtitle_search/artifacts/", "renderer/node_modules/", "renderer/public/", "renderer/prebuilt-export/",
                      "renderer/tmp/", "wheels/", "tools/", "tests/data/")
 MEDIA_SUFFIXES = {".wav", ".mp3", ".mp4", ".flv", ".mov", ".mkv", ".m4a", ".aac", ".log", ".2byteproj",
                   ".2byteasr", ".safetensors", ".ckpt", ".pt", ".pth", ".exe", ".dll", ".pyd", ".zip", ".whl"}
@@ -74,6 +76,8 @@ REVIEWED = {
         "synthetic test path containing the local Windows account name; no personal data",
     ("website/review-20261009/plan.html", "developer_home"):
         "internal website plan naming the local account path; only reachable in the private --full provenance commit",
+    ("native/subtitle_search/crates/ss-core/data/NOTICE.md", "email"):
+        "address inside pypinyin's own MIT copyright line, which has to stay as it is",
 }
 
 

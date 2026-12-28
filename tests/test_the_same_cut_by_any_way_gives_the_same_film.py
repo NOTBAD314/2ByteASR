@@ -94,14 +94,11 @@ def test_trimming_at_the_playhead_is_the_same_as_deleting_that_stretch(action, a
 # ---------------------------------------------------------------- 時間軸上的標記
 
 NOTES = (0, 5000, 9000, 20_000, 44_000)
-LEFT_BEHIND = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "Q、W、波紋刪除之後，時間軸上的標記留在原來的時間，指到別的畫面；用文稿粗剪刪同一段、或插入定格時，標記會跟著移"))
 
 
 @pytest.mark.parametrize("cut", [
     lambda project: rough_cut_apply_command(project, [(8000, 10_000), (25_000, 28_000)]),
-    pytest.param(lambda project: ripple_ranges_command(project, [(8000, 10_000), (25_000, 28_000)], include_independent_audio=True),
-                 marks=LEFT_BEHIND)], ids=["script cut", "ripple delete"])
+    lambda project: ripple_ranges_command(project, [(8000, 10_000), (25_000, 28_000)], include_independent_audio=True)], ids=["script cut", "ripple delete"])
 def test_a_note_stays_on_the_moment_it_was_put_on(tmp_path, cut):
     project = put(film(), *NOTES)
     before = notes(project)
@@ -115,7 +112,6 @@ def test_a_note_stays_on_the_moment_it_was_put_on(tmp_path, cut):
     assert notes(project) == before
 
 
-@LEFT_BEHIND
 def test_a_note_follows_when_the_beginning_is_trimmed():
     project = put(film(), 20_000)
     playhead_edit_command(project, "ripple_start", 5000).redo()

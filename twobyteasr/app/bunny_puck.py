@@ -864,9 +864,12 @@ class BunnyPuck:
         carried = self.card_at is not None
         self.card_at = None
         now = time.perf_counter()
-        recent = [(t, p) for t, p in self.history if now - t <= 0.09] or self.history[-1:]
-        (t0, p0), (t1, p1) = recent[0], self.history[-1]
-        velocity = (p1 - p0) / max(t1 - t0, 0.012) if now - t1 < 0.12 else QPointF()
+        velocity = QPointF()
+        if self.history:                           # a late frame clears it (_step): then she is put down
+            recent = [(t, p) for t, p in self.history if now - t <= 0.09] or self.history[-1:]
+            (t0, p0), (t1, p1) = recent[0], self.history[-1]
+            if now - t1 < 0.12:
+                velocity = (p1 - p0) / max(t1 - t0, 0.012)
         if reduced_motion():
             velocity = QPointF()
         if math.hypot(velocity.x(), velocity.y()) < PLACE_SPEED:

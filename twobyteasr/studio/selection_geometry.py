@@ -55,6 +55,8 @@ def measure_native(project, cue_id, width, height, language=None):
         project.cues=[shown]
         project.studio_state=dict(project.studio_state,bilingual={'mode':'original'},bilingual_mode=False)
     cue=project.cues[0];cue.start_ms=0;cue.end_ms=1000
+    # The frame goes around the words. Their plate stays where the picture has the original ones.
+    cue.transform={key:value for key,value in (cue.transform or {}).items() if key!='onscreen_text'}
     with tempfile.TemporaryDirectory(dir=root) as folder:
         ass=Path(folder)/'selected.ass';ass.write_text(compile_ass(project),encoding='utf-8-sig')
         command=[str(install/'tools/ffmpeg/bin/ffmpeg.exe'),'-v','verbose','-f','lavfi','-i',

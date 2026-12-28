@@ -55,12 +55,8 @@ def cut(project, what):
     return ripple_ranges_command(project, [(4000, 6000)]), lambda time: time if time < 4000 else time + 2000
 
 
-AGAIN = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "字幕的關鍵幀從句首起算，切開或剪掉句首、中間時沒有一起換算：後半句從頭再播一次動畫，字幕跳回起點"))
-
-
-@pytest.mark.parametrize("what, length", [("end", 60), pytest.param("two captions", 80, marks=AGAIN), pytest.param("front", 60, marks=AGAIN),
-                                          pytest.param("middle", 60, marks=AGAIN)])
+@pytest.mark.parametrize("what, length", [("end", 60), ("two captions", 80), ("front", 60),
+                                          ("middle", 60)])
 def test_every_kept_moment_is_at_the_same_place(what, length):
     project = film()
     before = path(project)

@@ -57,6 +57,7 @@ class Hit:
     icon: str = ''           # icon name; the kind's icon when empty
     loose: tuple = ()        # words that only say what family it belongs to (tags, its category): found after real names
     check: object = None     # () -> why it cannot run now, '' when it can; the search stays open with the reason
+    marked: frozenset | None = None     # the characters of the title that were found, when the typed text does not say
     _names: str = field(init=False, repr=False, default='')
     _sounds: str = field(init=False, repr=False, default='')
 

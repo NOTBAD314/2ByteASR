@@ -2294,13 +2294,13 @@ class BunnyErrands(PageErrands, SceneErrands, NestErrands, QObject):
             side = yield from self._approach(widget, self._contact(PUSH_PAW))
             if not side:
                 return
-            mascot.play('push')
+            mascot.play('heave')
             self._line(self._from_pool('push_try'))
             now = self.clock()
             self.fx.hold(widget, pivot=(1.0 if side > 0 else 0.0, 1.0), angle=9 * side, x=7 * side)
             self.fx.shake(widget, 1.7, now, px=.9, degrees=1.2)
             yield 1.8
-            mascot.stop_move('push')
+            mascot.stop_move('heave')
             self.fx.release(widget)
             self.fx.kick(widget, angle=-110 * side, x=-90 * side)            # it springs back at her
             mascot.play('tumble')
@@ -2309,7 +2309,7 @@ class BunnyErrands(PageErrands, SceneErrands, NestErrands, QObject):
             self._line(self._from_pool('push_tumble'))
             yield 1.0
         finally:
-            self._cleanup(widget, moves=('push', 'tumble'))
+            self._cleanup(widget, moves=('heave', 'tumble'))
         yield Hop(self, self.home)
 
     # ------------------------------------------------------------ 4. tug at it (it snaps away)
@@ -2482,21 +2482,21 @@ class BunnyErrands(PageErrands, SceneErrands, NestErrands, QObject):
                 return
             yield Hop(self, spot)
             side = self._face(mirrored)
-            mascot.play('push')
+            mascot.play('heave')
             yield .45
 
             def fall(index):
                 self.fx.kick(line[index], pivot=(1.0 if side > 0 else 0.0, 1.0), angle=250 * side)
                 self._sfx('knock', pitch=1.0 + .07 * index)     # each one falls a little higher
             yield Beats(len(line), .13, 0.0, fall)
-            mascot.stop_move('push')
+            mascot.stop_move('heave')
             mascot.act('cheer')
             self._line(self._from_pool('domino'))
             yield 1.4
         finally:
             for button in row:
                 self.fx.release(button)
-            self._cleanup(moves=('push',), prop=False)
+            self._cleanup(moves=('heave',), prop=False)
         yield Hop(self, self.home)
 
     # ------------------------------------------------------------ 11. lift it over her head

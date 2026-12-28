@@ -1051,6 +1051,12 @@ class _StandalonePage:
     def _changed(self, *_args, **_kwargs):
         return None
 
+    def __del__(self):
+        # The undo commands hold this page and the stack owns them: collected as a
+        # cycle, Python and then the stack deleted the same command (exit 139).
+        from ..design.widget_teardown import delete_tree_before_collection
+        delete_tree_before_collection(self.session.undo_stack)
+
 
 def _time_label(ms):
     seconds, millis = divmod(max(0, int(ms)), 1000)
@@ -3830,7 +3836,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self.list.empty_text = tr("没有符合搜索条件的字幕") if needle else empty.get(key, "")
         anchor = self.list._top_anchor() if self.list.visible else None
         self.list.find = dict(needle=raw, replace=self._replace_preview(), current=self.list.find.get("current"),
-                              excluded=frozenset(getattr(self, "_excluded", ())))
+                              excluded=frozenset(getattr(self, "_excluded", ())), locked=self._locked_hits())
         self.list.set_visible(shown, gaps, changed_ids=changed_ids)
         self.list._restore_anchor(anchor)
         if self._batch_selected:
@@ -3875,14 +3881,38 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
     def _unresolved(self, row):
         return [i for i in row["issues"] if pending_issue(i, self.stutter_toggle.isChecked(), row['base'])]
 
+    def _target_locks(self):
+        """``target -> bool``: the caption, its track or, for a generated translation, the
+        translation lane is locked. Reads the locks once; call it before a loop over rows."""
+        project, _ = self._live_project()
+        from ..projects.document_read import read_records_only
+        from ..studio.studio_text_tools import cue_locked, locked_caption_ids, locked_tracks
+        ids = locked_caption_ids(project)
+        locked = {cue.id for cue in read_records_only(project) if cue_locked(cue, ids)}
+        translations_locked = "translation" in locked_tracks(project)
+        return lambda target: target.cue_id in locked or translations_locked and target.storage == 'translation'
+
+    def _refuse_locked(self, row):
+        """True, and says so, when the row's text is locked."""
+        if not self._target_locks()(row['target']):
+            return False
+        self._set_status(tr('这条字幕或它的轨道已锁定，请先解锁'))
+        return True
+
+    def _locked_hits(self):
+        """The rows whose search hits no replacement will touch: {row id}."""
+        if not self._needle():
+            return frozenset()
+        locked = self._target_locks()
+        return frozenset(row["cue_id"] for row in self._rows if locked(row["target"]))
+
     def _batch_eligible_ids(self):
         project, _ = self._live_project()
-        from ..studio.studio_text_tools import cue_locked
-        locked = set((getattr(project, "studio_state", {}) or {}).get("locked_cue_ids", ()))
-        cues = {c.id: c for c in getattr(project, "cues", ())}
+        from ..projects.document_read import read_records_only
+        present, locked = {cue.id for cue in read_records_only(project)}, self._target_locks()
         return {self._rows[n]["cue_id"] for n in self.list.visible if (self._unresolved(self._rows[n])
                 or self._rows[n].get('review_retained') and not self._rows[n].get('review_dismissed'))
-                and self._rows[n]['target'].cue_id in cues and not cue_locked(cues[self._rows[n]['target'].cue_id], locked)}
+                and self._rows[n]['target'].cue_id in present and not locked(self._rows[n]['target'])}
 
     def _batch_update(self):
         count = sum(len(self._unresolved(self._by_id[c])) for c in self._batch_selected if c in self._by_id)
@@ -3998,7 +4028,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
 
         The single path for a direct edit, an adopted (or reverted) proposal,
         a batch replace and Ctrl+H: Studio, previews, exports, undo/redo and
-        save all see the same document."""
+        save all see the same document. Nothing is written when one of them is
+        locked; a batch leaves its locked captions out before it comes here."""
         values = {cue_id: str(text) for cue_id, text in values.items()
                   if cue_id in self._by_id and str(text) != self._by_id[cue_id]["base"]}
         if not values:
@@ -4014,6 +4045,10 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         if stale:
             self._sync_from_project()
             self._set_status(tr("{count} 条字幕已在别处改变，已按工程里的文字刷新；本次没有修改", count=len(stale)))
+            return 0
+        locked = self._target_locks()
+        if any(locked(self._by_id[cue_id]['target']) for cue_id in values):
+            self._set_status(tr('这条字幕或它的轨道已锁定，请先解锁'))
             return 0
         kinds = kinds or {}
         target_dicts = {cue_id: targets[cue_id].target.to_dict() for cue_id in values}
@@ -4222,8 +4257,10 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             for row in self._rows:
                 if row['cue_id'] not in changed:
                     self._apply_decisions(row, {})
+        # A track locked in Studio since: which search hits stay as they are.
+        relocked = self.list.find.get("locked", frozenset()) != self._locked_hits()
         if not changed:
-            if refresh_unchanged:
+            if refresh_unchanged or relocked:
                 self._apply_filter()
             return
         # Excluded search hits were positions in the old text.
@@ -4236,7 +4273,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             thread.requestInterruption()
         for cue_id in changed:
             self._apply_decisions(self._by_id[cue_id], {})
-        self._apply_filter(cue_ids=None if refresh_unchanged and len(changed) < len(targets) else changed,
+        self._apply_filter(cue_ids=None if relocked or refresh_unchanged and len(changed) < len(targets) else changed,
                            committed_rows=committed)
 
     def _rebase_row(self, row, text):
@@ -4440,7 +4477,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
 
         Groups that need a decision (several readings, or a change that
         would replace a name the library already knows) are never adopted
-        in bulk: they stay listed as 待确认."""
+        in bulk: they stay listed as 待确认. Locked captions keep their text
+        and are counted in the message."""
         if not adopt:
             previous=set(self._batch_selected)
             self._batch_selected=self._batch_eligible_ids()
@@ -4448,9 +4486,13 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._batch_selected=previous & self._batch_eligible_ids()
             self._batch_update()
             return
-        values, kinds, skipped, adopted = {}, {}, 0, {}
+        values, kinds, skipped, adopted, kept = {}, {}, 0, {}, 0
+        locked = self._target_locks()
         for index in self.list.visible:
             row = self._rows[index]
+            if locked(row['target']):
+                kept += bool(self._unresolved(row))
+                continue
             chosen = []
             for group in self._groups(row):
                 if group['reviewed'] or row.get('review_dismissed'):
@@ -4476,6 +4518,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             for issue in chosen:
                 issue['reviewed'] = False
         left = tr("；{count} 处待确认的建议没有自动采用，请逐个决定", count=skipped) if adopt and skipped else ""
+        left += tr("；锁定的 {count} 条文本没有改", count=kept) if kept else ""
         if not values:
             self._apply_filter()
             self._set_status((tr("列表中没有可采用的建议") if adopt else tr("已把列表中的建议标为不采用")) + left)
@@ -4515,6 +4558,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         if row is None or not 0 <= index < len(row["issues"]):
             return
         issue = row["issues"][index]
+        if self._refuse_locked(row):
+            return
         if not issue.get('checked'):
             from ..app.newbie_tasks import mark
             mark('proofread')
@@ -4642,13 +4687,16 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         """手动改写: the editor opens with the group's whole word selected."""
         row = self._by_id.get(cue_id)
         group = group_of(row, index, self._terms, self.stutter_toggle.isChecked()) if row is not None else None
-        if group is None:
+        if group is None or self._refuse_locked(row):
             return
         self.list.start_edit(cue_id, row["base"], select=group["span"])
         self._set_status(tr("直接输入完整写法，按 Enter 写回；Esc 取消"))
 
     def _toggle_hit(self, cue_id, start):
         """Exclude one search hit from the replacement, or bring it back."""
+        row = self._by_id.get(cue_id)
+        if row is not None and self._refuse_locked(row):
+            return
         key = (cue_id, int(start))
         self._excluded.symmetric_difference_update({key})
         self.list.find = dict(self.list.find, excluded=frozenset(self._excluded))
@@ -4656,12 +4704,13 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         self._refresh_replace_count()
 
     # editing ----------------------------------------------------------
-    def _edit(self, cue_id):
+    def _edit(self, cue_id, select=None):
         row = self._by_id.get(cue_id)
-        if row is None:
+        if row is None or self._refuse_locked(row):
             return
         selection = self.list.selection()
-        select = (selection[1], selection[2]) if selection is not None and selection[0] == cue_id else None
+        if select is None and selection is not None and selection[0] == cue_id:
+            select = (selection[1], selection[2])
         self.list.start_edit(cue_id, row["base"], select=select)
 
     def _edit_committed(self, cue_id, text):
@@ -4692,21 +4741,23 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
     # batch replace ----------------------------------------------------------
     def replace_counts(self, old, new=None):
         """(occurrences, captions) of ``old`` in the whole current project
-        (literal, letters in any case, the same rule as the replacement)."""
+        (literal, letters in any case, the same rule as the replacement);
+        locked captions are not replaced, so they do not count."""
         project, _studio = self._live_project()
         if project is None or not old:
             return 0, 0
         hits = captions = 0
+        locked = self._target_locks()
         for entry in self._text_entries(project):
             count = len(find_spans(entry.text, old))
-            if count:
+            if count and not locked(entry.target):
                 hits += count
                 captions += 1
         return hits, captions
 
     def replace_everywhere(self, old, new, *, operation="batch_replace"):
         """Replace every ``old`` with ``new`` in every caption of the project
-        (not just the visible rows), as one undo step."""
+        that is not locked (not just the visible rows), as one undo step."""
         old, new = str(old or ""), str(new or "")
         if not old:
             self._set_status(tr("先输入要查找的文字"))
@@ -4720,14 +4771,18 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             return 0
         self.list.commit_pending_edit()
         values = {}
-        hits = 0
+        hits = kept = 0
+        locked = self._target_locks()
         for entry in self._text_entries(project):
             spans = find_spans(entry.text, old)
-            if spans:
+            if spans and locked(entry.target):
+                kept += len(spans)
+            elif spans:
                 values[entry.key] = replace_spans(entry.text, spans, new)
                 hits += len(spans)
         if not values:
-            self._set_status(tr("本工程没有「{old}」，没有修改", old=old))
+            self._set_status(tr("锁定的字幕里还有 {count} 处「{word}」，没有改。", count=kept, word=old) if kept else
+                             tr("本工程没有「{old}」，没有修改", old=old))
             return 0
         label = (tr("替换「{old}」→「{new}」", old=old, new=new) if new else tr("删去「{old}」", old=old))
         written = self._write(values, label=label, manual=True, operation=operation)
@@ -4735,8 +4790,12 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             self._set_status(tr("已在本工程 {captions} 条字幕里把「{old}」{action}（{hits} 处）· {saved} · 可撤销（Ctrl+Z）",
                                 captions=written, old=old, hits=hits,
                                 action=tr("替换为「{new}」", new=new) if new else tr("删去"),
-                                saved=self._saved_note()))
+                                saved=self._saved_note()) + self._locked_note(kept))
         return written
+
+    @staticmethod
+    def _locked_note(count):
+        return tr(" · 锁定的字幕里 {count} 处不改", count=count) if count else ""
 
     def replace_plan(self, scope=None):
         """What the replace box would write now: {cue_id: text}, counted.
@@ -4746,14 +4805,19 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         caption text itself (never in times, speakers or labels), literally,
         and replaced right to left; excluded hits stay as they are.
         ``hidden``: hits in captions of hidden speakers (part of ``outside``
-        for the list, replaced with the whole project)."""
+        for the list, replaced with the whole project). ``locked``: hits in
+        locked captions, in no other count: neither scope replaces them."""
         needle, new = self._needle(), self.replace_input.text()
         scope = scope or self.replace_scope.currentData() or "list"
         listed = {self._rows[index]["cue_id"] for index in self.list.visible}
-        values, hits, captions, excluded, outside, hidden = {}, 0, 0, 0, 0, 0
+        values, hits, captions, excluded, outside, hidden, kept = {}, 0, 0, 0, 0, 0, 0
+        locked = self._target_locks()
         for row in self._rows:
             spans = find_spans(row["base"], needle) if needle else []
             if not spans:
+                continue
+            if locked(row["target"]):
+                kept += len(spans)
                 continue
             if self._speaker_hidden(row):
                 hidden += len(spans)
@@ -4767,7 +4831,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 hits += len(keep)
                 captions += 1
         return dict(values=values, hits=hits, captions=captions, excluded=excluded, outside=outside, hidden=hidden,
-                    needle=needle, new=new, scope=scope)
+                    locked=kept, needle=needle, new=new, scope=scope)
 
     def start_batch_replace(self, old, new=None):
         """批量替换相同文字: ``old`` becomes the search and the cursor goes to
@@ -4817,8 +4881,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                                       hits=hits, captions=captions))
             batch.triggered.connect(lambda _=False, t=chosen: self.start_batch_replace(t))
             single = menu.addAction(tr("只改这一处…"))
-            single.triggered.connect(lambda _=False, c=cue_id, s=(start, end): self.list.start_edit(
-                c, self._by_id[c]["base"], select=s))
+            single.triggered.connect(lambda _=False, c=cue_id, s=(start, end): self._edit(c, s))
             copy_selected = menu.addAction(tr("复制「{text}」", text=chosen))
             copy_selected.triggered.connect(lambda _=False, t=chosen: QApplication.clipboard().setText(t))
             add_sel_term = menu.addAction(tr("把「{text}」快添到词库…", text=chosen))
@@ -5009,11 +5072,14 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             return
         keys = [(cue_id, start) for cue_id, start, _end in self._hits]
         current = self.list.find.get("current")
-        if current not in keys or current in self._excluded:
+        locked = self._locked_hits()
+        if current not in keys or current in self._excluded or current[0] in locked:
             following = keys[keys.index(current) + 1:] + keys if current in keys else keys
-            target = next((key for key in following if key not in self._excluded), None)
+            target = next((key for key in following if key not in self._excluded and key[0] not in locked), None)
             if target is not None:
                 self._set_current_hit(target)
+            if current in keys and current[0] in locked or target is None and any(key[0] in locked for key in keys):
+                self._set_status(tr('这条字幕或它的轨道已锁定，请先解锁'))
             return
         cue_id, start = current
         row = self._by_id.get(cue_id)
@@ -5032,7 +5098,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
             return
         self._apply_filter()
         following = [(c, s) for c, s, _e in self._hits if (self.list.slot_of(c), s) >= position]
-        target = next((key for key in following + [(c, s) for c, s, _e in self._hits] if key not in self._excluded), None)
+        target = next((key for key in following + [(c, s) for c, s, _e in self._hits]
+                       if key not in self._excluded and key[0] not in locked), None)
         self._set_current_hit(target)
         self._set_status(tr("已替换 {number} 的 1 处 · {saved} · 可撤销（Ctrl+Z）", number=row["number"],
                             saved=self._saved_note()))
@@ -5066,6 +5133,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
                 text += tr(" · 隐藏的说话人里还有 {count} 处：显示说话人或范围选「整个工程」才会替换", count=hidden)
             if elsewhere:
                 text += tr(" · 当前列表以外还有 {count} 处：范围选「整个工程」才会替换", count=elsewhere)
+            text += self._locked_note(plan["locked"])
         elif self._delete_confirm == (old, new, plan["scope"]):
             text = tr("替换为空会删去 {hits} 处「{old}」（{captions} 条字幕）；再按一次 Enter 确认删除",
                       hits=plan["hits"], old=old, captions=plan["captions"])
@@ -5078,13 +5146,14 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         else:
             text = tr("将替换 {hits} 处（{captions} 条字幕）", hits=plan["hits"], captions=plan["captions"])
             if plan["scope"] == "project" or listed_all:
-                text += tr("，即全部字幕里的「{old}」", old=old) if not plan["excluded"] else ""
+                text += tr("，即全部字幕里的「{old}」", old=old) if not plan["excluded"] and not plan["locked"] else ""
                 if plan["scope"] == "project" and plan["hidden"]:
                     text += tr("（含隐藏的说话人 {count} 处）", count=plan["hidden"])
             else:
                 text += tr("，只在当前列表里")
             if plan["excluded"]:
                 text += tr(" · 已排除 {count} 处", count=plan["excluded"])
+            text += self._locked_note(plan["locked"])
             if hidden:
                 text += tr(" · 隐藏的说话人里 {count} 处不改", count=hidden)
             if elsewhere:
@@ -5131,7 +5200,7 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         self._set_status(tr("已在 {captions} 条字幕里替换 {hits} 处（{scope}）· {saved} · 可撤销（Ctrl+Z）",
                             captions=written, hits=plan["hits"],
                             scope=tr("整个工程") if plan["scope"] == "project" else tr("当前列表"),
-                            saved=self._saved_note()))
+                            saved=self._saved_note()) + self._locked_note(plan["locked"]))
         self._refresh_replace_count()
 
     def eventFilter(self, watched, event):
@@ -5227,12 +5296,19 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
 
         def apply(group, canonical):
             guard()
-            current = {entry.key: entry.text for entry in self._text_entries(project) if entry.target.layer == 'original'}
-            values = replacements(group, canonical, current)
+            originals = {entry.key: entry for entry in self._text_entries(project) if entry.target.layer == 'original'}
+            values = replacements(group, canonical, {key: entry.text for key, entry in originals.items()})
+            locked = self._target_locks()
+            kept = [key for key in values if locked(originals[key].target)]
+            for key in kept:
+                del values[key]
+            if kept and not values:
+                raise ValueError(tr('这些字幕都已锁定，没有修改；请先解锁'))
             count = self._write(values, label=tr('统一同音 / 近形变体'), manual=True, operation='variant_unify')
             if count != len(values):
                 raise ValueError(tr('正文已变更或未能写入；请重新核对'))
-            return tr('已统一 {count} 句；可以一次撤销。', count=count)
+            return (tr('已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。', count=count, kept=len(kept)) if kept else
+                    tr('已统一 {count} 句；可以一次撤销。', count=count))
 
         def remember(group, canonical):
             guard()

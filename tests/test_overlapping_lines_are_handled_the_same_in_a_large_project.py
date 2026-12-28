@@ -52,18 +52,7 @@ def test_the_material_really_has_lines_that_give_way(pair):
     assert len(shortened(quick)) >= 5 and root_of(quick) is not None
 
 
-DRIFT = "已知缺陷：會讓位的字幕移動或拉尾巴後復原，長度和原本不同，逐字時間被當成裁切而沒有移回來"
-STALE = "已知缺陷：大工程裡接在後面的字幕被刪掉或換到同一個人之後，前一句還是維持縮短，和一般工程不同"
-BLIND = "已知缺陷：修改離得很近的前一句時，只看得到附近 200 毫秒，看不到後面接的那句，讓位就被取消"
-WRONG = {("move", "giving"): DRIFT, ("tail", "giving"): DRIFT, ("track", "giving"): STALE, ("delete", "taking"): STALE, ("add", "before"): BLIND}
-
-
-def at(kind, part):
-    reason = WRONG.get((kind, part))
-    return pytest.param(kind, part, marks=pytest.mark.xfail(strict=True, reason=reason) if reason else ())
-
-
-@pytest.mark.parametrize("kind, part", [at(kind, part) for part in ("giving", "taking", "before", "after")
+@pytest.mark.parametrize("kind, part", [(kind, part) for part in ("giving", "taking", "before", "after")
                                         for kind in ("text", "short", "move", "head", "tail", "track", "delete", "add")])
 def test_one_edit_beside_a_line_that_gives_way(pair, kind, part):
     quick, plain = pair
@@ -121,7 +110,7 @@ def first_word(project, key):
 
 
 @pytest.mark.parametrize("managed", [True, False], ids=["quick", "ordinary"])
-@pytest.mark.parametrize("which", ["alone", pytest.param("giving", marks=pytest.mark.xfail(strict=True, reason=DRIFT + "；每復原再重做一次就多偏一次，而且會存進工程檔"))])
+@pytest.mark.parametrize("which", ["alone", "giving"])
 def test_the_words_stay_on_the_voice_however_often_a_move_is_undone(tmp_path, which, managed):
     project = opened(save_project(film(), tmp_path / "work.2byteproj"), managed=managed)
     giving = sorted(shortened(project), key=lambda key: int(key[1:]))[3]
@@ -136,7 +125,7 @@ def test_the_words_stay_on_the_voice_however_often_a_move_is_undone(tmp_path, wh
 
 
 @pytest.mark.parametrize("managed", [True, False], ids=["quick", "ordinary"])
-@pytest.mark.parametrize("gap", [250, pytest.param(150, marks=pytest.mark.xfail(strict=True, reason=BLIND + "，兩個人的字幕又疊在一起；復原也不會恢復"))])
+@pytest.mark.parametrize("gap", [250, 150])
 def test_correcting_the_line_before_leaves_who_gives_way_alone(tmp_path, gap, managed):
     project = film()
     giving, successor = sorted(shortened(opened(save_project(project, tmp_path / "first.2byteproj"))).items(), key=lambda row: int(row[0][1:]))[3]
@@ -151,7 +140,6 @@ def test_correcting_the_line_before_leaves_who_gives_way_alone(tmp_path, gap, ma
         assert shortened(project).get(giving) == successor
 
 
-@pytest.mark.xfail(strict=True, reason="已知缺陷：首頁辨識的工程沒有記下取自素材哪一段，修改時重算讓位會一律當作不確定，前一句又變長；復原也不會縮回去，要重開工程才恢復")
 @pytest.mark.parametrize("managed", [True, False], ids=["quick", "ordinary"])
 @pytest.mark.parametrize("kind", ["text", "add"])
 def test_undoing_an_edit_brings_back_who_gives_way_also_for_a_project_from_the_home_page(tmp_path, kind, managed):

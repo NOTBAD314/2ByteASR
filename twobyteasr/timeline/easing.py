@@ -184,6 +184,43 @@ def reversed_curve(curve):
     return bezier(1 - x2, 1 - y2, 1 - x1, 1 - y1)
 
 
+# The legacy curves drawn exactly: ease-in-out is two parabolas and needs two cubics.
+_HALVES = {'ease-in-out': (((0., 0.), (1/6, 0.), (1/3, 1/6), (.5, .5)), ((.5, .5), (2/3, 5/6), (5/6, 1.), (1., 1.)))}
+
+
+def _blossom(points, stops):
+    for stop in stops:
+        points = [tuple((1 - stop) * u + stop * v for u, v in zip(*pair)) for pair in zip(points, points[1:])]
+    return points[0]
+
+
+def parts(curve, low, high):
+    """``[(low, high, curve), ...]``: the stretch ``low..high`` (fractions) of a segment as segments of its own."""
+    shape = handles(curve)
+    if curve == 'linear' or shape is None or high <= low:
+        return [(low, high, curve)]
+    found = []
+    for cubic in _HALVES.get(curve, (((0., 0.), shape[:2], shape[2:], (1., 1.)),)):
+        begin, finish = max(low, cubic[0][0]), min(high, cubic[3][0])
+        if finish <= begin:
+            continue
+        across = cubic[3][0] - cubic[0][0]
+        inner = [(point[0] - cubic[0][0]) / across for point in cubic[1:3]]
+        first, last = (_solve_s(*inner, (edge - cubic[0][0]) / across) for edge in (begin, finish))
+        ends = [_blossom(cubic, stops) for stops in ((first,) * 3, (first, first, last), (first, last, last), (last,) * 3)]
+        wide, tall = ends[3][0] - ends[0][0], ends[3][1] - ends[0][1]
+        x1, x2 = ((point[0] - ends[0][0]) / wide for point in ends[1:3])
+        y1, y2 = ((point[1] - ends[0][1]) / tall if abs(tall) > 1e-9 else math.inf for point in ends[1:3])
+        if 0. <= min(x1, x2) and max(x1, x2) <= 1. and all(Y_LIMIT[0] <= y <= Y_LIMIT[1] for y in (y1, y2)):
+            found.append((begin, finish, bezier(x1, y1, x2, y2)))
+        elif finish - begin < 1 / 64:
+            found.append((begin, finish, 'linear'))
+        else:                                                              # handles this side cannot hold: two shorter ones
+            middle = (begin + finish) / 2
+            found += parts(curve, begin, middle) + parts(curve, middle, finish)
+    return found
+
+
 # ---- influence (AE style): out = how long the curve lingers leaving a key,
 # in = how long it lingers arriving at the next one. Both as 0..100 percent.
 
