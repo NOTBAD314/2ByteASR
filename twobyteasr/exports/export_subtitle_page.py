@@ -311,7 +311,7 @@ class SubtitleFilesPage(QWidget):
         if not hasattr(w, "subtitle_export_status") or not hasattr(self, "engine"):
             return
         formats, mode, layers = self.formats(), self.speaker_mode(), self.layers()
-        w.subtitle_text_options.refresh(w.project, set(formats), mode)
+        w.subtitle_text_options.refresh(w.project, set(formats), mode, layers=layers)
         w.subtitle_text_options.setVisible(not (w.subtitle_text_options.jianying_row.isHidden()
                                                 and w.subtitle_text_options.karaoke_row.isHidden()))
         w.subtitle_translation_first.setEnabled("bilingual" in layers)

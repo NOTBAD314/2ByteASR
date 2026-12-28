@@ -188,10 +188,9 @@ def described(path):
     return int(form.get("width")), int(form.get("height")), 1000 / float(seconds(form.get("frameDuration")))
 
 
-FPS = pytest.mark.xfail(strict=True, reason="已知缺陷：交給 Final Cut／剪映的檔案影格率一律寫成 30，沒有讀素材真正的影格率")
 
 
-@pytest.mark.parametrize("fps", [30, *(pytest.param(rate, marks=FPS) for rate in (23.976, 25, 60))])
+@pytest.mark.parametrize("fps", [30, 23.976, 25, 60])
 @pytest.mark.parametrize("kind", ["fcpxml", "jianying"])
 def test_the_editor_gets_the_size_and_speed_of_the_video(tmp_path, fps, kind):
     work = project(fps=fps, width=1080, height=1920)
@@ -234,7 +233,6 @@ def test_a_track_name_already_taken_is_not_mixed_up(tmp_path):
     assert len(set(names)) == 3 and names[:2] == ["主播", "主播 3"] and names[2] == "主播 2"
 
 
-@pytest.mark.xfail(strict=True, reason="已知缺陷：FCPXML 把開始和長度各自取整，前後相接的字幕會重疊一格或空一格")
 def test_final_cut_shows_one_line_right_after_the_other(tmp_path):
     rows, start = [], 0
     for number in range(60):                                            # 一個人連續講話：上一句結束就是下一句開始

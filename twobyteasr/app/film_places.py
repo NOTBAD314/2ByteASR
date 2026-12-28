@@ -152,11 +152,14 @@ def go_to_row(page, cue_id: str) -> None:
 
 
 def _fix_name(page, thing) -> None:
-    from ..studio.studio_finish_flow import refresh_finish_checklist, replace_all_and_add_term
+    from ..studio.studio_finish_flow import locked_note, refresh_finish_checklist, replace_all_and_add_term
     wrong, right = thing.swap
     count = replace_all_and_add_term(page, wrong, right)
     refresh_finish_checklist(page)
-    page._show_studio_hint(tr('改好 {count} 处「{right}」了，不对的话按 Ctrl+Z', count=count, right=right))
+    kept = locked_note(page, wrong)
+    if count or not kept:
+        kept = ' · '.join(filter(None, (tr('改好 {count} 处「{right}」了，不对的话按 Ctrl+Z', count=count, right=right), kept)))
+    page._show_studio_hint(kept)
 
 
 def _review(page, _thing) -> None:

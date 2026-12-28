@@ -20,11 +20,7 @@ def delivered(project, folder):
     return [cue.text for cue in project.cues if cue.text in text]
 
 
-GONE = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "隱藏後刪掉的字幕軌，「隱藏」留在工程裡；兔白新增的人拿到同一個編號，那句字幕就看不見、也不在匯出的檔案裡，時間軸上卻顯示為開著"))
-
-
-@pytest.mark.parametrize("before", ["nobody left", "a visible track was deleted", pytest.param("a hidden track was deleted", marks=GONE)])
+@pytest.mark.parametrize("before", ["nobody left", "a visible track was deleted", "a hidden track was deleted"])
 def test_the_line_is_shown_and_exported(tmp_path, monkeypatch, before):
     lines = [StudioCue(f"c{i}", i * 200, i * 200 + 150, f"第{i}句", f"S0{i % 2}") for i in range(4)]
     with studio(tmp_path, monkeypatch, cues=lines) as page:

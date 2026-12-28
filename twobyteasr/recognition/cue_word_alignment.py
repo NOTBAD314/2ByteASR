@@ -355,7 +355,9 @@ def recover_words_from_evidence(project, cue, receipt, offsets, *, allow_realign
     """Re-align the immutable evidence of an independent caption.
 
     ``offsets`` are candidate project-minus-evidence clocks. A clock is used
-    only when the cue text aligns to tokens lying on the cue itself.
+    only when the cue text aligns to tokens lying on the cue itself. Of a
+    caption cut through at an edge only the sound inside it is left, so its
+    tokens end at that edge too.
     """
     refs = list(receipt.get('evidence_refs') or cue.evidence_refs)
     if not refs:
@@ -363,9 +365,17 @@ def recover_words_from_evidence(project, cue, receipt, offsets, *, allow_realign
     records, pending, derived = evidence_tokens(project, refs)
     if not records:
         return (), (TERM_PENDING if pending else None), None
+    from ..timeline.studio_caption_timeline import cut_through
     duration = max(1, cue.end_ms - cue.start_ms)
+    bounds = None
+    if cut_through(receipt):
+        moved = int(receipt.get('word_clock_offset_ms', 0))
+        bounds = [time + moved for time in receipt.get('word_base_interval') or (cue.start_ms, cue.end_ms)]
     for offset in offsets:
         shifted = [(a + offset, b + offset, text, ref) for a, b, text, ref in records]
+        if bounds:
+            shifted = [(max(a, bounds[0]), min(b, bounds[1]), text, ref) for a, b, text, ref in shifted
+                       if b > bounds[0] and a < bounds[1]]
         words, reason = align_text_to_tokens(cue.text, shifted, (cue.start_ms, cue.end_ms), derived=derived, allow_realign=allow_realign)
         if not words:
             continue
@@ -404,14 +414,14 @@ def _independent_words(project, cue, *, allow_realign=True):
         return (), 'word_structure_invalid'
     if not allow_realign and receipt.get('text', cue.text) != cue.text:
         return (), 'stale_word_alignment'
-    from .word_timing_provenance import estimated_word_timing
+    # Playback answers these questions from ``word_sources``: whatever is asked of a row here
+    # has to be told apart there as well.
+    from .word_timing_provenance import estimate_without_acoustic_words
     from .cue_forced_alignment import is_cue_alignment_row
     if (not receipt.get('acoustic_word_observation')
             and not any(is_cue_alignment_row(project.asr_evidence.get(ref)) for ref in cue.evidence_refs)
-            and any(
-            estimated_word_timing(project.asr_evidence.get(ref, {}))
-            and not (project.asr_evidence.get(ref, {}).get('caption_arbitration') or {}).get('acoustic_words')
-            for ref in cue.evidence_refs)):
+            and any(estimate_without_acoustic_words(project.asr_evidence.get(ref, {}))
+                    for ref in cue.evidence_refs)):
         return (), 'legacy_uniform_display_estimate_not_acoustic'
     stored = receipt.get('words') if receipt.get('word_alignment', 'exact_token_text') in MEASURED_ALIGNMENTS else ()
     if pending is None and receipt.get('text') == cue.text and stored:

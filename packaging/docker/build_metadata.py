@@ -17,7 +17,7 @@ for path in list(root.glob("*.py")) + [root / "dependencies.lock.json", root / "
     files[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
 source = json.dumps(files, sort_keys=True, separators=(",", ":")).encode()
 metadata = {
-    "schema_version": 1, "app_version": "0.8.1",
+    "schema_version": 1, "app_version": json.loads((root / "2byteasr_version.json").read_text("utf-8"))["version"],
     "git_sha": os.environ.get("VCS_REF", "docker-local"), "git_dirty": False,
     "build_time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     "build_channel": "docker-cpu", "source_sha256": hashlib.sha256(source).hexdigest(),

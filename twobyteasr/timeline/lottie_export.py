@@ -26,6 +26,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..storage.half_characters import whole
 from . import content_shapes as cs
 from . import easing, keyframe_modifiers, layer3d, parenting, shape_operators
 from .layer_placement import GEOMETRY, IDENTITY, inverse, is_adjustment, picture_box, placement, then
@@ -114,7 +115,7 @@ def save(exported, path):
 
 
 def _text(data):
-    return json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    return whole(json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False))
 
 
 def _pack(exported, path):
@@ -426,6 +427,8 @@ class _Exporter:
             return count
         if parent is None:
             return count
+        if ref.get('pieces'):           # a Lottie layer has one parent for its whole life
+            self.notes.changed(space.name, '父级被剪成了几段，只导出了跟随第一段的移动')
         rest = ref['rest']
         pose = {**vars(parent.clip.transform), **GEOMETRY, **rest['transform']}
         matrix = self._matrix(parent, pose, {**(parent.clip.effects or {}), 'crop': rest.get('crop')}, rest.get('carried'))

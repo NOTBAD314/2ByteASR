@@ -63,9 +63,7 @@ def cut(project, what):
     return clip_edit_command(project, "L", "split", clip_id="leader", time_ms=5000), lambda time: time
 
 
-LOST = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "剪掉前面或中間之後，留下來的那一段換了新的編號，跟隨它的圖層與字幕還記著舊的：不再跟隨，或照剪掉前的位置計算"))
-CUTS = pytest.mark.parametrize("what", ["split", "end", pytest.param("front", marks=LOST), pytest.param("middle", marks=LOST)])
+CUTS = pytest.mark.parametrize("what", ["split", "end", "front", "middle"])
 
 
 @CUTS
@@ -108,7 +106,6 @@ def test_undo_brings_back_the_same_places(what, tmp_path):
     assert all(same(square, layer[time]) for time, square in pictures(again, "F").items()) and words(again) == caption
 
 
-@LOST
 def test_q_on_the_real_page_keeps_the_arrow_on_its_leader(tmp_path, monkeypatch):
     with studio(tmp_path, monkeypatch, cues=[StudioCue("cue", 0, 900, "字幕")]) as page:
         project = page.project

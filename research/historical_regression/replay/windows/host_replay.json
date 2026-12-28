@@ -1,0 +1,18 @@
+[
+ {"id": "W01", "fix": "0.8.2", "before": "0.8.1", "problem": "模型或程式在中文路徑下時 Qwen、FireRed 載入失敗", "tests": ["tests/test_home_qwen_runtime_paths.py", "tests/test_sentencepiece_unicode_paths.py"]},
+ {"id": "W02", "fix": "0.8.2", "before": "0.8.1", "problem": "uv 重建 Python 版本連結時資料夾被占用（os error 32），安裝留下空資料夾", "tests": ["tests/test_python_minor_links.py"]},
+ {"id": "W03", "fix": "0.8.2", "before": "0.8.1", "problem": "MOSS 單檔修補：重複安裝、版本不符時拒絕、還原成原本位元組", "tests": ["tests/test_moss_hotfix.py"]},
+ {"id": "W04", "fix": "0.8.2", "before": "0.8.1", "problem": "首次部署的 PowerShell 下載沒有分辨「還在進行」與「卡住」的期限", "tests": ["tests/test_deployment_runtime_reliability.py"]},
+ {"id": "W05", "fix": "0.8.5", "before": "0.8.4", "problem": "原生影片畫面把上層或旁邊的元件也變成原生視窗；載入封面不是受控的原生子視窗", "desktop": true, "tests": ["tests/test_native_surface_ownership.py", "tests/test_video_native_presentation.py"]},
+ {"id": "W06", "fix": "0.8.7", "before": "0.8.6", "problem": "播放器管道逾時或關閉時，等待中的讀寫沒有確認取消就釋放", "tests": ["tests/test_windows_overlapped_pipe.py", "tests/test_ipc_poll_receipts.py"]},
+ {"id": "W07", "fix": "1.1.5", "before": "1.1.4", "problem": "工程檔被短暫占用時存檔失敗", "tests": ["tests/test_windows_file_workflow.py"], "script": "share_lock.py"},
+ {"id": "W08", "fix": "1.2.2", "before": "1.2.1", "problem": "重裝系統或換安裝磁碟後，一開啟就提示執行環境不完整", "tests": ["tests/test_runtime_paths_recovery.py"]},
+ {"id": "W09", "fix": "1.2.1", "before": "1.2.0", "problem": "啟動時的視窗復原會搶焦點，或把使用者自己最小化的視窗叫回來", "tests": ["tests/test_integrated_display_repair.py"]},
+ {"id": "W10", "fix": "1.2.3", "before": "1.2.2", "problem": "查找卡片開著時按 Esc 變成退出審核；拖動分隔線放開後舊畫面殘留", "desktop": true, "tests": ["tests/test_find_card_escape_20261208.py", "tests/test_splitter_drag_settle_20261208.py"]},
+ {"id": "W11", "fix": "1.3.1", "before": "1.3.0", "problem": "移除已安裝元件時，還被使用的資料夾沒刪乾淨卻顯示已移除", "tests": ["tests/test_optional_components.py"]},
+ {"id": "W12", "fix": "1.3.1", "before": "1.3.0", "problem": "兔白交給載入播放器時消失、再出現、又消失（閃爍）", "desktop": true, "tests": ["tests/test_bunny_loop_window_20261210.py"]},
+ {"id": "W13", "fix": "1.3.2", "before": "1.3.1", "problem": "循環播放字幕時不能離開該句（真實工作台）；已註冊的 Windows 字體沒有對到正確字面", "desktop": true, "tests": ["tests/test_cue_loop_escape_20261218.py", "tests/test_caption_font_faces_20261217.py"]},
+ {"id": "W14", "fix": "1.3.3", "before": "1.3.2", "problem": "點開下拉清單時軟體偶爾直接退出（壓力測試，結束代碼非 0 或卡住即為重現）", "desktop": true, "tests": ["tests/test_dropdown_popups.py"], "repeat": 5},
+ {"id": "W15", "fix": "0.6.5", "before": "0.5.0", "problem": "更新中途失敗時，程式檔案要全部還原；檔案被鎖住時在更動前就中止", "tests": ["tests/test_update_helper.py"]},
+ {"id": "W16", "fix": "0.8.0", "before": "0.7.5", "problem": "搬移執行環境資料夾：紀錄的路徑要全部改寫，檢查失敗要整個還原", "tests": ["tests/test_storage_relocation.py"]}
+]

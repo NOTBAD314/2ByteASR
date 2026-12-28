@@ -4,8 +4,9 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from copy import deepcopy
 from dataclasses import dataclass, field
-from math import isfinite
+from math import isfinite, sqrt
 
+from .curve_cut import cut_out
 from .studio_track_gain import MAX_GAIN_DB, MIN_GAIN_DB, audio_track_id, audio_track_locked
 
 KEY = 'audio_keyframes'
@@ -66,6 +67,18 @@ class GainCurve:
         last = len(self.times) if end_ms is None else bisect_left(self.times, end_ms) + 1
         return GainCurve(self.points[first:last])
 
+    def without(self, start_ms, end_ms):
+        """The curve once ``[start_ms, end_ms)`` is cut out of the timeline: every kept moment stays as loud."""
+        return GainCurve.from_rows(cut_out(self.rows(), start_ms, end_ms, self.at, self._part))
+
+    def _part(self, left, right, low, high):
+        """Half of a smooth step has no name of its own: straight lines, at most 0.05 dB off."""
+        if left[2] != 'smooth':
+            return [[low, self.at(low), left[2]]]
+        rise = max(abs(right[1] - left[1]), 1e-6)
+        step = max(1, int((right[0] - left[0]) * sqrt(8 * .05 / (6 * rise))))
+        return [[time, self.at(time), 'linear'] for time in range(low, high, step)]
+
 
 def lane_record(project, lane):
     return project.studio_state.get(KEY, {}).get(audio_track_id(project, lane), {})
@@ -95,9 +108,14 @@ def replace_curve_command(project, lane, kind, curve, *, settings=None):
         after['duck_settings'] = deepcopy(settings)
 
     class CurveCommand(QUndoCommand):
+        retired = None
+
         def apply(self, record):
+            lanes = (list(project.audio_tracks), list(project.av_track_groups))
             dirty = DirtyDomain.AUDIO_TRACKS | DirtyDomain.AUDIO_GAIN | DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS
             with state_for(project).transaction(project, action_id=self.text(), dirty=dirty, snapshot_cues=False):
+                if self.retired:
+                    project.audio_tracks, project.av_track_groups = map(list, self.retired)
                 bank = project.studio_state.setdefault(KEY, {})
                 if record:
                     bank[lane] = deepcopy(record)
@@ -105,6 +123,8 @@ def replace_curve_command(project, lane, kind, curve, *, settings=None):
                     bank.pop(lane, None)
                 if not bank:
                     project.studio_state.pop(KEY, None)
+            # Without its last key, an empty lane of silent pictures is a default one again; validation takes it away.
+            self.retired = lanes if len(project.audio_tracks) < len(lanes[0]) else None
 
         def redo(self):
             self.apply(after)

@@ -1092,7 +1092,8 @@ class StudioHubMixin:
                 dirs[:] = [d for d in dirs if d.casefold() not in _INTERNAL_PROJECT_DIRS]
                 for name in names:
                     path = Path(folder) / name
-                    if name.lower().endswith('.2byteproj') and str(path) not in provisional_seen:
+                    if (name.lower().endswith('.2byteproj') and str(path) not in provisional_seen
+                            and not internal_snapshot(path)):
                         provisional.append({'path': str(path), 'name': path.stem, '_summary_pending': True})
             if provisional:
                 try:self.library_records_ready_signal.emit({'partial': provisional}, scan_generation)

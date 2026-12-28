@@ -67,11 +67,6 @@ def test_nothing_that_is_heard_changes(tmp_path, seed, way):
     assert heard(project) == before and not differences(state, project.to_dict())
 
 
-FADE_LOST = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "分離音頻或收成嵌套序列後，聲音的淡入、淡出與交叉淡化不見了：聲音換了新的編號，轉場還記著舊的"))
-
-
-@FADE_LOST
 @WAYS
 @pytest.mark.parametrize("edge", ["in", "out"])
 def test_a_fade_stays_with_the_sound(tmp_path, edge, way):
@@ -107,11 +102,7 @@ def fade(project, lane, clip, edge):
     media_graph_command(project, "淡化", lambda working: set_transition(working, "audio", lane.id, left, right, edge, 400)).redo()
 
 
-MOVED = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "切開結尾有淡出的配樂，淡出跑到切點：音樂在中間變小聲，結尾卻突然停"))
-
-
-@pytest.mark.parametrize("edge", ["in", pytest.param("out", marks=MOVED)])
+@pytest.mark.parametrize("edge", ["in", "out"])
 def test_splitting_music_changes_nothing_that_is_heard(tmp_path, edge):
     project, _, _ = film(tmp_path)
     lane, clip = song(project)
@@ -122,7 +113,7 @@ def test_splitting_music_changes_nothing_that_is_heard(tmp_path, edge):
     assert len(song(project)[0].clips) == 2 and loudness(project, song(project)[0]) == before
 
 
-@pytest.mark.parametrize("edge", ["in", pytest.param("out", marks=MOVED)])
+@pytest.mark.parametrize("edge", ["in", "out"])
 def test_deleting_the_middle_keeps_the_fade_at_its_end(tmp_path, edge):
     """從配樂中間刪掉一秒：開頭淡入、結尾淡出都還在原來那一端。"""
     project, _, _ = film(tmp_path)

@@ -17,6 +17,14 @@ DISABLED_KEY = 'caption_ripple_disabled_speakers'
 # Receipt field: project time minus the clock of the caption's evidence rows.
 # Kept through moves, ripples, splits and merges; absent when unknown.
 CLOCK = 'evidence_clock_offset_ms'
+# Receipt field, True once a deletion went through this caption's sound while its
+# text was kept whole. One clock no longer fits every evidence token: without CLOCK
+# the caption has sound from both sides of the cut, with CLOCK only what lies inside
+# the caption is left.
+SPLICED = 'evidence_clock_spliced'
+NO_WHOLE_WORD = 'no_complete_surviving_token'
+CLIP_EDIT = 'clip_edit_requires_review'     # a recognition result fitted to a timeline cut meanwhile
+CUT_REVIEW = 'ripple_boundary_requires_manual_text_review:'
 
 
 class CaptionReceiptSplice:
@@ -129,6 +137,39 @@ def _word_clock(project, words, cache):
     return offset if count >= 2 and (not rest or rest[0][1] * 2 < count) else None
 
 
+def cut_through(receipt):
+    """Whether a deletion went through this caption's sound (see ``SPLICED``).
+
+    Builds before 2026-12-26 wrote only the review note and the reason."""
+    return bool(receipt.get(SPLICED) or receipt.get('word_alignment') in (NO_WHOLE_WORD, CLIP_EDIT)
+                or str(receipt.get('needs_review') or '').startswith(CUT_REVIEW))
+
+
+def _forget_one_clock_words(project, cue, receipt):
+    """Drop word times an earlier build laid whole over a caption that was cut through.
+
+    It moved every token by one offset, although not all of them had moved, or
+    not whole. A clock the caption kept from before the cut stays, so its words can be
+    recovered inside the caption; one borrowed from a neighbour goes too. Words
+    measured since then no longer match the evidence that way and are left alone."""
+    from ..recognition.cue_word_alignment import evidence_tokens, normalized_content
+    words, clock = receipt.get('words'), receipt.get(CLOCK)
+    if SPLICED in receipt or not words or clock is None:
+        return
+    borrowed = (receipt.get('word_recovery') or {}).get('previous_alignment') in (NO_WHOLE_WORD, CLIP_EDIT)
+    if not borrowed and receipt.get('needs_review') != CUT_REVIEW + NO_WHOLE_WORD:
+        return
+    records, _pending, _derived = evidence_tokens(project, receipt.get('evidence_refs') or cue.evidence_refs)
+    onsets = {(start + int(clock), text) for start, _end, text, _ref in records}
+    if any((word['start_ms'], normalized_content(word['text'])) not in onsets for word in words):
+        return
+    if borrowed:
+        receipt.pop(CLOCK)
+        receipt.pop('word_recovery')
+    receipt.update(words=[], word_base_words=[], word_alignment=NO_WHOLE_WORD, word_base_alignment=NO_WHOLE_WORD)
+    receipt[SPLICED] = True
+
+
 def recover_caption_words(project, *, allow_realign=True):
     """Re-derive missing caption words from the project's saved evidence.
 
@@ -138,7 +179,9 @@ def recover_caption_words(project, *, allow_realign=True):
     in the project. Each caption is re-aligned on a clock taken from its own
     receipt, else from the nearest captions whose words map back to evidence,
     else zero; a clock counts only when the text aligns on the caption itself.
-    Recovered receipts say so in ``word_recovery``. Returns the count.
+    A caption that was cut through and has no clock of its own stays without
+    words: its sound comes from both sides of the cut, a borrowed clock is wrong
+    on one of them. Recovered receipts say so in ``word_recovery``. Returns the count.
     """
     if project is None or not independent_captions(project) or KEY not in project.studio_state:
         return 0
@@ -153,11 +196,13 @@ def recover_caption_words(project, *, allow_realign=True):
         receipt = receipts.get(cue.id)
         if not receipt:
             continue
+        _forget_one_clock_words(project, cue, receipt)
         if not allow_realign and receipt.get('text', cue.text) != cue.text:
             continue  # Loading must keep an edited caption on sentence time.
         words, _reason = cue_words(project, cue, allow_realign=allow_realign)
         if not words:
-            missing.append(cue)
+            if CLOCK in receipt or not cut_through(receipt):
+                missing.append(cue)
         elif CLOCK in receipt:
             clocks.append((cue.start_ms, cue.speaker_id, int(receipt[CLOCK])))
         else:
@@ -183,6 +228,8 @@ def recover_caption_words(project, *, allow_realign=True):
         receipt.update(text=cue.text, words=rows, word_alignment=reason,
                        word_base_interval=[cue.start_ms, cue.end_ms], word_base_words=copy.deepcopy(rows),
                        word_base_alignment=reason, word_clock_offset_ms=0)
+        if cut_through(receipt):
+            receipt[SPLICED] = True
         receipt[CLOCK] = offset
         receipt['word_recovery'] = {'source': 'project_asr_evidence', 'clock_offset_ms': offset,
                                     'previous_alignment': previous}
@@ -234,6 +281,8 @@ def _remember(project, cue, parent, words, reason, review=None, clock_delta=0):
         statuses = project.studio_state.setdefault('cue_statuses', {})
         statuses[source_cue_id_of(cue.id)] = 'issue'
     receipts[cue.id] = receipt
+    from .hand_typed import hand_on
+    hand_on(project.studio_state, parent, cue)
 
 
 def _shift_term_override(project, cue_id, delta):
@@ -347,6 +396,9 @@ def caption_replacement_receipts(project, removed, inserted):
     after=copy.deepcopy(before)
     from ..recognition.cue_word_alignment import DOWNLOADED_WORD_ONSETS
     stream=[];tokens=[];cursor=0;derived=False;downloaded=False
+    if len(inserted)==1:
+        # Joined text follows the time line, whatever order the rows are stored in.
+        removed=sorted(removed,key=lambda c:(c.start_ms,c.end_ms,c.id))
     for cue in removed:
         positions=content_positions(cue.text);stream.extend(char for _,char in positions)
         words,source_reason=_words(project,cue)
@@ -392,6 +444,8 @@ def caption_replacement_receipts(project, removed, inserted):
             receipt[CLOCK]=next(iter(clocks))
         else:
             receipt.pop(CLOCK,None)
+        if len(clocks-{None})>1 or any(cut_through(receipts.get(c.id,{})) for c in removed):
+            receipt[SPLICED]=True  # sound from both sides of a cut: no neighbour's clock fits it
         # A split keeps the measured basis of its parent words, including
         # whole replaced spans; it never re-allocates them.
         # Downloaded word onsets keep that basis (the weaker one when mixed).
@@ -441,10 +495,65 @@ def ripple_caption_range(project, start, end, *, locked=(), shared_cues=False, r
     return _ripple_rows(project, start, end, locked=locked, shared_cues=shared_cues, rigid_shifts=rigid_shifts)
 
 
+def _heard_after_cut(words, start, end, interval, reason):
+    """Words of a caption none of whose tokens a deletion left whole, on the sound that is left.
+
+    Each side keeps its own clock: sound before the deletion stays, sound after it
+    moves back. A word whose sound is gone entirely shares the span of both
+    neighbours, as unheard text always does. Returns ``(words, reason)``; no words
+    when less than ``MIN_VERBATIM_SHARE`` of the text can still be heard.
+    """
+    from ..recognition.cue_word_alignment import DOWNLOADED_WORD_ONSETS, MIN_VERBATIM_SHARE, normalized_content
+    kept = [_closed(word, start, end, interval) for word in words]
+    size = [len(normalized_content(word['text'])) for word in words]
+    heard = sum(n for n, word in zip(size, kept) if word)
+    if not heard or heard < MIN_VERBATIM_SHARE * sum(size):
+        return [], NO_WHOLE_WORD
+    groups, joined = [], False
+    for original, word in zip(words, kept):
+        if groups and (joined or not word):
+            groups[-1].append((original, word))
+        else:
+            groups.append([(original, word)])
+        joined = not word
+    rows = []
+    for group in groups:
+        sounding = [word for _original, word in group if word]
+        rows.append(dict(sounding[0], text=''.join(original['text'] for original, _word in group),
+                         char_start=group[0][0]['char_start'], char_end=group[-1][0]['char_end'],
+                         end_ms=max(word['end_ms'] for word in sounding)))
+    if len(rows) < len(words) and reason != DOWNLOADED_WORD_ONSETS:
+        reason = 'derived_term_source_span'
+    return rows, reason
+
+
+def _closed(word, start, end, interval):
+    """``word`` after ``[start, end)`` was removed, inside ``interval``; None when nothing of it is left."""
+    a, b = (time if time <= start else max(start, time - (end - start))
+            for time in (word['start_ms'], word['end_ms']))
+    a, b = max(a, interval[0]), min(b, interval[1])
+    return dict(word, start_ms=a, end_ms=b) if b > a else None
+
+
+def _cut_term_override(project, cue, words, start, end):
+    """A word override outranks the receipt, so it takes the same cut (see ``_shift_term_override``)."""
+    override = project.studio_state.get('term_word_overrides', {}).get(cue.id)
+    if not override or not override.get('words'):
+        return
+    if words and override.get('text') == cue.text:
+        override['words'] = [dict(text=cue.text[w['char_start']:w['char_end']], start_ms=w['start_ms'],
+                                  end_ms=w['end_ms']) for w in words]
+    else:
+        kept = (_closed(word, start, end, (cue.start_ms, cue.end_ms)) for word in override['words'])
+        override['words'] = [word for word in kept if word]
+
+
 def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shifts=None):
     ensure_independent_captions(project)
     delta = end-start
+    from ..caption_style.caption_keyframes import cut_keys, start_later
     from ..projects.studio_project import StudioCue
+    from .link_timing import bind_part, part_basis, source_span
     skipped = caption_ripple_skipped(project, locked)
     output = []
     for cue in project.cues:
@@ -464,7 +573,9 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
             left = [w for w in words if w['end_ms'] <= start]
             right = [w for w in words if w['start_ms'] >= end]
             removed_boundary_words = any(w['start_ms'] < end and w['end_ms'] > start for w in words)
+            cut_word = any(w['start_ms'] < edge < w['end_ms'] for w in words for edge in (start, end))
             groups = [(left, 0), (right, -delta)]
+            basis = part_basis(project, cue)
             kept = 0
             for rows, offset in groups:
                 if not rows:
@@ -480,6 +591,7 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
                 item.end_ms = min(b, rows[-1]['end_ms']) + offset
                 if item.end_ms <= item.start_ms or not item.text.strip():
                     continue
+                start_later(item, item.start_ms - offset - a)
                 adjusted = copy.deepcopy(rows)
                 for w in adjusted:
                     w['char_start'] -= lo; w['char_end'] -= lo
@@ -487,23 +599,35 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
                 _remember(project, item, cue, adjusted, reason,
                           'word_crosses_deleted_boundary' if removed_boundary_words else None,
                           clock_delta=offset)
+                _shift_term_override(project, item.id, offset)
+                bind_part(project, basis, item, lo, offset, source_span(
+                    project, basis, item.start_ms-offset, item.end_ms-offset), cut_word)
                 output.append(item); kept += 1
             if kept:
                 continue
-            # No complete token survives, but surviving speech time is still
-            # retained once with an explicit review receipt.
-            reason = 'no_complete_surviving_token'
+            # No complete token survives. The surviving speech time keeps the
+            # whole text once, for a person to check, and each word keeps what is
+            # left of its sound on its own side of the deletion.
         item = copy.deepcopy(cue)
         item.start_ms = a if a < start else start
         item.end_ms = b-delta if b > end else start
         if item.end_ms > item.start_ms:
-            _remember(project, item, cue, [], reason,
-                      'ripple_boundary_requires_manual_text_review:' + reason)
+            if a >= start:
+                start_later(item, end - a)
+            elif b > end:
+                cut_keys(item, start - a, end - a)
+            note = NO_WHOLE_WORD if words else reason
+            if words:
+                words, reason = _heard_after_cut(words, start, end, (item.start_ms, item.end_ms), reason)
+            _cut_term_override(project, item, words, start, end)
+            _remember(project, item, cue, words, reason, CUT_REVIEW + note)
+            receipt = project.studio_state[KEY]['instances'][item.id]
+            receipt[SPLICED] = True
             if a < start and b > end:
                 # Text spans both sides of the deleted range: no single clock.
-                project.studio_state[KEY]['instances'][item.id].pop(CLOCK, None)
-            elif a >= start and CLOCK in project.studio_state[KEY]['instances'][item.id]:
-                project.studio_state[KEY]['instances'][item.id][CLOCK] -= delta
+                receipt.pop(CLOCK, None)
+            elif a >= start and CLOCK in receipt:
+                receipt[CLOCK] -= delta
             output.append(item)
     project.cues = sorted(output, key=lambda c: (c.start_ms, c.end_ms, c.id))
     return skipped
@@ -555,8 +679,10 @@ def source_now(paths, path, asset_id=''):
 
 
 def _without_seams(sequence):
-    """``sequence`` with every split that removed nothing joined again: a caption plays on across it."""
-    joined = []
+    """``sequence`` with every split that removed nothing joined again: a caption plays on across it.
+
+    A joined piece is still known by the names of all it was joined from."""
+    joined, names = [], dict(sequence.segment_lineage)
     for segment in sorted(sequence.segments, key=lambda s: (s.timeline_in_ms, s.id)):
         last = joined[-1] if joined else None
         if (last is not None and last.timeline_out_ms == segment.timeline_in_ms
@@ -564,9 +690,10 @@ def _without_seams(sequence):
                 and _source_of(sequence, last) == _source_of(sequence, segment)
                 and last.source_duration_ms * segment.duration_ms == segment.source_duration_ms * last.duration_ms):
             joined[-1] = replace(last, source_out_ms=segment.source_out_ms, timeline_out_ms=segment.timeline_out_ms)
+            names[last.id] = list(dict.fromkeys([*names.get(last.id, ()), segment.id, *names.get(segment.id, ())]))
         else:
             joined.append(segment)
-    return replace(sequence, segments=joined)
+    return replace(sequence, segments=joined, segment_lineage=names)
 
 
 def _source_clock(segment):
@@ -587,8 +714,11 @@ def _clip_of(sequence, word):
 
 
 def _whole_caption(project, cue, before, words=()):
-    """The caption as it is now, in the time of its recording: what a later cut starts from."""
+    """The caption as it is now, in the time of its recording: what a later cut starts from.
+
+    ``clips`` in its anchor are the names of the clip it is on, when it follows that clip or is carried by it."""
     from ..projects.studio_runtime_state import _json_snapshot
+    from .link_timing import following, starts_in
     receipt = _json_snapshot(project.studio_state[KEY]['instances'].get(cue.id))
     override = _json_snapshot(project.studio_state.get('term_word_overrides', {}).get(cue.id))
     row, anchor = asdict(cue), None
@@ -600,21 +730,79 @@ def _whole_caption(project, cue, before, words=()):
     if segment is not None:
         clock = _source_clock(segment)
         row['start_ms'], row['end_ms'] = max(0, clock(cue.start_ms)), clock(cue.end_ms)
+        names, link = clip_names(before, segment), following(receipt, cue.start_ms, cue.end_ms)
+        on_it = bool(link) and not {link['clip_id'], link.get('instance_id')}.isdisjoint(names)
+        if on_it:
+            row['start_ms'], row['end_ms'] = _as_downloaded(link, (row['start_ms'], row['end_ms']), segment)
         anchor = dict(source_path=_source_of(before, segment),
                       source_start_ms=row['start_ms'], source_end_ms=row['end_ms'])
         if receipt:
+            interval, same_speed = [row['start_ms'], row['end_ms']], segment.source_duration_ms == segment.duration_ms
             _retime(receipt.get('words'), clock)
-            receipt.update(word_base_interval=[row['start_ms'], row['end_ms']], word_clock_offset_ms=0,
+            receipt.update(word_base_interval=interval, word_clock_offset_ms=0,
                            word_base_words=_json_snapshot(receipt.get('words', [])))
-            if CLOCK in receipt and segment.source_duration_ms == segment.duration_ms:
+            if CLOCK in receipt and same_speed:
                 receipt[CLOCK] = int(receipt[CLOCK]) + clock(0)
             else:
                 receipt.pop(CLOCK, None)
+            if starts := starts_in(receipt, cue):
+                receipt.update(segment_anchors=starts_on(clock, starts, on_it and link), anchor_base_interval=interval)
+            follow_in_recording(receipt, link, interval, names)
+            if on_it or parent_on(receipt, names):
+                anchor['clips'] = list(dict.fromkeys([*names, *([link['clip_id']] if on_it else ())]))
         _retime((override or {}).get('words'), clock)
     entry = dict(cue=row, receipt=receipt, anchor=anchor)
     if override:
         entry['override'] = override
     return entry
+
+
+def starts_on(clock, starts, link=None):
+    """The known word starts of a caption (``segment_anchors``) in the time of its recording.
+
+    One that follows its clip by ``link`` has them as they were downloaded, not rounded by the speed of the clip."""
+    return [dict(start, **{key: start['source_' + key] if link and 'source_' + key in start else clock(start[key])
+                           for key in ('start_ms', 'end_ms') if key in start}) for start in starts]
+
+
+def clip_names(sequence, segment):
+    """What a clip is called now and what the clips it was cut from were called, nearest first."""
+    return [segment.id, *sequence.segment_lineage.get(segment.id, ())]
+
+
+def _as_downloaded(link, source, segment):
+    """``source`` as the caption's download has it: a clip at another speed gives it only to within its rounding."""
+    rate = segment.source_duration_ms / max(1, segment.duration_ms)
+    exact = link['source_interval']
+    return tuple(exact) if max(abs(a - b) for a, b in zip(exact, source)) <= max(1, rate) else source
+
+
+def follow_in_recording(receipt, link, interval, names=(), *, own=False):
+    """Note in a receipt kept in recording time that its caption follows its clip by ``link`` (None: it does not).
+
+    ``names`` are those of the clip it is on; which of its pieces that was says nothing in the recording. ``own``: the
+    caption stands for ``interval`` of the recording, no more."""
+    receipt.pop('link_follow', None)
+    if link:
+        link = receipt['link_follow'] = dict(link, timeline_interval=list(interval))
+        if link.get('instance_id') in names:
+            del link['instance_id']
+        if own:
+            link['source_interval'] = list(interval)
+
+
+def parent_on(receipt, names):
+    """The parent of a caption when that is the clip with these ``names``, or None."""
+    from .parenting import KEY as PARENT, each_of, ref_of
+    ref = ref_of((receipt or {}).get(PARENT))
+    return ref and next((one for one in each_of(ref) if one['clip_id'] in names), None)
+
+
+def _hang_on(receipt, names, clip_id):
+    """A caption carried by the clip with these ``names`` is carried by ``clip_id``, which plays that part now."""
+    from .parenting import KEY as PARENT
+    if ref := parent_on(receipt, names):
+        receipt[PARENT] = dict(ref, clip_id=clip_id)
 
 
 def _spoken_pieces(cue, words, before, after, targets):
@@ -713,7 +901,7 @@ def _caption_pieces(cue, words, before, after, targets):
             and cue.text[slice(*piece['chars'])].strip()], crossed
 
 
-def _carry_caption(project, cue, before, after, targets, output, *, taken=(), held=(), names=()):
+def _carry_caption(project, cue, before, after, targets, output, *, taken=(), held=(), names=(), kept=False):
     """Put one caption where ``after`` plays its sound, adding the rows to ``output``.
 
     Returns ``(entry, left_out)``. ``entry`` is None when the caption came through
@@ -722,15 +910,19 @@ def _carry_caption(project, cue, before, after, targets, output, *, taken=(), he
     each of them. ``left_out`` says that some of its text is not shown.
     ``taken`` ids belong to other captions. ``held`` pieces ``(target, lo, hi, id)``
     are on the timeline already, or were deleted there. ``names`` ``(lo, hi, id)``
-    are ids to use again for the same text.
+    are ids to use again for the same text. ``kept``: the caption was not on the
+    timeline, ``before`` is its recording.
     """
     from ..caption_style.text_marks import layer_marks, normalize_marks
+    from .hand_typed import KEY as TYPED, is_typed
+    from .link_timing import bind_part, part_basis
     from .studio_edit_sequence import source_cue_id_of
     receipts = project.studio_state[KEY]['instances']
     words, reason = _words(project, cue)
     pieces, crossed = _caption_pieces(cue, words, before, after, targets)
     came_whole = len(pieces) == 1 and pieces[0]['whole']
     entry = None if came_whole else _whole_caption(project, cue, before, words)
+    typed, basis = is_typed(project.studio_state.get(TYPED), cue.id), part_basis(project, cue)
     status_key = source_cue_id_of(cue.id)
     status = project.studio_state.get('cue_statuses', {}).get(status_key)
     used, shown = set(taken) | {row[3] for row in held}, {}
@@ -742,6 +934,9 @@ def _carry_caption(project, cue, before, after, targets, output, *, taken=(), he
             return max(again, key=lambda row: row[0])[1]
         return cue.id if cue.id not in used else cue.id + '-part-' + uuid.uuid4().hex[:10]
     for piece in pieces:
+        if basis and basis[0] and piece['whole']:
+            piece['source'] = _as_downloaded(basis[0], piece['source'], piece['origin'])
+            piece['at'] = tuple(_to_time(piece['target'], time) for time in piece['source'])
         target, (lo, hi), adjusted = piece['target'], piece['chars'], copy.deepcopy(piece['words'])
         identity = next((key for where, a, b, key in held if where is target and a < hi and lo < b), None)
         if identity is None:
@@ -762,9 +957,25 @@ def _carry_caption(project, cue, before, after, targets, output, *, taken=(), he
             _remember(project, item, cue, adjusted, reason, review, clock_delta=piece['moved'])
             if not words and not piece['whole']:
                 receipts[item.id].pop(CLOCK, None)
+            origin, clock = clip_names(before, piece['origin']), _source_clock(piece['origin'])
+            _hang_on(receipts[item.id], origin, target.id)
+            if words:
+                starts = basis and [dict(start, **{key: _to_time(target, start[key]) for key in ('start_ms', 'end_ms') if key in start})
+                                    for start in starts_on(clock, basis[1], basis[0])]
+                bind_part(project, basis and (basis[0], starts), item, lo, 0, piece['source'], crossed,
+                          on=target.id, cut_from=origin)
+            elif basis:
+                receipts[item.id].pop('link_follow', None)
+                if link := basis[0] and dict(basis[0]):
+                    its = {link['clip_id'], link.get('instance_id')}
+                    if not its.isdisjoint(origin) and its.isdisjoint(clip_names(after, target)):
+                        link['instance_id'] = target.id     # cut from none of the clips that played it before
+                    if kept:
+                        link['timeline_interval'] = None
+                    receipts[item.id]['link_follow'] = link
             if item.id == cue.id and item.text == cue.text:
                 # The word override of a replaced spelling outranks the receipt: it moves too.
-                clock, override = _source_clock(piece['origin']), project.studio_state.get('term_word_overrides', {}).get(cue.id)
+                override = project.studio_state.get('term_word_overrides', {}).get(cue.id)
                 _retime((override or {}).get('words'), lambda time: _to_time(target, clock(time)))
             output.append(item)
         used.add(identity)
@@ -775,7 +986,7 @@ def _carry_caption(project, cue, before, after, targets, output, *, taken=(), he
         entry['status_before'] = status
     heard = {word['char_start'] for piece in pieces for word in piece['words']}
     left_out = not pieces or any(word['char_start'] not in heard for word in words)
-    return dict(entry, parts=list(shown), shown=shown), left_out
+    return dict(entry, parts=list(shown), shown=shown, **({'typed': True} if typed else {})), left_out
 
 
 def remap_captions_to_sequence(project, before, after, *, locked=(), originals=None):
@@ -835,6 +1046,8 @@ def take_stashed_captions(project):
     override of a caption where it was.
     """
     from types import SimpleNamespace
+    from .hand_typed import KEY as TYPED, is_typed
+    from .link_timing import following
     entries, overrides = [], project.studio_state.get('term_word_overrides') or {}
     live, paths = {cue.id for cue in project.cues} if overrides else (), media_paths(project)
     for entry in (project.studio_state.pop(STASH_KEY, None) or {}).get('entries', ()):
@@ -846,6 +1059,8 @@ def take_stashed_captions(project):
             whole.get('shown', {}).pop(cue['id'], None)
             continue
         entries.append(entry)
+        if 'shown' not in entry and is_typed(project.studio_state.get(TYPED), cue['id']):
+            entry['typed'] = True
         if 'override' not in entry and cue['id'] in overrides and cue['id'] not in live:
             override = _on_the_clock(overrides.pop(cue['id']), receipt, SimpleNamespace(**cue))
             if override:
@@ -856,6 +1071,7 @@ def take_stashed_captions(project):
         if anchor is None or interval == [cue['start_ms'], cue['end_ms']]:
             continue
         delta = interval[0] - cue['start_ms']
+        link = following(receipt, cue['start_ms'], cue['end_ms'])
         cue['start_ms'], cue['end_ms'] = interval
         _retime(entry.get('override', {}).get('words'), lambda time: time + delta)
         if receipt:
@@ -864,7 +1080,22 @@ def take_stashed_captions(project):
                            word_base_words=copy.deepcopy(receipt.get('words', [])))
             if CLOCK in receipt:
                 receipt[CLOCK] = int(receipt[CLOCK]) + delta
+            follow_in_recording(receipt, link, interval)
     return entries
+
+
+def note_followed_pieces(project):
+    """A caption that follows its clip is timed by that clip after a cut has placed it. Note where that is with the
+    captions put aside: the next cut tells from it whether a person moved the piece."""
+    from .link_timing import following, shown_source
+    entries = (project.studio_state.get(STASH_KEY) or {}).get('entries') or ()
+    receipts, live = project.studio_state[KEY]['instances'], {cue.id: cue for cue in project.cues} if entries else {}
+    for entry in entries:
+        for part, row in entry.get('shown', {}).items():
+            cue = live.get(part)
+            link = cue and following(receipts.get(part), cue.start_ms, cue.end_ms)
+            if link and (source := shown_source(project, link)):
+                row.update(source=source, at=[cue.start_ms, cue.end_ms])
 
 
 def take_back_review_mark(project, cue_id, entry):
@@ -877,12 +1108,15 @@ def take_back_review_mark(project, cue_id, entry):
             del statuses[key]
 
 
-def restore_generated_edit_captions(project, media_path, returned=None):
+def restore_generated_edit_captions(project, media_path, returned=None, *, clip=()):
     """Put stashed captions back on the full recording (project time = source time), exactly as they were.
 
     Returns how many; ``returned`` receives each new caption with the id it was stashed under.
+    ``clip``: the names of the clip that plays the recording now.
     """
     from ..projects.studio_project import StudioCue, _normalized_media_source
+    from .hand_typed import mark
+    from .link_timing import follow_again
     wanted = _normalized_media_source(media_path)
     entries = take_stashed_captions(project)
     back, waiting = [], []
@@ -903,13 +1137,20 @@ def restore_generated_edit_captions(project, media_path, returned=None):
             cue.id += '-part-' + uuid.uuid4().hex[:10]
         used.add(cue.id)
         if entry.get('receipt'):
-            receipts[cue.id] = entry['receipt']
+            receipt = receipts[cue.id] = entry['receipt']
+            follow_again(project, entry['cue'], receipt)
+            if clip:
+                names, link = entry['anchor'].get('clips') or (), receipt.get('link_follow') or {}
+                _hang_on(receipt, names, clip[0])
+                if link.get('clip_id') in names and link['clip_id'] not in clip:
+                    link['instance_id'] = clip[0]
         else:
             receipts.pop(cue.id, None)
         if entry.get('override'):
             state.setdefault('term_word_overrides', {})[cue.id] = entry['override']
         else:
             state.get('term_word_overrides', {}).pop(cue.id, None)
+        mark(state, cue, entry.get('typed'))
         cues.append(cue)
         if returned is not None:
             returned.append((cue, entry['cue']['id']))

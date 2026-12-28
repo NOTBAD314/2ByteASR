@@ -102,9 +102,9 @@ def _retry_options(project, report, options):
 
 def _project_proposals(project, proposals, stage):
     from ..recognition.cue_evidence_slice import slice_evidence
-    from ..studio.studio_text_tools import TextOccurrence, cue_locked
+    from ..studio.studio_text_tools import TextOccurrence, cue_locked, locked_caption_ids
     hits, pending = [], []
-    locked = set((project.studio_state or {}).get('locked_cue_ids', ()))
+    locked = locked_caption_ids(project)
     for record_id, after in proposals.items():
         reference = 'segment:' + str(record_id)
         original = project.asr_evidence.get(reference) or {}

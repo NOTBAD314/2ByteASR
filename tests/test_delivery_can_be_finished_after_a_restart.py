@@ -242,7 +242,7 @@ def translations(project):
 
 
 @pytest.mark.parametrize("usable", [
-    True, pytest.param(False, marks=pytest.mark.xfail(strict=True, reason="delivery_checkpoint.resume 算的綁定值和交付時比對的不同，存好的譯文從不被採用"))],
+    True, False],
     ids=["AI service still there", "AI service gone"])
 def test_a_finished_translation_is_in_the_project_after_an_interrupted_save(journal, tmp_path, monkeypatch, usable):
     service, project = interrupted_then_reopened(journal, tmp_path, monkeypatch, usable=usable)

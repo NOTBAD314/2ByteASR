@@ -573,3 +573,15 @@ def test_try_lists_what_the_given_tests_miss(capsys):
     shown = capsys.readouterr().out.splitlines()
     counts = json.loads(shown[-1])
     assert counts.get("survived", 0) == sum(row.startswith("survived ") for row in shown) > 0
+
+
+def test_a_slow_command_still_ends_with_its_result(capsys, monkeypatch):
+    from types import SimpleNamespace
+    from scripts.mutation_testing import cli
+    clock = iter(range(0, 1000, 66))
+    monkeypatch.setattr(cli.time, "monotonic", lambda: next(clock))
+    command = SimpleNamespace(function=lambda _args: cli.say(json.dumps({"survived": 2})) or 0)
+    monkeypatch.setattr(cli, "build_parser", lambda: SimpleNamespace(parse_args=lambda _argv: command))
+    assert cli.main([]) == 0
+    shown = capsys.readouterr()
+    assert json.loads(shown.out.splitlines()[-1]) == {"survived": 2} and shown.err.strip().endswith("s")

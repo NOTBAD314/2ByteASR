@@ -104,9 +104,10 @@ class CanvasNativeRegionMixin:
         change immediately. Only native/parent regions wait for the outer exit.
         """
         from shiboken6 import isValid
+        from ..design.widget_teardown import thread_of
         if not isValid(self):
             raise RuntimeError('video presentation owner was destroyed')
-        if QThread.currentThread() != self.thread():
+        if QThread.currentThread() != thread_of(self):
             raise RuntimeError('video presentation ownership must change on the GUI thread')
         self._presentation_defer_depth += 1
         try:
@@ -119,7 +120,7 @@ class CanvasNativeRegionMixin:
                 # Do not call thread(), winId(), mask(), or a retired native
                 # timer on a QObject that was deleted inside the scope.
                 if pending and not self._presentation_retired and isValid(self):
-                    if QThread.currentThread() != self.thread():
+                    if QThread.currentThread() != thread_of(self):
                         raise RuntimeError('video presentation commit must run on the GUI thread')
                     self._request_native_region_sync(recheck=True)
 
@@ -414,7 +415,8 @@ class CanvasNativeRegionMixin:
         restored after the final owner releases, including a loading/navigation
         handoff where one reason clears while the other still holds the gate.
         """
-        if QThread.currentThread() != self.thread():
+        from ..design.widget_teardown import thread_of
+        if QThread.currentThread() != thread_of(self):
             raise RuntimeError('video presentation ownership must change on the GUI thread')
         reason = str(reason).strip()
         if not reason:

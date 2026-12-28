@@ -15,6 +15,7 @@ from twobyteasr.projects.save_ownership import bind_studio_reader
 from twobyteasr.projects.studio_project import (StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, load_project,
                                                 save_project)
 from twobyteasr.projects.studio_revisions import freeze_json
+from twobyteasr.subtitle_rules.display_timing import apply_project_editorial_handoffs
 from twobyteasr.subtitle_rules.punctuation_style import manual_translation_epochs
 from twobyteasr.subtitle_rules.subtitle_translation import migrate
 from twobyteasr.timeline.studio_clip_edit import ripple_ranges_command
@@ -66,6 +67,13 @@ def opened(path, managed=True):
     return project
 
 
+def giving_way(path):
+    """The saved project with its short overlaps shortened: opening no longer does that by itself."""
+    project = opened(path, managed=False)
+    apply_project_editorial_handoffs(project)
+    return save_project(project, path)
+
+
 def document(project):
     view = copy.copy(project)
     value = dict(cues=sorted((dict(vars(cue)) for cue in view.cues), key=lambda c: (c['start_ms'], c['end_ms'], c['text'])),
@@ -89,7 +97,7 @@ def ranges_around(project, kind):
 @pytest.mark.parametrize('locked', ((), ('S01',)))
 @pytest.mark.parametrize('kind', ('whole', 'head', 'tail', 'both'))
 def test_ripple_at_a_handoff_equals_the_ordinary_transaction(tmp_path, kind, locked):
-    path = save_project(recognised(7), tmp_path/'p.2byteproj')
+    path = giving_way(save_project(recognised(7), tmp_path/'p.2byteproj'))
     fast, plain = opened(path), opened(path, managed=False)
     assert root_of(fast) is not None
     start, ranges = document(fast), ranges_around(fast, kind)

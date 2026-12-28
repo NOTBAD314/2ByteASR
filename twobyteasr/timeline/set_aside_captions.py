@@ -30,7 +30,7 @@ from types import SimpleNamespace
 KEY = 'set_aside_edits'
 TIMELINE, STASH_KEY = 'caption_timeline', 'generated_edit_caption_stash'     # as studio_caption_timeline has them
 # What ``come_back`` may change besides, in ``studio_state`` and in ``generation_metadata``.
-STATE_KEYS = (TIMELINE, 'term_word_overrides', 'cue_statuses', STASH_KEY)
+STATE_KEYS = (TIMELINE, 'term_word_overrides', 'cue_statuses', STASH_KEY, 'manual_caption_text')
 METADATA_KEYS = ('translation_records', 'translations')
 # What a split, a cut through the middle and an older projection add to a caption's id.
 _PIECE = re.compile(r'(?:-split-[0-9a-f]{8}|-part-[0-9a-f]{10}|#[^#]*)$')
@@ -316,6 +316,7 @@ def _film(project, cues, ids, entries, track, edits):
     """A film of nothing but these captions, with their own copies of everything the edits touch."""
     from ..projects.studio_project import StudioMedia, StudioSpeaker, SubtitleProject
     from ..subtitle_rules.subtitle_translation import RECORDS_KEY, RENDER_KEY
+    from .hand_typed import KEY as TYPED
     state, metadata, marked = project.studio_state, project.generation_metadata, _marked(ids)
     own = lambda bank: {key: copy.deepcopy(bank[key]) for key in ids if key in (bank or {})}
     film = SubtitleProject(StudioMedia(project.media.path, duration_ms=project.media.duration_ms),
@@ -326,7 +327,11 @@ def _film(project, cues, ids, entries, track, edits):
     film.studio_state = {TIMELINE: {'version': 1, 'instances': own((state.get(TIMELINE) or {}).get('instances'))},
                          'term_word_overrides': own(state.get('term_word_overrides')),
                          'cue_statuses': {key: value for key, value in (state.get('cue_statuses') or {}).items()
-                                          if key in marked}}
+                                          if key in marked},
+                         'locked_cue_ids': [key for key in state.get('locked_cue_ids') or () if key in ids]}
+    # Typed text is kept by the id of the caption that a projected one stands for, as review marks are.
+    if typed := {key: text for key, text in (state.get(TYPED) or {}).items() if key in ids or key in marked}:
+        film.studio_state[TYPED] = typed
     if entries:
         film.studio_state[STASH_KEY] = dict(state[STASH_KEY], entries=[
             dict(entry, cue=dict(entry['cue'], speaker_id=track)) for entry in copy.deepcopy(entries)])
@@ -428,6 +433,7 @@ def _merge(project, film, ids):
 
     A translation goes with its caption: one that is left out has its own, one that is gone needs none."""
     from ..subtitle_rules.subtitle_translation import RECORDS_KEY, RENDER_KEY
+    from .hand_typed import KEY as TYPED
     shown = {cue.id for cue in film.cues}
 
     def merged(bank, own, keys=ids):
@@ -439,6 +445,8 @@ def _merge(project, film, ids):
         bank = merged(state.get(name), own.get(name), keys)
         if bank or name in state:
             state[name] = bank
+    if own.get(TYPED):
+        state[TYPED] = {**(state.get(TYPED) or {}), **own[TYPED]}
     metadata, made = project.generation_metadata, film.generation_metadata
     if RECORDS_KEY in made:
         records = {key: record for key, record in made[RECORDS_KEY]['records'].items() if key in shown}

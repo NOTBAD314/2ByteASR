@@ -254,12 +254,10 @@ class EditSequenceCommand(QUndoCommand):
         ) as transaction:
             replace_runtime_sequence(self.project, after, validate=False)
             if primary_track_changed:
-                from .studio_media_pool import sync_primary_video_track_from_sequence
-
                 pool_before = _media_pool_signature(self.project)
                 if sequence is self.before_sequence and self._removed_media:
                     self._restore_removed_media()
-                sync_primary_video_track_from_sequence(self.project, after)
+                _sync_recorded_track(self.project, after)
                 if _media_pool_signature(self.project) != pool_before:
                     transaction.mark_dirty(DirtyDomain.MEDIA_POOL)
             if delta is not None:
@@ -366,6 +364,22 @@ def _inherit_clip_lineage(before: EditSequence, after: EditSequence) -> None:
                 origin.source_in_ms, segment.source_in_ms):
             after.segment_lineage[segment.id] = list(dict.fromkeys(
                 [origin.id, *before.segment_lineage.get(origin.id, [])]))
+            continue
+        # The last cut did not play this part. It is still known by the clip of the whole recording.
+        whole = {names[-1]: None for old in same if (names := before.segment_lineage.get(old.id))}
+        if names := [name for name in whole if name not in {old.id for old in before.segments}]:
+            after.segment_lineage[segment.id] = names
+
+
+def _sync_recorded_track(project, sequence) -> None:
+    """Make the clips of the main track anew from ``sequence``; each keeps the part of its colour grade it shows."""
+    from .grade_cut import follow_sequence
+    from .studio_media_pool import primary_video_track_id, sync_primary_video_track_from_sequence, track_by_id
+
+    if track_id := primary_video_track_id(project):
+        clips = list(track_by_id(project, track_id).clips)
+        sync_primary_video_track_from_sequence(project, sequence)
+        follow_sequence(project, clips, sequence.segment_lineage)
 
 
 def _replace_primary_sequence(project, after, label, *, page=None, locked_speakers=(),
@@ -374,7 +388,6 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
     from .generated_cut_captions import carry_captions_through_cut
     from .studio_caption_timeline import locked_caption_speakers
     from .studio_clip_edit import _finalize_edit, _working_copy
-    from .studio_media_pool import sync_primary_video_track_from_sequence
 
     working = _working_copy(project)
     # Returning captions may bring a speaker back or move to another one: the command reads that here.
@@ -393,7 +406,7 @@ def _replace_primary_sequence(project, after, label, *, page=None, locked_speake
     sequence.selected_segment_id = ""
     sequence.in_point_ms = sequence.out_point_ms = None
     working._edit_sequence_runtime.reindex()
-    sync_primary_video_track_from_sequence(working, sequence)
+    _sync_recorded_track(working, sequence)
     locked = locked_caption_speakers(project, page, locked_speakers)
     skipped, dropped, translations = carry_captions_through_cut(working, before, sequence, locked=locked,
                                                                 whole_recording=whole_recording)
@@ -496,11 +509,11 @@ def restore_full_sequence_command(
     if _mapping_signature(after) == _mapping_signature(current) and not captions_to_return(
             project, after.source_path, locked=locked_caption_speakers(project, page, locked_speakers)):
         return None
+    _inherit_clip_lineage(current, after)
     info = project.generation_metadata.get("timeline_recognition")
     if independent_captions(project) and not info:
         if _primary_video_locked(project):
             raise ValueError("主视频轨已锁定，未返回完整录播；请先解锁视频轨")
-        _inherit_clip_lineage(current, after)
         mapped = None
         if page is not None:
             from .studio_sequence_mapper import timeline_to_source

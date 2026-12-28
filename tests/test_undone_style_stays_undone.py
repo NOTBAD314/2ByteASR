@@ -71,7 +71,6 @@ def test_an_edit_after_widening_the_scope_reaches_every_caption(page):
     assert set(look(page, "outline_color").values()) == {"#FF0066FF"}
 
 
-@pytest.mark.xfail(strict=True, reason="產品現況：復原後，切換套用範圍仍會把復原掉的字號套到全部字幕")
 def test_an_undone_size_is_not_spread_by_choosing_a_wider_scope(page):
     select_one(page)
     before = look(page)
@@ -83,7 +82,6 @@ def test_an_undone_size_is_not_spread_by_choosing_a_wider_scope(page):
     assert look(page) == before
 
 
-@pytest.mark.xfail(strict=True, reason="產品現況：復原字號後，樣式面板仍顯示復原前的數字")
 def test_the_panel_shows_the_size_the_caption_has_after_undo(page):
     select_one(page)
     shown = page.style_font_size.value()

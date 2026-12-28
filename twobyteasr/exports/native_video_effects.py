@@ -113,6 +113,7 @@ def apply_masks(filters, prefix, clip, asset, source, fps, frames, tag, *, matte
     if not rows:
         return prefix
     from fractions import Fraction
+    from .cut_frames import HALF
     size = asset['video_metadata']
     width, height = int(size['width']), int(size['height'])
     rate = Fraction(str(clip.get('playback_rate', 1)))
@@ -125,7 +126,7 @@ def apply_masks(filters, prefix, clip, asset, source, fps, frames, tag, *, matte
     for i, record in enumerate(rows):
         row = ObjectMask.from_dict(record).to_dict()
         def boundary(ms):
-            return math.ceil((Fraction(ms, 1000)-source)*fps/rate)
+            return math.ceil((Fraction(ms, 1000)-HALF-source)*fps/rate)
         a = max(0, boundary(row.get('start_ms',0)))
         b = min(frames, boundary(row.get('end_ms',2**31-1)))
         if a >= b:

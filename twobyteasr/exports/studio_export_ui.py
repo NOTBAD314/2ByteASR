@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QSizePolicy, QStackedWidget, QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
+from ..storage.half_characters import AS_JSON
 from ..projects.studio_project import SubtitleProject
 from ..system.platform_media import ffmpeg_tool
 
@@ -642,7 +643,7 @@ class SubtitleExportDialog(QDialog):
         formats = self._selected_formats()
         layers = self._selected_layers()
         mode = self.selected_speaker_mode()
-        self.text_options.refresh(self.project, formats, mode)
+        self.text_options.refresh(self.project, formats, mode, layers=layers)
         try:
             directory, _reason = self.selected_destination()
         except (ValueError, PermissionError):
@@ -736,7 +737,7 @@ class SubtitleExportDialog(QDialog):
         self._subtitle_poll = QTimer(self)
         self._subtitle_poll.setInterval(30)
         self._subtitle_poll.timeout.connect(self._poll_subtitle_export)
-        self.destroyed.connect(self._subtitle_task.cancel.set)
+        self.destroyed.connect(lambda *_, cancel=self._subtitle_task.cancel: cancel.set())
         self._subtitle_task.start()
         self._subtitle_poll.start()
 
@@ -1142,7 +1143,7 @@ class StudioExportWorkspace(QWidget):
         self._subtitle_poll = QTimer(self)
         self._subtitle_poll.setInterval(30)
         self._subtitle_poll.timeout.connect(self._poll_workspace_subtitle)
-        self.destroyed.connect(self._subtitle_task.cancel.set)
+        self.destroyed.connect(lambda *_, cancel=self._subtitle_task.cancel: cancel.set())
         self._subtitle_task.start()
         self._subtitle_poll.start()
 
@@ -1923,7 +1924,7 @@ class StudioExportWorkspace(QWidget):
             require_layout_fit=True)
         project_data = detached_snapshot_payload(self._export_project)  # worker-owned snapshot: one plain copy, no GUI-thread deepcopy walk
         revision = hashlib.sha256(json.dumps(project_data, ensure_ascii=False, sort_keys=True,
-            separators=(',', ':')).encode('utf-8')).hexdigest()
+            separators=(',', ':')).encode('utf-8', AS_JSON)).hexdigest()
         return RenderJob(
             self._export_project.media.path, str(export_ass) if self._export_project.cues else '', str(output), settings,
             start_seconds=start, duration_seconds=effective, edit_segments=slices,

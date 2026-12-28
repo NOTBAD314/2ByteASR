@@ -3,7 +3,8 @@
 What is done to the whole project meanwhile does not reach them in ``studio_state[STASH_KEY]``.
 ``LeftOutCaptions`` opens the stash for one edit and brings them up to date:
 
-* They are converted like the project was: text, word texts and Chinese translations (简体/繁體).
+* They are converted like the project was: text, word texts and Chinese translations (简体/繁體). A locked
+  caption is not.
 * They go to the speaker who has their speaker's captions now (``set_aside_captions.holders``). Those
   of a deleted track wait for the full recording and bring their speaker back: only the captions
   that were on the timeline were deleted with it.
@@ -33,7 +34,7 @@ from .studio_caption_timeline import STASH_KEY, stash_generated_edit_captions, t
 class LeftOutCaptions:
     """The stash of a draft (``project``), taken out of it until ``put_back``. Its metadata is its own."""
 
-    def __init__(self, project):
+    def __init__(self, project, locked=()):
         self.project = project
         stash = project.studio_state.get(STASH_KEY) or {}
         self.speakers = dict(stash.get('speakers') or {})
@@ -47,12 +48,12 @@ class LeftOutCaptions:
             if track is None and self.live.keys().isdisjoint(entry['parts']):
                 self.ignored.append(dict(entry, scripts=list(written)))
                 continue
-            if written != scripts_of(project):
-                follow_conversions(project, written, entry)
             cue = entry['cue']
             if track not in {None, cue['speaker_id']}:
                 self.previous[cue['id']] = cue['speaker_id']
                 cue['speaker_id'] = track
+            if written != scripts_of(project):
+                follow_conversions(project, written, entry, locked)
             self.entries.append(entry)
 
     def share_out_translations(self, originals, entries):

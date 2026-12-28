@@ -9,7 +9,7 @@ import subtitle_core  # noqa: F401  載入順序
 from tests.test_studio_render_queue import _job
 from tests.test_work_resumes_without_reusing_the_wrong_part import Machine, part, place, run  # noqa: F401  (fixture)
 from twobyteasr.exports.subtitle_formats_extra import Row, allot_tracks, compile_vtt, parse_bcc, parse_vtt, verify_rows
-from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject
+from twobyteasr.projects.studio_project import MediaAsset, StudioCue, StudioMedia, SubtitleProject
 
 
 # ---- 字幕檔 ----------------------------------------------------------------------------------------------
@@ -46,10 +46,11 @@ def test_a_file_that_differs_says_where_and_what_was_expected():
 
 def test_the_frame_rate_of_the_cut_is_used_for_the_other_editors():
     from twobyteasr.exports.studio_subtitle_export import _project_fps
-    made = SubtitleProject(StudioMedia("", duration_ms=9000))
+    made, film = SubtitleProject(StudioMedia("", duration_ms=9000)), MediaAsset("film", "film.mp4")
     assert _project_fps(made) == 30.0
+    made.media_pool = [film]
     for value, expected in ((25, 25.0), ("59.94", 59.94), ("壞的", 30.0), (0, 30.0)):
-        made.studio_state["sequence_fps"] = value
+        film.video_metadata["fps"] = value                                 # 匯入影片時量到的影格率放在這裡
         assert _project_fps(made) == expected
 
 

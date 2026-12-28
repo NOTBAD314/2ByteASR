@@ -5,6 +5,8 @@ from PySide6.QtCore import QMimeData, QEvent
 from PySide6.QtGui import QKeySequence, QKeyEvent
 from PySide6.QtWidgets import QApplication
 
+from ..storage.half_characters import loads, whole
+
 MIME = 'application/x-2byteasr-caption-objects+json'
 
 
@@ -15,7 +17,7 @@ def copy_captions(page):
     timeline = page.timeline
     layer = timeline.active_subtitle_layer
     ids = timeline.translation_selected_ids if layer == 'translation' else page.selected_cue_ids()
-    payload = capture_captions(page.project, ids, layer=layer)
+    payload = whole(capture_captions(page.project, ids, layer=layer))
     if not payload['rows']:
         return False
     mime = QMimeData()
@@ -35,7 +37,7 @@ def paste_captions(page):
     if captions_belong_to_parent(page):
         return True
     try:
-        payload = json.loads(bytes(mime.data(MIME)).decode('utf8'))
+        payload = loads(bytes(mime.data(MIME)))
         from ..timeline.caption_copy_command import PasteCaptionsCommand
         command = PasteCaptionsCommand(page.project, payload, page.timeline.playhead_ms,
                                        changed=getattr(page, '_changed', None))

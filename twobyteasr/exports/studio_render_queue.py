@@ -16,11 +16,13 @@ import tempfile
 import threading
 import time
 import uuid
-from dataclasses import asdict, dataclass, field
+from copy import deepcopy
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from ..storage.half_characters import AS_JSON
 from ..projects.studio_project import studio_data_root
 from .studio_render import RenderJob, RenderSettings, run_render_job
 
@@ -35,6 +37,24 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _apart(value):
+    """A copy of what a job notes about itself, while the thread that renders it may add to it.
+
+    Walking the original then fails with "dictionary changed size during iteration".
+    ``copy`` takes each level in one go."""
+    if isinstance(value, dict):
+        return {key: _apart(item) for key, item in value.copy().items()}
+    if type(value) in (list, tuple):
+        return type(value)([_apart(item) for item in tuple(value)])
+    return value
+
+
+def _frozen(job: RenderJob) -> RenderJob:
+    """The job without what belongs to the page or to one run (callbacks, receipts): never kept in the queue."""
+    return replace(job, preview_callback=None, preview_url='', completion_metadata={},
+                   completion_preview_path='', export_context=_apart(job.export_context))
+
+
 @dataclass
 class QueuedRenderJob:
     job: RenderJob
@@ -47,7 +67,8 @@ class QueuedRenderJob:
 
     def to_dict(self) -> dict:
         # Completion UI receipts are ephemeral, never part of the queue contract.
-        job = asdict(self.job)
+        job = asdict(replace(self.job, completion_metadata={}, preview_callback=None,
+                             export_context=_apart(self.job.export_context)))
         job.pop('completion_preview_path', None)
         job.pop('completion_metadata', None)
         job.pop('preview_callback', None)
@@ -123,7 +144,7 @@ class RenderQueueStore:
             )
             temporary = Path(name)
             try:
-                with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+                with os.fdopen(descriptor, "w", encoding="utf-8", errors=AS_JSON, newline="\n") as stream:
                     json.dump(
                         {
                             "schema_version": QUEUE_SCHEMA_VERSION,
@@ -284,6 +305,15 @@ class StudioRenderQueue:
             self._notify()
         return removed
 
+    def _add_locked(self, queued: QueuedRenderJob) -> None:
+        """List a new job. When the queue file cannot be written the caller is told, and it is not listed either."""
+        self._jobs.append(queued)
+        try:
+            self.store.save(self._jobs)
+        except BaseException:
+            self._jobs.pop()
+            raise
+
     # ------------------------------------------------------------ a foreground export handed over
 
     def adopt(self, job: RenderJob, cancel: threading.Event, *, duration_seconds: float | None = None,
@@ -293,20 +323,15 @@ class StudioRenderQueue:
 
         The job keeps its own worker thread; while it runs no queued job starts.
         """
-        from copy import deepcopy
-        from dataclasses import replace
-        frozen = replace(job, preview_callback=None, preview_url='', completion_metadata={},
-                         completion_preview_path='')
-        queued = QueuedRenderJob(job=deepcopy(frozen), status="Rendering")
+        queued = QueuedRenderJob(job=deepcopy(_frozen(job)), status="Rendering")
         with self._condition:
-            self._jobs.append(queued)
+            self._add_locked(queued)
             self._adopted[queued.id] = cancel
             self._started[queued.id] = time.monotonic()
             self._progress_meters[queued.id] = _meter(duration_seconds if duration_seconds is not None
                                                       else job.duration_seconds, raster=raster, advanced=advanced)
             if on_success is not None:
                 self._on_success[queued.id] = on_success
-            self.store.save(self._jobs)
         handle = AdoptedRender(self, queued.id, job.completion_metadata, context=job.export_context)
         if progress:
             handle.progress(progress)
@@ -344,14 +369,10 @@ class StudioRenderQueue:
             return [QueuedRenderJob.from_dict(item.to_dict()) for item in self._jobs]
 
     def enqueue(self, job: RenderJob, *, on_success: Callable | None = None) -> QueuedRenderJob:
-        from copy import deepcopy
-        from dataclasses import replace
         # QObject-bound preview callbacks cannot be deep-copied or persisted.
-        frozen = replace(job, preview_callback=None, preview_url='', completion_metadata={}, completion_preview_path='')
-        queued = QueuedRenderJob(job=deepcopy(frozen))
+        queued = QueuedRenderJob(job=deepcopy(_frozen(job)))
         with self._condition:
-            self._jobs.append(queued)
-            self.store.save(self._jobs)
+            self._add_locked(queued)
             if on_success is not None:
                 self._on_success[queued.id] = on_success
             self._ensure_worker_locked()
@@ -527,7 +548,6 @@ def _software_retry(job: RenderJob) -> RenderJob | None:
     encoder = str(failure.get("encoder") or "")
     if not failure.get("retry_cpu") or job.settings.encoder not in {"auto", encoder}:
         return None
-    from dataclasses import replace
     from .studio_render import render_fallback_job
     found = render_fallback_job(replace(job, settings=replace(job.settings, encoder=encoder)), RuntimeError(encoder))
     return found[0] if found else None

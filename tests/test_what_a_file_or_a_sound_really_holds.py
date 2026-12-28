@@ -49,11 +49,11 @@ def job(path, *, fps=None, graph_fps=0, length=2000, start=None, duration=None):
                            start_seconds=start, duration_seconds=duration)
 
 
-@pytest.mark.parametrize("start, duration, frames", [(None, None, 60), (0.5, None, 45), (0.5, 1.0, 30), (1.0, 1.0001, 31), (5.0, None, 1)])
+@pytest.mark.parametrize("start, duration, frames", [(None, None, 60), (0.5, None, 45), (0.5, 1.0, 30), (1.0, 1.0001, 30), (1.0, 1.001, 31), (5.0, None, 1)])
 def test_an_export_has_exactly_the_pictures_its_length_needs(start, duration, frames):
-    """2 秒、每秒 30 格：沒有指定長度就到結尾；多出一點點也要多一格；至少一格。"""
+    """2 秒、每秒 30 格：沒有指定長度就到結尾；多出半毫秒以內還算同一格（使用者定的規則），再多就要多一格；至少一格。"""
     fps, begin, seconds, count = _video_frame_clock(Path("ffmpeg"), job("影片.mp4", graph_fps=30, start=start, duration=duration))
-    assert (fps, begin, count) == (30, start or 0, frames) and count == max(1, math.ceil(seconds * 30 - 1e-8))
+    assert (fps, begin, count) == (30, start or 0, frames) and count == max(1, math.ceil((seconds - 0.0005) * 30))
 
 
 def test_the_chosen_rate_wins_over_the_rate_of_an_animated_picture(tmp_path):

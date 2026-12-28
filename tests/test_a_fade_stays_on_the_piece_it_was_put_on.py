@@ -56,13 +56,9 @@ def others(project, track):
     yield clip_gains_command(project, {(sound.id, sound.clips[0].id): -3.0})
 
 
-JUMPS = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "片段切開後，淡出設在前面的段落上；之後編輯任何別的東西，淡出就跳到最後一段的結尾"))
-
-
 @pytest.mark.parametrize("media", ["video", "audio"])
 @pytest.mark.parametrize("piece, edge", [(0, "in"), (1, "in"), (2, "in"), (2, "out"),
-                                         pytest.param(0, "out", marks=JUMPS), pytest.param(1, "out", marks=JUMPS)])
+                                         (0, "out"), (1, "out")])
 def test_a_fade_is_not_carried_off_by_another_edit(pieces, media, piece, edge):
     project, track, sound, cuts = pieces
     clip = lane(project, media, track, sound).clips[piece]

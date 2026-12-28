@@ -175,11 +175,14 @@ def test_a_faded_shot_with_moving_keys_shows_the_same_moment_and_strength(pip_pa
 def test_merge_and_translate_makes_one_line_and_starts_on_it(picked):
     from PySide6.QtGui import QUndoStack
     from twobyteasr.projects.studio_runtime_state import state_for
+    from twobyteasr.studio.studio_cue_controller import StudioCueController
     from twobyteasr.studio.translation_actions import translate_selected
     p = SubtitleProject(StudioMedia("", duration_ms=9000), cues=[StudioCue(key, n * 1000, n * 1000 + 1000, f"第{n}句") for n, key in enumerate("abcd")])
     p.validate()
     asked, stack = [], QUndoStack()
-    page = SimpleNamespace(project=p, selected_cue_ids=lambda: picked, undo_stack=stack, cue_controller=SimpleNamespace(model_changed=lambda *_a, **_k: None),
+    controller = SimpleNamespace(page=None, session=SimpleNamespace(project=p, undo_stack=stack), model_changed=lambda *_a, **_k: None)
+    controller.merge_captions = lambda ids: StudioCueController.merge_captions(controller, ids)              # 產品真正的合併，不是替身
+    page = SimpleNamespace(project=p, selected_cue_ids=lambda: picked, undo_stack=stack, cue_controller=controller,
                            select_cue=lambda key: asked.append(("select", key)), _open_translation_dialog=lambda **options: asked.append(options))
     translate_selected(page, merge=True)
     assert len(p.cues) == 5 - len(picked) and (p.cues[0].start_ms, p.cues[0].end_ms) == (0, len(picked) * 1000)

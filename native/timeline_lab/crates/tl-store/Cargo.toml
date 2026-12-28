@@ -1,0 +1,11 @@
+[package]
+name = "tl-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tl-contract.workspace = true
+serde.workspace = true
+serde_json.workspace = true

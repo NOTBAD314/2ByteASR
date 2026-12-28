@@ -25,13 +25,17 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from ..caption_style.text_marks import edit_marks, layer_marks, normalize_marks
 from ..projects.studio_project import StudioCue, _normalized_media_source
 from ..subtitle_rules.punctuation_style import NO_END_MARK_KEY
+from . import hand_typed
 from .left_out_captions import LeftOutCaptions
+from .link_timing import following, keep_starts, starts_in
+from .parenting import KEY as PARENT, ref_of
 from .set_aside_captions import left_out, on_the_timeline
 from .studio_caption_timeline import (
     CLOCK, DISABLED_KEY, KEY, _caption_pieces, _carry_caption, _clip_of, _retime, _source_clock,
-    _source_of, _to_source, _to_time, _whole_caption, _without_seams, _words, ensure_independent_captions,
-    media_paths, put_overrides_on_the_clock, remap_captions_to_sequence, restore_generated_edit_captions, source_now,
-    stash_generated_edit_captions, take_back_review_mark, take_stashed_captions)
+    _source_of, _to_source, _to_time, _whole_caption, _without_seams, _words, clip_names, ensure_independent_captions,
+    follow_in_recording, media_paths, parent_on, put_overrides_on_the_clock, remap_captions_to_sequence,
+    restore_generated_edit_captions, source_now, starts_on, stash_generated_edit_captions, take_back_review_mark,
+    take_stashed_captions)
 from .studio_edit_sequence import EditSequence, VideoSegment
 
 # Written by the display pass, never by a person.
@@ -55,6 +59,8 @@ class _Original:
     source: dict | None = None                       # its stash entry; its translation and its pieces are there
     previous: str = ''                               # the speaker it was put aside with, when merged since
     unlisted: bool = False                           # its speaker was not in the roster even then
+    clips: list = field(default_factory=list)        # names of the clip that played it, if it is bound to that one
+    typed: bool = False                              # a person typed its text (see hand_typed)
     rows: list = field(default_factory=list)         # the captions made from it
 
     @property
@@ -63,9 +69,10 @@ class _Original:
 
     def entry(self):
         """Its row in the stash while no piece of it is on the timeline."""
-        anchor = dict(source_path=self.path, source_start_ms=self.cue.start_ms, source_end_ms=self.cue.end_ms)
+        anchor = dict(source_path=self.path, source_start_ms=self.cue.start_ms, source_end_ms=self.cue.end_ms,
+                      **({'clips': self.clips} if self.clips else {}))
         return dict(self.status, cue=asdict(self.cue), receipt=self.receipt, anchor=anchor, parts=[], shown={},
-                    **({'override': self.override} if self.override else {}))
+                    **({'override': self.override} if self.override else {}), **({'typed': True} if self.typed else {}))
 
 
 @dataclass(eq=False)
@@ -88,6 +95,7 @@ class _Piece:
     time: bool = False
     spoken: bool = False
     look: dict = field(default_factory=dict)
+    wears: dict = field(default_factory=dict)        # everything of that kind it has now
 
     @property
     def deleted(self):
@@ -114,11 +122,12 @@ def carry_captions_through_cut(project, before, after, *, locked=(), whole_recor
     before = _without_seams(before)
     if whole_recording:
         # Project time is recording time now, whatever length the media claims.
-        after = _recording(_normalized_media_source(after.source_path))
+        clip = clip_names(after, after.segments[0])
+        after = _recording(_normalized_media_source(after.source_path), clip)
     state = project.studio_state
     state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
     put_overrides_on_the_clock(project)
-    aside = LeftOutCaptions(project)
+    aside = LeftOutCaptions(project, locked)
     waiting, originals, kept, removed, edges = _recall(project, aside, before, after, locked, whole_recording)
     originals += _more_than_shown(project, before, _blocked(project, locked), edges)
     changed = []
@@ -140,13 +149,14 @@ def carry_captions_through_cut(project, before, after, *, locked=(), whole_recor
     for identity in removed - {cue.id for cue in cues} - {original.cue.id for original in originals}:
         for rows in (state[KEY]['instances'], state.get('cue_statuses', {}), state.get('term_word_overrides', {})):
             rows.pop(identity, None)
+        hand_typed.forget(state, (identity,))
     if whole_recording:
         # Nothing of this recording is left out: a word on the edge of a clip comes back with its caption.
         for entry in changed:
             _keep_its_place(entry, after.source_path)
         stash_generated_edit_captions(project, returning + changed)
         returned, by_id = [], {original.cue.id: original for original in originals}
-        restore_generated_edit_captions(project, after.source_path, returned)
+        restore_generated_edit_captions(project, after.source_path, returned, clip=clip)
         for cue, identity in returned:
             if identity in by_id:
                 by_id[identity].rows.append(cue)
@@ -176,8 +186,11 @@ def _blocked(project, locked):
     return set(locked) | set(project.studio_state.get(DISABLED_KEY, ()))
 
 
-def _recording(path):
-    return EditSequence(source_path=path, segments=[VideoSegment('recording', path, 0, _FOREVER, 0, _FOREVER)])
+def _recording(path, names=()):
+    """All of it on one clip, called ``names`` (nearest first)."""
+    first, *others = names or ['recording']
+    return EditSequence(source_path=path, segments=[VideoSegment(first, path, 0, _FOREVER, 0, _FOREVER)],
+                        segment_lineage={first: others} if others else {})
 
 
 def _keep_its_place(entry, path):
@@ -265,7 +278,8 @@ def _original(project, entry):
     """The original of a stash entry, with its measured words."""
     original = _Original(StudioCue(**entry['cue']), entry.get('receipt'), entry.get('override'),
                          entry['anchor']['source_path'], [],
-                         {key: entry[key] for key in ('status_before',) if key in entry})
+                         {key: entry[key] for key in ('status_before',) if key in entry},
+                         clips=entry['anchor'].get('clips') or [], typed=bool(entry.get('typed')))
     with _filed_as(project, original):
         original.words = _words(project, original.cue)[0]
     return original
@@ -273,6 +287,12 @@ def _original(project, entry):
 
 def _shown_marks(marks, text, lo):
     return normalize_marks(text, [dict(mark, start=mark['start'] - lo, end=mark['end'] - lo) for mark in marks])
+
+
+def _parent(receipt, names):
+    """What carries a caption; the clip it is on, with these ``names``, has a new name in every cut."""
+    own = parent_on(receipt, names)
+    return dict(own, clip_id='') if own else ref_of((receipt or {}).get(PARENT))
 
 
 def _look(cue, whole):
@@ -290,6 +310,10 @@ def _look(cue, whole):
         if key != HANDOFF:
             look['transform', key] = value
     return look
+
+
+def _without_keys(layers):
+    return {name: {key: value for key, value in row.items() if key != 'keyframes'} for name, row in (layers or {}).items()}
 
 
 def _interval(cue):
@@ -374,6 +398,13 @@ def _piece(project, entry, original, identity, live, family, before, away):
         abs(a - c) > piece.slack or abs(b - d) > piece.slack for (a, b), (c, d) in zip(spoken, wanted)))
     whole = hi - lo == len(whole_text)
     was, look = _look(original.cue, whole), _look(cue, whole)
+    was['parent'], look['parent'] = _parent(original.receipt, original.clips), _parent(receipt, clip_names(before, home))
+    if piece.adrift:
+        # That edit moved the keyframes with the picture, and may have given it another clip.
+        look['parent'], layers = was['parent'], ('transform', 'language_layers')
+        if _without_keys(was.get(layers)) == _without_keys(look.get(layers)):
+            look[layers] = was.get(layers)
+    piece.wears = look
     piece.look = {key: copy.deepcopy(look.get(key)) for key in was.keys() | look.keys()
                   if was.get(key) != look.get(key)}
     return piece
@@ -413,10 +444,11 @@ def _settle(project, original, entry, live, family, before, after, away):
     for piece in sorted(standing, key=lambda p: (not p.edited, p.cue.start_ms)):
         if not any(piece.over(other.lo, other.hi) for other in chosen + alone):
             chosen.append(piece)
-    looks = [_look(piece.cue, piece.hi - piece.lo == len(original.cue.text)) for piece in chosen]
-    if all(look == looks[0] for look in looks[1:]):
+    if all(piece.wears == chosen[0].wears for piece in chosen[1:]):
         for piece in chosen[:1]:
             _dress(original.cue, piece.look, piece.hi - piece.lo == len(original.cue.text))
+            if 'parent' in piece.look:
+                _carried_by(original, piece.look['parent'], clip_names(before, piece.home))
     else:
         alone += [piece for piece in chosen if piece.look and piece.id not in again]
     # Text that every piece together showed and a person deleted is gone; a cut never showed the rest.
@@ -430,6 +462,7 @@ def _settle(project, original, entry, live, family, before, after, away):
         if not _write_back(project, original, piece, bool(alone or cut_out)):
             alone.append(piece)
             continue
+        original.typed = original.typed or hand_typed.is_typed(project.studio_state.get(hand_typed.KEY), piece.id)
         grown = len(piece.cue.text) - (piece.hi - piece.lo)
         for span in ranges.values():
             if span[0] >= piece.hi:
@@ -480,8 +513,18 @@ def _left_of(project, original, piece, entry, family, before):
     return found
 
 
+def _carried_by(original, parent, names):
+    """The original has ``parent`` (see ``_parent``) from now on; ``names`` are those of the clip that shows the piece."""
+    original.receipt = {key: value for key, value in (original.receipt or {}).items() if key != PARENT}
+    if parent:
+        original.receipt[PARENT] = dict(parent, clip_id=parent['clip_id'] or names[0])
+        original.clips = list(dict.fromkeys([*names, *original.clips]))
+
+
 def _dress(cue, look, whole):
     for key, value in look.items():
+        if key == 'parent':
+            continue
         if key == ('appearance_override', 'translation') and not whole:
             marks = (cue.appearance_override.get('translation') or {}).get('text_marks')
             value = dict(value or {}, **({'text_marks': marks} if marks else {})) or None
@@ -608,6 +651,10 @@ def _excerpt(original, run):
     if layer_marks(cue):
         part.cue.appearance_override['text_marks'] = _shown_marks(layer_marks(cue), part.cue.text, lo)
     part.receipt = _spoken_receipt(part, rows, (original.receipt or {}).get('word_alignment', 'exact_token_text'))
+    if starts := starts_in(part.receipt, cue):
+        keep_starts(part.receipt, starts, part.cue, lo, 0)
+    follow_in_recording(part.receipt, following(original.receipt, cue.start_ms, cue.end_ms),
+                        [part.cue.start_ms, part.cue.end_ms], own=True)
     part.held = [(clip, a - lo, b - lo, key) for clip, a, b, key in original.held if a < hi and lo < b]
     part.names = [(a - lo, b - lo, key) for a, b, key in original.names if a < hi and lo < b]
     return part
@@ -635,12 +682,16 @@ def _more_than_shown(project, before, blocked, edges):
                 left.append(cue)
                 continue
             entry = _whole_caption(project, cue, before, words)
-            entry['cue'].update(own)
-            if entry['receipt']:
-                entry['receipt']['word_base_interval'] = [entry['cue']['start_ms'], entry['cue']['end_ms']]
+            row, receipt = entry['cue'], entry['receipt']
+            link = following(receipt, row['start_ms'], row['end_ms'])
+            row.update(own)
+            if receipt:
+                receipt['word_base_interval'] = interval = [row['start_ms'], row['end_ms']]
+                follow_in_recording(receipt, link, interval, own=True)
             found.append(_original(project, entry))
             continue
-        whole = _Original(cue, receipts.get(cue.id), None, '', words)
+        whole = _Original(cue, receipts.get(cue.id), None, '', words,
+                          typed=hand_typed.is_typed(project.studio_state.get(hand_typed.KEY), cue.id))
         for number, (clip, run) in enumerate(runs):
             part, clock = _excerpt(whole, run), _source_clock(clip)
             part.path = _source_of(before, clip)
@@ -652,6 +703,13 @@ def _more_than_shown(project, before, blocked, edges):
             _retime(part.words, clock)
             part.receipt = _spoken_receipt(part, part.words, part.receipt['word_alignment'])
             part.receipt.pop(CLOCK, None)
+            interval, names, link = [part.cue.start_ms, part.cue.end_ms], clip_names(before, clip), part.receipt.get('link_follow')
+            if part.receipt.get('segment_anchors'):
+                part.receipt.update(segment_anchors=starts_on(clock, part.receipt['segment_anchors']), anchor_base_interval=interval)
+            on_it = bool(link) and not {link['clip_id'], link.get('instance_id')}.isdisjoint(names)
+            follow_in_recording(part.receipt, link if on_it else None, interval, names, own=True)
+            if on_it or parent_on(part.receipt, names):
+                part.clips = list(dict.fromkeys([*names, *([link['clip_id']] if on_it else ())]))
             if number:
                 part.cue.id += '-part-' + uuid.uuid4().hex[:10]
             found.append(part)
@@ -667,13 +725,17 @@ def _place(project, original, after, cues, taken):
     targets = sorted(after.segments, key=lambda s: (s.timeline_in_ms, s.id))
     with _filed_as(project, original) as saved:
         output = []
-        entry, left_out = _carry_caption(project, original.cue, _recording(original.path), after, targets, output,
-                                         taken=taken, held=original.held, names=original.names)
+        entry, left_out = _carry_caption(project, original.cue, _recording(original.path, original.clips), after, targets,
+                                         output, taken=taken, held=original.held, names=original.names, kept=True)
         if any(cue.id == original.cue.id for cue in output):
             saved.clear()
+    for cue in output:
+        hand_typed.mark(project.studio_state, cue, original.typed)
     original.rows = output
     cues.extend(output)
     taken.update(cue.id for cue in output)
+    if entry is not None:
+        entry['typed'] = original.typed
     if entry is not None and kept:
         entry.update({key: value for key, value in original.status.items() if key not in entry})
     return entry, left_out

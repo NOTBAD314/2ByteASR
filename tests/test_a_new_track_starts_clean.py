@@ -50,8 +50,6 @@ def heard(project, asset):
     return found
 
 
-LEFT_BEHIND = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "刪掉音軌時，它的音量曲線與自動閃避留在工程裡；新建的音軌拿到同一個編號，就變成跟著舊曲線忽大忽小"))
 FADES = GainCurve((Keyframe(0, -30.0), Keyframe(4000, -30.0), Keyframe(5000, 0.0)))
 SETTINGS = {
     "volume": lambda project, track: gain_command(project, track, -18.0).redo(),
@@ -61,7 +59,7 @@ SETTINGS = {
 }
 
 
-@pytest.mark.parametrize("setting", ["volume", "solo", pytest.param("curve", marks=LEFT_BEHIND), pytest.param("duck", marks=LEFT_BEHIND)])
+@pytest.mark.parametrize("setting", ["volume", "solo", "curve", "duck"])
 def test_a_new_track_does_not_take_over_the_settings_of_a_deleted_one(film, tmp_path, setting):
     track = new_track(film, "effect")
     fresh = heard(film, "effect")
@@ -86,8 +84,6 @@ def test_undoing_the_deletion_brings_the_settings_back(film):
     assert heard(film, "effect") == before
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "刪掉做過人聲分離的音軌後，「這幾秒改播分離聲音」的設定還在；新建的音軌拿到同一個編號，那幾秒就聽不到自己的聲音"))
 def test_a_new_track_plays_all_of_its_own_sound_after_a_separated_track_is_deleted(film, tmp_path, lab):  # noqa: F811
     """被刪的那條在 3–6 秒做過人聲分離。新的一條放別的素材，這三秒要照樣聽得到。"""
     track = new_track(film, "effect")

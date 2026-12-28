@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .subtitle_snapshot import owned_export_project, scope_translations
+from ..storage.half_characters import whole
 from ..diagnostics.subtitle_export_work import checkpoint, temporary_prefix, stage as export_stage
 
 from ..rendering.ass_compiler import compile_ass, compile_txt, escape_ass_text, txt_body
@@ -24,6 +25,7 @@ from .export_consistency import require_consistent_view, SubtitleDataError
 from ..projects.subtitle_consistency import validate_export_view, ValidationResult
 from .subtitle_metadata import write_srt_metadata, track_language
 from ..projects.subtitle_import import sidecar_path
+from ..storage.atomic_files import replace_atomic
 
 
 SUPPORTED_SUBTITLE_FORMATS = frozenset({"srt", "ass", "txt", "json", "vtt", "bcc", "fcpxml", "jianying"})
@@ -167,7 +169,7 @@ def compile_srt(cues: Iterable[StudioCue]) -> str:
 
 
 def _speaker_filename(value: str) -> str:
-    clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", str(value or "").strip())
+    clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", whole(str(value or "")).strip())
     clean = re.sub(r"\s+", "_", clean).strip(" ._")[:80]
     if not clean or clean.casefold() in {
         "con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
@@ -237,8 +239,13 @@ def _track_cue(cue, owners):
     if successor is not None and successor != "" and successor != cue.speaker_id:
         end = reference_display_end_ms(cue)
         if end != cue.end_ms:
+            from ..subtitle_rules import karaoke_timing
+            sung = karaoke_timing.status(cue) == "ok"
             cue = copy.copy(cue)
             cue.end_ms = end
+            if sung:            # still the caption that was timed, without the tail
+                timing = karaoke_timing.cut_tail(karaoke_timing.timing_of(cue), end - cue.start_ms)
+                cue.transform = dict(cue.transform, **{karaoke_timing.KEY: timing})
     return cue
 
 
@@ -667,7 +674,7 @@ def _atomic_text_write(path: Path, content: str | Iterable[str]) -> None:
                 stream.writelines(content)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        replace_atomic(temporary, path)
     finally:
         try:
             os.unlink(temporary)
@@ -813,6 +820,8 @@ def export_subtitle_artifacts(
     project = _with_export_punctuation(copy.copy(owned_export_project(project)), options.punctuation_mode)
     from ..caption_style.export_caption_metrics import ExportCaptionMetrics
     project._export_caption_metrics = ExportCaptionMetrics()
+    # Before any scope is laid out: a large one is compiled ahead of its turn (ExportDisplayProjection.start).
+    project._export_karaoke_tag = options.karaoke_tag
     target_dir = Path(directory).resolve()
     # The base is shared with video naming. Speaker-label normalization would
     # replace intentional spaces and truncate a long confirmed affix/base.
@@ -860,11 +869,7 @@ def export_subtitle_artifacts(
                     content = ((labels[c.speaker_id] + "：" if labeled_txt else "") +
                                txt_body(c, labeled=labeled_txt) + "\n" for c in plain)
                 elif format_name == "ass":
-                    ass_project = scoped_project
-                    if options.karaoke_tag:
-                        ass_project = copy.copy(scoped_project)
-                        ass_project._export_karaoke_tag = options.karaoke_tag
-                    content = _compile_positioned_ass(ass_project, cues=styled, display_cues=expected.cues,
+                    content = _compile_positioned_ass(scoped_project, cues=styled, display_cues=expected.cues,
                                                       validated=True, stream=True)
                 else:
                     content = _json_chunks(scoped_project, _ordered(scoped_project._export_raw_view))
@@ -893,14 +898,14 @@ def export_subtitle_artifacts(
             checkpoint(artifacts)
             try:
                 artifact.path.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(candidate, artifact.path)
+                replace_atomic(candidate, artifact.path)
             except OSError as exc:
                 raise SubtitlePublicationError(artifact.path, artifacts, exc) from exc
             artifacts.append(artifact)
             if companion is not None:
                 source, destination = companion
                 try:
-                    os.replace(source, destination)
+                    replace_atomic(source, destination)
                 except OSError as exc:
                     raise SubtitlePublicationError(destination, artifacts, exc) from exc
     return tuple(artifacts)
@@ -942,17 +947,10 @@ def _compile_extra(format_name, project, plain, options, stem, target, candidate
 
 
 def _project_fps(project) -> float:
-    media = getattr(project, "media", None)
-    for key in ("frame_rate", "fps"):
-        value = getattr(media, key, None)
-        if value:
-            return float(value)
-    state = getattr(project, "studio_state", None)
-    rate = state.get("sequence_fps") if isinstance(state, dict) else None
-    try:
-        return float(rate) if rate else 30.0
-    except (TypeError, ValueError):
-        return 30.0
+    """Frame rate of the film the project also takes its width and height from, 30 while that film does not say."""
+    from ..projects.studio_project import canvas_asset
+    from ..timeline.media_edit_time import asset_frame_rate
+    return float(asset_frame_rate(canvas_asset(project)) or 30)
 
 
 def _verify_extra(artifact, rows):
@@ -1008,7 +1006,8 @@ def verify_subtitle_artifact(
         for index, reason in errors:
             mismatch(index, "structure", reason, asdict(rows[index - 1]) if index <= len(rows) else None)
     elif artifact.format == "ass":
-        rows = [line for line in content.splitlines() if line.startswith("Dialogue:")]
+        lines = content.splitlines()
+        rows = [line for line in lines if line.startswith("Dialogue:")]
         cue_count = len(rows)
         timestamps_valid = cue_count >= len(expected)
         speakers = {cue.speaker_id for cue in expected}
@@ -1017,13 +1016,23 @@ def verify_subtitle_artifact(
         # every source character and explicit newline required, while allowing
         # additional visual breaks; text inside override tags is not evidence.
         from ..caption_style.caption_text_layout import normalized_caption_text
-        visible = [_ass_visible_text(row.split(",", 9)[-1]) for row in rows]
+        # A caption animated letter by letter has one row per piece. It is
+        # rebuilt from its own named pieces alone, and those are no evidence
+        # for any other caption.
+        from .ass_letter_readback import read_captions
+        whole, letters = read_captions(lines, _ass_visible_text)
+        visible = [_ass_visible_text(row.split(",", 9)[-1]) for row in whole]
         exact_visible = set(visible)
         for index, cue in enumerate(expected, 1):
             source = normalized_caption_text(cue.text).replace("{", "｛").replace("}", "｝")
             # A hard space is still the source space. Added visual newlines
             # are allowed between characters, while source newlines remain
             # required. Never combine separate Dialogue rows into evidence.
+            if cue.id in letters:
+                if not letters[cue.id].shows(source):
+                    unicode_valid = False
+                    mismatch(index, "text", "ASS 可见文字核对不一致", {"text": letters[cue.id].text()})
+                continue
             if source in exact_visible:
                 continue
             pattern = r"\n*".join(re.escape(char) for char in source)

@@ -16,7 +16,7 @@ from twobyteasr.exports.studio_subtitle_export import SubtitleExportOptions, exp
 from twobyteasr.projects.single_speaker import confirm_single_speaker_command
 from twobyteasr.projects.speaker_organization import organization_command, speaker_edit_command
 from twobyteasr.projects.studio_project import (
-    ProjectValidationError, StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, load_project, save_project,
+    StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, load_project, save_project,
 )
 from twobyteasr.recognition.cue_word_alignment import cue_words
 from twobyteasr.studio.studio_chinese_script import ConvertChineseScriptCommand
@@ -267,10 +267,9 @@ FIRST = {"merge two people": lambda project: speaker_edit_command(project, {"B"}
          "organize": lambda project: organization_command(project, {"B"}, "merge", "A"),
          "hide someone": lambda project: SetSpeakersVisibilityCommand(project, {"B"}),
          "one person only": lambda project: confirm_single_speaker_command(project)}
-TWICE = defect("新增的字幕軌加進了前一步共用的名單，復原兩次再重做兩次就有兩條同號的軌，之後一直存不了檔", AssertionError, ProjectValidationError)
 
 
-@pytest.mark.parametrize("first", [pytest.param(name, marks=TWICE) if number < 2 else name for number, name in enumerate(FIRST)])
+@pytest.mark.parametrize("first", FIRST)
 def test_a_new_caption_track_comes_back_only_once(tmp_path, first):
     project, stack = film(random.Random(5)), QUndoStack()
     project.media.path = ""

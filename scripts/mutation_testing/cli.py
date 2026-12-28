@@ -468,7 +468,7 @@ def main(argv=None):
     began = time.monotonic()
     code = args.function(args)
     if time.monotonic() - began > 30:
-        say(f"{time.monotonic() - began:.0f}s")
+        print(f"{time.monotonic() - began:.0f}s", file=sys.stderr, flush=True)      # 最後一行輸出是結果，不能被用時蓋過
     return code
 
 

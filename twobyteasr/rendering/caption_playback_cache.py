@@ -189,6 +189,8 @@ def materialize_captions(revision, previous: MaterializedCaptions | None = None,
     caption receipt and word overrides are unchanged and so are the records it
     resolves through: its style, base preset and derived style, its speaker
     (and speaker style), the recipe for its style, and the default style.
+    A changed word source keeps the display cues; only frames that show
+    words one by one are prepared again.
     Anything else that differs (caption-relevant studio state) rebuilds
     everything, as does speaker-name layout, which looks at neighbouring
     captions.
@@ -201,7 +203,9 @@ def materialize_captions(revision, previous: MaterializedCaptions | None = None,
     """
     from ..projects.studio_project import StudioCue, SubtitleStyle, StudioSpeaker
     from ..projects.studio_revisions import thaw_json
+    from ..recognition.word_sources import stand_in_evidence
     from ..timeline.studio_edit_sequence import source_cue_id_of
+    from ..caption_style.word_animation import needs_word_plan
     from ..caption_style.bilingual_layout import (
         COMPANION_SUFFIX, project_display_cues, translation_for_cue, translations_of, _check_preparation_cancelled)
     def display_for(project, items):
@@ -248,6 +252,9 @@ def materialize_captions(revision, previous: MaterializedCaptions | None = None,
             updates["style_recipes"] = thaw_json(revision.style_recipes)
         if changed_effects:
             updates["effects"] = thaw_json(revision.effects)
+        sources_changed = revision.word_sources != previous.revision.word_sources
+        if sources_changed:
+            updates["asr_evidence"] = stand_in_evidence(revision.word_sources)
         if updates:
             source = _replace_fields(source, **updates)
         (old_receipts, old_overrides), (receipts, overrides) = previous.per_cue, per_cue
@@ -278,7 +285,8 @@ def materialize_captions(revision, previous: MaterializedCaptions | None = None,
                     or entry_changed(overrides, old_overrides, source_id)
                     or records_changed(dto)):
                 changed.append(dto)
-            elif dto.effect_id in changed_effects:
+            elif dto.effect_id in changed_effects or sources_changed and any(
+                    needs_word_plan(source.effects.get(cue.effect_id)) for cue in hit[1]):
                 frames_stale.add(id(dto))   # same display cues, different motion
         built = [StudioCue(**cue.to_dict()) for cue in changed]
         groups = _group_display(display_for(source, built) if built else [],
@@ -298,6 +306,7 @@ def materialize_captions(revision, previous: MaterializedCaptions | None = None,
                                          records), reused, "")
         reason = "ungroupable"
     source = _caption_source_project(revision)
+    source.asr_evidence = stand_in_evidence(revision.word_sources)
     display = full_builder(revision) if full_builder is not None else None
     _check_preparation_cancelled(cancel_check)
     if display is None:
@@ -355,6 +364,7 @@ def _caption_display_project(source, display):
     from ..subtitle_rules.punctuation_style import mark_cues_styled
     project = SubtitleProject(project_id=source.project_id, media=source.media, cues=display,
         styles=source.styles, speakers=source.speakers, effects=source.effects,
+        asr_evidence=source.asr_evidence,   # which word sources exist, not their rows
         style_recipes=source.style_recipes, generation_metadata=source.generation_metadata,
         studio_state=dict(source.studio_state), render_settings=source.render_settings)
     mark_cues_styled(project)  # visual snapshots of these cues must not style them again

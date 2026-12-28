@@ -2,6 +2,7 @@
 import copy
 import gzip
 import hashlib
+import inspect
 import json
 import os
 
@@ -19,6 +20,11 @@ def payload(evidence=BIG, **metadata):
 
 def attachments(folder):
     return sorted(path for path in folder.iterdir() if path.name.startswith("recognition_evidence.") and path.name.endswith(".gz"))
+
+
+def beside(path):
+    """「晚點再讀」要知道附件在哪：能從備份救回的版本收工程檔的路徑，之前的版本收資料夾。"""
+    return path if "path" in inspect.signature(store.EvidenceDirectory).parameters else path.parent
 
 
 @pytest.fixture
@@ -174,18 +180,18 @@ def test_attachments_move_into_place_before_the_project_does(saved, tmp_path):
 def test_evidence_read_later_is_checked_the_same_way(saved):
     data = json.loads(saved.read_text("utf-8"))
     refs = data["recognition_evidence_files"]["fields"]
-    lazy = store.EvidenceDirectory({"small": 1}, refs, saved.parent)
+    lazy = store.EvidenceDirectory({"small": 1}, refs, beside(saved))
     assert set(lazy) == {"small", "asr_evidence"} and len(lazy) == 2 and "asr_evidence" in lazy
     assert lazy["asr_evidence"] == BIG and lazy["asr_evidence"] is lazy["asr_evidence"]
-    replaced = store.EvidenceDirectory({}, refs, saved.parent)
+    replaced = store.EvidenceDirectory({}, refs, beside(saved))
     replaced["asr_evidence"] = {"new": 1}
     assert replaced["asr_evidence"] == {"new": 1} and len(replaced) == 1
-    removed = store.EvidenceDirectory({}, refs, saved.parent)
+    removed = store.EvidenceDirectory({}, refs, beside(saved))
     del removed["asr_evidence"]
     assert "asr_evidence" not in removed and refs, "一份工程刪掉它，不影響別人手上的引用"
     attachments(saved.parent)[0].write_bytes(b"broken")
     with pytest.raises(ValueError):
-        store.EvidenceDirectory({}, refs, saved.parent)["asr_evidence"]
+        store.EvidenceDirectory({}, refs, beside(saved))["asr_evidence"]
 
 
 def test_the_name_is_the_contents_fingerprint(saved):

@@ -1,0 +1,367 @@
+{
+ "stage": "cut_off",
+ "title": "升級存檔在每一次磁碟操作前中斷",
+ "trials": 56,
+ "seconds": 50.2,
+ "outcomes": {
+  "一致": 56
+ },
+ "groups": [
+  {
+   "case": "attached_evidence",
+   "at": 1,
+   "call": "open .工程.2byteproj.bak._wce5wiw.tmp",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 2,
+   "versions": [
+    "v0.6.5→v0.8.1",
+    "v0.6.5→v0.8.1"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 3,
+   "call": "replace .工程.2byteproj.bak._wce5wiw.tmp 工程.2byteproj.bak",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 1,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v0.8.1"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 4,
+   "call": "open .工程.2byteproj.….tmp",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 2,
+   "versions": [
+    "v0.6.5→v0.8.1",
+    "v0.6.5→v0.8.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 5,
+   "call": "fsync",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 1,
+   "outcome": "一致",
+   "trials": 13,
+   "versions": [
+    "v0.6.5→v0.8.1",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3",
+    "v0.6.5→v1.3.3",
+    "v1.2.2→v1.3.3",
+    "v1.3.1→v1.3.3",
+    "v1.3.3→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 6,
+   "call": "replace .工程.2byteproj.….tmp 工程.2byteproj",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 1,
+   "outcome": "一致",
+   "trials": 2,
+   "versions": [
+    "v0.6.5→v0.8.1",
+    "v0.6.5→v0.8.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 1,
+   "call": "open .工程.2byteproj.bak.v23t693c.tmp",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 3,
+   "versions": [
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.8.8",
+    "v0.6.5→v0.8.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 5,
+   "call": "replace .工程.2byteproj.bak.v23t693c.tmp 工程.2byteproj.bak",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 1,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v0.8.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 1,
+   "call": "open .2byte-backup-xwsxz38k.tmp",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 3,
+   "versions": [
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v0.9.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 5,
+   "call": "replace .2byte-backup-xwsxz38k.tmp 工程.2byteproj.bak",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 1,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v0.9.8"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 6,
+   "call": "open .2byte-….tmp",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 6,
+   "versions": [
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3",
+    "v1.2.2→v1.3.3",
+    "v1.3.1→v1.3.3",
+    "v1.3.3→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 8,
+   "call": "replace .2byte-….tmp 工程.2byteproj",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 1,
+   "outcome": "一致",
+   "trials": 6,
+   "versions": [
+    "v0.6.5→v0.9.8",
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.3.3",
+    "v1.2.2→v1.3.3",
+    "v1.3.1→v1.3.3",
+    "v1.3.3→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 1,
+   "call": "open .evidence-ik1xq6tz.tmp",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.2.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 3,
+   "call": "replace .evidence-ik1xq6tz.tmp recognition_evidence.….json.gz",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 1,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.2.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 4,
+   "call": "open .2byte-backup-jn7wkr8a.tmp",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 2,
+   "versions": [
+    "v0.6.5→v1.2.3",
+    "v0.6.5→v1.2.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 5,
+   "call": "link 工程.2byteproj .2byte-backup-jn7wkr8a.tmp",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.2.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 8,
+   "call": "replace .2byte-backup-jn7wkr8a.tmp 工程.2byteproj.bak",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 1,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.2.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 1,
+   "call": "open .evidence-v_85k4q6.tmp",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 3,
+   "call": "replace .evidence-v_85k4q6.tmp recognition_evidence.….json.gz",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 1,
+   "outcome": "一致",
+   "trials": 1,
+   "versions": [
+    "v0.6.5→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 6,
+   "call": "link 工程.2byteproj .2byte-previous-….tmp",
+   "how": "exit",
+   "state": "舊工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 1,
+   "outcome": "一致",
+   "trials": 4,
+   "versions": [
+    "v0.6.5→v1.3.3",
+    "v1.2.2→v1.3.3",
+    "v1.3.1→v1.3.3",
+    "v1.3.3→v1.3.3"
+   ]
+  },
+  {
+   "case": "attached_evidence",
+   "at": 8,
+   "call": "replace .2byte-previous-….tmp 工程.2byteproj.bak",
+   "how": "exit",
+   "state": "新工程",
+   "told": "",
+   "reopened": true,
+   "message": "",
+   "left": 0,
+   "outcome": "一致",
+   "trials": 4,
+   "versions": [
+    "v0.6.5→v1.3.3",
+    "v1.2.2→v1.3.3",
+    "v1.3.1→v1.3.3",
+    "v1.3.3→v1.3.3"
+   ]
+  }
+ ]
+}

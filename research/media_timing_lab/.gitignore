@@ -1,0 +1,4 @@
+# Generated media, decoded evidence and caches. Everything here can be rebuilt from dataset/*.json.
+work/
+__pycache__/
+.pytest_cache/
