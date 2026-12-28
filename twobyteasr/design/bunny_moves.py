@@ -406,7 +406,7 @@ def _knock(k, t):         # 敲敲：前爪朝按钮敲（loops）
     return Pose(turn=4 * hit, dx=4 * hit, paws={'right': paw}, layer_turn=_ears(-4 * hit, 6 + 6 * hit), base=False)
 
 
-def _push(k, t):          # 用力推：身体前倾，两爪顶着，抖（loops）
+def _heave(k, t):         # 用力推：身体前倾，两爪顶着，抖（loops）
     strain = math.sin(t * 2 * math.pi * 11) * 2
     return Pose(turn=13, dx=16 + strain, dy=4, sx=1.04, sy=.96, eyes_closed=True,
                 paws={'right': PUSH_PAW, 'left': (PUSH_PAW[0] + 8, PUSH_PAW[1] + 4, PUSH_PAW[2] + 6, 1.15)},
@@ -901,7 +901,7 @@ MOVES = {
     'heart_hands': Move(2.0, _heart_hands, title='比心'),
     'strike': Move(STRIKE_S, _strike, loop=True, title='抡起扳手敲'),
     'knock': Move(KNOCK_S, _knock, loop=True, title='敲敲'),
-    'push': Move(0.7, _push, loop=True, title='用力推'),
+    'heave': Move(0.7, _heave, loop=True, title='用力推'),
     'pull': Move(0.7, _pull, loop=True, title='往后拉'),
     'tumble': Move(1.1, _tumble, title='一屁股坐倒'),
     'lift': Move(0.6, _lift, loop=True, title='举起来'),

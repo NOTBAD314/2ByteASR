@@ -3,13 +3,13 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from fractions import Fraction
-import math
 from pathlib import Path
 from functools import lru_cache
 from time import monotonic
 from threading import Event
 from uuid import uuid4
 
+from .cut_frames import frame_index, painted_by_cut, without_slivers
 from .native_video_effects import native_mask
 
 
@@ -43,8 +43,8 @@ def split_effects(graph, start, fps, count, captions):
     spans = []
     shield = False
     def add(lo, hi):
-        a = max(0, math.ceil((lo/1000-start)*fps))
-        b = min(count, math.ceil((hi/1000-start)*fps))
+        a = max(0, frame_index(lo, start, fps))
+        b = min(count, frame_index(hi, start, fps))
         if a < b:
             spans.append((a,b))
     assets = {a['asset_id']:a for a in graph['media_pool']}
@@ -327,6 +327,8 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
         yield replace(job,export_context=dict(job.export_context,effects_prepared=False))
         return
     fps, start, _, count = _video_frame_clock(Path(ffmpeg),job)
+    graph = without_slivers(graph, Fraction(str(start)), Fraction(str(fps)))
+    job = replace(job, video_graph=graph)
     clean, spans, shield = _with_chapter_bar(graph, count, lambda bare: split_effects(
         bare,Fraction(str(start)),Fraction(str(fps)),count,bool(job.ass_path or advanced)))
     if job.export_context.get('damage_recovery'):
@@ -358,7 +360,7 @@ def prepared_effect_job(ffmpeg, job, *, cancelled, progress, advanced=False, ran
         indexes = preflight_video_job(ffmpeg, indexed_job, cancelled=cancelled, progress=progress)
     else:
         indexes = {}
-    plan = _composition_plan(Path(ffmpeg), indexed_job, indexes=indexes)
+    plan = painted_by_cut(_composition_plan(Path(ffmpeg), indexed_job, indexes=indexes), resolved)
     backend = job.export_context.get('decode_backend')
     # A short painter window pays the hardware download and decoder setup
     # without amortising either. Preserve an explicit decode preference.

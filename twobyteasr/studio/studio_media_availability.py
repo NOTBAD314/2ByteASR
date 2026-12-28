@@ -210,7 +210,12 @@ class StudioMediaAvailability(QObject):
                     fingerprint=str(metadata.get('fingerprint') or ''),identity=metadata)
             from .nested_sequence_ui import invalidate_relinked_pictures
             invalidate_relinked_pictures(working, {asset_id, *(row['asset_id'] for row in matches)})
-        command=media_graph_command(project,'重新链接素材',apply_mapping)
+        try:
+            command=media_graph_command(project,'重新链接素材',apply_mapping)
+        except ValueError as refused:      # a locked lane would change
+            bind_text(page.save_state, '重新链接失败')
+            QMessageBox.warning(page, tr('无法使用所选素材'), tr(str(refused)))
+            return
         # Publish verified health before the undo command triggers renderer hydration.
         project._media_availability = {**getattr(project, '_media_availability', {}), path: result}
         for row in matches:project._media_availability[row['result']['path']]=row['result']

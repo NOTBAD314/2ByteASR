@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from twobyteasr.runtime_paths import managed_runtime_root
+from twobyteasr.runtime_paths import in_container, managed_runtime_root
 
 # "mlx": Apple Silicon MLX speech runtime without PyTorch (2026-10-13).
 # "cohere": Cohere Transcribe 2 (Transformers 5.27, 2026-12-08).
@@ -173,7 +173,9 @@ def _candidate_pythons(role: str) -> list[tuple[Path, str]]:
                  and os.environ.get('TWOBYTEASR_MANAGED_RUNTIME_ONLY') != '1')
     if not developer:
         boundary = runtimes_root().resolve()
-        candidates = [(path, source) for path, source in candidates if path.resolve().is_relative_to(boundary)]
+        # The Docker image is one sealed runtime: the Python its Dockerfile names lies beside the user's folder.
+        candidates = [(path, source) for path, source in candidates if path.resolve().is_relative_to(boundary)
+                      or in_container() and source.startswith('environment:')]
         add(runtime_python_path(stable_runtime_root(role)), 'stable_root')
         return candidates
 

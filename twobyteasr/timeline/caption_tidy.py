@@ -298,4 +298,6 @@ def prepare_cleanup_command(project, values, splices, local_steps=(), changed=No
     ids = {key for key in set(before) | set(after) if before.get(key) != after.get(key)}
     command._merge_caption_states = ({key: copy.deepcopy(before.get(key)) for key in ids},
                                      {key: copy.deepcopy(after.get(key)) for key in ids})
+    from .hand_typed import HandedOn, families
+    command._hand_typed = HandedOn(project, [pair for splice in keep for pair in families(splice.removed, splice.inserted)])
     return command

@@ -9,6 +9,7 @@ from functools import wraps
 from inspect import signature
 from pathlib import Path
 from ..system.processes import popen_hidden_subprocess, run_hidden_subprocess
+from ..storage.atomic_files import replace_atomic
 
 
 def positive_number(value):
@@ -181,7 +182,7 @@ def publish_output(staged, output, job, metadata, *, cancelled=None):
         raise InterruptedError('render cancelled before publication')
     overwrite = bool(job.overwrite_existing)
     if overwrite:
-        os.replace(staged, output)
+        replace_atomic(staged, output)
     elif os.name == 'nt':
         # On Windows rename fails atomically if another export created output.
         os.rename(staged, output)
