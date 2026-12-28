@@ -402,7 +402,7 @@ def film(spot, path="a.mp4"):
 
 def written(folder):
     """資料夾裡每個檔案的（檔名, 文字）；文字裡提到的資料夾本身（剪映草稿會寫）換成「夾」。"""
-    return {str(path.relative_to(folder)): path.read_text("utf-8-sig").replace(str(folder), "夾") for path in sorted(folder.rglob("*")) if path.is_file()}
+    return {str(path.relative_to(folder)): path.read_text("utf-8-sig").replace(json.dumps(str(folder), ensure_ascii=False)[1:-1], "夾").replace(str(folder), "夾") for path in sorted(folder.rglob("*")) if path.is_file()}
 
 
 def without_ids(files):

@@ -1242,7 +1242,6 @@ fails tests/test_view_held_after_edit_20261210.py::test_a_view_starting_at_0_doe
 
 # Fails on Windows and was skipped on Linux. The cause is not known.
 fails tests/test_advanced_export_cancellation.py::test_cancel_after_root_exit_stops_descendant_holding_stdout
-fails tests/test_advanced_export_cancellation.py::test_cancel_callback_error_still_cleans_owned_job
 fails tests/test_advanced_export_cancellation.py::test_cleanup_failure_is_propagated_once_without_readline_hang[OSError]
 fails tests/test_ass_font_units.py::test_real_libass_matches_actual_face_em_width_without_mutation[\u5b57\u5e55\u6d4b\u8bd5 Aa123\uff0cHello\uff01]
 fails tests/test_deployment_process_ownership.py::test_bridge_cleanup_failure_retains_ownership_until_explicit_retry
@@ -1319,6 +1318,7 @@ no-results tests/test_timeline_local_only.py
 
 # Unstable: the test failed in some of the full runs and passed in others, or the file crashed or hung in some.
 unstable tests/test_add_mode_end_mark.py::test_batch_replace_finds_and_removes_the_automatic_final_marks
+unstable tests/test_advanced_export_cancellation.py::test_cancel_callback_error_still_cleans_owned_job
 unstable tests/test_advanced_export_cancellation.py::test_cleanup_failure_is_propagated_once_without_readline_hang[TimeoutError]
 unstable tests/test_advanced_export_cancellation.py::test_normal_completion_reaps_descendants_after_root_exit[False]
 unstable tests/test_ai_feature_gate.py
@@ -1360,8 +1360,3 @@ unstable tests/test_bunny_resident.py::test_a_closed_error_box_is_offered_for_ex
 
 # The file can crash after its tests. Its failed test above holds a QUndoStack and an older command of that stack until Python cleans up, and PySide6 then deletes the command twice.
 unstable tests/test_compact_overlap_handoffs.py
-
-# The test is wrong on Windows: it looks for the folder's name in JSON text, where each backslash of the path is written twice.
-fails tests/test_half_characters_never_enter_or_block_a_project.py::test_every_subtitle_format_leaves_the_half_out_and_keeps_the_rest[jianying-caption]
-fails tests/test_half_characters_never_enter_or_block_a_project.py::test_every_subtitle_format_leaves_the_half_out_and_keeps_the_rest[jianying-speaker]
-fails tests/test_half_characters_never_enter_or_block_a_project.py::test_every_subtitle_format_leaves_the_half_out_and_keeps_the_rest[jianying-translation]
