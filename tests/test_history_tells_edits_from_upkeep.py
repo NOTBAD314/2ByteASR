@@ -17,9 +17,12 @@ from tests.studio_layers import studio
 from tests.test_managed_recognition_project_20261207 import opened
 from tests.test_w2e_object_mask_and_tracking import await_gui
 from twobyteasr.caption_style.visual_snapshot import build_visual_cue_snapshot
+from twobyteasr.exports.export_issues import empty_version
+from twobyteasr.exports.export_issues_ui import ConfirmEmptySourceCommand
 from twobyteasr.projects import edit_journal, edit_journal_replay
 from twobyteasr.projects.document_read import read_cue_by_id, read_cues
 from twobyteasr.projects.studio_project import StudioCue, load_project, save_autosave_revision, save_project
+from twobyteasr.projects.studio_runtime_state import state_for
 from twobyteasr.rendering.advanced_preview import AdvancedPreviewIdentity, AdvancedPreviewStateMachine
 from twobyteasr.rendering.caption_playback_cache import materialize_captions
 from twobyteasr.subtitle_rules import subtitle_translation as translation
@@ -145,7 +148,7 @@ def test_a_late_picture_of_another_branch_is_not_shown_for_the_same_count(tmp_pa
 # ---- 跳轉之後的畫面與自動存檔 ----------------------------------------------------
 
 def looks(cues):
-    return {cue.id: (cue.text, cue.end_ms, dict(cue.appearance_override)) for cue in cues}
+    return {cue.id: (cue.text, cue.start_ms, cue.end_ms, dict(cue.appearance_override)) for cue in cues}
 
 
 @BOTH
@@ -197,11 +200,91 @@ def test_the_whole_studio_page_shows_the_step(tmp_path, monkeypatch):
             if head(project) == node:
                 continue
             painted.clear()
+            earlier = steps[head(project)]
             assert stack.checkout(node)
             expected = steps[node], steps[node], steps[node]["c4"][0]
             await_gui(lambda: shown() == expected, shown)
-            row = page.cue_model.row_for_cue_id("c4")
-            assert row in painted and page.cue_table.currentIndex().row() == row
+            row = page.cue_model.row_for_cue_id
+            assert {row(key) for key in earlier.keys() & steps[node].keys() if earlier[key] != steps[node][key]} <= painted
+            assert page.cue_table.currentIndex().row() == row("c4")
+
+
+@BOTH
+def test_a_jump_leaves_the_captions_that_are_empty_on_purpose_confirmed(tmp_path, managed):
+    """「這句是故意留空的」是使用者的決定。跳轉不會拿掉它，不論跳過的步驟和那句有沒有關係。"""
+    project = recording(False)
+    confirmed = {key: {"input_version": "x", "disposition": "intentional_empty"} for key in ("c5", "c7")}
+    project.studio_state["intentional_empty_sources"] = copy.deepcopy(confirmed)
+    if managed:
+        project = opened(save_project(project, tmp_path / "work.2byteproj"))
+    stack = workspace(project)[1]
+    steps = [head(project)]
+    for command in (text(project, "c3", "改過的文字"), commands.delete_cues_command(project, {"c20"})):
+        stack.push(command)
+        steps.append(head(project))
+    for place in (0, 1, 2, 0, 2, 1):
+        assert stack.checkout(steps[place])
+        assert project.studio_state["intentional_empty_sources"] == confirmed
+
+
+@BOTH
+@pytest.mark.parametrize("then", ["edit", "edit and undo", "delete"])
+def test_a_confirmation_that_an_edit_took_away_does_not_lock_the_history(tmp_path, managed, then):
+    """先確認一句是故意留空的，之後又改了它：程式會拿掉確認，歷史裡沒有記。每一步仍然到得了。"""
+    project, stack = prepared(tmp_path, managed)
+    stack.push(text(project, "c5", ""))
+    seen = {head(project): content(project)}
+    stack.push(ConfirmEmptySourceCommand(project, "c5"))
+    confirmed = head(project)
+    seen[confirmed] = content(project)
+    stack.push(commands.delete_cues_command(project, {"c5"}) if then == "delete" else text(project, "c5", "其實有說話"))
+    seen[head(project)] = content(project)
+    if then == "edit and undo":
+        stack.undo()
+    assert "c5" not in project.studio_state["intentional_empty_sources"]
+
+    def captions(payload):
+        payload = copy.deepcopy(payload)
+        payload["studio_state"].pop("intentional_empty_sources", None)
+        return payload
+    for node in (*seen, *reversed(seen), confirmed):
+        assert head(project) == node or stack.checkout(node)
+        assert captions(content(project)) == captions(seen[node])
+    # Taken forward again, the step confirms the caption again, and an export goes by it.
+    assert stack.checkout(next(iter(seen))) and stack.checkout(confirmed)
+    assert (project.studio_state["intentional_empty_sources"]["c5"]["input_version"]
+            == empty_version(project, read_cue_by_id(project, "c5")))
+
+
+def test_another_confirmation_than_the_one_in_the_history_is_not_overwritten(tmp_path):
+    project, stack = prepared(tmp_path, False)
+    stack.push(text(project, "c5", ""))
+    before = head(project)
+    stack.push(ConfirmEmptySourceCommand(project, "c5"))
+    project.studio_state["intentional_empty_sources"]["c5"]["input_version"] = "another"
+    with pytest.raises(ValueError):
+        stack.checkout(before)
+    assert project.studio_state["intentional_empty_sources"]["c5"]["input_version"] == "another"
+
+
+@BOTH
+@pytest.mark.parametrize("step, touched", [
+    (lambda project: text(project, "c3", "改過的文字"), {"c3"}),
+    (lambda project: commands.SetCueTranslationCommand(project, "c3", "another line"), {"c3"}),
+    (lambda project: commands.delete_cues_command(project, {"c3", "c5"}), {"c3", "c5"}),
+], ids=["text", "translation", "delete"])
+def test_only_translations_under_way_for_the_captions_of_the_steps_are_out_of_date(tmp_path, managed, step, touched):
+    """翻譯進行到一半時跳轉：只有那幾步動到的字幕，送回來的譯文才算過期。"""
+    project, stack = prepared(tmp_path, managed)
+    stack.push(text(project, "c20", "先做一次別的編輯"))
+    start = head(project)
+    stack.push(step(project))
+    edited = head(project)
+    for node in (start, edited, start):
+        asked = dict(state_for(project).content_revisions)
+        assert stack.checkout(node)
+        now = state_for(project).content_revisions
+        assert {key for key in {*asked, *now} if asked.get(key, 0) != now.get(key, 0)} == touched
 
 
 @BOTH

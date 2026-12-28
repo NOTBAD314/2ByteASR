@@ -169,6 +169,27 @@ def _prepare(project, graph, source, target):
     return {name: getattr(decoded, name) if name not in ('studio_state', 'generation_metadata', 'edit_sequence') else data[name] for name in data}
 
 
+def _changed_captions(project, replacements):
+    """The captions that a jump changes, before and after it.
+
+    The canvas, the caption list, the editor and the autosave take the others for unchanged. The other
+    way round, a translation under way is thrown away for each caption named here."""
+    before = {cue.id: cue for cue in read_cues(project)}
+    after = {cue.id: cue for cue in replacements['cues']} if 'cues' in replacements else before
+    if any(name in replacements and getattr(project, name) != replacements[name]
+           for name in ('styles', 'speakers', 'effects', 'style_recipes')):
+        return before.keys() | after.keys()
+    tables = [(before, after)]
+    for field, *path in (('generation_metadata', 'translations'), ('generation_metadata', 'translation_records', 'records'),
+                         ('studio_state', 'caption_timeline', 'instances'), ('studio_state', 'term_word_overrides')):
+        if field in replacements:
+            old, new = read_value(project, field, path[0]), replacements[field].get(path[0])
+            for key in path[1:]:
+                old, new = (old or {}).get(key), (new or {}).get(key)
+            tables.append((old or {}, new or {}))
+    return {key for old, new in tables for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
+
+
 def _apply(project, replacements):
     if not replacements:
         return
@@ -178,10 +199,10 @@ def _apply(project, replacements):
         dirty |= CUE_DOMAINS | DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.QC
     if {'media', 'media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups', 'edit_sequence'} & replacements.keys():
         dirty |= MEDIA_DOMAINS | SEQUENCE_DOMAINS | DirtyDomain.TRANSFORM | DirtyDomain.AUDIO_GAIN | DirtyDomain.ASSET_CATALOG
-    # The canvas, the caption list, the editor and the autosave take captions that are not named here
-    # for unchanged. The records come back whole, so every caption from before and after is named.
-    named = {cue.id for cue in (*read_cues(project), *replacements.get('cues', ()))} if dirty & CUE_DOMAINS else ()
-    with state_for(project).transaction(project, action_id='history.checkout', dirty=dirty, affected_cue_ids=named,
+    if 'cues' in replacements:
+        dirty |= DirtyDomain.TIMELINE_INDEX     # captions can leave their place on the timeline
+    with state_for(project).transaction(project, action_id='history.checkout', dirty=dirty,
+            affected_cue_ids=_changed_captions(project, replacements),
             replace_cues='cues' in replacements, replace_media=bool(MEDIA_DOMAINS & dirty)):
         for name, value in replacements.items():
             if name == 'edit_sequence':

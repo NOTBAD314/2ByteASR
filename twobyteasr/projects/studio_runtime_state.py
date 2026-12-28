@@ -972,8 +972,9 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             # Intent to omit an empty source belongs to one committed state.
             # Text/track/timing edits (including undo) retire that intent; style
             # and selection transactions leave unrelated confirmations alone.
+            # A history jump brings its own. Each one holds only for the text it was given for.
             decisions = light.get('intentional_empty_sources')
-            if isinstance(decisions, dict):
+            if isinstance(decisions, dict) and self.action_id != 'history_checkout':
                 for cue_id in self.affected_cue_ids:
                     decisions.pop(cue_id, None)
         self.state.commit_count += 1

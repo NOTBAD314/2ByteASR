@@ -1,7 +1,7 @@
 """Going to a recorded step of the edit history: check it against the project, then apply it.
 
 A jump first checks that the project still holds what the step recorded, so that nothing done
-outside the history is lost. Eight things change without anybody editing the project, and a
+outside the history is lost. Nine things change without anybody editing the project, and a
 difference in them alone is no such edit:
   * ``appearance_generation`` counts repaints: every undo and redo raises it again. The step puts
     the count it recorded back;
@@ -20,7 +20,9 @@ difference in them alone is no such edit:
     was written before (``_nothing``), and another branch may never have had the container;
   * an opening takes the words of a caption that was cut through away again where an older version
     had laid them on one clock (``_forget_one_clock_words`` there), and marks the caption. The step
-    is then taken without its words: they were on the wrong side of the cut.
+    is then taken without its words: they were on the wrong side of the cut;
+  * editing a caption that is empty on purpose takes the user's confirmation of that away
+    (``intentional_empty_sources``), and the step does not say so.
 
 No Qt here. ``edit_journal`` makes and stores the records.
 """
@@ -41,6 +43,7 @@ MATCHED = ('word_alignment', 'word_base_alignment')
 EVIDENCE_CLOCK = 'evidence_clock_offset_ms'
 PLACED = (CLOCK, EVIDENCE_CLOCK, 'word_base_interval')
 CUT_MARK = 'evidence_clock_spliced'
+CONFIRMED = ['studio_state', 'intentional_empty_sources']
 
 
 def _observed(context):
@@ -265,6 +268,9 @@ def replay_step(data, records, reverse, find_words=None):
             _meet_translation(data[TRANSLATIONS[0]][TRANSLATIONS[1]]['records'][key], run, reverse, whole)
         elif kind == 'history' and not _fits(data[TRANSLATIONS[0]][TRANSLATIONS[1]].get('history'), 3, run, reverse):
             continue        # a log of the last fifty translation runs, and adoptions are among them
+        elif kind == 'confirmed':
+            _meet_confirmations(data[CONFIRMED[0]], run, reverse)
+            continue
         for record in run:
             replay(data, record, reverse)
         if kind == 'instances' and marked and not _known_cut(receipt):
@@ -283,6 +289,8 @@ def _subject(record):
         return 'history', None
     if path[:3] == RECEIPTS and len(path) > 4:
         return 'instances', path[3]
+    if path[:2] == CONFIRMED:
+        return 'confirmed', None
     return '', None
 
 
@@ -297,6 +305,28 @@ def _fits(value, depth, records, reverse):
     except (ValueError, KeyError, IndexError, TypeError):
         return False
     return True
+
+
+def _meet_confirmations(state, run, reverse):
+    """Apply what a step says of the captions that are empty on purpose. One may be missing by now, but not differ."""
+    for record in run:
+        path, *sides = record
+        key = path[1]
+        if len(path) > 3:       # a part of one confirmation
+            if path[2] in state.get(key, {}):
+                replay({CONFIRMED[0]: state}, record, reverse)
+            continue
+        old, new = (({path[2]: side[0]} if len(path) > 2 else side[0]) if side else {}
+                    for side in (sides[:2][::-1] if reverse else sides[:2]))
+        held = state.setdefault(key, {})
+        for cue_id in old.keys() | new.keys():
+            if held.get(cue_id) not in (None, old.get(cue_id)):
+                raise ValueError('字段已在历史之外改变，未覆盖当前内容')
+            held.pop(cue_id, None)
+            if cue_id in new:
+                held[cue_id] = deepcopy(new[cue_id])
+        if len(path) == 2 and not held and not sides[0 if reverse else 1]:
+            del state[key]
 
 
 def _successor(row, end, standing):
