@@ -561,6 +561,7 @@ def prune_emptied_tracks(project, occupied):
     state = project.studio_state
     protected = {"V1", "A1", primary_video_track_id(project), state.get("audio_master_track_id")}
     protected.update(state.get("audio_track_gain_db") or {})
+    protected.update(state.get("audio_keyframes") or {})      # drawn before the lane had any sound
     def protect_references(value):
         if isinstance(value, dict):
             for key, child in value.items():

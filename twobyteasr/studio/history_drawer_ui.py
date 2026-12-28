@@ -185,6 +185,12 @@ def _prepare(project, graph, source, target):
         if name not in payload and (('cues' in data and name in ('styles', 'speakers')) or
                 set(data).intersection({'media_pool','video_tracks','audio_tracks','av_track_groups'})):
             payload[name] = _plain(project, name)
+    if 'studio_state' not in payload and 'audio_tracks' in payload:
+        # What keeps an empty lane of silent pictures; without it the lane would be left out here.
+        with access(project):
+            state = read_fields(project, 'studio_state')
+            payload['studio_state'] = {key: deepcopy(state[key]) for key in
+                                       ('audio_master_track_id', 'audio_track_gain_db', 'audio_keyframes') if key in state}
     decoded = SubtitleProject.from_dict(payload, owned=True)
     return {name: getattr(decoded, name) if name not in ('studio_state', 'generation_metadata', 'edit_sequence') else data[name] for name in data}
 
