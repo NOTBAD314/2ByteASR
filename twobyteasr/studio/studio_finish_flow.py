@@ -488,8 +488,9 @@ def apply_glossary_hit(page: Any, source: str, target: str) -> int:
     if isinstance(receipt, dict):
         receipt["hits"] = [row for row in receipt.get("hits", ()) if (row["from"], row["to"]) != (source, target)]
     refresh_finish_checklist(page)
-    _status(page, f"已把「{source}」改成「{target}」，共 {hits} 处，可 Ctrl+Z 撤回。" if hits else
-            f"本片已经没有「{source}」了。")
+    kept = locked_note(page, source)
+    _status(page, f"已把「{source}」改成「{target}」，共 {hits} 处，可 Ctrl+Z 撤回。{kept}" if hits else
+            kept or f"本片已经没有「{source}」了。")
     return hits
 
 
@@ -599,10 +600,12 @@ def _replace_everywhere(page: Any, source: str, target: str) -> int:
     if project is None or not source or not target or source == target:
         return 0
 
+    from .studio_text_tools import cue_locked, locked_caption_ids
+    locks = locked_caption_ids(project, getattr(page, "timeline", None))
     values: dict[str, str] = {}
     hits = 0
     for cue in read_records_only(project):
-        if source in (cue.text or ""):
+        if source in (cue.text or "") and not cue_locked(cue, locks):
             new_text = cue.text.replace(source, target)
             if new_text.strip():
                 values[cue.id] = new_text
@@ -620,6 +623,19 @@ def _replace_everywhere(page: Any, source: str, target: str) -> int:
         else:
             cmd.redo()
     return hits
+
+
+def locked_note(page: Any, source: str) -> str:
+    """What :func:`_replace_everywhere` left alone, or '' when no locked caption has ``source``."""
+    from ..i18n import tr
+    from .studio_text_tools import cue_locked, locked_caption_ids
+    project = getattr(page, "project", None)
+    if project is None or not source:
+        return ""
+    locks = locked_caption_ids(project, getattr(page, "timeline", None))
+    count = sum(cue.text.count(source) for cue in read_records_only(project)
+                if source in (cue.text or "") and cue_locked(cue, locks))
+    return tr("锁定的字幕里还有 {count} 处「{word}」，没有改。", count=count, word=source) if count else ""
 
 
 def handle_checklist_action(page: Any, action_kind: str, item: MissionItem) -> None:
@@ -644,9 +660,9 @@ def handle_checklist_action(page: Any, action_kind: str, item: MissionItem) -> N
         refresh_finish_checklist(page)
         destination, written = getattr(page, "_last_term_write", ("", False))
         name = glossary_labels([destination])[0][1] if destination else ""
-        _status(page, f"已改 {hits} 处，并加入「{name}」。" if written else
-                (f"已改 {hits} 处；没能写进「{name}」，词条仍在「本片术语」里。" if name
-                 else f"已改 {hits} 处（本片没有启用词库，只改了本片）。"))
+        _status(page, (f"已改 {hits} 处，并加入「{name}」。" if written else
+                       f"已改 {hits} 处；没能写进「{name}」，词条仍在「本片术语」里。" if name
+                       else f"已改 {hits} 处（本片没有启用词库，只改了本片）。") + locked_note(page, src))
     elif item.station == "review":
         cid = item.cue_ids[0] if item.cue_ids else ""
         if cid and hasattr(page, "select_cue"):
@@ -740,6 +756,8 @@ def handle_micro_upgrade_action(page: Any, offer: MicroUpgradeOffer) -> None:
             str(offer.payload.get("target") or ""),
         )
         refresh_finish_checklist(page)
+        if kept := locked_note(page, str(offer.payload.get("source") or "")):
+            _status(page, kept)
     elif offer.kind == "manual_review":
         if hasattr(page, "_set_review_mode"):
             page._set_review_mode(True)

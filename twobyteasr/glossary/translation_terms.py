@@ -163,6 +163,19 @@ def _literal_pattern(surfaces, boundary):
     return re.compile('|'.join(branches), re.IGNORECASE)
 
 
+def _told_apart(rows):
+    """One term with several names, where the user's notes say when each of them applies.
+
+    That is a choice for the model and the check, not an open conflict: Apple is 苹果公司 for
+    the company and 苹果 for the fruit. A note that is missing or shared by two names decides nothing.
+    """
+    names = {}
+    for row in rows:
+        names.setdefault(match_text(row.get('context')), set()).add(row['target'])
+    return ('' not in names and all(len(targets) == 1 for targets in names.values())
+            and len({match_text(row['source']) for row in rows}) == 1)
+
+
 @lru_cache(maxsize=24)
 def _index(serialized, source_language, target_language):
     policy = json.loads(serialized)
@@ -192,6 +205,7 @@ def _index(serialized, source_language, target_language):
                 for surface in (term['source'], *term['aliases']):
                     surfaces.setdefault(match_text(surface), []).append(len(rows)-1)
     # Resolve explicit user priorities before matching, never file-read order.
+    told_apart = []
     for surface, indices in list(surfaces.items()):
         preferred = policy.get('preferred_libraries', {}).get(surface)
         if preferred:
@@ -199,6 +213,13 @@ def _index(serialized, source_language, target_language):
             if chosen: surfaces[surface] = chosen
         indices = surfaces[surface]
         if len({(rows[i].get('concept_id', rows[i]['target']), rows[i]['target']) for i in indices}) > 1:
+            if _told_apart([rows[i] for i in indices]):
+                told_apart.append(indices)
+                continue
+            for i in indices: rows[i]['conflict'] = True
+    # One name of the pair also collides with some other term: the pair cannot be judged by halves.
+    for indices in told_apart:
+        if any(rows[i].get('conflict') for i in indices):
             for i in indices: rows[i]['conflict'] = True
     boundary = r'[A-Za-z0-9_]' if language(source_language) in {'ja', 'zh', 'ko'} else r'[\w]'
     return rows, surfaces, _literal_pattern(surfaces, boundary) if surfaces else None

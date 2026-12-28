@@ -13,6 +13,7 @@ transitions and frame images keep the raster compositor.
 from fractions import Fraction
 import math
 
+from .cut_frames import HALF, frame_count, frame_index, snap_subframe_gap, snapped_source
 from .export_preview import PREVIEW_SCALE, STATIC_PREVIEW_SCALE
 
 # Each overlay clip is one more simultaneously open input and decoder.
@@ -88,22 +89,6 @@ def _default_geometry(clip):
 def _overlaps(clips):
     ordered = sorted(clips, key=lambda c: (c['timeline_in_ms'], c['id']))
     return any(a['timeline_out_ms'] > b['timeline_in_ms'] for a, b in zip(ordered, ordered[1:]))
-
-
-def snap_subframe_gap(first: int, cursor: int, timeline_in_ms: int, start: Fraction, fps: Fraction) -> int:
-    """Pull a clip's first output frame back over a gap shorter than a frame.
-
-    Output frames sample the timeline at ``start + n/fps`` with half-open
-    clip windows (``ceil``). When a clip begins less than one frame after the
-    previous boundary (``cursor``), that rule leaves exactly one frame of
-    nothing: an export whose timeline starts with a picture began with a
-    black frame. Only a one-frame, sub-frame-duration gap is absorbed; a real
-    gap of one frame or more stays black.
-    """
-    if first != cursor + 1:
-        return first
-    gap = Fraction(int(timeline_in_ms), 1000) - (start + Fraction(cursor) / fps)
-    return cursor if 0 < gap < 1 / fps else first
 
 
 def direct_video_layout(graph):
@@ -241,7 +226,7 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
     fps = Fraction(str(job.settings.fps or graph.get('fps') or 30)).limit_denominator(100100)
     start = Fraction(str(job.export_context.get('_native_start', job.start_seconds or 0)))
     duration = Fraction(str(job.duration_seconds or graph['duration_ms']/1000))
-    count = job.export_context.get('_native_count') or math.ceil(duration * fps)
+    count = job.export_context.get('_native_count') or frame_count(duration, fps)
     width = int(job.settings.width or graph['width'])
     height = int(job.settings.height or graph['height'])
     static_cpu = job.export_context.get('static_cpu')
@@ -251,8 +236,11 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
         caption_overlays = [caption_section(static_cpu['sparse'], offset, count, fps)]
         if static_cpu['native_filter']:
             from .native_frame_windows import _caption_clock
-            caption_filter = (_caption_clock(offset / fps, fps) + ',' + static_cpu['native_filter']
+            caption_filter = (_caption_clock(offset / fps + HALF, fps) + ',' + static_cpu['native_filter']
                               + ',setpts=PTS-STARTPTS')
+    elif caption_filter:
+        from .native_frame_windows import _caption_clock
+        caption_filter = f'{_caption_clock(HALF, fps)},{caption_filter},setpts=PTS-STARTPTS'
     from .static_caption_fallback import thread_budget
     filter_threads, decoder_threads = thread_budget(job.export_context.get('_workers', 1),
                                                     len(layout['base']) + len(layout['layers']))
@@ -267,8 +255,8 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
         pieces.append(f'[{label}]')
 
     def frame_window(clip, *, base=True):
-        first = max(0, math.ceil((Fraction(clip['timeline_in_ms'], 1000)-start)*fps))
-        last = min(count, math.ceil((Fraction(clip['timeline_out_ms'], 1000)-start)*fps))
+        first = max(0, frame_index(clip['timeline_in_ms'], start, fps))
+        last = min(count, frame_index(clip['timeline_out_ms'], start, fps))
         # 2026-12-06 first-frame black: a clip that starts a fraction of a
         # frame after the previous boundary (1-15 ms from grid rounding or a
         # razor split) used to leave a whole black frame there, at frame 0
@@ -278,22 +266,19 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
             first = snap_subframe_gap(first, cursor, clip['timeline_in_ms'], start, fps)
         return first, last
 
-    # An interior worker resumes the serial clip's FPS phase. Restarting
-    # fps=...:start_time=0 exactly at the worker boundary drops the incoming
-    # predecessor and can advance the first picture by one frame.
+    # A worker that begins inside a clip continues from the frame the clip began on.
     partition = job.export_context.get('_parallel_timeline')
-    phase = {}
+    begun = {}
     if partition and partition[1]:
         graph_origin, split_frame, full_count = Fraction(partition[0]), *partition[1:]
         previous = 0
         for clip in layout['base']:
-            edge = max(0, math.ceil((Fraction(clip['timeline_in_ms'], 1000)-graph_origin)*fps))
+            edge = max(0, frame_index(clip['timeline_in_ms'], graph_origin, fps))
             edge = snap_subframe_gap(edge, previous, clip['timeline_in_ms'], graph_origin, fps)
-            end = min(full_count, math.ceil((Fraction(clip['timeline_out_ms'], 1000)-graph_origin)*fps))
+            end = min(full_count, frame_index(clip['timeline_out_ms'], graph_origin, fps))
             if end > edge:
                 if edge < split_frame < end:
-                    stamp = max(graph_origin + edge/fps, Fraction(clip['timeline_in_ms'],1000))
-                    phase[id(clip)] = (project_to_source_exact(clip, stamp), split_frame-edge)
+                    begun[id(clip)] = graph_origin + edge/fps
                 previous = end
 
     def clip_input(clip, first, last):
@@ -324,11 +309,14 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
             input_count += 1
             return (f'[{input_count-1}:v:0]trim=end_frame={last-first},'
                     f'settb=1/({fps}),setpts=N')
+        shown, ahead = snapped_source(clip, assets[clip['asset_id']], start + first/fps, fps, rate, begun.get(id(clip)))
         from .video_seek_window import video_seek_window
         aligned = None
         if caption_overlays and rate == 1 and any(item.get('sparse') for item in caption_overlays):
             from .static_caption_fallback import cfr_source
-            aligned = cfr_source(source_path, source, fps)
+            aligned = cfr_source(source_path, shown, fps)
+            if aligned and abs(aligned[0]-shown) > HALF:
+                aligned = None      # a cut inside a frame keeps showing that frame
             if aligned:
                 source = aligned[0]
         seek = Fraction(str(video_seek_window(ffmpeg, job, source_path, source, reader=reader)))
@@ -355,6 +343,8 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
             # (the input's timestamps start at the seek point), before trim,
             # retime and fit: the same chain mpv draws in the preview.
             metadata = assets[clip['asset_id']].get('video_metadata') or {}
+            # A picture that starts just before the stored start of its box is still covered.
+            boxes = [dict(box, start_ms=box['start_ms']-.5) for box in boxes]
             filters.extend(ffmpeg_redaction_filters(
                 boxes, int(metadata.get('width') or graph['width']), int(metadata.get('height') or graph['height']),
                 in_label=f'{index}:v:0', out_label=f'redacted{index}', tag=f'r{index}x', time_offset_s=float(seek)))
@@ -369,14 +359,7 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
         # and exact end_frame bound each isolated piece; no frame can spill into
         # a gap or the next source, and an input with no frames still fails.
         prefix = (f'{stream}tpad=stop_mode=clone:stop_duration={float(source_window):.9f},'
-                f'trim=start={float(trim):.9f},setpts=(PTS-{float(trim):.9f}/TB)/({rate}),fps={fps}:round=up:start_time=0')
-        if id(clip) in phase and not still and not aligned and not boxes:
-            anchor, elapsed_frames = phase[id(clip)]
-            phase_pts = anchor-seek
-            prefix = (f'{stream}tpad=stop_mode=clone:stop_duration={float(source_window):.9f},'
-                      f'trim=start={float(max(0, phase_pts)):.9f},'
-                      f'setpts=(PTS-{float(phase_pts):.9f}/TB)/({rate}),'
-                      f'fps={fps}:round=up:start_time={float(elapsed_frames/fps):.9f},setpts=PTS-STARTPTS')
+                f'settb=AVTB,setpts=(PTS-{float(shown+ahead-seek):.9f}/TB)/({rate}),fps={fps}:round=up:start_time=0')
         if aligned:
             # The input seek is represented in microseconds. Trim between
             # samples, then restore the exact CFR lattice from frame numbers.
@@ -391,7 +374,8 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
                       f'trim=end_frame={last-first+2},fps={fps}:round=up:start_time=0')
 
         from .native_video_effects import apply_masks
-        return apply_masks(filters, prefix, clip, assets[clip['asset_id']], source, fps, last-first, f'input{index}',
+        shown = aligned[0] if aligned else shown
+        return apply_masks(filters, prefix, clip, assets[clip['asset_id']], shown, fps, last-first, f'input{index}',
                            mattes=job.export_context.get('_native_mask_mattes'))
 
     for clip in layout['base']:
@@ -421,7 +405,7 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
             continue
         transform = _transform(clip)
         from .native_video_effects import layer_steps
-        steps, x, y = layer_steps(clip, transform, width, height, project_to_source_exact(clip, start+first/fps),
+        steps, x, y = layer_steps(clip, transform, width, height, project_to_source_exact(clip, max(start+first/fps, Fraction(clip['timeline_in_ms'], 1000))),
                                   first, fps, f'opacity{i}')
         steps.insert(0, clip_input(clip, first, last))
         steps.append(f'tpad=stop_mode=clone:stop_duration=0.1,trim=end_frame={last-first},'
@@ -440,7 +424,7 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
         input_count += 1
     if info and info['shield']:
         timeline += 'format=yuv444p,'
-    clock = f'setpts=PTS+{float(start):.9f}/TB'
+    clock = f'setpts=PTS+{float(start + HALF):.9f}/TB'
     if job.export_context.get('_roughcut_part'):
         from .native_frame_windows import _caption_clock
         clock = _caption_clock(start,fps)

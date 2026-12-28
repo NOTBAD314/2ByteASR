@@ -2,8 +2,9 @@ import copy
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
-from tests.test_studio_style_controller import _page, _finish
+from tests.test_studio_style_controller import _page, _finish, _only_the_selection, _show_style_panel
 from twobyteasr.caption_style.style_resolution import resolve_cue_visual
+from twobyteasr.glossary.glossary_learning import GlossaryLearningStore
 from twobyteasr.timeline.selection_scope import SelectionScope
 
 
@@ -12,7 +13,9 @@ def test_default_single_and_mixed_patch_from_real_panel(tmp_path, monkeypatch):
     try:
         project = page.project
         before = copy.deepcopy(project.styles)
+        _only_the_selection(page)
         page.select_cue('b')
+        _show_style_panel(page)
         page.style_font_size.setValue(81)
         page._commit_style_now()
         assert resolve_cue_visual(project, project.cues[0]).style.font_size == 48
@@ -20,12 +23,14 @@ def test_default_single_and_mixed_patch_from_real_panel(tmp_path, monkeypatch):
         assert project.styles == before
         page.undo_stack.undo()
         page.cue_controller.apply_selection_scope(SelectionScope.explicit(['a','c'], 'a'))
+        _show_style_panel(page)
         page.style_fill_color.setText('#00FF00')
         page._style_control_changed()
         assert resolve_cue_visual(project, project.cues[1]).style.primary_color == '#FF99CC'
         assert [resolve_cue_visual(project, c).style.primary_color for c in (project.cues[0],project.cues[2])] == ['#00FF00']*2
         page.undo_stack.undo()
         page.cue_controller.apply_selection_scope(SelectionScope.explicit(['a','b'], 'a'))
+        _show_style_panel(page)
         page.style_font_size.setValue(67)
         page._commit_style_now()
         assert resolve_cue_visual(project, project.cues[1]).style.primary_color == '#FF99CC'
@@ -58,7 +63,8 @@ def test_review_aliases_and_typing_context(tmp_path, monkeypatch):
         page.cue_table.setFocus()
         for key in ('W','A','S','D','Down','Up'):
             assert page._dispatch_shortcut_sequence(key)
-        assert directions == [1,1,-1,-1,1,-1]
+        # W and D go on, S and A go back, as the shortcut settings label them.
+        assert directions == [1,-1,-1,1,1,-1]
         page.cue_text.show(); page.cue_text.setFocus(); app.processEvents()
         page._studio_ime_composing = True
         assert not page._dispatch_shortcut_sequence('W')
@@ -177,12 +183,16 @@ def test_markdown_tool_edit_preserves_color_and_glossary_suppression(tmp_path, m
 def test_caption_editor_keeps_existing_manual_glossary_learning(tmp_path, monkeypatch):
     app,page=_page(tmp_path,monkeypatch)
     try:
+        # The tests of a run share one learning file; this one counts, so it gets its own.
+        page._learning_store=GlossaryLearningStore(tmp_path/'learning.json')
         cue=page.project.cues[0];cue.text='那维来特最强辅助'
         page._manual_text_baselines[cue.id]=cue.text
         page.original_text_tools.hydrate(cue,cue.text)
         page.cue_text.setPlainText('那维莱特最强辅助')
         page.cue_controller.commit_manual_term_learning(cue.id)
-        assert len(page._learning_store.pending())==1
+        learned=page._learning_store.pending()
+        assert len(learned)==1
+        assert (learned[0]['original_term'],learned[0]['corrected_term'])==('那维来特','那维莱特')
         page.undo_stack.undo()
         assert cue.text=='那维来特最强辅助'
     finally:_finish(page)

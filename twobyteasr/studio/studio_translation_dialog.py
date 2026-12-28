@@ -82,6 +82,33 @@ class _Signals(QObject):
     finished = Signal(object)
 
 
+def _source_ids(project, ids, source=None) -> list[str]:
+    """The captions with text to translate that these ids (None: every one) stand for, clip instances included."""
+    from ..subtitle_rules.subtitle_translation import translation_source
+    eligible = [cue.id for cue in (source or translation_source(project)).cues]
+    if ids is None:
+        return eligible
+    from ..timeline.studio_edit_sequence import source_cue_id_of
+    canonical, eligible = {cue.id for cue in project.cues}, set(eligible)
+    ids = dict.fromkeys(cue_id if cue_id in canonical else source_cue_id_of(cue_id) for cue_id in ids)
+    return [cue_id for cue_id in ids if cue_id in eligible]
+
+
+def _split_locked(dialog, ids):
+    """The ids whose translation may be written, and the locked captions among them."""
+    from .studio_text_tools import split_locked
+    return split_locked(dialog.project, ids, _timeline(dialog), translation=True)
+
+
+def _locked_reason(dialog, locked) -> str:
+    from .studio_text_tools import locked_reason
+    return locked_reason(dialog.project, locked, _timeline(dialog), translation=True)
+
+
+def _timeline(dialog):
+    return getattr(getattr(dialog, 'page', None), 'timeline', None)
+
+
 class SubtitleTranslationDialog(QDialog):
     translation_finished = Signal(bool, dict)
 
@@ -107,6 +134,7 @@ class SubtitleTranslationDialog(QDialog):
         self._cancel = threading.Event()
         self._thread = None
         self._result = None
+        self._locked_count = 0  # captions the current run leaves out because they are locked
         self._log = None
         self._signals = _Signals(self)
         self._signals.progress.connect(self._on_progress)
@@ -663,7 +691,11 @@ class SubtitleTranslationDialog(QDialog):
 
     def _refresh_start_label(self) -> None:
         card = next((card for card in self.scope_buttons.values() if card.isChecked()), None)
-        bind_text(self.start_button, '开始翻译 · {count} 条', count=card.count() if card is not None else 0)
+        locked = 0
+        if card is not None and _split_locked(self, [cue.id for cue in self.project.cues])[1]:
+            locked = len(_split_locked(self, _source_ids(self.project, self._scope_ids()))[1])
+        bind_text(self.start_button, '开始翻译 · {count} 条', count=max(0, card.count() - locked) if card is not None else 0)
+        self.start_button.setToolTip(tr('跳过锁定的字幕 {count} 条', count=locked) if locked else '')
 
     SHADOW = 14                                          # room around the round card for its soft shadow
     RADIUS = 26
@@ -992,14 +1024,18 @@ class SubtitleTranslationDialog(QDialog):
             translation_glossary=[list(pair) for pair in pairs])
         ids = self._scope_ids(scope_project)
         source = translation_source(self.project)
-        eligible = {cue.id for cue in source.cues}
+        wanted = _source_ids(self.project, ids, source)
         if ids is not None:
-            from ..timeline.studio_edit_sequence import source_cue_id_of
-            canonical = {cue.id for cue in self.project.cues}
-            ids = list(dict.fromkeys(cue_id if cue_id in canonical else source_cue_id_of(cue_id) for cue_id in ids))
-            ids = [cue_id for cue_id in ids if cue_id in eligible]
+            ids = wanted
+        free, locked = _split_locked(self, wanted)
+        if locked:
+            ids = free
+        self._locked_count = len(locked)
         if ids is not None and not ids:
-            bind_text(self.status, "所选内容没有属于本次源语言的待处理原文；独立译文轨道请使用译文校对。")
+            if locked:
+                self.status.setText(_locked_reason(self, locked))
+            else:
+                bind_text(self.status, "所选内容没有属于本次源语言的待处理原文；独立译文轨道请使用译文校对。")
             self._show_result('info', '没有要翻译的字幕')
             return
         from ..local_models import local_translation
@@ -1243,6 +1279,11 @@ class SubtitleTranslationDialog(QDialog):
         from .studio_bilingual import (ApplyTranslationSnapshotCommand, apply_display, current_settings,
                                       settings_for_changes, sync_controls)
         from ..diagnostics.event_log import context
+        _free, locked = _split_locked(self, {**result.translations, **result.failed, **result.suggestions})
+        for cue in locked:                                   # locked while the request was running
+            for answers in (result.translations, result.failed, result.suggestions):
+                answers.pop(cue.id, None)
+        self._locked_count += len(locked)
         with context(**getattr(self, "_diagnostic", {})):
             before, after = apply_translation_result(self.project, result, commit=not self._atomic_display)
             changed_ids = sorted(set(result.translations) | set(result.failed))
@@ -1282,6 +1323,8 @@ class SubtitleTranslationDialog(QDialog):
                      applied=written, failed=len(result.failed), stale=len(result.discarded),
                      suggested=len(result.suggestions))
         parts = [tr("成功 {count} 条", count=len(result.translations))]
+        if self._locked_count:
+            parts.append(tr('跳过锁定的字幕 {count} 条', count=self._locked_count))
         if result.terminology_warnings:
             parts.append(tr('译名或语境需核对 {count} 条；可打开AI词库校对，选择译文', count=len(result.terminology_warnings)))
         if result.discarded:
@@ -1345,15 +1388,20 @@ class SubtitleTranslationDialog(QDialog):
         from .studio_bilingual import ApplyTranslationSnapshotCommand
         from ..diagnostics.studio_events import background_result
         from ..diagnostics.event_log import context
+        free, locked = _split_locked(self, self._result.suggestions)
+        if locked:
+            self.status.setText(tr('跳过锁定的字幕 {count} 条', count=len(locked)) if free else _locked_reason(self, locked))
+            if not free:
+                return  # the button stays: unlock, then take them
         with context(**getattr(self, "_diagnostic", {})):
-            before, after = accept_suggestions(self.project, self._result)
+            before, after = accept_suggestions(self.project, self._result, free)
             if before != after:
                 self.page.undo_stack.push(ApplyTranslationSnapshotCommand(
-                    self.project, before, after, list(self._result.suggestions), label="采用 AI 译文"))
+                    self.project, before, after, free, label="采用 AI 译文"))
             background_result(getattr(self,"_diagnostic",{}), self.project,
                               decision="accepted" if before != after else "skipped",
                               stale_ids=self._result.discarded, discard_reasons=self._result.discarded,
-                              applied_count=len(self._result.suggestions) if before != after else 0)
+                              applied_count=len(free) if before != after else 0)
         self.accept_suggestions_button.hide()
         self._refresh_counts()
 

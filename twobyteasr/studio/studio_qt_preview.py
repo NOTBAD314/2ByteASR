@@ -19,6 +19,8 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtMultimedia import QMediaPlayer, QMediaMetaData, QVideoSink
 from PySide6.QtWidgets import QApplication, QWidget
 
+from ..design.widget_teardown import thread_of
+
 
 class EmbeddedVideoSurface(QWidget):
     """One normal child widget: decoded video below existing bitmap slots."""
@@ -129,7 +131,7 @@ class QtEmbeddedVideoController(QObject):
         self.surface.show()
 
     def _require_gui(self):
-        if QThread.currentThread() != self.thread():
+        if QThread.currentThread() != thread_of(self):
             raise RuntimeError('Synchronous video/player operation requires the Qt GUI thread.')
 
     def _post(self, callback, key, on_discard=None):
@@ -475,7 +477,7 @@ class QtEmbeddedVideoController(QObject):
         # shutdown onto the GUI thread; never operate QObject media there.
         if self._closed:
             return
-        if QThread.currentThread() != self.thread():
+        if QThread.currentThread() != thread_of(self):
             self._post(self.close, 'close')
             return
         self._position_observer = None

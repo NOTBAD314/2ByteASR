@@ -34,6 +34,8 @@ textgrid==1.6.1
 funasr==1.4.1
 sentencepiece==0.2.1
 Pillow==12.3.0
+# 2026-11-30：工作台打码的自动跟踪（OpenCV，无 GUI 依赖）。
+opencv-python-headless==4.11.0.86
 PyYAML==6.0.3
 
 qwen-asr==0.0.6

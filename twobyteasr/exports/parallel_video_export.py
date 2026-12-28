@@ -17,6 +17,8 @@ import tempfile
 import threading
 import time
 
+from .cut_frames import frame_count
+
 
 class SourceChanged(RuntimeError):
     """An immutable input changed. Retrying could publish different content."""
@@ -47,14 +49,16 @@ def parallel_native_supported(job, ffmpeg_path=None):
 
 def frame_partitions(duration, fps, count=2):
     rate = Fraction(str(fps)).limit_denominator(100100)
-    frames = math.ceil(Fraction(str(duration))*rate)
+    frames = frame_count(duration, rate)
     count = min(count, frames)
     return [(i*frames//count, (i+1)*frames//count) for i in range(count)]
 
 
 def effect_partitions(job, rate, workers):
-    parts = frame_partitions(job.duration_seconds, rate, workers)
     spec = job.export_context.get('native_windows') or {}
+    # The graphics card's own windows still count a last part of a frame as one more picture.
+    whole = math.ceil(Fraction(str(job.duration_seconds))*rate)/rate
+    parts = frame_partitions(whole if spec else job.duration_seconds, rate, workers)
     if spec.get('runs'):
         runs = spec['runs']
         slots = [max(1,math.ceil((b-a)/8192)) for a,b,_ in runs]

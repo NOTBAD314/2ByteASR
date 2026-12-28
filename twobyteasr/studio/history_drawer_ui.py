@@ -10,6 +10,7 @@ from PySide6.QtGui import QUndoCommand, QUndoStack
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout
 
 from ..design.studio_theme import apply_secondary_surface_theme
+from ..i18n import bind_text
 from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_value
 from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
                                      joined, plain_graph, same_graph)
@@ -184,6 +185,12 @@ def _prepare(project, graph, source, target):
         if name not in payload and (('cues' in data and name in ('styles', 'speakers')) or
                 set(data).intersection({'media_pool','video_tracks','audio_tracks','av_track_groups'})):
             payload[name] = _plain(project, name)
+    if 'studio_state' not in payload and 'audio_tracks' in payload:
+        # What keeps an empty lane of silent pictures; without it the lane would be left out here.
+        with access(project):
+            state = read_fields(project, 'studio_state')
+            payload['studio_state'] = {key: deepcopy(state[key]) for key in
+                                       ('audio_master_track_id', 'audio_track_gain_db', 'audio_keyframes') if key in state}
     decoded = SubtitleProject.from_dict(payload, owned=True)
     return {name: getattr(decoded, name) if name not in ('studio_state', 'generation_metadata', 'edit_sequence') else data[name] for name in data}
 
@@ -209,24 +216,38 @@ def _apply(project, replacements):
 
 
 class _Checkout(QUndoCommand):
+    arrived = False
+
     def __init__(self, project, graph, target):
         super().__init__('跳转到历史节点')
         self.project, self.graph, self.source, self.target = project, graph, graph['head'], target
         self.prepared = _prepare(project, graph, self.source, self.target)
 
-    def redo(self):
-        data = self.prepared if self.prepared is not None else _prepare(self.project, self.graph, self.source, self.target)
-        _apply(self.project, data)
+    def go(self, back=False):
+        """Make the jump, or take it back, before Qt counts it: Qt swallows an error raised in
+        ``redo`` or ``undo`` and counts the step as done, and the history would point at a step
+        the captions are not on. The ``redo`` or ``undo`` that follows has nothing left to do."""
+        source, target = (self.target, self.source) if back else (self.source, self.target)
+        _apply(self.project, _prepare(self.project, self.graph, source, target) if self.prepared is None else self.prepared)
         self.prepared = None
+        self.arrived = True
+
+    def redo(self):
+        if not self.arrived:
+            self.go()
+        self.arrived = False
 
     def undo(self):
-        _apply(self.project, _prepare(self.project, self.graph, self.target, self.source))
+        if not self.arrived:
+            self.go(back=True)
+        self.arrived = False
 
 
 class HistoryStack(QUndoStack):
     documentIndexChanged = Signal(int)
     captionsIndexChanged = Signal(int)
     inspectorIndexChanged = Signal(int)
+    travelled = Signal(object)  # undo, redo or a jump, with its state delta; the journal head has moved
 
     def __init__(self, page):
         super().__init__(page)
@@ -235,6 +256,7 @@ class HistoryStack(QUndoStack):
         self.route = []
         self.recording = False
         self.macro_depth = 0
+        self.macro_node = None
         self._notified_delta = None
         self.indexChanged.connect(self._notify_domains)
         self.indexChanged.connect(self._moved)
@@ -309,6 +331,27 @@ class HistoryStack(QUndoStack):
         if self.recording or self.bound is None or self.page.project is not self.bound or index >= len(self.route):
             return
         self._publish(self.bound, {**self.graph, 'head': self.route[index]})
+        self.travelled.emit(self._notified_delta)
+
+    def here(self):
+        """The step the project stands on; inside a macro, the step that macro will become."""
+        self._bind()
+        return self.macro_node if self.macro_depth else self.graph['head']
+
+    def held(self, steps):
+        """Those of ``steps`` the project still contains: not undone, not on another branch."""
+        self._bind()
+        missing = set(steps)
+        if self.macro_depth:
+            missing.discard(self.macro_node)
+        try:
+            for node in _ancestors(self.graph, self.graph['head']):
+                if not missing:
+                    break
+                missing.discard(node)
+        except ValueError:
+            pass  # A damaged journal: what lies behind the damage cannot be proven to be there.
+        return set(steps) - missing
 
     def clear(self):
         self.route, self.bound = [], None
@@ -319,14 +362,14 @@ class HistoryStack(QUndoStack):
             return self.command(0)
         return None
 
-    def _finish(self, project, old_index, old_front, before, label, target=None, delta=None):
+    def _finish(self, project, old_index, old_front, before, label, target=None, delta=None, node=None):
         graph = self.graph
         head = graph['head']
         if target is None:
             if delta is None:
                 delta = _diff(before, _capture(project))
             if delta:
-                target = uuid4().hex
+                target = node or uuid4().hex
                 # A macro's label is whatever its caller passed, often tr(...): a str subclass the
                 # export snapshot (marshal) refuses, so every export failed after it (2026-12-13).
                 item = dict(parent=head, time=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
@@ -391,6 +434,7 @@ class HistoryStack(QUndoStack):
         if not self.macro_depth and project:
             self.macro = (project, self.index(), self._front_at_limit(), None, text)
             self._macro_records = []
+            self.macro_node = uuid4().hex
             self.recording = True
         self.macro_depth += 1
         super().beginMacro(text)
@@ -400,7 +444,7 @@ class HistoryStack(QUndoStack):
         self.macro_depth -= 1
         if not self.macro_depth and self.recording:
             try:
-                self._finish(*self.macro,delta=self._macro_records)
+                self._finish(*self.macro,delta=self._macro_records,node=self.macro_node)
             finally:
                 self.recording = False
 
@@ -413,11 +457,34 @@ class HistoryStack(QUndoStack):
         index, front = self.index(), self._front_at_limit()
         self.recording = True
         try:
+            command.go()
             super().push(command)
             self._finish(project, index, front, None, '', target)
         finally:
             self.recording = False
+        self.travelled.emit(self._notified_delta)
         return True
+
+    def _jump_first(self, index, back):
+        """Undo or redo of a jump: when it cannot be made, everything stays where it is and the page says why."""
+        command = self.command(index)
+        if isinstance(command, _Checkout) and not self.macro_depth:
+            try:
+                command.go(back)
+            except Exception as error:
+                shown = getattr(self.page, 'save_state', None)
+                if shown is not None:
+                    bind_text(shown, '没有完成：{error}', error=error)
+                    shown.setToolTip(str(error))      # the line at the top cuts a long reason off
+                raise
+
+    def undo(self):
+        self._jump_first(self.index() - 1, back=True)
+        super().undo()
+
+    def redo(self):
+        self._jump_first(self.index(), back=False)
+        super().redo()
 
     def star(self, target):
         project = self._bind()
@@ -495,7 +562,7 @@ class HistoryDrawer(QDialog):
         if self.rows.currentRow() >= 0 and self.stack.page.project is self.project:
             try:
                 self.stack.checkout(self.entries[self.rows.currentRow()][0]); self.refresh()
-            except (ValueError, IndexError, KeyError, TypeError) as error:
+            except (ValueError, IndexError, KeyError, TypeError, OSError) as error:
                 self.info.setText(str(error))
 
 

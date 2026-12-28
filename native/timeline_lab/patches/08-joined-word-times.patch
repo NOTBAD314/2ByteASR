@@ -1,0 +1,24 @@
+Subject: [PATCH 08/20] Join word times in the order of the joined text
+
+Captions that had changed places were joined by time but their words by
+position; all word times were lost.
+
+Defect 10 of native/timeline_lab/REPORT.md. Made for 2ByteASR 1.3.3 (4d3ca87).
+---
+ twobyteasr/timeline/studio_caption_timeline.py | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/twobyteasr/timeline/studio_caption_timeline.py b/twobyteasr/timeline/studio_caption_timeline.py
+index c2e38c1..2c534b7 100644
+--- a/twobyteasr/timeline/studio_caption_timeline.py
++++ b/twobyteasr/timeline/studio_caption_timeline.py
+@@ -317,6 +317,9 @@ def caption_replacement_receipts(project, removed, inserted):
+     after=copy.deepcopy(before)
+     from ..recognition.cue_word_alignment import DOWNLOADED_WORD_ONSETS
+     stream=[];tokens=[];cursor=0;derived=False;downloaded=False
++    if len(inserted)==1:
++        # Joined text follows the time line, whatever order the rows are stored in.
++        removed=sorted(removed,key=lambda c:(c.start_ms,c.end_ms,c.id))
+     for cue in removed:
+         positions=content_positions(cue.text);stream.extend(char for _,char in positions)
+         words,source_reason=_words(project,cue)

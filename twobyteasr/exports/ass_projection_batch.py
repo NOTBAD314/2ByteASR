@@ -13,15 +13,23 @@ import subprocess
 import sys
 
 
+def _row(fields):
+    """A caption row from its ``vars``, with what a styled display copy remembers beside its fields."""
+    from ..projects.studio_project import StudioCue
+    row = object.__new__(StudioCue)
+    vars(row).update(fields)
+    return row
+
+
 def _prepare(data):
     from collections import deque
     from fractions import Fraction
     from ..caption_style.bilingual_layout import project_display_cues
     from ..caption_style.export_caption_metrics import ExportCaptionMetrics
-    from ..projects.studio_project import SubtitleProject, StudioCue, StudioMedia, SubtitleStyle, StudioSpeaker
+    from ..projects.studio_project import SubtitleProject, StudioMedia, SubtitleStyle, StudioSpeaker
     from ..rendering.ass_compiler import _ass_lines, _style_line
     config, inputs = data
-    project = SubtitleProject(media=StudioMedia(**config['media']), cues=[StudioCue(**r) for r in inputs],
+    project = SubtitleProject(media=StudioMedia(**config['media']), cues=[_row(r) for r in inputs],
         styles=[SubtitleStyle(**r) for r in config['styles']], speakers=[StudioSpeaker(**r) for r in config['speakers']],
         effects=config['effects'], style_recipes=config['recipes'], generation_metadata=config['metadata'],
         studio_state=config['state'], render_settings=config['settings'])
@@ -32,7 +40,7 @@ def _prepare(data):
     deque(_ass_lines(cues=shown, styles=project.styles, speakers=project.speakers, effects=project.effects,
         style_recipes=project.style_recipes, play_res_x=int(project.render_settings.get('play_res_x',1920)),
         play_res_y=int(project.render_settings.get('play_res_y',1080)), translations=None, frame_rate=rate,
-        caption_metrics=cache), maxlen=0)
+        caption_metrics=cache, karaoke_tag=config.get('karaoke_tag', '')), maxlen=0)
     styles, groups = {}, []
     for cue in shown:
         style = cache.ass_styles[id(cue)]
@@ -61,7 +69,6 @@ def prepare_large_scope(project, cues, stop=None):
     if any(ref_of(project, c.id) for c in cues):
         return None  # The workers get no video tracks, so no parents.
     from ..timeline.caption_frame_time import project_frame_rate
-    from ..projects.studio_project import StudioCue
     from ..diagnostics.subtitle_export_work import checkpoint
     from ..timeline.studio_edit_sequence import source_cue_id_of
     from ..system.processes import popen_hidden_subprocess
@@ -77,7 +84,9 @@ def prepare_large_scope(project, cues, stop=None):
     translations = project.generation_metadata.get('translations') or {}
     config = dict(media=vars(project.media), styles=[vars(s) for s in project.styles],
         speakers=[vars(s) for s in project.speakers], effects=project.effects, recipes=project.style_recipes,
-        state=state, settings=project.render_settings, rate=rate.as_integer_ratio() if rate else None)
+        state=state, settings=project.render_settings, rate=rate.as_integer_ratio() if rate else None,
+        # The prepared events are written as they are, so the K-axis tags go in here.
+        karaoke_tag=getattr(project, '_export_karaoke_tag', ''))
     count = min(6, (os.cpu_count() or 2), max(2, len(cues)//1500))
     block = (len(cues)+count-1)//count
     active, futures, output = [], [], []
@@ -111,8 +120,7 @@ def prepare_large_scope(project, cues, stop=None):
                 cache.worker_template_count += compiled
                 cache.worker_count += 1
                 for fields, style, events in groups:
-                    row = object.__new__(StudioCue)
-                    vars(row).update(fields)
+                    row = _row(fields)
                     cache.ass_styles[id(row)] = (style, styles[style])
                     cache.ass_events[id(row)] = (row, events)
                     output.append(row)

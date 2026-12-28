@@ -5,7 +5,6 @@ import json
 import hashlib
 import os
 from pathlib import Path
-import sys
 import threading
 import time
 import traceback
@@ -84,6 +83,7 @@ class StaticCaptionPreparation:
             self.trace('static_caption_preparation', data)
 
     def _observe(self):
+        from ..diagnostics.thread_stacks import ThreadStacks
         sampled = -1
         while not self._stop.wait(1):
             self.report(force=True)
@@ -93,8 +93,10 @@ class StaticCaptionPreparation:
             if stalled and sampled != index and self.trace:
                 sampled = index
                 # No locals or subtitle bodies: only thread identity and frames.
-                frames = sys._current_frames()
-                stacks = {thread.name: ''.join(traceback.format_stack(frames[thread.ident])[-20:])
+                # As text: a held frame would keep the locals of its function alive (see thread_stacks).
+                frames = ThreadStacks().read()
+                stacks = {thread.name: ''.join(f'  File "{path}", line {line}, in {name}\n'
+                                               for path, line, name in reversed(frames[thread.ident][:20]))
                           for thread in threading.enumerate() if thread.ident in frames}
                 resources={}
                 try:

@@ -97,9 +97,23 @@ def publish_staged(staging, path):
     folder = evidence_folder(path)
     for blob in Path(staging).glob('recognition_evidence.*.json.gz'):
         final = folder / blob.name
-        if final.is_file() and final.stat().st_size == blob.stat().st_size:
-            continue                                   # named after its content
+        if final.is_file():
+            if _holds_its_name(final):
+                continue
+            _keep_damaged(final)
         os.replace(blob, final)
+
+
+def _holds_its_name(path):
+    """Whether an attachment still has the content it is named after."""
+    h = hashlib.sha256()
+    try:
+        with gzip.open(path, 'rb') as stream:
+            while chunk := stream.read(512*1024):
+                h.update(chunk)
+    except DAMAGED:
+        return False
+    return path.name == f'recognition_evidence.{h.hexdigest()}.json.gz'
 
 
 def _saved_copies(path, project_id):
@@ -214,6 +228,79 @@ def read_field(folder, ref):
     return json.loads(raw)
 
 
+def read_or_recover(path, project_id, field, ref):
+    """One attachment of the project at ``path``. A damaged one is written again from another save.
+
+    Only reading shows the damage, and most readers of a project never need its attachments, so
+    this is not part of ``ensure_available``.
+    """
+    try:
+        return read_field(evidence_folder(path, ref), ref)
+    except ValueError as damaged:
+        if recover_missing(path, project_id, {field: ref}):
+            from .studio_project import ProjectValidationError      # the window then looks for another save
+            raise ProjectValidationError(str(damaged)) from damaged
+    return read_field(evidence_folder(path, ref), ref)
+
+
+def unreadable(path, project_id, refs):
+    """The fields whose attachment is lost for good. OSError while another program holds one."""
+    lost = []
+    for field, ref in refs.items():
+        try:
+            ensure_available(path, project_id, {field: ref})
+            read_or_recover(path, project_id, field, ref)
+        except ValueError:
+            lost.append(field)
+    return lost
+
+
+def _without_rows(value, key=''):
+    """``value`` with nothing pointing at a recognition row. A caption's own word times stay, and count as its own."""
+    if key == 'evidence_refs':
+        return []
+    if key == 'evidence_ref' and isinstance(value, str) and not value.startswith(('term:', 'realign:')):
+        return ''
+    if isinstance(value, dict):
+        return {name: _without_rows(item, name) for name, item in value.items()}
+    return [_without_rows(item) for item in value] if isinstance(value, list) else value
+
+
+def _steps_without(delta, lost):
+    """One step of the edit history, for a project without these attachments: it must still fit what it changes."""
+    for path, *change in delta:
+        if path[0] in lost or path[0] == 'generation_metadata' and path[1:2] and path[1] in lost or 'evidence_refs' in path:
+            continue
+        if 'asr_evidence' in lost and path[0] in ('cues', 'studio_state'):
+            change = [[_without_rows(item, path[-1]) for item in part] if isinstance(part, list) else part for part in change]
+        yield [path, *change]
+
+
+def leave_out(payload, lost):
+    """The saved project without these attachments: captions, times and word times stay, only the records are gone.
+
+    A caption, its receipt or the caption a step of the edit history puts back may not name a row
+    that is gone: the project would count as damaged, or the caption would lose its word times.
+    """
+    from .edit_journal import well_formed
+    from .studio_revisions import EDIT_JOURNAL_KEY
+    manifest = payload[KEY]
+    payload = dict(payload, **{KEY: dict(manifest, fields={k: v for k, v in manifest['fields'].items() if k not in lost})})
+    if not payload[KEY]['fields']:
+        del payload[KEY]
+    state = dict(payload.get('studio_state') or {})
+    journal = state.pop(EDIT_JOURNAL_KEY, None)
+    if 'asr_evidence' in lost:
+        payload['cues'], state = _without_rows(payload['cues']), _without_rows(state)
+    if well_formed(journal):
+        journal = dict(journal, nodes={key: dict(node, delta=list(_steps_without(node['delta'], lost)))
+                                       for key, node in journal['nodes'].items()})
+    if journal is not None:
+        state[EDIT_JOURNAL_KEY] = journal
+    payload['studio_state'] = state
+    return payload
+
+
 def restore(payload,path):
     manifest = payload.pop(KEY,None)
     if manifest is None:
@@ -225,7 +312,7 @@ def restore(payload,path):
         if field not in FIELDS and field!='asr_evidence':
             raise ValueError('未知识别证据字段')
         owner = payload if field=='asr_evidence' else payload['generation_metadata']
-        owner[field] = read_field(evidence_folder(path, ref), ref)
+        owner[field] = read_or_recover(path, payload.get('project_id'), field, ref)
     return payload
 
 from collections.abc import MutableMapping
@@ -233,13 +320,12 @@ from collections.abc import MutableMapping
 
 class EvidenceDirectory(MutableMapping):
     """Keep each metadata section private to its project until a caller reads it."""
-    def __init__(self, plain, refs, folder, *, locations=None):
-        self.plain, self.refs, self.folder = plain,dict(refs),folder
-        self.locations = locations or {}
+    def __init__(self, plain, refs, path, project_id=''):
+        self.plain, self.refs, self.path, self.project_id = plain,dict(refs),path,project_id
 
     def __getitem__(self,key):
         if key in self.refs:
-            self.plain[key] = read_field(self.locations.get(key, self.folder), self.refs[key])
+            self.plain[key] = read_or_recover(self.path, self.project_id, key, self.refs[key])
             del self.refs[key]
         return self.plain[key]
 
@@ -271,12 +357,10 @@ class EvidenceDirectory(MutableMapping):
 
 
 def bind(project, manifest, path):
-    folder = evidence_folder(path)
     refs = dict(manifest['fields'])
     if manifest.get('version')!=1 or not refs.keys() <= FIELDS|{'asr_evidence'}:
         raise ValueError('未知识别证据版本或字段')
     ensure_available(path, project.project_id, refs)
-    locations = {key: evidence_folder(path, ref) for key, ref in refs.items()}
     if 'asr_evidence' in refs:
-        project._external_asr = locations['asr_evidence'],refs.pop('asr_evidence')
-    project.generation_metadata = EvidenceDirectory(project.generation_metadata,refs,folder,locations=locations)
+        project._external_asr = path,project.project_id,'asr_evidence',refs.pop('asr_evidence')
+    project.generation_metadata = EvidenceDirectory(project.generation_metadata,refs,path,project.project_id)

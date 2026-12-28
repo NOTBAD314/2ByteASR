@@ -16,6 +16,7 @@ from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
+from .cut_frames import HALF
 from .export_preview import PREVIEW_SCALE
 from .export_validation import record_completion, publish_output, notify_after_publication, published_output_path
 
@@ -896,13 +897,16 @@ def build_render_command(
         # normalize again for the output container. This keeps In/Out exports in
         # subtitle sync without rewriting the canonical ASS file.
         filters = []
-        if job.start_seconds is not None and float(job.start_seconds) > 0:
-            filters.append(f"setpts=PTS+{float(job.start_seconds):.3f}/TB")
         if raw:
+            # Captions start on the same frame as the cuts of the composed picture. The raw input
+            # counts in whole frames, which cannot hold half a millisecond.
+            filters.append(f"settb=AVTB,setpts=PTS+{float(job.start_seconds or 0) + float(HALF):.6f}/TB")
             from .native_frame_windows import painter_yuv
             filters.append(painter_yuv(job) + 'format=yuv444p')
+        elif job.start_seconds is not None and float(job.start_seconds) > 0:
+            filters.append(f"setpts=PTS+{float(job.start_seconds):.3f}/TB")
         filters.append(ass_filter)
-        if job.start_seconds is not None and float(job.start_seconds) > 0:
+        if raw or job.start_seconds is not None and float(job.start_seconds) > 0:
             filters.append("setpts=PTS-STARTPTS")
         if scale:
             filters.append(scale)

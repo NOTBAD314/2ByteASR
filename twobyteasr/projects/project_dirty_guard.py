@@ -67,7 +67,7 @@ class ProjectDirtyGuard:
             return
         trace = getattr(self.page, "_studio_trace", lambda *args, **kwargs: None)
         try:
-            from .studio_project import session_autosave_path, discard_autosave, autosave_effective_mtime_ns
+            from .studio_project import session_autosave_path, decline_autosave, autosave_effective_mtime_ns
             from .project_read_cache import identity
             path = getattr(self.page, "project_path", None) or None
             session_id = vars(self.page).get('_autosave_session_id')
@@ -80,7 +80,7 @@ class ProjectDirtyGuard:
                     candidates.append(source)
             for candidate in candidates:
                 if candidate.is_file():
-                    discard_autosave(candidate)
+                    decline_autosave(candidate)
                     trace("AUTOSAVE_DISCARDED_WITH_CHANGES", autosave_path=str(candidate))
         except Exception as exc:  # noqa: BLE001 - leaving must never fail over a recovery point
             trace("AUTOSAVE_DISCARD_FAILED", error=f"{type(exc).__name__}: {exc}"[:200])

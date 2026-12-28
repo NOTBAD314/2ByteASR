@@ -107,7 +107,7 @@ class StudioAdvancedFlowMixin:
         if sample is not None and sample.get('presented_key') == key:
             self._sync_canvas_selection()
             return True
-        from ..rendering.caption_scene import CaptionScene, active_cues
+        from ..rendering.caption_scene import CaptionScene, active_cues, plate_needs_scene
         milliseconds = self._caption_sample_ms()
         cues = active_cues(self, milliseconds)
         scene = getattr(self, '_caption_scene', None)
@@ -117,7 +117,8 @@ class StudioAdvancedFlowMixin:
             from ..timeline.studio_caption_timeline import independent_captions
             from .project_canvas import player_fills
             if (len(cues) < 2 and not raster_only and not audio_tail and not independent_captions(self.project)
-                    and not getattr(self,'_caption_transform_preview',{}) and player_fills(self)):
+                    and not getattr(self,'_caption_transform_preview',{}) and player_fills(self)
+                    and not plate_needs_scene(self.project, cues)):
                 return False
             scene = self._caption_scene = CaptionScene(self)
         presented = scene.present(cues, milliseconds)

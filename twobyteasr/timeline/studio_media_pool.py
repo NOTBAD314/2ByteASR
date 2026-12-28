@@ -271,6 +271,9 @@ def add_media_asset(
 def next_video_track_id(project: SubtitleProject) -> str:
     number = len(project.video_tracks) + 1
     existing = {track.id.casefold() for track in project.video_tracks}
+    # A source gives its further sound streams a lane only once per video track. The number of a track that is
+    # gone without clearing that note (its last clip was taken away) would leave those streams without a lane.
+    existing.update(str(track).casefold() for asset in project.media_pool for track in asset.audio_metadata.get('stream_lanes_for') or ())
     while f"v{number}" in existing:
         number += 1
     return f"V{number}"
@@ -509,27 +512,38 @@ def linked_audio_clip(project: SubtitleProject, track_id: str, clip_id: str) -> 
     return next((c for c in (lane.clips if lane else ()) if c.linked_video_clip_id == clip_id), None)
 
 
-def can_detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str) -> str:
-    """'' when the clip's sound can become its own clip, else the reason."""
+def sound_on_a_locked_lane(project: SubtitleProject, track_id: str, clip_id: str) -> bool:
+    """Taking the sound off its picture changes the clip on the sound lane: not while that lane is locked."""
+    sound = linked_audio_clip(project, track_id, clip_id)
+    return sound is not None and any(lane.locked and any(item is sound for item in lane.clips)
+                                     for lane in project.audio_tracks)
+
+
+def can_detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str, *, locked_too: bool = False) -> str:
+    """'' when the clip's sound can become its own clip, else the reason.
+
+    ``locked_too``: the picture goes into a nest; its sound stays where it is, on a locked lane as well."""
     track = track_by_id(project, track_id)
     if track.locked:
         return "轨道已锁定"
     clip = next((item for item in track.clips if item.id == clip_id), None)
     if clip is None or linked_audio_clip(project, track_id, clip_id) is None:
         return "这个片段没有连着的音频"
+    if not locked_too and sound_on_a_locked_lane(project, track_id, clip_id):
+        return "轨道已锁定"
     from ..media.audio_streams import asset_streams
     if len(asset_streams(asset_by_id(project, clip.asset_id))) > 1:
         return "多音轨素材暂不支持分离音频"
     return ""
 
 
-def detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str) -> AudioClip:
+def detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str, *, locked_too: bool = False) -> AudioClip:
     """Split a video clip into picture and sound (2026-10-25, 「分离音频」).
 
     The video clip keeps playing silently; its sound stays where it was as an
     independent clip (same range, stream and gain) that moves on its own.
     """
-    reason = can_detach_clip_audio(project, track_id, clip_id)
+    reason = can_detach_clip_audio(project, track_id, clip_id, locked_too=locked_too)
     if reason:
         raise ValueError(reason)
     clip = next(item for item in track_by_id(project, track_id).clips if item.id == clip_id)
@@ -549,6 +563,7 @@ def prune_emptied_tracks(project, occupied):
     state = project.studio_state
     protected = {"V1", "A1", primary_video_track_id(project), state.get("audio_master_track_id")}
     protected.update(state.get("audio_track_gain_db") or {})
+    protected.update(state.get("audio_keyframes") or {})      # drawn before the lane had any sound
     def protect_references(value):
         if isinstance(value, dict):
             for key, child in value.items():
@@ -577,8 +592,8 @@ def prune_emptied_tracks(project, occupied):
     candidates = occupied | {a for v, a in pairs if v in videos}
     audio = {a for a in candidates - retained if a in sounds and removable(sounds[a])}
     if videos or audio:
-        if 'audio_solo_track_ids' in state:
-            state['audio_solo_track_ids'] = [t for t in state['audio_solo_track_ids'] if t not in videos | audio]
+        from ..projects.settings_by_id import state_without_tracks
+        state.update(state_without_tracks(state, videos | audio))
         project.video_tracks = [t for t in project.video_tracks if t.id not in videos]
         project.audio_tracks = [t for t in project.audio_tracks if t.id not in audio]
         project.av_track_groups = [g for g in project.av_track_groups
@@ -981,6 +996,12 @@ def media_usage(project: SubtitleProject) -> dict[str, bool]:
     return {asset.asset_id: asset.asset_id in used for asset in project.media_pool}
 
 
+def _locked_spans(project):
+    return {(kind, track.id): [(c.id, c.timeline_in_ms, c.timeline_out_ms, c.source_in_ms, c.source_out_ms) for c in track.clips]
+            for kind, tracks in (("video", project.video_tracks), ("audio", project.audio_tracks))
+            for track in tracks if track.locked}
+
+
 def relink_media_asset(
     project: SubtitleProject,
     asset_id: str,
@@ -989,9 +1010,11 @@ def relink_media_asset(
     fingerprint: str = "",
     identity: Mapping[str, Any] | None = None,
 ) -> MediaAsset:
+    """Give the asset another file. ValueError when that would change a locked lane: call it on a working copy."""
     asset = asset_by_id(project, asset_id)
     from ..projects.studio_project import _normalized_media_source, _set_asset_probe_metadata, media_time_mapping
     old_duration = asset.duration_ms
+    locked = _locked_spans(project)
     primary = _normalized_media_source(asset.canonical_source) == _normalized_media_source(project.media.path)
     asset.canonical_source = str(Path(source).absolute())
     if fingerprint or identity is not None:
@@ -1037,6 +1060,10 @@ def relink_media_asset(
                 if clip.asset_id == asset_id and ordinals and clip.stream_index not in ordinals:
                     clip.stream_index = primary_ordinal(asset_streams(asset))
         sync_linked_av_contract(project)
+    # A file of another length trims or extends its clips, and the sound that goes with them: not on a locked lane.
+    after = _locked_spans(project)
+    if any(after.get(lane) != spans for lane, spans in locked.items()):
+        raise ValueError("新素材会改动已锁定轨道上的片段，请先解锁")
     return asset
 
 

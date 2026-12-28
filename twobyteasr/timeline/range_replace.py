@@ -111,7 +111,8 @@ class ReplaceRangeCuesCommand(ReplaceCuesCommand):
             if self._roster_after is None:
                 known = {speaker.id for speaker in self.project.speakers}
                 extras = [speaker for speaker in self.plan.extra_speakers if speaker.id not in known]
-                self.project.speakers.extend(copy.deepcopy(extras))
+                # A new list: the current one may be held by the previous command.
+                self.project.speakers = [*self.project.speakers, *copy.deepcopy(extras)]
                 register_range_speakers(self.project, extras)
                 clean_range_speakers(self.project)
                 self._roster_after = capture_roster(self.project)
