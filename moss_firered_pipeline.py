@@ -59,6 +59,8 @@ MOSS_TIMEOUT_SECONDS = 7200
 MOSS_NO_PROGRESS_TIMEOUT_SECONDS = 900
 MOSS_CHUNK_SECONDS = 180.0
 MOSS_CHUNK_OVERLAP_SECONDS = 20.0
+# Faster than anyone speaks: (letters and digits, other characters), seconds each.
+COPY_MIN_SECONDS_PER_CHARACTER = (0.03, 0.08)
 MOSS_SINGLE_PASS_MAX_SECONDS = 210.0
 MOSS_SPEAKER_PAD_SECONDS = 0.30
 # Keep pathological FireRed token tails from becoming false sentence timing.
@@ -1840,14 +1842,15 @@ def _strip_partial_duplicate_covers(segments, legacy):
                 continue
             if str(piece.get("speaker") or "S00") != str(cover.get("speaker") or "S00"):
                 continue
-            piece_content = legacy.content_only(piece.get("text", ""))
-            if len(piece_content) < 6:
-                continue
             piece_start = float(piece["start"])
             piece_end = float(piece["end"])
             # 允许短段在时间上越过长段边界（S03 案例重叠比仅 0.46）：
             # 定位由下方“映射时间与短段相邻”校验和 ≥6 连续字重合保证。
-            if _time_overlap(cover_start, cover_end, piece_start, piece_end) < 0.25:
+            shared_seconds = _time_overlap(cover_start, cover_end, piece_start, piece_end)
+            if shared_seconds < 0.25:
+                continue
+            piece_content = legacy.content_only(piece.get("text", ""))
+            if len(piece_content) < 6:
                 continue
             # 短段文本可能与长段只部分重合（短段=长段子串+额外内容，或反之），
             # 用最长公共连续子串对齐；≥6 个连续汉字/字母的精确重合已足够强。
@@ -1856,8 +1859,21 @@ def _strip_partial_duplicate_covers(segments, legacy):
             ).find_longest_match(0, len(cover_content), 0, len(piece_content))
             if match.size < 6:
                 continue
-            pos = match.a
-            # 公共子串可能落在长段里同一句话的另一处；要求映射时间与短段相邻。
+            # 2026-12-28：同一句话连说几遍时，两行只会在交界处叠一点点。叠住的时间
+            # 说不完这些字，就是又说了一遍，不是重送的副本，不能删。
+            repeated = piece_content[match.b : match.b + match.size]
+            letter, other = COPY_MIN_SECONDS_PER_CHARACTER
+            if shared_seconds < sum(letter if char.isascii() else other for char in repeated):
+                continue
+            # 公共子串在长段里可能出现几次；取时间上最接近短段的那一次，
+            # 并仍要求映射时间与短段相邻。
+            spoken_at = piece_start + (piece_end - piece_start) * match.b / len(piece_content)
+            places = [
+                place
+                for place in range(len(cover_content) - match.size + 1)
+                if cover_content.startswith(repeated, place)
+            ]
+            pos = min(places, key=lambda place: abs(cover_start + cover_duration * place / len(cover_content) - spoken_at))
             mapped_start = cover_start + cover_duration * pos / len(cover_content)
             if abs(mapped_start - piece_start) > 10.0:
                 continue
@@ -1945,6 +1961,38 @@ def _strip_partial_duplicate_covers(segments, legacy):
     return [item for index, item in enumerate(survivors) if alive[index]]
 
 
+def _report_window_seams(seams, legacy):
+    """One review item per join that a person should hear; every join goes into the run record."""
+    legacy.record_run_event("moss_window_seams", seams=len(seams), doubts=sum(len(seam["doubts"]) for seam in seams),
+                            details=[dict(start=seam["start"], end=seam["end"], cuts=seam["cuts"], doubts=seam["doubts"]) for seam in seams])
+    review = getattr(legacy, "add_review_item", None)
+    for seam in seams:
+        doubts = seam["doubts"]
+        if not doubts or review is None:
+            continue
+        kept = [row["text"] for row in doubts if row["adopted"] and row["kind"] == "one_window"]
+        cut_off = [row["text"] for row in doubts if row["kind"] == "cut_off"]
+        left_out = [row["text"] for row in doubts if not row["adopted"] and row["kind"] != "differs"]
+        differs = [row["text"] for row in doubts if row["kind"] == "differs"]
+        parts = []
+        if kept:
+            parts.append("只有一段听到、已保留：" + "／".join(kept[:4]))
+        if cut_off:
+            parts.append("只有一段在边缘听到、可能不完整、已保留：" + "／".join(cut_off[:4]))
+        if left_out:
+            parts.append("只有一段听到或像是重复收尾、没有采用：" + "／".join(left_out[:4]))
+        if differs:
+            parts.append("两段听到的不一样、没有采用的写法：" + "／".join(differs[:4]))
+        if any(row["kind"] == "cut" for row in doubts):
+            parts.append("两段在这里的文字对不齐，请听一下前后有没有少字")
+        if any(row["kind"] == "time" for row in doubts):
+            parts.append("这一句的起止时间只能估到前后两句之间，请看一下时间")
+        review(doubts[0]["start"], "分段接合待复核",
+               f"长录音两段识别的重叠处（{seam['start']:.1f}–{seam['end']:.1f} 秒）" + "；".join(parts) + "。",
+               text=(kept + cut_off + left_out + differs + [""])[0], priority=2,
+               ranges=[[row["start"], row["end"], row["text"], row["adopted"]] for row in doubts])
+
+
 def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
     _validate_moss_worker_payload(
         payload,
@@ -1974,7 +2022,7 @@ def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
         lambda: _compute_chunk_speaker_embeddings(chunks, shared_audio, audio_seconds, legacy),
         None, legacy, step='chunk_voiceprints', default={}, category='跨片声纹待复核',
         detail='声纹比对没有完成，各段说话人只按重叠处的文字接起来，可能标错人；可以在说话人管理里试听和合并。')
-    merged = []
+    windows = []
     previous_full = []
     known_speakers = set()
     next_speaker_id = 1
@@ -2033,19 +2081,7 @@ def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
             item["speaker"] = mapping[item["speaker"]]
         known_speakers.update(mapping.values())
 
-        owned_start = offset if chunk_index == 0 else offset + MOSS_CHUNK_OVERLAP_SECONDS / 2.0
-        chunk_end = min(audio_seconds, offset + duration)
-        owned_end = (
-            chunk_end
-            if chunk_index == len(chunks) - 1
-            else chunk_end - MOSS_CHUNK_OVERLAP_SECONDS / 2.0
-        )
-        for item in current_full:
-            center = (item["start"] + item["end"]) / 2.0
-            if owned_start <= center < owned_end or (
-                chunk_index == len(chunks) - 1 and center <= owned_end
-            ):
-                merged.append(item)
+        windows.append((offset, min(audio_seconds, offset + duration), current_full))
         previous_full = current_full
         chunk_summaries.append(
             {
@@ -2058,7 +2094,11 @@ def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
             }
         )
 
-    merged.sort(key=lambda item: (item["start"], item["end"]))
+    from twobyteasr.recognition.window_seams import join_windows
+    from twobyteasr.subtitle_rules.chinese_script import fold
+    joined = join_windows(windows, content=legacy.content_only, fold=lambda text: fold(text).casefold())
+    merged = sorted(joined.rows, key=lambda item: (item["start"], item["end"]))
+    _report_window_seams(joined.seams, legacy)
     deduplicated = []
     for item in merged:
         if deduplicated:
@@ -2098,7 +2138,8 @@ def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
         nested_lists=0,
     )
     from twobyteasr.recognition.speaker_evidence import label_summary
-    canonical.setdefault('metadata', {})['speaker_stages'] = {
+    canonical.setdefault('metadata', {})['window_seams'] = joined.seams
+    canonical['metadata']['speaker_stages'] = {
         'parsed_chunks': [label_summary(chunk.get('segments', [])) for chunk in chunks],
         'global_identities': label_summary(canonical['segments']),
     }
@@ -2293,7 +2334,8 @@ def _normalize_moss_windows(payload, shared_audio, legacy, duration):
     canonical["metadata"].update(inference_mode=INFERENCE_MODE, cache_version=CACHE_VERSION,
         raw_speaker_to_internal_speaker_id=mapping,
         speaker_stages={"parsed_chunks": [label_summary(chunk["segments"]) for chunk in chunks],
-                        "global_identities": label_summary(canonical["segments"])})
+                        "global_identities": label_summary(canonical["segments"])},
+        window_seams=merged["metadata"].get("window_seams", []))
     legacy.add_review_item(0, "长音频分段识别",
         f"音频约 {duration / 60:.0f} 分钟，超出本机单次识别容量，已分 {len(chunks)} 段识别；"
         "跨段的说话人由声纹拼接，请抽查同一人是否被分成两个编号或两人被合并。", priority=2)

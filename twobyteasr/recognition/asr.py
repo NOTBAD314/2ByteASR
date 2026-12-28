@@ -4347,7 +4347,7 @@ def transcribe_firered_reference(audio_source, audio_seconds, *, beam_size=3, fo
             return_timestamp=True,
         )
         model = FireRedAsr2.from_pretrained("aed", firered_dir, config)
-        tokens = []
+        windows = []
         with tempfile.TemporaryDirectory(prefix="asr_firered_") as temp_dir:
             offset = 0.0
             chunk_index = 0
@@ -4374,27 +4374,14 @@ def transcribe_firered_reference(audio_source, audio_seconds, *, beam_size=3, fo
                 result = model.transcribe(
                     [f"chunk_{chunk_index:04d}"], [chunk_path]
                 )[0]
-                from .asr_schema import firered_text
+                from .asr_schema import firered_text, owned_window_tokens
                 usable = firered_text(result.get("text")) and result.get("decode_stop") not in {"degenerate", "length_limit"}
-                for token, start, end in (result.get("timestamp") or []) if usable else ():
-                    token = firered_text(token)
-                    if not token:
-                        continue
-                    global_start = offset + float(start)
-                    global_end = offset + float(end)
-                    midpoint = (global_start + global_end) / 2.0
-                    if owned_start <= midpoint < owned_end:
-                        tokens.append(
-                            {
-                                "text": str(token),
-                                "start": global_start,
-                                "end": global_end,
-                                "confidence": float(result.get("confidence", 0.75)),
-                            }
-                        )
+                windows.append((dict(offset=offset, duration=chunk_end - offset, owned_start=owned_start, owned_end=owned_end),
+                                result if usable else {}))
                 if is_last:
                     break
                 offset += FIRERED_CHUNK_STEP_SECONDS
+        tokens = owned_window_tokens(windows) if windows else []
 
         from twobyteasr.recognition.cache import record_run_event
         record_run_event(

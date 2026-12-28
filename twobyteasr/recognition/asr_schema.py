@@ -237,6 +237,75 @@ def firered_text(text):
     return str(text or "").replace("<sil>", "").replace("<blank>", "").strip()
 
 
+def _window_words(row, job):
+    """The timed words of one FireRed window as (position, text, start s, end s), before any window owns them."""
+    if (not isinstance(row, Mapping) or row.get('transcription_status') == 'rejected_degenerate'
+            or row.get('decode_stop') == 'degenerate' or not firered_text(row.get("text"))
+            or row.get('timestamp_reliability') in {'estimated', 'unknown'}
+            or row.get('alignment_status') in {'failed_or_unavailable', 'failed', 'unknown'}):
+        return []
+    offset, words = float(job.get("offset", 0.0) or 0.0), []
+    for position, stamp in enumerate(row.get("timestamp") or []):
+        try:
+            text, start, end = ((stamp.get("text", ""), stamp.get("start", 0.0), stamp.get("end", 0.0))
+                                if isinstance(stamp, Mapping) else stamp[:3])
+            text, start, end = firered_text(text), float(start), float(end)
+        except (TypeError, ValueError):
+            return []                             # the caller reports a broken row
+        if end <= start or not text:
+            continue
+        if len(text) > 64 and len(text) / max(.01, end - start) > 12:
+            return []
+        words.append((position, text, offset + start, offset + end))
+    return words
+
+
+def _firered_seams(rows, jobs):
+    """({window: first word it owns}, {window: first word it no longer owns}) where neighbours wrote the same words."""
+    from twobyteasr.recognition.window_seams import word_cut
+    from twobyteasr.subtitle_rules.chinese_script import fold
+    first_owned, first_passed_on, before = {}, {}, None
+    for index, (row, job) in enumerate(zip(rows, jobs)):
+        words = _window_words(row, job)
+        start = float(job.get("offset", 0.0) or 0.0)
+        cut = before and before[1] > start and word_cut(
+            [word[1:] for word in before[0]], [word[1:] for word in words], start, before[1], fold=lambda text: fold(text).casefold())
+        if cut:
+            passed_on, owned = before[0][cut[0]:], words[cut[1]:]
+            first_passed_on[index - 1] = passed_on[0][0] if passed_on else float("inf")
+            first_owned[index] = owned[0][0] if owned else float("inf")
+        before = words, start + float(job.get("duration", 0.0) or 0.0)
+    return first_owned, first_passed_on
+
+
+def _word_owner(rows, jobs):
+    """Which window keeps a word: the seam where both wrote the same words, the overlap's middle elsewhere."""
+    first_owned, first_passed_on = _firered_seams(rows, jobs)
+
+    def owns(index, position, centre, owned_start, owned_end):
+        return ((position >= first_owned[index] if index in first_owned else owned_start <= centre)
+                and (position < first_passed_on[index] if index in first_passed_on else centre < owned_end))
+    return owns
+
+
+def owned_window_tokens(windows):
+    """Every timed word of overlapping windows once, in time order.
+
+    ``windows``: (job, result) pairs; a job has ``offset``, ``duration`` and the ``owned_start``
+    and ``owned_end`` that hold where the neighbour wrote none of the same words.
+    """
+    jobs, rows = [job for job, _ in windows], [row for _, row in windows]
+    owns, tokens = _word_owner(rows, jobs), []
+    for index, (job, row) in enumerate(windows):
+        for position, stamp in enumerate(row.get("timestamp") or []):
+            text = firered_text(stamp[0])
+            start, end = float(job["offset"]) + float(stamp[1]), float(job["offset"]) + float(stamp[2])
+            if text and owns(index, position, (start + end) / 2, job["owned_start"], job["owned_end"]):
+                tokens.append({"text": str(text), "start": start, "end": end,
+                               "confidence": float(row.get("confidence", 0.75))})
+    return tokens
+
+
 def normalize_firered_worker_result(
     value: Any,
     jobs: Sequence[Mapping[str, Any]],
@@ -253,6 +322,7 @@ def normalize_firered_worker_result(
     segments: list[dict[str, Any]] = []
 
     excluded = []
+    owns = _word_owner(rows, jobs)
     def window(position):
         job = jobs[position] if 0 <= position < len(jobs) else None
         if not job:
@@ -290,7 +360,7 @@ def normalize_firered_worker_result(
         ends: list[float] = []
         token_rows: list[dict[str, Any]] = []
         invalid_token = False
-        for timestamp in timestamps:
+        for position, timestamp in enumerate(timestamps):
             if isinstance(timestamp, Mapping):
                 token = timestamp.get("text", "")
                 start = timestamp.get("start", 0.0)
@@ -316,7 +386,7 @@ def normalize_firered_worker_result(
             offset = float(job.get("offset", 0.0) or 0.0)
             global_start = offset + local_start
             global_end = offset + local_end
-            if not owned_start <= (global_start + global_end) / 2 < owned_end:
+            if not owns(index, position, (global_start + global_end) / 2, owned_start, owned_end):
                 dropped += 1
                 continue
             starts.append(global_start)
