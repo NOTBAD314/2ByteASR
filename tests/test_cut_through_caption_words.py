@@ -20,6 +20,7 @@ from twobyteasr.projects.studio_project import (
     StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, load_project, save_project,
 )
 from twobyteasr.recognition.cue_word_alignment import cue_words
+from twobyteasr.subtitle_rules.display_timing import apply_project_editorial_handoffs
 from twobyteasr.timeline.studio_caption_timeline import (
     CLOCK, KEY, ensure_independent_captions, recover_caption_words,
 )
@@ -84,7 +85,9 @@ def reopen(project, tmp_path, name="cut"):
 
 @pytest.mark.parametrize("spans, extra", SHAPES)
 def test_words_stay_on_the_voice_on_both_sides_of_the_cut(tmp_path, spans, extra):
-    project = prepare(make_project(spans, extra))
+    project = make_project(spans, extra)
+    apply_project_editorial_handoffs(project)       # opening no longer shortens c73 by itself
+    project = prepare(project)
     assert caption(project, "c73").end_ms == 121610     # it ends early for c74
     cut(project, (122010, 122310))
     expected = [("哈哈哈哈", 121610, 122010), ("嘿嘿嘿嘿", 122010, 122410)]
