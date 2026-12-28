@@ -756,7 +756,8 @@ def _rejoined_split(records: Mapping, sources: Sequence, merged, target: str) ->
     if any((root.get('cue_id'), root.get('translation')) != (first.get('cue_id'), first.get('translation'))
            for root in roots[1:]):
         return None
-    if not str(first.get('translation') or '').strip() or _content(merged.text) != _content(first.get('source_text')):
+    # Punctuation counts: it may be all that a piece still missing holds.
+    if not str(first.get('translation') or '').strip() or ''.join(merged.text.split()) != ''.join(str(first.get('source_text') or '').split()):
         return None
     origin = ORIGIN_MANUAL if first.get('origin') == ORIGIN_MANUAL else str(first.get('origin') or ORIGIN_AI)
     return _record(str(first['translation']), merged.text, origin=origin, target=target, rejoined_split=True)
@@ -909,7 +910,16 @@ def split_snapshot(project, parent, left, right, *, stamp=None) -> tuple[dict, d
     old = records.get(parent.id)
     text = str((old or {}).get('text') or '') if isinstance(old, Mapping) else ''
     if not text.strip():
-        return before, _json_copy(before)
+        if not (isinstance(old, Mapping) and old.get('cleared')):
+            return before, _json_copy(before)
+        # A person took this translation away: that holds for both halves.
+        shadow.generation_metadata[RECORDS_KEY] = container
+        records.setdefault(left.id, _json_copy(old))  # sentence refinement gives the left half a new id too
+        records[right.id] = _record('', right.text, origin=ORIGIN_MANUAL, target=container_target_value(container),
+                                    cleared=True, updated_at=stamp)
+        shadow.cues = [cue for cue in shadow.cues if cue.id != parent.id] + [left, right]
+        _rebuild_view(shadow)
+        return before, snapshot(shadow)
     shadow.generation_metadata[RECORDS_KEY] = container
     target = container_target_value(container)
     reference = copy.deepcopy(old.get('split_from')) if isinstance(old.get('split_from'), Mapping) else {
