@@ -70,7 +70,7 @@ python -m mtlab explain --scene aligned-30 --frame 6
 | `mtlab/product` `bridge/product_worker.py` | 產品比對。只有 `product_worker.py` 會載入產品 |
 | `dataset/` | 標準測試資料集：素材配方與正確答案（素材本身由配方重建） |
 | `evidence/` | 本輪結果 |
-| `proposals/` | 給產品的試改補丁，沒有套用 |
+| `proposals/` | 最早的試改補丁，只留作紀錄；產品後來的改法在 `twobyteasr/exports/cut_frames.py` |
 | `windows/replay.ps1` | Windows／NVENC／mpv 重播入口 |
 | `tests/` | 平台自己的測試 |
 

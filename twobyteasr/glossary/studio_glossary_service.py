@@ -161,7 +161,7 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
     from ..recognition.run_context import ContextExecutor, bounded_results
     from ..subtitle_rules.polishing import call_correction_api, correction_batches, correction_task_budget
     from .terminology import prepared_resolver, GlossarySnapshot
-    from ..studio.studio_text_tools import TextOccurrence, cue_locked
+    from ..studio.studio_text_tools import TextOccurrence, cue_locked, locked_caption_ids
     from ..subtitle_rules.correction import split_items_for_api
     from ..recognition.cue_evidence_slice import cue_evidence
 
@@ -191,7 +191,7 @@ def _preview_original_glossary_correction(project, cue_ids, snapshot, settings, 
         context.game_name = str(previous_scene.get('domain') or '')
     scene = resolve_content_scene(context, snapshot)
     wanted = set(cue_ids)
-    locked = set((project.studio_state or {}).get("locked_cue_ids", ()))
+    locked = locked_caption_ids(project)
     cues = [c for c in project.cues if c.id in wanted and not cue_locked(c, locked)]
     # 繁體 project (2026-10-19, ADR 0132): 简体 glossary terms match through
     # the 简/繁 fold and proposals are written in 繁體; None keeps exact matching.

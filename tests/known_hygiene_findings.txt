@@ -1,0 +1,139 @@
+# Findings of the release hygiene check that are known. CI reads this list: scripts/check_release_hygiene.py --known
+# It is red only for findings that are not on it, and names the entries that are gone, so that they can be removed.
+# The check before a release (RELEASING.md) does not use the list. There every finding still counts.
+#
+#   <finding>：<file>                   the file should not be published, whatever is in it
+#   <finding>：<file> | <fingerprint>   this key, path or recording in the file; another one there is a new finding
+#
+# The fingerprint is the start of the SHA-256 of the text or file. Never write the text itself here: this file is public.
+
+# Third-party code that .gitignore leaves out, but that is committed. Some tests import it.
+不应发布的路径：third_party/FireRedASR2S/LICENSE
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/__init__.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/__init__.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/asr.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/data/asr_feat.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/data/token_dict.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/models/fireredasr_aed.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/models/fireredasr_llm.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/models/lstm_lm.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/models/module/adapter.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/models/module/conformer_encoder.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/models/module/ctc.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/models/module/transformer_decoder.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/models/param.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/speech2text.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/tokenizer/aed_tokenizer.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/tokenizer/llm_tokenizer.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/utils/io.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2/utils/wer.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2s-cli
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2s_cli.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredasr2system.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/README.md
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/__init__.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/data/feat.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/data/token_dict.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/lid.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/models/fireredlid_aed.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/models/module/conformer_encoder.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/models/module/transformer_decoder.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/models/param.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/speech2lang.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/tokenizer/lid_tokenizer.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredlid/utils/io.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredpunc/__init__.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredpunc/add_punc.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredpunc/data/__init__.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredpunc/data/hf_bert_tokenizer.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredpunc/data/token_dict.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredpunc/models/__init__.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredpunc/models/fireredpunc_bert.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredpunc/models/param.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredpunc/punc.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/__init__.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/aed.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/bin/__init__.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/bin/aed.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/bin/fireredvad_cli.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/bin/stream_vad.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/bin/vad.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/core/__init__.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/core/audio_feat.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/core/constants.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/core/detect_model.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/core/stream_vad_postprocessor.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/core/vad_postprocessor.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/stream_vad.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/utils/__init__.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/utils/io.py
+不应发布的路径：third_party/FireRedASR2S/fireredasr2s/fireredvad/vad.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/.gitattributes
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/.gitignore
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/FINETUNING.md
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/LICENSE
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/README.md
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/README_zh.md
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/assets/Model_Architecture.png
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/assets/OpenMOSS_Logo.png
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/assets/mosi-logo.png
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/examples/prompts.md
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/finetune.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/__init__.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/app/__init__.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/app/cli.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/app/ffmpeg.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/app/jobs.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/app/model_runner.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/app/server.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/app/vllm_runner.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/app/web_cli.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/configuration_moss_transcribe_diarize.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/inference_utils.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/modeling_moss_transcribe_diarize.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/processing_moss_transcribe_diarize.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/subtitle/__init__.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/subtitle/export.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/subtitle/models.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/subtitle/postprocess.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/moss_transcribe_diarize/transcript_parser.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/pyproject.toml
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/tests/test_app_api.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/tests/test_app_ffmpeg.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/tests/test_progress_streamer.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/tests/test_subtitle_export.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/tests/test_subtitle_postprocess.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/tests/test_transcript_parser.py
+不应发布的路径：third_party/MOSS-Transcribe-Diarize/tests/test_vllm_runner.py
+
+# Recordings for the diagnostics and a video for the website.
+不应发布的大文件类型：assets/diagnostics/speech_en.wav | 3bd7ee4b0e390e7e
+不应发布的大文件类型：assets/diagnostics/speech_ja.wav | 86a3f2ec4e22e848
+不应发布的大文件类型：assets/diagnostics/speech_zh.wav | 92fadad02200d5a9
+不应发布的大文件类型：website/public/assets/woodland.mp4 | d68f7c124c9e73b6
+
+# Keys that were made up for tests and audits.
+疑似真实密钥：tests/test_ai_configuration_live.py | caf98cf202391ecc
+疑似真实密钥：twobyteasr/acceptance/ai_dialog_width_audit.py | c2bc57b69a354452
+疑似真实密钥：twobyteasr/acceptance/home_ai_card_audit.py | c2bc57b69a354452
+疑似真实密钥：twobyteasr/acceptance/home_ai_card_audit.py | d71f99ff2b1e9c47
+疑似真实密钥：twobyteasr/acceptance/home_dropdown_click_audit.py | c2bc57b69a354452
+疑似真实密钥：twobyteasr/acceptance/home_widgets_audit.py | c2bc57b69a354452
+疑似真实密钥：twobyteasr/acceptance/tour_motion_audit.py | d51abc5b0b5abfe9
+
+# A path from the computer the script was written on. It is no example: better to take it out of the script than to keep it here.
+疑似本机用户绝对路径：scripts/verify_puppet_ai_headed.py | 9b56d0f2590a03ca
+
+# User paths with an example name, in tests and help texts.
+疑似本机用户绝对路径：docs/api-setup/cli-accounts.zh-CN.md | fbfb1507deebd5df
+疑似本机用户绝对路径：docs/api-setup/cli-accounts.zh-Hant.md | 8d7b8e6379d4a1fc
+疑似本机用户绝对路径：tests/test_bunny_report.py | 734e65ec4540e508
+疑似本机用户绝对路径：tests/test_bunny_report.py | fa2fcb0867e2f188
+疑似本机用户绝对路径：tests/test_diagnostic_text_redaction.py | 734e65ec4540e508
+疑似本机用户绝对路径：tests/test_mcp_clients.py | dddaee56be88d77e
+疑似本机用户绝对路径：tests/test_model_download_dialog_status.py | dddaee56be88d77e
+疑似本机用户绝对路径：tests/test_optional_components_ui.py | 734e65ec4540e508
+疑似本机用户绝对路径：tests/test_puppet_entry.py | 734e65ec4540e508
+疑似本机用户绝对路径：tests/test_run_diagnosis.py | 734e65ec4540e508
+疑似本机用户绝对路径：tests/test_run_diagnosis.py | dddaee56be88d77e
+疑似本机用户绝对路径：twobyteasr/acceptance/support_diagnostics_audit.py | ab0929600769cae2

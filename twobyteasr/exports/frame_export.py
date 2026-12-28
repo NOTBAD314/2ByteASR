@@ -141,6 +141,8 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
         temp=Path(temp)
         if subtitles:
             native,advanced=split_renderer_cues(project)
+            from ..caption_style.onscreen_plate import plate_only_copies
+            native=[*native,*plate_only_copies(advanced)]
             if any(c.start_ms<=ms<c.end_ms for c in native):
                 # Production libass evaluates at the frozen project time.
                 raw=temp/'video.png';image.save(str(raw))

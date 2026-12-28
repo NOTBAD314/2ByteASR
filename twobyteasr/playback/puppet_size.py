@@ -127,12 +127,13 @@ def _replayed(points, begun, again, mirrored):
     return [start+phase+max(0, math.floor((begun-start-phase)/turn)+1)*turn for phase in phases]
 
 
-def _members(clip) -> list[dict]:
-    """What places the clip: itself, then its parents, nearest first (``parenting.Family``'s links)."""
+def _lines(clip) -> list[list[dict]]:
+    """What places the clip: itself, then its parents, nearest first (``parenting.Family``'s links). One line for
+    each piece of a parent that was cut."""
     transform = clip.get('transform') or {}
     clock = clip['timeline_in_ms'], clip['source_in_ms'], float(clip.get('playback_rate') or 1.)
-    return [dict(transform=transform, effects=clip.get('effects') or {}, clock=clock),
-            *(transform.get(parenting.FOLLOW) or ((), 0))[0]]
+    own = dict(transform=transform, effects=clip.get('effects') or {}, clock=clock)
+    return [[own, *line] for line in parenting.lines((transform.get(parenting.FOLLOW) or ((), 0))[0])]
 
 
 def moments(clip) -> tuple[list[float], bool]:
@@ -141,32 +142,36 @@ def moments(clip) -> tuple[list[float], bool]:
     steps between. A turn counts under a parent: one that is stretched makes the side turned its way longer.
     And whether a loop runs beside another movement: they may be largest together at a moment none of these tells."""
     begin, end = float(clip['timeline_in_ms']), float(clip['timeline_out_ms'])
-    stamps, movements, loops, members = {begin, end}, set(), False, _members(clip)
-    for number, member in enumerate(members):
-        timeline_in, source_in, rate = member['clock']
-        curves, modifiers = member['effects'].get(MOTION) or {}, keyframe_modifiers.modifiers_of(member['effects'])
-        rows = [(group, curves.get(name), modifiers.get(group)) for group in ('scale', 'rotation')[:len(members)]
-                for name in keyframe_modifiers.GROUPS[group]]
-        if member.get('anchor'):
-            rows.append(('anchor', member['anchor']['size'], None))
-        for group, points, physics in rows:
-            if physics and physics['kind'] == 'wiggle':
-                movements.add((number, group))
-            if not points:
-                continue
-            again = _round(points, physics)
-            movements.add((number, group, again))
-            sources = [float(point[0])+after for point in _highest(points) for after in (0., *_overshoots(physics))]
-            if again:
-                loops = True
-                sources += _replayed(points, source_in+(begin-timeline_in)*rate, again, physics['mode'] == 'pingpong')
-            stamps.update(timeline_in+(source-source_in)/rate for source in sources)
-    if not movements:
-        return [begin], False
+    taken = {stamp for stamp in parenting.turns(((clip.get('transform') or {}).get(parenting.FOLLOW) or ((), 0))[0]) if begin < stamp < end}
+    stamps, moving, beside = {begin, end, *taken}, False, False
+    for members in _lines(clip):
+        movements, loops = set(), False
+        for number, member in enumerate(members):
+            timeline_in, source_in, rate = member['clock']
+            curves, modifiers = member['effects'].get(MOTION) or {}, keyframe_modifiers.modifiers_of(member['effects'])
+            rows = [(group, curves.get(name), modifiers.get(group)) for group in ('scale', 'rotation')[:len(members)]
+                    for name in keyframe_modifiers.GROUPS[group]]
+            if member.get('anchor'):
+                rows.append(('anchor', member['anchor']['size'], None))
+            for group, points, physics in rows:
+                if physics and physics['kind'] == 'wiggle':
+                    movements.add((number, group))
+                if not points:
+                    continue
+                again = _round(points, physics)
+                movements.add((number, group, again))
+                sources = [float(point[0])+after for point in _highest(points) for after in (0., *_overshoots(physics))]
+                if again:
+                    loops = True
+                    sources += _replayed(points, source_in+(begin-timeline_in)*rate, again, physics['mode'] == 'pingpong')
+                stamps.update(timeline_in+(source-source_in)/rate for source in sources)
+        moving, beside = moving or bool(movements), beside or (loops and len(movements) > 1)
+    if not moving:
+        return [begin, *sorted(taken)], False
     kept = sorted(stamp for stamp in stamps if begin <= stamp <= end)
     between = [left+(right-left)*share for left, right in zip(kept, kept[1:]) for share in (.25, .5, .75)]
     return (kept+(between if len(between) <= 3*KEYS else [])+[begin+(end-begin)*share for share in _steps()],
-            loops and len(movements) > 1)
+            beside)
 
 
 def largest_shown(clip, stamps, source_w, source_h, width, height) -> float:
@@ -184,8 +189,12 @@ def largest_shown(clip, stamps, source_w, source_h, width, height) -> float:
 def all_at_once(clip, stamps, source_w, source_h, width, height) -> float:
     """Its ``side_scale`` if every curve of the clip and its parents were at its largest at the same moment, each turn
     at its worst: what it is shown at whenever the loops meet, and no less than at any other moment."""
+    return max(_at_its_worst(line, stamps, source_w, source_h, width, height) for line in _lines(clip))
+
+
+def _at_its_worst(members, stamps, source_w, source_h, width, height) -> float:
     held, turning = [], []
-    for member in _members(clip):
+    for member in members:
         timeline_in, source_in, rate = member['clock']
         sources = [source_in+(stamp-timeline_in)*rate for stamp in stamps]
         poses = [sampled_transform(member['transform'], member['effects'], source_ms) for source_ms in sources]

@@ -13,6 +13,7 @@ import subprocess
 import shutil
 import threading
 import time
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from queue import Queue
@@ -40,6 +41,46 @@ class GenerationLockTimeout(TimeoutError):
         super().__init__(f"generation lock of {folder} still held after {waited:.0f} s")
         self.folder = Path(folder)
         self.waited = waited
+
+
+# Tokens of the generation locks that this process holds now.
+_HELD_LOCKS: set[str] = set()
+
+
+def _delete_lock(lock: Path, record) -> bool:
+    """Delete the lock file if it still says ``record``. False: not possible just now."""
+    try:
+        if json.loads(lock.read_text(encoding="utf-8")) == record:
+            lock.unlink(missing_ok=True)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _let_go(record, pid: int) -> bool:
+    """Whether the owner is done with a lock file it could not delete."""
+    token = record.get("token")
+    return bool(record.get("released") or token and int(record["pid"]) == pid and token not in _HELD_LOCKS)
+
+
+def _release_lock(lock: Path, owner) -> None:
+    """Windows refuses to delete a file while somebody reads it: the next one in line, or a virus scanner.
+
+    A file left behind would look held for as long as this program runs, and every later wait for this film
+    would last until its limit. So try again for 0.6 s, then write into the file that it is free."""
+    try:
+        for attempt in range(7):
+            if _delete_lock(lock, owner):
+                return
+            if attempt < 6:
+                time.sleep(.01 * 2 ** attempt)
+        lock.write_text(json.dumps({**owner, "released": True}), encoding="utf-8")
+    except OSError:
+        pass        # the threads of this process go by the token
+    finally:
+        _HELD_LOCKS.discard(owner["token"])     # last: until then nobody else may take the file over
 
 
 class IndexedMediaCache:
@@ -910,9 +951,9 @@ class IndexedMediaCache:
         import psutil
         lock = folder / "generation.lock"
         process = psutil.Process()
-        owner = {"pid": process.pid, "create_time": process.create_time()}
+        owner = {"pid": process.pid, "create_time": process.create_time(), "token": uuid.uuid4().hex}
         started = time.monotonic()
-        reported = 0
+        reported = refused = 0
         while True:
             if cancel_event.is_set():
                 raise InterruptedError("optimized media cancelled")
@@ -924,14 +965,16 @@ class IndexedMediaCache:
                 waiting(waited)
             try:
                 descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                _HELD_LOCKS.add(owner["token"])
                 with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
                     json.dump(owner, stream)
                 break
             except FileExistsError:
                 try:
                     previous = json.loads(lock.read_text(encoding="utf-8"))
-                    alive = abs(psutil.Process(int(previous["pid"])).create_time()
-                                - float(previous["create_time"])) < .01
+                    alive = (abs(psutil.Process(int(previous["pid"])).create_time()
+                                 - float(previous["create_time"])) < .01
+                             and not _let_go(previous, process.pid))
                 except psutil.NoSuchProcess:
                     alive = False
                 except FileNotFoundError:
@@ -943,17 +986,16 @@ class IndexedMediaCache:
                         raise RuntimeError('无法确认中间媒体生成锁归属，请查看存储详情')
                     alive = True
                 if not alive:
-                    lock.unlink(missing_ok=True)
-                    continue
+                    if _delete_lock(lock, previous):
+                        continue
+                    refused += 1
+                    if refused > 100:                   # about 5 s: not somebody reading it, so say what is wrong
+                        lock.unlink(missing_ok=True)
                 cancel_event.wait(.05)
         try:
             yield
         finally:
-            try:
-                if json.loads(lock.read_text(encoding="utf-8")) == owner:
-                    lock.unlink(missing_ok=True)
-            except (OSError, ValueError):
-                pass
+            _release_lock(lock, owner)
 
     def _prepare(self, source: Path, cancel_event: threading.Event) -> Path:
         folder = self._cache_folder(str(source))

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QSizePolicy, QTo
 from ..design.studio_theme import StudioComboBox
 from ..i18n import tr
 from .effect_dsl import builtin_effects, validate_effect
-from .motion_application import motion_command
+from .motion_application import authored_motion_tracks, motion_command, overrides_style_motion
 from .word_animation import WORD_MODES, word_part, build_word_animation
 
 
@@ -520,8 +520,9 @@ class MotionWorkflow:
         from .caption_layer_transform import layer_values
         recipe_id=layer_values(cue,'translation').get('style_id',cue.style_id) if language=='translation' else cue.style_id
         recipe = page.project.style_recipes.get(recipe_id, {})
-        authored = recipe.get('visualGraph', {}).get('motionGraph', {}).get('tracks')
-        if authored and not effect.get('motion_override') and entry in WORD_MODES | {'none'}:
+        authored = authored_motion_tracks(recipe.get('visualGraph'))
+        # Same rule as preview and export: a compat entrance is not a choice.
+        if authored and not overrides_style_motion(effect, authored):
             page._set_combo_data(page.effect_preset, 'visual_graph')
         else:
             page._set_combo_data(page.effect_preset, 'none' if entry in WORD_MODES else entry)

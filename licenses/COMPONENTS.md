@@ -7561,3 +7561,439 @@ A＝随源码分发；B＝实际Setup载荷（含离线wheel/实际附带开发�
 - 证据/兼容性：有初步证据；自有GPL已采用；Apache-2.0 / MIT 与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：这份声明覆盖整个标准库的构建依赖，没有按目标平台再筛。
 
 <!-- native-engine-crates:end -->
+
+<!-- subtitle-search-crates:start -->
+
+以下第 756–798 条由 `scripts/collect_subtitle_search_licenses.py` 生成，不要手改：字幕查找引擎 `subsearch`（「智能查找」用）静态链接的 43 个 Rust crate（Windows 版 43 个、Mac 版 39 个）。它也静态链接 Rust 标准库 1.100.0，和合成内核用同一个工具链，许可声明见 [COPYRIGHT-library.html](materials/rust/rust-std-1.100.0/COPYRIGHT-library.html)；Windows 版还静态链接 Visual C++ 运行库（系统库）。程序里的拼音、繁简和常见词数据的来源见 THIRD_PARTY_NOTICES.md。
+
+## 756. aho-corasick（字幕查找引擎的 Rust crate）— 1.1.5
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：Unlicense OR MIT。组件版权声明：Copyright (c) 2015 Andrew Gallant。版权行不代表穷尽全部权利人。
+- 来源：[crates.io aho-corasick 1.1.5](https://crates.io/crates/aho-corasick/1.1.5)（发行包 SHA-256 `c982642f…d12ba`，与 Cargo.lock 一致）；[上游固定提交 5178060c](https://github.com/BurntSushi/aho-corasick/tree/5178060ce73d91938f8582d0360e3be031380440)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#aho-corasick@1.1.5` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[COPYING](materials/rust-subtitle-search/aho-corasick-1.1.5/COPYING)；[LICENSE-MIT](materials/rust-subtitle-search/aho-corasick-1.1.5/LICENSE-MIT)；[UNLICENSE](materials/rust-subtitle-search/aho-corasick-1.1.5/UNLICENSE)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT、Unlicense 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 757. allocator-api2（字幕查找引擎的 Rust crate）— 0.2.22
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Zakarum。版权行不代表穷尽全部权利人。
+- 来源：[crates.io allocator-api2 0.2.22](https://crates.io/crates/allocator-api2/0.2.22)（发行包 SHA-256 `57b212da…5a014`，与 Cargo.lock 一致）；[上游固定提交 e5f95eb0](https://github.com/zakarumych/allocator-api2/tree/e5f95eb0f8ec7569c816d01bd9a4bb1415fb995e)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#allocator-api2@0.2.22` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/allocator-api2-0.2.22/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/allocator-api2-0.2.22/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 758. anstream（字幕查找引擎的 Rust crate）— 1.0.1
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Individual contributors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io anstream 1.0.1](https://crates.io/crates/anstream/1.0.1)（发行包 SHA-256 `85c097ce…188eb`，与 Cargo.lock 一致）；[上游固定提交 88429fc3](https://github.com/rust-cli/anstyle/tree/88429fc3375ea2fa02eefbb4951dd3d6eb92c319/crates/anstream)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#anstream@1.0.1` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/anstream-1.0.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/anstream-1.0.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 759. anstyle（字幕查找引擎的 Rust crate）— 1.0.15
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Individual contributors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io anstyle 1.0.15](https://crates.io/crates/anstyle/1.0.15)（发行包 SHA-256 `6c7a9e34…eb3d7`，与 Cargo.lock 一致）；[上游固定提交 88429fc3](https://github.com/rust-cli/anstyle/tree/88429fc3375ea2fa02eefbb4951dd3d6eb92c319/crates/anstyle)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#anstyle@1.0.15` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/anstyle-1.0.15/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/anstyle-1.0.15/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 760. anstyle-parse（字幕查找引擎的 Rust crate）— 1.0.1
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Individual contributors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io anstyle-parse 1.0.1](https://crates.io/crates/anstyle-parse/1.0.1)（发行包 SHA-256 `a0571a23…d0dc1`，与 Cargo.lock 一致）；[上游固定提交 88429fc3](https://github.com/rust-cli/anstyle/tree/88429fc3375ea2fa02eefbb4951dd3d6eb92c319/crates/anstyle-parse)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#anstyle-parse@1.0.1` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/anstyle-parse-1.0.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/anstyle-parse-1.0.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 761. anstyle-query（字幕查找引擎的 Rust crate）— 1.1.6
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Individual contributors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io anstyle-query 1.1.6](https://crates.io/crates/anstyle-query/1.1.6)（发行包 SHA-256 `76a5cf9d…caa7f`，与 Cargo.lock 一致）；[上游固定提交 88429fc3](https://github.com/rust-cli/anstyle/tree/88429fc3375ea2fa02eefbb4951dd3d6eb92c319/crates/anstyle-query)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#anstyle-query@1.1.6` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/anstyle-query-1.1.6/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/anstyle-query-1.1.6/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 762. anstyle-wincon（字幕查找引擎的 Rust crate）— 3.0.12
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Individual contributors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io anstyle-wincon 3.0.12](https://crates.io/crates/anstyle-wincon/3.0.12)（发行包 SHA-256 `2c2d00c1…34221`，与 Cargo.lock 一致）；[上游固定提交 88429fc3](https://github.com/rust-cli/anstyle/tree/88429fc3375ea2fa02eefbb4951dd3d6eb92c319/crates/anstyle-wincon)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#anstyle-wincon@3.0.12` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/anstyle-wincon-3.0.12/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/anstyle-wincon-3.0.12/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 763. bit-set（字幕查找引擎的 Rust crate）— 0.8.0
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2023 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io bit-set 0.8.0](https://crates.io/crates/bit-set/0.8.0)（发行包 SHA-256 `08807e08…231a3`，与 Cargo.lock 一致）；[上游固定提交 2b8861d2](https://github.com/contain-rs/bit-set/tree/2b8861d23b53d63d326d2694ddabde6e7b19fbd0)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#bit-set@0.8.0` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/bit-set-0.8.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/bit-set-0.8.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 764. bit-vec（字幕查找引擎的 Rust crate）— 0.8.0
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2023 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io bit-vec 0.8.0](https://crates.io/crates/bit-vec/0.8.0)（发行包 SHA-256 `5e764a1d…eaaf7`，与 Cargo.lock 一致）；[上游固定提交 16d8d5ed](https://github.com/contain-rs/bit-vec/tree/16d8d5ed27e9d379ae5d531ffcf7535cd02ef8f3)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#bit-vec@0.8.0` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/bit-vec-0.8.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/bit-vec-0.8.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 765. clap（字幕查找引擎的 Rust crate）— 4.6.10
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Individual contributors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io clap 4.6.10](https://crates.io/crates/clap/4.6.10)（发行包 SHA-256 `50066ca9…b04b3`，与 Cargo.lock 一致）；[上游固定提交 54fac10c](https://github.com/clap-rs/clap/tree/54fac10c7b2287eed9eff478105f86dc69aaf0a4)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#clap@4.6.10` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/clap-4.6.10/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/clap-4.6.10/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 766. clap_builder（字幕查找引擎的 Rust crate）— 4.6.10
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Individual contributors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io clap_builder 4.6.10](https://crates.io/crates/clap_builder/4.6.10)（发行包 SHA-256 `a0ed97c9…33590`，与 Cargo.lock 一致）；[上游固定提交 54fac10c](https://github.com/clap-rs/clap/tree/54fac10c7b2287eed9eff478105f86dc69aaf0a4/clap_builder)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#clap_builder@4.6.10` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/clap_builder-4.6.10/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/clap_builder-4.6.10/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 767. clap_lex（字幕查找引擎的 Rust crate）— 1.1.2
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Individual contributors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io clap_lex 1.1.2](https://crates.io/crates/clap_lex/1.1.2)（发行包 SHA-256 `e0921b38…62a79`，与 Cargo.lock 一致）；[上游固定提交 db86ef6e](https://github.com/clap-rs/clap/tree/db86ef6eccb2ed5ae16d3035982907692ecb10ef/clap_lex)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#clap_lex@1.1.2` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/clap_lex-1.1.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/clap_lex-1.1.2/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 768. colorchoice（字幕查找引擎的 Rust crate）— 1.0.6
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Individual contributors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io colorchoice 1.0.6](https://crates.io/crates/colorchoice/1.0.6)（发行包 SHA-256 `8f7f1195…4368e`，与 Cargo.lock 一致）；[上游固定提交 88429fc3](https://github.com/rust-cli/anstyle/tree/88429fc3375ea2fa02eefbb4951dd3d6eb92c319/crates/colorchoice)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#colorchoice@1.0.6` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/colorchoice-1.0.6/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/colorchoice-1.0.6/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 769. crossbeam-deque（字幕查找引擎的 Rust crate）— 0.8.8
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2019 The Crossbeam Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io crossbeam-deque 0.8.8](https://crates.io/crates/crossbeam-deque/0.8.8)（发行包 SHA-256 `622f3fc7…9711a`，与 Cargo.lock 一致）；[上游固定提交 2920c984](https://github.com/crossbeam-rs/crossbeam/tree/2920c984290229ab4e0ca0452ef09e48a82063f3/crossbeam-deque)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#crossbeam-deque@0.8.8` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/crossbeam-deque-0.8.8/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/crossbeam-deque-0.8.8/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 770. crossbeam-epoch（字幕查找引擎的 Rust crate）— 0.9.21
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2019 The Crossbeam Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io crossbeam-epoch 0.9.21](https://crates.io/crates/crossbeam-epoch/0.9.21)（发行包 SHA-256 `dc749806…86d9d`，与 Cargo.lock 一致）；[上游固定提交 2920c984](https://github.com/crossbeam-rs/crossbeam/tree/2920c984290229ab4e0ca0452ef09e48a82063f3/crossbeam-epoch)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#crossbeam-epoch@0.9.21` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/crossbeam-epoch-0.9.21/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/crossbeam-epoch-0.9.21/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 771. crossbeam-utils（字幕查找引擎的 Rust crate）— 0.8.23
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2019 The Crossbeam Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io crossbeam-utils 0.8.23](https://crates.io/crates/crossbeam-utils/0.8.23)（发行包 SHA-256 `a31eee39…08ac6`，与 Cargo.lock 一致）；[上游固定提交 2920c984](https://github.com/crossbeam-rs/crossbeam/tree/2920c984290229ab4e0ca0452ef09e48a82063f3/crossbeam-utils)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#crossbeam-utils@0.8.23` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/crossbeam-utils-0.8.23/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/crossbeam-utils-0.8.23/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 772. either（字幕查找引擎的 Rust crate）— 1.19.0
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2015。版权行不代表穷尽全部权利人。
+- 来源：[crates.io either 1.19.0](https://crates.io/crates/either/1.19.0)（发行包 SHA-256 `0e9c71c2…058be`，与 Cargo.lock 一致）；[上游固定提交 1e4326df](https://github.com/rayon-rs/either/tree/1e4326df5972eb4a0ced66cb3b67fa0c5aca8493)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#either@1.19.0` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/either-1.19.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/either-1.19.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 773. equivalent（字幕查找引擎的 Rust crate）— 1.0.3
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2016--2023。版权行不代表穷尽全部权利人。
+- 来源：[crates.io equivalent 1.0.3](https://crates.io/crates/equivalent/1.0.3)（发行包 SHA-256 `00d174d5…bd826`，与 Cargo.lock 一致）；[上游固定提交 4ee88130](https://github.com/indexmap-rs/equivalent/tree/4ee88130bd4ab3229e785533da2af641be22deac)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#equivalent@1.0.3` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/equivalent-1.0.3/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/equivalent-1.0.3/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 774. fancy-regex（字幕查找引擎的 Rust crate）— 0.16.2
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT。组件版权声明：Copyright 2015 The Fancy Regex Authors.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io fancy-regex 0.16.2](https://crates.io/crates/fancy-regex/0.16.2)（发行包 SHA-256 `998b0565…0c46f`，与 Cargo.lock 一致）；[上游固定提交 68d300b2](https://github.com/fancy-regex/fancy-regex/tree/68d300b2853cfb390a99020719114c22254878e5)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#fancy-regex@0.16.2` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust-subtitle-search/fancy-regex-0.16.2/LICENSE)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 775. foldhash（字幕查找引擎的 Rust crate）— 0.2.0
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：Zlib。组件版权声明：Copyright (c) 2024 Orson Peters。版权行不代表穷尽全部权利人。
+- 来源：[crates.io foldhash 0.2.0](https://crates.io/crates/foldhash/0.2.0)（发行包 SHA-256 `77ce24cb…56fdb`，与 Cargo.lock 一致）；[上游固定提交 8f878c63](https://github.com/orlp/foldhash/tree/8f878c636fda9c9e93384824ea45e06d03f009f5)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#foldhash@0.2.0` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust-subtitle-search/foldhash-0.2.0/LICENSE)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Zlib 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 776. hashbrown（字幕查找引擎的 Rust crate）— 0.16.1
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2016 Amanieu d'Antras。版权行不代表穷尽全部权利人。
+- 来源：[crates.io hashbrown 0.16.1](https://crates.io/crates/hashbrown/0.16.1)（发行包 SHA-256 `841d1cc9…d9100`，与 Cargo.lock 一致）；[上游固定提交 1876e4f0](https://github.com/rust-lang/hashbrown/tree/1876e4f02708b93903d55ef598f68e82a826518f)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#hashbrown@0.16.1` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/hashbrown-0.16.1/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/hashbrown-0.16.1/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 777. hashbrown（字幕查找引擎的 Rust crate）— 0.17.2
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2016 Amanieu d'Antras。版权行不代表穷尽全部权利人。
+- 来源：[crates.io hashbrown 0.17.2](https://crates.io/crates/hashbrown/0.17.2)（发行包 SHA-256 `735eaa21…921bc`，与 Cargo.lock 一致）；[上游固定提交 83846431](https://github.com/rust-lang/hashbrown/tree/838464314d0fac9e797c9dc1da99e5a4c07c54ae)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#hashbrown@0.17.2` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/hashbrown-0.17.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/hashbrown-0.17.2/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 778. indexmap（字幕查找引擎的 Rust crate）— 2.15.0
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2016--2017。版权行不代表穷尽全部权利人。
+- 来源：[crates.io indexmap 2.15.0](https://crates.io/crates/indexmap/2.15.0)（发行包 SHA-256 `79f7d9f3…14b78`，与 Cargo.lock 一致）；[上游固定提交 ddc93906](https://github.com/indexmap-rs/indexmap/tree/ddc939061a3edc33f5e4d55645b0385631e81dcd)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#indexmap@2.15.0` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/indexmap-2.15.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/indexmap-2.15.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 779. is_terminal_polyfill（字幕查找引擎的 Rust crate）— 1.70.2
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Individual contributors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io is_terminal_polyfill 1.70.2](https://crates.io/crates/is_terminal_polyfill/1.70.2)（发行包 SHA-256 `a6cb138b…35695`，与 Cargo.lock 一致）；[上游固定提交 9ed4c24e](https://github.com/polyfill-rs/is_terminal_polyfill/tree/9ed4c24ea4e9202cb38a6564368252ed35197a08)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#is_terminal_polyfill@1.70.2` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/is_terminal_polyfill-1.70.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/is_terminal_polyfill-1.70.2/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 780. itoa（字幕查找引擎的 Rust crate）— 1.0.19
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：David Tolnay。版权行不代表穷尽全部权利人。
+- 来源：[crates.io itoa 1.0.19](https://crates.io/crates/itoa/1.0.19)（发行包 SHA-256 `3bd1574e…284d4`，与 Cargo.lock 一致）；[上游固定提交 9339ca99](https://github.com/dtolnay/itoa/tree/9339ca99a43c550b5ee36e2afe524d1c90413461)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#itoa@1.0.19` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/itoa-1.0.19/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/itoa-1.0.19/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 781. memchr（字幕查找引擎的 Rust crate）— 2.8.4
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：Unlicense OR MIT。组件版权声明：Copyright (c) 2015 Andrew Gallant。版权行不代表穷尽全部权利人。
+- 来源：[crates.io memchr 2.8.4](https://crates.io/crates/memchr/2.8.4)（发行包 SHA-256 `4566d79b…6eb36`，与 Cargo.lock 一致）；[上游固定提交 9a179612](https://github.com/BurntSushi/memchr/tree/9a179612d1a534ccd33546b9b21b44cc4ab3dfa6)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#memchr@2.8.4` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[COPYING](materials/rust-subtitle-search/memchr-2.8.4/COPYING)；[LICENSE-MIT](materials/rust-subtitle-search/memchr-2.8.4/LICENSE-MIT)；[UNLICENSE](materials/rust-subtitle-search/memchr-2.8.4/UNLICENSE)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT、Unlicense 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 782. once_cell_polyfill（字幕查找引擎的 Rust crate）— 1.70.2
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Individual contributors。版权行不代表穷尽全部权利人。
+- 来源：[crates.io once_cell_polyfill 1.70.2](https://crates.io/crates/once_cell_polyfill/1.70.2)（发行包 SHA-256 `384b8ab6…1b4fe`，与 Cargo.lock 一致）；[上游固定提交 a97fc91d](https://github.com/polyfill-rs/once_cell_polyfill/tree/a97fc91d318cd1142d158e7a7ea251b989280aaf)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#once_cell_polyfill@1.70.2` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/once_cell_polyfill-1.70.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/once_cell_polyfill-1.70.2/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 783. rayon（字幕查找引擎的 Rust crate）— 1.12.0
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2010 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io rayon 1.12.0](https://crates.io/crates/rayon/1.12.0)（发行包 SHA-256 `fb39b166…0926d`，与 Cargo.lock 一致）；[上游固定提交 c9ced185](https://github.com/rayon-rs/rayon/tree/c9ced185ae3508246a9eb70c8407a1199bb1b77f)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#rayon@1.12.0` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/rayon-1.12.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/rayon-1.12.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 784. rayon-core（字幕查找引擎的 Rust crate）— 1.13.0
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2010 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io rayon-core 1.13.0](https://crates.io/crates/rayon-core/1.13.0)（发行包 SHA-256 `22e18b0f…8ab91`，与 Cargo.lock 一致）；[上游固定提交 7af20d76](https://github.com/rayon-rs/rayon/tree/7af20d7692d5decbcb4adcaa079cd607e3e50814/rayon-core)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#rayon-core@1.13.0` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/rayon-core-1.13.0/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/rayon-core-1.13.0/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 785. regex（字幕查找引擎的 Rust crate）— 1.13.2
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2014 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io regex 1.13.2](https://crates.io/crates/regex/1.13.2)（发行包 SHA-256 `9807af0e…50857`，与 Cargo.lock 一致）；[上游固定提交 4226f214](https://github.com/rust-lang/regex/tree/4226f214c56e584304520adb9080bcc4c792390e)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#regex@1.13.2` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/regex-1.13.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/regex-1.13.2/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 786. regex-automata（字幕查找引擎的 Rust crate）— 0.4.19
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2014 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io regex-automata 0.4.19](https://crates.io/crates/regex-automata/0.4.19)（发行包 SHA-256 `41d60ef0…41158`，与 Cargo.lock 一致）；[上游固定提交 4226f214](https://github.com/rust-lang/regex/tree/4226f214c56e584304520adb9080bcc4c792390e/regex-automata)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#regex-automata@0.4.19` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/regex-automata-0.4.19/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/regex-automata-0.4.19/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 787. regex-syntax（字幕查找引擎的 Rust crate）— 0.8.12
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) 2014 The Rust Project Developers。版权行不代表穷尽全部权利人。
+- 来源：[crates.io regex-syntax 0.8.12](https://crates.io/crates/regex-syntax/0.8.12)（发行包 SHA-256 `d902046e…5f4f6`，与 Cargo.lock 一致）；[上游固定提交 4226f214](https://github.com/rust-lang/regex/tree/4226f214c56e584304520adb9080bcc4c792390e/regex-syntax)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#regex-syntax@0.8.12` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/regex-syntax-0.8.12/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/regex-syntax-0.8.12/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 788. serde（字幕查找引擎的 Rust crate）— 1.0.230
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Erick Tryzelaar、David Tolnay。版权行不代表穷尽全部权利人。
+- 来源：[crates.io serde 1.0.230](https://crates.io/crates/serde/1.0.230)（发行包 SHA-256 `8437a8b4…4f7a9`，与 Cargo.lock 一致）；[上游固定提交 0233d417](https://github.com/serde-rs/serde/tree/0233d417233589e5429d6235cacdb93d738d543a/serde)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#serde@1.0.230` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/serde-1.0.230/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/serde-1.0.230/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 789. serde_core（字幕查找引擎的 Rust crate）— 1.0.230
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Erick Tryzelaar、David Tolnay。版权行不代表穷尽全部权利人。
+- 来源：[crates.io serde_core 1.0.230](https://crates.io/crates/serde_core/1.0.230)（发行包 SHA-256 `10d1b8f4…d9d28`，与 Cargo.lock 一致）；[上游固定提交 0233d417](https://github.com/serde-rs/serde/tree/0233d417233589e5429d6235cacdb93d738d543a/serde_core)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#serde_core@1.0.230` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/serde_core-1.0.230/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/serde_core-1.0.230/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 790. serde_json（字幕查找引擎的 Rust crate）— 1.0.157
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：许可文件里没有版权行，Cargo.toml 也没写作者。版权行不代表穷尽全部权利人。
+- 来源：[crates.io serde_json 1.0.157](https://crates.io/crates/serde_json/1.0.157)（发行包 SHA-256 `debc07d7…eb9cc`，与 Cargo.lock 一致）；[上游固定提交 fb0e0849](https://github.com/serde-rs/json/tree/fb0e0849a5f39efdf2847519d762fd130ec9f290)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#serde_json@1.0.157` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/serde_json-1.0.157/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/serde_json-1.0.157/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 791. strsim（字幕查找引擎的 Rust crate）— 0.11.1
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT。组件版权声明：Copyright (c) 2015 Danny Guo；Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>；Copyright (c) 2018 Akash Kurdekar。版权行不代表穷尽全部权利人。
+- 来源：[crates.io strsim 0.11.1](https://crates.io/crates/strsim/0.11.1)（发行包 SHA-256 `7da8b573…5fb4f`，与 Cargo.lock 一致）；[上游固定提交 76c5a900](https://github.com/rapidfuzz/strsim-rs/tree/76c5a900e6e12cfc605eee5ab6e36300384c8682)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#strsim@0.11.1` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust-subtitle-search/strsim-0.11.1/LICENSE)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 792. tinyvec（字幕查找引擎的 Rust crate）— 1.13.3
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：Zlib OR Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2019 Daniel "Lokathor" Gee.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io tinyvec 1.13.3](https://crates.io/crates/tinyvec/1.13.3)（发行包 SHA-256 `fd3ca314…9f0ee`，与 Cargo.lock 一致）；[上游固定提交 e343bbbb](https://github.com/Lokathor/tinyvec/tree/e343bbbb5a6594c9d57de718e6f232e6c0115dcb)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#tinyvec@1.13.3` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE.md](materials/rust-subtitle-search/tinyvec-1.13.3/LICENSE-APACHE.md)；[LICENSE-MIT.md](materials/rust-subtitle-search/tinyvec-1.13.3/LICENSE-MIT.md)；[LICENSE-ZLIB.md](materials/rust-subtitle-search/tinyvec-1.13.3/LICENSE-ZLIB.md)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT、Zlib 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 793. unicode-normalization（字幕查找引擎的 Rust crate）— 0.1.26
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：(MIT OR Apache-2.0) AND Unicode-3.0。组件版权声明：Copyright (c) 2015 The Rust Project Developers；Copyright © 1991-2023 Unicode, Inc.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io unicode-normalization 0.1.26](https://crates.io/crates/unicode-normalization/0.1.26)（发行包 SHA-256 `75cd3fb0…8a85d`，与 Cargo.lock 一致）；[上游固定提交 16c9597b](https://github.com/unicode-rs/unicode-normalization/tree/16c9597b73ec5b6b8ed55f4249a5ac854892544c)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#unicode-normalization@0.1.26` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[COPYRIGHT](materials/rust-subtitle-search/unicode-normalization-0.1.26/COPYRIGHT)；[LICENSE-APACHE](materials/rust-subtitle-search/unicode-normalization-0.1.26/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/unicode-normalization-0.1.26/LICENSE-MIT)；[LICENSE-UNICODE](materials/rust-subtitle-search/unicode-normalization-0.1.26/LICENSE-UNICODE)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：(MIT OR Apache-2.0) AND Unicode-3.0 里的许可都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 794. utf8parse（字幕查找引擎的 Rust crate）— 0.2.2
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：Apache-2.0 OR MIT。组件版权声明：Copyright (c) 2016 Joe Wilm。版权行不代表穷尽全部权利人。
+- 来源：[crates.io utf8parse 0.2.2](https://crates.io/crates/utf8parse/0.2.2)（发行包 SHA-256 `06abde36…10821`，与 Cargo.lock 一致）；[上游固定提交 ebc4a4d7](https://github.com/alacritty/vte/tree/ebc4a4d7259678a8626f5c269ea9348dfc3e79b2/utf8parse)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#utf8parse@0.2.2` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-APACHE](materials/rust-subtitle-search/utf8parse-0.2.2/LICENSE-APACHE)；[LICENSE-MIT](materials/rust-subtitle-search/utf8parse-0.2.2/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 795. windows-link（字幕查找引擎的 Rust crate）— 0.101.0
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Microsoft Corporation.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io windows-link 0.101.0](https://crates.io/crates/windows-link/0.101.0)（发行包 SHA-256 `f4e57b2a…7bce4`，与 Cargo.lock 一致）；[上游固定提交 ac9f713f](https://github.com/microsoft/windows-rs/tree/ac9f713f12ba61f08ad93636c7b5d602988b8320/crates/libs/link)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#windows-link@0.101.0` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[license-apache-2.0](materials/rust-subtitle-search/windows-link-0.101.0/license-apache-2.0)；[license-mit](materials/rust-subtitle-search/windows-link-0.101.0/license-mit)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 796. windows-sys（字幕查找引擎的 Rust crate）— 0.101.0
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT OR Apache-2.0。组件版权声明：Copyright (c) Microsoft Corporation.。版权行不代表穷尽全部权利人。
+- 来源：[crates.io windows-sys 0.101.0](https://crates.io/crates/windows-sys/0.101.0)（发行包 SHA-256 `eed2df9f…2012c`，与 Cargo.lock 一致）；[上游固定提交 ac9f713f](https://github.com/microsoft/windows-rs/tree/ac9f713f12ba61f08ad93636c7b5d602988b8320/crates/libs/sys)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#windows-sys@0.101.0` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[license-apache-2.0](materials/rust-subtitle-search/windows-sys-0.101.0/license-apache-2.0)；[license-mit](materials/rust-subtitle-search/windows-sys-0.101.0/license-mit)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：Apache-2.0、MIT 可任选其一，都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。发行包里没有 NOTICE 文件，Apache-2.0 第 4(d) 条不适用。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 797. xxhash-rust（字幕查找引擎的 Rust crate）— 0.8.21
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：BSL-1.0。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：Douman。版权行不代表穷尽全部权利人。
+- 来源：[crates.io xxhash-rust 0.8.21](https://crates.io/crates/xxhash-rust/0.8.21)（发行包 SHA-256 `40de123d…8fad5`，与 Cargo.lock 一致）；[上游固定提交 950096ce](https://github.com/DoumanAsh/xxhash-rust/tree/950096ce3743fee395c81190df71e2af758b2ec5)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#xxhash-rust@0.8.21` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE](materials/rust-subtitle-search/xxhash-rust-0.8.21/LICENSE)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：BSL-1.0 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+## 798. zmij（字幕查找引擎的 Rust crate）— 1.0.23
+
+- 范围/位置：B；静态链接进 `native/subsearch.exe`、`native/subsearch`（字幕查找引擎 `subsearch`，源码 `native/subtitle_search/`）。2026-12-27 列入。
+- 许可：MIT。组件版权声明：许可文件里没有版权行；作者（Cargo.toml）：David Tolnay。版权行不代表穷尽全部权利人。
+- 来源：[crates.io zmij 1.0.23](https://crates.io/crates/zmij/1.0.23)（发行包 SHA-256 `29666d0a…cfc1b`，与 Cargo.lock 一致）；[上游固定提交 7b7cc48b](https://github.com/dtolnay/zmij/tree/7b7cc48b58028e8af7be87e94c0c1c8936f1a57c)。版本依据及 SHA 见机器索引 `cargo:native/subtitle_search/Cargo.lock#zmij@1.0.23` 和 [subtitle-search-crates.json](subtitle-search-crates.json)。
+- 完整原文及现有材料：[LICENSE-MIT](materials/rust-subtitle-search/zmij-1.0.23/LICENSE-MIT)
+- 用途/集成：Rust 静态链接，编进单独运行的程序 `subsearch`。修改/补丁：无，按 Cargo.lock 锁定的版本从 crates.io 取得。
+- 源码与配套义务：MIT 都不要求提供源码；随附许可全文与版权声明、写明来源与版本即可。
+- 证据/兼容性：有初步证据；自有GPL已采用；所列许可都与 GPLv3 兼容；当前组合与源码问题见GPL3_ROUTE.md。待查：版本与发行包 SHA-256 已对上 Cargo.lock；上游各源文件头部的另行声明未逐一核验。
+
+<!-- subtitle-search-crates:end -->

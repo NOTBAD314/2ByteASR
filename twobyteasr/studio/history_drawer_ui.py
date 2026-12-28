@@ -3,6 +3,7 @@ from . import edit_journal_capture as local
 from copy import deepcopy
 from dataclasses import fields
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 from PySide6.QtCore import Qt, Signal, QTimer
@@ -10,9 +11,11 @@ from PySide6.QtGui import QUndoCommand, QUndoStack
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout
 
 from ..design.studio_theme import apply_secondary_surface_theme
+from ..i18n import bind_text
 from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_value
 from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
                                      joined, plain_graph, same_graph)
+from ..projects.edit_journal_replay import replay, replay_step
 from ..projects.save_ownership import access
 from ..projects.studio_project import SubtitleProject, borrowed_record
 from ..projects.studio_revisions import EDIT_JOURNAL_KEY
@@ -119,46 +122,26 @@ def _ancestors(graph, node):
     yield ROOT
 
 
-def _replay(data, record, reverse):
-    path, old, new, *splice = record
-    if reverse:
-        old, new = new, old
+def _check(record):
+    path = record[0]
     if not path or path[0] not in FIELDS or path[:2] == ['studio_state', KEY]:
         raise ValueError('无效的历史字段')
-    parent = data
-    for part in path[:-1]:
-        parent = parent[part]
-    key = path[-1]
-    if splice==['speaker_fields_v1'] and path==['cues']:
-        if len(old)!=len(new):raise ValueError('无效的说话人历史')
-        for previous,updated in zip(old,new):
-            rank,identity,speaker,*timing = previous
-            if updated[:2]!=previous[:2] or not 0<=rank<len(parent[key]):
-                raise ValueError('说话人历史位置已改变')
-            cue = parent[key][rank]
-            if cue['id']!=identity or cue['speaker_id']!=speaker or (timing and
-                    [cue['end_ms'],cue['transform'].get('display_handoff')]!=timing):
-                raise ValueError('字幕在历史之外改变，未覆盖当前内容')
-            cue['speaker_id'] = updated[2]
-            if timing:
-                cue['end_ms'] = updated[3]
-                if updated[4] is None:cue['transform'].pop('display_handoff',None)
-                else:cue['transform']['display_handoff'] = deepcopy(updated[4])
-        return
-    if splice:
-        start = splice[0]
-        sequence = parent[key]
-        if not isinstance(sequence, list) or not 0 <= start <= len(sequence) or sequence[start:start+len(old)] != old:
-            raise ValueError('列表已在历史之外改变，未覆盖当前内容')
-        sequence[start:start+len(old)] = deepcopy(new)
-    else:
-        present = not isinstance(parent, dict) or key in parent
-        if present != bool(old) or (present and parent[key] != old[0]):
-            raise ValueError('字段已在历史之外改变，未覆盖当前内容')
-        if new:
-            parent[key] = deepcopy(new[0])
-        else:
-            del parent[key]
+
+
+def _replay(data, record, reverse):
+    _check(record)
+    replay(data, record, reverse)
+
+
+def _find_words(project, data):
+    """What an opening does for the captions without word times, in the document being replayed."""
+    from ..timeline.studio_caption_timeline import recover_caption_words
+    with access(project):
+        rows = data['cues'] if 'cues' in data else _plain(project, 'cues')
+        recover_caption_words(SimpleNamespace(
+            cues=[SimpleNamespace(**row) for row in rows], studio_state=data['studio_state'],
+            render_settings=data.get('render_settings', project.render_settings),
+            asr_evidence=data.get('asr_evidence', project.asr_evidence)), allow_realign=False)
 
 
 def _prepare(project, graph, source, target):
@@ -170,13 +153,12 @@ def _prepare(project, graph, source, target):
     data = {}
     for node, reverse in route:
         changes = list(graph['nodes'][node]['delta'])
-        for change in reversed(changes) if reverse else changes:
+        for change in changes:
+            _check(change)
             field = change[0][0]
-            if field not in FIELDS:
-                raise ValueError('历史字段不存在')
             if field not in data:
                 data[field] = _plain(project, field)
-            _replay(data, change, reverse)
+        replay_step(data, changes, reverse, lambda known: _find_words(project, known))
     if not data:
         return {}
     payload = {'schema_version': project.schema_version, 'project_id': project.project_id, 'media': _plain(project, 'media'), **data}
@@ -184,8 +166,35 @@ def _prepare(project, graph, source, target):
         if name not in payload and (('cues' in data and name in ('styles', 'speakers')) or
                 set(data).intersection({'media_pool','video_tracks','audio_tracks','av_track_groups'})):
             payload[name] = _plain(project, name)
+    if 'studio_state' not in payload and 'audio_tracks' in payload:
+        # What keeps an empty lane of silent pictures; without it the lane would be left out here.
+        with access(project):
+            state = read_fields(project, 'studio_state')
+            payload['studio_state'] = {key: deepcopy(state[key]) for key in
+                                       ('audio_master_track_id', 'audio_track_gain_db', 'audio_keyframes') if key in state}
     decoded = SubtitleProject.from_dict(payload, owned=True)
     return {name: getattr(decoded, name) if name not in ('studio_state', 'generation_metadata', 'edit_sequence') else data[name] for name in data}
+
+
+def _changed_captions(project, replacements):
+    """The captions that a jump changes, before and after it.
+
+    The canvas, the caption list, the editor and the autosave take the others for unchanged. The other
+    way round, a translation under way is thrown away for each caption named here."""
+    before = {cue.id: cue for cue in read_cues(project)}
+    after = {cue.id: cue for cue in replacements['cues']} if 'cues' in replacements else before
+    if any(name in replacements and getattr(project, name) != replacements[name]
+           for name in ('styles', 'speakers', 'effects', 'style_recipes')):
+        return before.keys() | after.keys()
+    tables = [(before, after)]
+    for field, *path in (('generation_metadata', 'translations'), ('generation_metadata', 'translation_records', 'records'),
+                         ('studio_state', 'caption_timeline', 'instances'), ('studio_state', 'term_word_overrides')):
+        if field in replacements:
+            old, new = read_value(project, field, path[0]), replacements[field].get(path[0])
+            for key in path[1:]:
+                old, new = (old or {}).get(key), (new or {}).get(key)
+            tables.append((old or {}, new or {}))
+    return {key for old, new in tables for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
 
 
 def _apply(project, replacements):
@@ -197,7 +206,10 @@ def _apply(project, replacements):
         dirty |= CUE_DOMAINS | DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.QC
     if {'media', 'media_pool', 'video_tracks', 'audio_tracks', 'av_track_groups', 'edit_sequence'} & replacements.keys():
         dirty |= MEDIA_DOMAINS | SEQUENCE_DOMAINS | DirtyDomain.TRANSFORM | DirtyDomain.AUDIO_GAIN | DirtyDomain.ASSET_CATALOG
+    if 'cues' in replacements:
+        dirty |= DirtyDomain.TIMELINE_INDEX     # captions can leave their place on the timeline
     with state_for(project).transaction(project, action_id='history.checkout', dirty=dirty,
+            affected_cue_ids=_changed_captions(project, replacements),
             replace_cues='cues' in replacements, replace_media=bool(MEDIA_DOMAINS & dirty)):
         for name, value in replacements.items():
             if name == 'edit_sequence':
@@ -209,18 +221,31 @@ def _apply(project, replacements):
 
 
 class _Checkout(QUndoCommand):
+    arrived = False
+
     def __init__(self, project, graph, target):
         super().__init__('跳转到历史节点')
         self.project, self.graph, self.source, self.target = project, graph, graph['head'], target
         self.prepared = _prepare(project, graph, self.source, self.target)
 
-    def redo(self):
-        data = self.prepared if self.prepared is not None else _prepare(self.project, self.graph, self.source, self.target)
-        _apply(self.project, data)
+    def go(self, back=False):
+        """Make the jump, or take it back, before Qt counts it: Qt swallows an error raised in
+        ``redo`` or ``undo`` and counts the step as done, and the history would point at a step
+        the captions are not on. The ``redo`` or ``undo`` that follows has nothing left to do."""
+        source, target = (self.target, self.source) if back else (self.source, self.target)
+        _apply(self.project, _prepare(self.project, self.graph, source, target) if self.prepared is None else self.prepared)
         self.prepared = None
+        self.arrived = True
+
+    def redo(self):
+        if not self.arrived:
+            self.go()
+        self.arrived = False
 
     def undo(self):
-        _apply(self.project, _prepare(self.project, self.graph, self.target, self.source))
+        if not self.arrived:
+            self.go(back=True)
+        self.arrived = False
 
 
 class HistoryStack(QUndoStack):
@@ -381,8 +406,10 @@ class HistoryStack(QUndoStack):
         # two deep copies of every caption: 30 ms on 250 captions, more on a long project.
         describe = getattr(command, 'journal_delta', None)
         index, front, label = self.index(), self._front_at_limit(), command.text()
-        spec = local.scope(command) if describe is None else None
-        before = None if describe is not None else local.capture(project,spec) if spec else _capture(project)
+        early = vars(command).pop('_journal_before', None)
+        spec = early[0] if early else local.scope(command) if describe is None else None
+        before = (early[1] if early else None if describe is not None else
+                  local.capture(project,spec) if spec else _capture(project))
         prepare = getattr(command, 'journal_before', None)
         if prepare is not None:
             command._journal_inputs = prepare(project)
@@ -437,12 +464,34 @@ class HistoryStack(QUndoStack):
         index, front = self.index(), self._front_at_limit()
         self.recording = True
         try:
+            command.go()
             super().push(command)
             self._finish(project, index, front, None, '', target)
         finally:
             self.recording = False
         self.travelled.emit(self._notified_delta)
         return True
+
+    def _jump_first(self, index, back):
+        """Undo or redo of a jump: when it cannot be made, everything stays where it is and the page says why."""
+        command = self.command(index)
+        if isinstance(command, _Checkout) and not self.macro_depth:
+            try:
+                command.go(back)
+            except Exception as error:
+                shown = getattr(self.page, 'save_state', None)
+                if shown is not None:
+                    bind_text(shown, '没有完成：{error}', error=error)
+                    shown.setToolTip(str(error))      # the line at the top cuts a long reason off
+                raise
+
+    def undo(self):
+        self._jump_first(self.index() - 1, back=True)
+        super().undo()
+
+    def redo(self):
+        self._jump_first(self.index(), back=False)
+        super().redo()
 
     def star(self, target):
         project = self._bind()
@@ -520,7 +569,7 @@ class HistoryDrawer(QDialog):
         if self.rows.currentRow() >= 0 and self.stack.page.project is self.project:
             try:
                 self.stack.checkout(self.entries[self.rows.currentRow()][0]); self.refresh()
-            except (ValueError, IndexError, KeyError, TypeError) as error:
+            except (ValueError, IndexError, KeyError, TypeError, OSError) as error:
                 self.info.setText(str(error))
 
 

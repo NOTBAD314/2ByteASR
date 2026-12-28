@@ -99,11 +99,13 @@ class ChapterBar(QObject):
     """``page.chapter_bar``: the project's setting, the value under the hand, and the views showing it."""
 
     changed = Signal()
+    film_edited = Signal(object)            # a cut took the chapters along: the setting now
 
     def __init__(self, page):
         super().__init__(page)
         self.page = page
         self.dragging = None
+        self._known = getattr(page, 'project', None), self.stored()        # what the views were last told
         # 章节向导 (2026-12-10): while it is open and knows where the captions are, a setting with
         # 「自动避开字幕」 on is moved off them before it is written (``chapter_bar_placement``).
         self.adjust = None
@@ -154,13 +156,24 @@ class ChapterBar(QObject):
 
     def stored_changed(self):
         self.dragging = None
+        self._known = self.page.project, self.stored()
         self.changed.emit()
         self._repaint()
 
     def project_changed(self):
         """Another project is open: the views show its setting (the compositor asks by itself)."""
         self.dragging = None
+        self._known = self.page.project, self.stored()
         self.changed.emit()
+
+    def history_moved(self):
+        """An edit was made, undone or redone. One that cut the film moved the chapters without telling the views."""
+        project, before = self._known
+        self._known = getattr(self.page, 'project', None), self.stored()
+        if project is not None and project is self._known[0] and before != self._known[1]:
+            self.film_edited.emit(self._known[1])
+            if self.dragging is None:
+                self.changed.emit()
 
     def _repaint(self):
         page = self.page
@@ -474,7 +487,7 @@ def build_chapter_bar_card(page, layout) -> None:
     card.installEventFilter(_OnShow(card, show))
     stack = getattr(page, 'undo_stack', None)
     if stack is not None:
-        getattr(stack, 'documentIndexChanged', stack.indexChanged).connect(lambda _index: show())
+        getattr(stack, 'documentIndexChanged', stack.indexChanged).connect(lambda _index: (controller.history_moved(), show()))
     page._refresh_chapter_bar_card = show
     show()
     layout.addWidget(card)

@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass, asdict
 from difflib import SequenceMatcher
 
-RULE_VERSION = 'numeric-events-conservative-v3'
+RULE_VERSION = 'numeric-events-conservative-v4'
 NUMBER_POLICY_PROMPT = (
     '数字策略：保留原话数字事件的顺序和每次重复，不求和、不拼接、不去重。'
     '普通整数1～9保留源文汉字，例如一个、两个办法、一技能、二技能；'
@@ -19,13 +19,20 @@ CN = '零〇一二两三四五六七八九十百千万亿'
 TOKEN = re.compile(rf'(?:百分之)?(?:\d+(?:\.\d+)*(?:[万亿])?|[{CN}]+(?:点[零〇一二两三四五六七八九]+)*)(?:[%％])?')
 LEXICAL_NUMERALS = re.compile(r'二游|二次元|一边|一般|一定|一下|一直')
 FIXED = re.compile(r'一会儿?|一点(?:也|都|不)|死路一条|一丝不苟|一心一意|三心二意|七上八下|乱七八糟|说一不二|万一|万物|统一|一起|一切|一试|一样|两位数|三国|七日杀|最终幻想十四|十有八九|十全十美|十拿九稳|十恶不赦|十年树木|十面埋伏|三十六计|三十年河东|三十年河西|七十二变|十二生肖|十二星座|二十四节气|十八般武艺|百发百中|百战百胜|千方百计|千奇百怪|千军万马|千言万语')
-CLOCK = re.compile(rf'[{CN}0-9]+点(?:半|[{CN}0-9]+分(?:[{CN}0-9]+秒)?)')
+CLOCK = re.compile(rf'[{CN}0-9]+点(?:半|[一二两三1-3]刻|[{CN}0-9]+分(?:[{CN}0-9]+秒)?)')
 COUNTERS = '个张卡局颗刀抽层次只套发星年月日号分秒块元岁级把轮种位件台条枚份瓶杯米段小时倍'
 APPROXIMATE = re.compile(rf'[{CN}]+(?:几|多|来|余)|(?:两三|二三|三四|四五|五六|六七|七八|八九)[十百千万亿]?')
 RATIO = re.compile(rf'(?:\d+(?:\.\d+)?|[{CN}]+(?:点[零〇一二两三四五六七八九]+)?)\s*(?:比|[:：])\s*(?:\d+(?:\.\d+)?|[{CN}]+(?:点[零〇一二两三四五六七八九]+)?)')
 IDENTIFIER_PREFIX = re.compile(r'(?:编号|号码|版本|序号|型号|ID|id)\s*$')
 NUMBER_PREFIX = re.compile(r'(?:第|只有|一共|还剩|仅有|编号|号码|版本|序号|概率|伤害|威力|生命值|能量|攻击|防御|回复|恢复|加|减|乘|除|等于)\s*$')
 NUMBER_SUFFIX = re.compile(rf'(?:[{COUNTERS}]|伤害|威力|生命值|血量|能量|攻击|防御|金币|连|届|成|%|％)')
+# A digit said right after 百/千/万/亿 counts in the next unit down: 三千五 is 3500, 一万二 is
+# 12000, 3万5 is 35000. Before a measure word it starts an amount of its own instead (三百一个 is
+# 300 for each one, 三百两次 300 for two), except before money and game values (三千五块).
+SHORT_FORM = re.compile(r'[百千万亿][一二两三四五六七八九1-9]$')
+SHORT_FORM_VALUE_SUFFIX = re.compile(r'[块元]|金币|伤害|威力|生命值|血量|能量|攻击|防御')
+KANA = re.compile('[ぁ-ヿ]')  # Japanese 三千五 is 3005
+MEASURE = re.compile(rf'[{COUNTERS}天晚集题课章节页场盘盒箱袋包遍回趟名人家头匹辆连届成]')
 # 2026-10-16 (found with a Japanese user's log; Chinese since 0.7.1): a lone
 # 十 before 分 was always ten points, so 十分感谢 became 10分感谢. Usually it is
 # the adverb (十分重要, 感到十分高兴, 打得十分精彩). It is a number only after a
@@ -74,16 +81,18 @@ def _overlaps(start, end, spans):
 
 def integer_value(token):
     if token.isdigit(): return token
-    if not token or any(c not in DIGITS and c not in UNITS for c in token): return None
+    if not token or any(c not in DIGITS and c not in UNITS and c not in '0123456789' for c in token): return None
     if token[0] in '百千万亿':return None
-    if not any(c in UNITS for c in token): return ''.join(str(DIGITS[c]) for c in token)
-    total=section=number=0; previous_unit=10000; had_digit=False; large_units=set()
-    for char in token:
-        if char in DIGITS:
+    if not any(c in UNITS for c in token): return ''.join(str(DIGITS.get(c, c)) for c in token)
+    total=section=number=0; previous_unit=10000; had_digit=False; large_units=set(); last_unit=0
+    pieces=re.findall(r'[0-9]+|.',token)
+    for piece in pieces:
+        if piece not in UNITS:
             if had_digit and number != 0: return None  # ambiguous adjacent events
-            number=DIGITS[char]; had_digit=True
+            number=DIGITS[piece] if piece in DIGITS else int(piece); had_digit=True
+            if last_unit and number>=min(last_unit,10000): return None  # 三万50000 is two amounts
         else:
-            unit=UNITS[char]
+            unit=last_unit=UNITS[piece]
             if unit<10000:
                 if unit>=previous_unit: return None  # 二十二十 is not forty
                 section+=(number if had_digit else 1)*unit
@@ -95,7 +104,30 @@ def integer_value(token):
                 if unit==100000000: total=(total+section)*unit
                 else: total+=section*unit
                 section=number=0; had_digit=False; previous_unit=10000
+    # 三千零五 names the gap with 零 and stays 3005.
+    if SHORT_FORM.search(token): number*=last_unit//10
     return str(total+section+number)
+
+
+def _number_runs(text):
+    """``(start, end)`` of every TOKEN; the pieces of one amount written half in digits are one run.
+
+    3万5, 1亿2000万 and 三万5千 were read piece by piece: 300005, 10000000020000000.
+    """
+    tokens = [m.span() for m in TOKEN.finditer(text)]
+    index = 0
+    while index < len(tokens):
+        start, end = tokens[index]
+        while text[end-1] in '百千万亿' or end - start > tokens[index][1] - tokens[index][0]:
+            if index + 1 == len(tokens) or tokens[index+1][0] != end:
+                break
+            following = text[end:tokens[index+1][1]]
+            if len(following) == 1 and following in DIGITS and (following == '两' or MEASURE.match(text, end+1)):
+                break  # 3万一个, 3万两个: the next amount
+            index += 1
+            end = tokens[index][1]
+        yield start, end
+        index += 1
 
 
 @dataclass(frozen=True)
@@ -112,14 +144,19 @@ def numeric_events(text, *, protected_terms=()):
     protected = _protected_spans(text, protected_terms)
     ratios = [m.span() for m in RATIO.finditer(text)]
     result=[]
-    for match in TOKEN.finditer(text):
-        start,end=match.span(); raw=match.group()
+    for start,end in _number_runs(text):
+        raw=text[start:end]
         if _overlaps(start, end, protected): continue
         before=text[start-1:start]; after=text[end:end+1]
         if before=='几' or after in ('几', '多', '来', '余'): continue
         percent=raw.startswith('百分之') or raw.endswith(('%','％'))
         body=raw.removeprefix('百分之').rstrip('%％')
         pieces=body.split('点')
+        if SHORT_FORM.search(pieces[0]) and (
+                len(pieces)>1 or body[-1]=='两' or re.search(r'第\s*$', text[:start]) or IDENTIFIER_PREFIX.search(text[:start])
+                or MEASURE.match(text, end) and not SHORT_FORM_VALUE_SUFFIX.match(text, end)
+                or KANA.search(text)):
+            continue  # not surely the short form: the spoken characters stay
         # Clock readings retain 点, e.g. 五点三十分. They are not decimals.
         if len(pieces)>1 and after in ('分','时'):
             continue
@@ -286,7 +323,8 @@ def numeric_spans(text):
     (20 -> 2｜0, 二十｜五, 百分之｜二十, 二比｜三, 五点｜三十分, 十｜几个).
     """
     text = str(text)
-    spans = {m.span() for pattern in (TOKEN, RATIO, CLOCK, APPROXIMATE) for m in pattern.finditer(text)}
+    spans = {m.span() for pattern in (RATIO, CLOCK, APPROXIMATE) for m in pattern.finditer(text)}
+    spans.update(_number_runs(text))
     return sorted((a, b) for a, b in spans if b - a > 1)
 
 

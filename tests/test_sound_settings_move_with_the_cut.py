@@ -51,14 +51,10 @@ def loudness(project, lane):
     return found
 
 
-CURVE_STAYS = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "剪掉前面或中間後，音量曲線與自動閃避留在舊的時間，沒有跟著聲音往前移：該小聲的地方變大聲，反過來也是"))
-
-
 @pytest.mark.parametrize("kind", ["manual", "duck"])
 @pytest.mark.parametrize("lane, what", [("film", "split"), ("film", "end"), ("music", "front"), ("music", "end"),
-                                        pytest.param("film", "front", marks=CURVE_STAYS), pytest.param("film", "middle", marks=CURVE_STAYS),
-                                        pytest.param("music", "middle", marks=CURVE_STAYS)])
+                                        ("film", "front"), ("film", "middle"),
+                                        ("music", "middle")])
 def test_the_volume_of_every_kept_moment_is_the_same(tmp_path, kind, lane, what):
     """Q／W 只動錄影自己的聲音，配樂留在原位，所以配樂的曲線也該留在原位。"""
     project = recording(tmp_path)
@@ -104,11 +100,7 @@ def voice(project):
     return found
 
 
-STEMS_STAY = pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "人聲分離後剪掉前面或中間：「改播分離聲音」的時間範圍不跟著移，有幾秒完全沒聲音，或聲音跟畫面對不上"))
-
-
-@pytest.mark.parametrize("what", ["split", "end", pytest.param("front", marks=STEMS_STAY), pytest.param("middle", marks=STEMS_STAY)])
+@pytest.mark.parametrize("what", ["split", "end", "front", "middle"])
 def test_a_separated_voice_stays_with_its_picture(separated, what):
     before = voice(separated)
     assert before[4900] == {("原聲", 4900)} and before[5000] == {("分離", 5000)} and before[9000] == {("原聲", 9000)}

@@ -45,7 +45,8 @@ def main():
         rows.append(dict(start=job['start'],end=job['end'],text=text,source='glm_asr_nano'))
     target=Path(args.output);pending=target.with_suffix('.pending')
     pending.write_text(json.dumps(dict(results=rows,model_loaded=True,load_s=load_s,device=device),ensure_ascii=False),'utf8')
-    os.replace(pending,target)
+    from twobyteasr.storage.atomic_files import replace_atomic
+    replace_atomic(pending,target)       # waits while a virus scanner holds the last answer
 
 
 if __name__=='__main__':main()
