@@ -188,7 +188,10 @@ def _open_captions(working, at, width, locked):
 def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None, directory=None):
     """The picture at ``at_ms`` stands for ``hold_ms``; what follows moves on by as much."""
     from dataclasses import replace
-    from .studio_clip_edit import _editable, _finalize_edit, _rate, _shift, _split, _working_copy, video_track_locked
+    from .studio_clip_edit import (_editable, _finalize_edit, _rate, _shift, _split, _working_copy, sound_piece,
+                                   video_track_locked)
+    from . import nest_sound
+    from ..playback.chapter_progress_bar import follow_film
     from .studio_caption_timeline import locked_caption_speakers
     from .studio_edit_sequence import sequence_of
     if reason := why_not(project, track_id, clip_id):
@@ -210,6 +213,8 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
     _onto(segment, picture)
     offset = lambda item: item.timeline_in_ms - Fraction(item.source_in_ms) / _rate(item)
     in_step = chosen.asset_id, chosen.playback_rate, offset(chosen)
+    nested = nest_sound.cut_by(project, (item.id for track in project.video_tracks if not video_track_locked(project, track)
+                                         for item in track.clips), at)
     for track in working.video_tracks:
         if video_track_locked(project, track) or not any(item.timeline_out_ms > at for item in track.clips):
             continue
@@ -235,10 +240,10 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
             if item.linked_video_clip_id:
                 continue                                                   # follows its picture (the linked contract)
             if item.timeline_in_ms < at < item.timeline_out_ms:
-                if (item.asset_id, item.playback_rate) != in_step[:2] or abs(offset(item) - in_step[2]) > 2:
+                if item.id not in nested and ((item.asset_id, item.playback_rate) != in_step[:2]
+                                              or abs(offset(item) - in_step[2]) > 2):
                     continue                                               # music under it plays on
-                right = copy.deepcopy(item)
-                right.id = 'audio-' + uuid.uuid4().hex[:12]
+                right = sound_piece(sequence_of(working), item)
                 cut = item.source_in_ms + round((at - item.timeline_in_ms) * _rate(item))
                 item.timeline_out_ms, item.source_out_ms = at, cut
                 right.timeline_in_ms, right.source_in_ms = at, cut
@@ -254,6 +259,7 @@ def insert_hold(project, track_id, clip_id, at_ms, *, hold_ms=HOLD_MS, page=None
         if value is not None and value > at:
             setattr(sequence, name, value + width)
     sequence.markers = [replace(mark, time_ms=mark.time_ms + width) if mark.time_ms > at else mark for mark in sequence.markers]
+    follow_film(working.studio_state, lambda time: time + width if time > at else time)
     edit = _finalize_edit(project, working, '插入帧定格分段', page=page, playhead_after=at)
     edit.skipped_caption_speakers = frozenset(skipped)
     return HoldCommand(project, picture, edit, segment.id, track_id)

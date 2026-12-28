@@ -51,6 +51,11 @@ def estimated_word_timing(row):
         return False
 
 
+def estimate_without_acoustic_words(row):
+    """The row's words were spread over the line for display, and nothing heard them one by one."""
+    return estimated_word_timing(row) and not (row.get('caption_arbitration') or {}).get('acoustic_words')
+
+
 def word_clock(row, *, site_start=False, site_end=False, forced=False, manual=False):
     """Classify the source of both edges independently of a usable cue boundary."""
     if manual:

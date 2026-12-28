@@ -654,20 +654,6 @@ def restore_snapshot(project, state: Mapping[str, Any]) -> None:
             mark_manual_intent(project, cue_id)
 
 
-def translation_revisions(project) -> dict[str, int]:
-    """Session-only monotonic edits; undo must not resurrect an in-flight request."""
-    revisions = getattr(project, "_translation_revisions", None)
-    if revisions is None:
-        revisions = {}
-        project._translation_revisions = revisions
-    return revisions
-
-
-def mark_manual_intent(project, cue_id: str) -> None:
-    revisions = translation_revisions(project)
-    revisions[str(cue_id)] = revisions.get(str(cue_id), 0) + 1
-
-
 def _has_term_configuration(meta):
     value = meta.get('translation_terminology')
     return bool(isinstance(value, Mapping) and value.get('libraries') or meta.get('translation_glossary'))
@@ -763,7 +749,8 @@ def _rejoined_split(records: Mapping, sources: Sequence, merged, target: str) ->
     if any((root.get('cue_id'), root.get('translation')) != (first.get('cue_id'), first.get('translation'))
            for root in roots[1:]):
         return None
-    if not str(first.get('translation') or '').strip() or _content(merged.text) != _content(first.get('source_text')):
+    # Punctuation counts: it may be all that a piece still missing holds.
+    if not str(first.get('translation') or '').strip() or ''.join(merged.text.split()) != ''.join(str(first.get('source_text') or '').split()):
         return None
     origin = ORIGIN_MANUAL if first.get('origin') == ORIGIN_MANUAL else str(first.get('origin') or ORIGIN_AI)
     return _record(str(first['translation']), merged.text, origin=origin, target=target, rejoined_split=True)
@@ -916,7 +903,16 @@ def split_snapshot(project, parent, left, right, *, stamp=None) -> tuple[dict, d
     old = records.get(parent.id)
     text = str((old or {}).get('text') or '') if isinstance(old, Mapping) else ''
     if not text.strip():
-        return before, _json_copy(before)
+        if not (isinstance(old, Mapping) and old.get('cleared')):
+            return before, _json_copy(before)
+        # A person took this translation away: that holds for both halves.
+        shadow.generation_metadata[RECORDS_KEY] = container
+        records.setdefault(left.id, _json_copy(old))  # sentence refinement gives the left half a new id too
+        records[right.id] = _record('', right.text, origin=ORIGIN_MANUAL, target=container_target_value(container),
+                                    cleared=True, updated_at=stamp)
+        shadow.cues = [cue for cue in shadow.cues if cue.id != parent.id] + [left, right]
+        _rebuild_view(shadow)
+        return before, snapshot(shadow)
     shadow.generation_metadata[RECORDS_KEY] = container
     target = container_target_value(container)
     reference = copy.deepcopy(old.get('split_from')) if isinstance(old.get('split_from'), Mapping) else {
@@ -2647,6 +2643,16 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
 # Applying a result (one undo step)
 
 
+def _locked_translations(project, cue_ids, cues) -> set[str]:
+    """The captions whose translation is locked now: by themselves, by their track or by the translation track.
+
+    A caption can be locked while its request is running; locked means unchanged."""
+    if getattr(project, 'studio_state', None) is None:  # a recognition result that is not a project yet
+        return set()
+    from ..studio.studio_text_tools import split_locked
+    return {cue.id for cue in split_locked(project, cue_ids, lookup=cues, translation=True)[1]}
+
+
 def _discard_stale(project, result, *, current_source=None):
     """A response owns one project instance and one revision of each cue.
 
@@ -2661,11 +2667,13 @@ def _discard_stale(project, result, *, current_source=None):
     wrong_language = (result.source_language_at_start is not None
                       and result.source_language_at_start != _translation_language(project))
     current_source=(current_source or translation_source(project)) if result.context_identities else None
+    locked = _locked_translations(project, {**result.translations, **result.suggestions, **result.failed}, cues)
     for cue_id in set(result.translations) | set(result.suggestions) | set(result.failed):
         item = result.translations.get(cue_id) or result.suggestions.get(cue_id)
         source = item.source_text if item is not None else result.sources.get(cue_id, '')
         cue = cues.get(cue_id)
         reason = ('project_changed' if wrong_project else 'source_language_changed' if wrong_language else 'cue_removed' if cue is None else
+                  'locked' if cue_id in locked else
                   'source_changed' if source_sha(cue.text) != source_sha(source) else
                   'revision_changed' if result.project_instance and
                   revisions.get(cue_id, 0) != result.content_revisions.get(cue_id, 0) else

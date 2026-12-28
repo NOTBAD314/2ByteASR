@@ -36,8 +36,14 @@ class CaptionKeys(PropertyKeys):
         self.diamond.setEnabled(stamp is not None)
         self.diamond.setText('◆' if stamp in times else '◇')
         self.diamond.setAccessibleName(self.title + '关键帧')
+        times = self.reachable(cue, times)
         self.prev.setEnabled(bool(times) and (stamp is None or times[0] < stamp))
         self.next.setEnabled(bool(times) and (stamp is None or times[-1] > stamp))
+
+    @staticmethod
+    def reachable(cue, times):
+        """A piece of a cut caption keeps the keys before and after it; the playhead does not go there."""
+        return [ms for ms in times if 0 <= ms <= cue.end_ms - cue.start_ms]
 
     def jump(self, direction):
         cue, lang, stamp = self.editor.target()
@@ -45,7 +51,7 @@ class CaptionKeys(PropertyKeys):
             return
         curves = layer(cue, lang).get('keyframes', {})
         times = sorted({p[0] for key in self.keys for p in curves.get(key, ())}, reverse=direction < 0)
-        dest = next((ms for ms in times if stamp is None or (ms-stamp)*direction > 0), None)
+        dest = next((ms for ms in self.reachable(cue, times) if stamp is None or (ms-stamp)*direction > 0), None)
         if dest is not None:
             self.editor.seek(dest)
 

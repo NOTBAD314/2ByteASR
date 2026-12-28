@@ -40,7 +40,7 @@ def _prepare(data):
     deque(_ass_lines(cues=shown, styles=project.styles, speakers=project.speakers, effects=project.effects,
         style_recipes=project.style_recipes, play_res_x=int(project.render_settings.get('play_res_x',1920)),
         play_res_y=int(project.render_settings.get('play_res_y',1080)), translations=None, frame_rate=rate,
-        caption_metrics=cache), maxlen=0)
+        caption_metrics=cache, karaoke_tag=config.get('karaoke_tag', '')), maxlen=0)
     styles, groups = {}, []
     for cue in shown:
         style = cache.ass_styles[id(cue)]
@@ -84,7 +84,9 @@ def prepare_large_scope(project, cues, stop=None):
     translations = project.generation_metadata.get('translations') or {}
     config = dict(media=vars(project.media), styles=[vars(s) for s in project.styles],
         speakers=[vars(s) for s in project.speakers], effects=project.effects, recipes=project.style_recipes,
-        state=state, settings=project.render_settings, rate=rate.as_integer_ratio() if rate else None)
+        state=state, settings=project.render_settings, rate=rate.as_integer_ratio() if rate else None,
+        # The prepared events are written as they are, so the K-axis tags go in here.
+        karaoke_tag=getattr(project, '_export_karaoke_tag', ''))
     count = min(6, (os.cpu_count() or 2), max(2, len(cues)//1500))
     block = (len(cues)+count-1)//count
     active, futures, output = [], [], []

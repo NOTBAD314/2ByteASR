@@ -230,7 +230,7 @@ def project_events(targets, results_by_str_path):
 
 def build_review_command(project, targets, choices, *, page=None, checked_stamps=None):
     """Construct one standard media edit. All mutations happen on its private draft."""
-    from .studio_clip_edit import _working_copy, _split, _split_preserves_captions, _trim, _finalize_edit
+    from .studio_clip_edit import _working_copy, _split, _split_preserves_captions, trim_picture, _finalize_edit
     from .studio_media_pool import asset_by_id
     choices = tuple(choices)
     if not choices:
@@ -281,8 +281,8 @@ def build_review_command(project, targets, choices, *, page=None, checked_stamps
     clips = {(t.id,c.id):c for t in tracks.values() for c in t.clips}
     for (lane,_),(left,right,time) in sorted(rolls.items()):
         l,r = clips[lane,left.clip_id],clips[lane,right.clip_id]
-        _trim(l,l.timeline_in_ms,time,asset_by_id(working,l.asset_id))
-        _trim(r,time,r.timeline_out_ms,asset_by_id(working,r.asset_id))
+        trim_picture(working,l,l.timeline_in_ms,time,asset_by_id(working,l.asset_id))
+        trim_picture(working,r,time,r.timeline_out_ms,asset_by_id(working,r.asset_id))
     for lane,key,time in sorted(splits,reverse=True):
         _split(working, tracks[lane], clips[lane,key], time)
     for lane in tracks.values():

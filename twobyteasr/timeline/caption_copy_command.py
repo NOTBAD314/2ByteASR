@@ -58,6 +58,8 @@ def capture_captions(project, cue_ids, *, layer='original'):
             styles=project.styles, speakers=project.speakers, style_recipes=project.style_recipes,
             effects=project.effects)
     rows = []
+    from .hand_typed import KEY as TYPED, is_typed
+    typed = project.studio_state.get(TYPED)
     receipts = project.studio_state.get(KEY, {}).get('instances', {})
     sources = project.generation_metadata.get('subtitle_imports', {}).get('cues', {})
     tracks = project.generation_metadata.get('subtitle_imports', {}).get('tracks', {})
@@ -70,7 +72,8 @@ def capture_captions(project, cue_ids, *, layer='original'):
         rows.append(dict(cue=asdict(cue), receipt=receipt,
             record=copy.deepcopy(records.get(cue.id)) if layer == 'original' else None,
             source=copy.deepcopy(sources.get(cue.id)), track=copy.deepcopy(tracks.get(cue.speaker_id)),
-            term_override=copy.deepcopy(project.studio_state.get('term_word_overrides', {}).get(cue.id))))
+            term_override=copy.deepcopy(project.studio_state.get('term_word_overrides', {}).get(cue.id)),
+            typed=layer == 'original' and is_typed(typed, cue.id)))
     return dict(version=1, layer=layer, project_id=project.project_id, target=st.container_target(project), rows=rows,
         speakers=[asdict(s) for s in project.speakers if any(c.speaker_id == s.id for c in cues)],
         styles=[asdict(s) for s in project.styles], recipes=copy.deepcopy(project.style_recipes))
@@ -180,6 +183,9 @@ class PasteCaptionsCommand(QUndoCommand):
         self.state_presence = {k: k in project.studio_state for k in ('caption_timeline', 'term_word_overrides')}
         self.copied_selection = SimpleNamespace(cue_ids=self.ids, video_ids=set(), audio_ids=set(), count=len(self.ids))
         self.outcome = dict(applied=False, error=None)
+        from .hand_typed import HandedOn
+        typed = {ids[row['cue']['id']] for row in data['rows'] if row.get('typed')}
+        self.hand_typed = HandedOn(project, [((), [cue for cue in self.cues if cue.id in typed])], typed=True)
 
     def _apply(self, forward):
         p = self.project
@@ -223,6 +229,7 @@ class PasteCaptionsCommand(QUndoCommand):
             patch(p.studio_state.setdefault('caption_timeline', {'version': 1}).setdefault('instances', {}), self.receipts)
             if self.terms:
                 patch(p.studio_state.setdefault('term_word_overrides', {}), self.terms)
+            self.hand_typed.apply(p, forward)
             if not forward:
                 for key, existed in self.metadata_presence.items():
                     value = p.generation_metadata.get(key, {})
@@ -246,7 +253,7 @@ class PasteCaptionsCommand(QUndoCommand):
                     D.TIMELINE_INDEX | D.TIMELINE_PIXELS | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW | D.QC | D.AUTOSAVE,
                 selection_after=self.cues[0].id if forward else self.selection_before,
                 snapshot_cues=False, sync_caption_words=False,
-                identified_splice=True, local_caption_state=True, studio_state_keys=('caption_timeline', 'term_word_overrides'),
+                identified_splice=True, local_caption_state=True, studio_state_keys=('caption_timeline', 'term_word_overrides', *self.hand_typed.keys),
                 generation_metadata_keys=('translations', 'translation_records', 'subtitle_imports'))
         except Exception:
             p.cues, p.speakers = before_cues, before_speakers

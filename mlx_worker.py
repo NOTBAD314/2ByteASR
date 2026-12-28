@@ -38,7 +38,8 @@ def _emit(event: str, **payload: object) -> None:
 def _atomic_write(path: Path, payload: object) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    os.replace(temporary, path)
+    from twobyteasr.storage.atomic_files import replace_atomic
+    replace_atomic(temporary, path)      # waits while a virus scanner holds the last answer
 
 
 def _device_info() -> dict:

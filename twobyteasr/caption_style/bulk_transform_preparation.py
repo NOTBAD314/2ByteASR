@@ -26,7 +26,7 @@ def _geometry_revision(revision):
     if isinstance(state, FrozenMap):
         state = FrozenMap(tuple(item for item in state.items
                          if item[0] in {'bilingual', 'bilingual_mode', 'caption_group_transform'}))
-    return replace(revision, generation_metadata=metadata, studio_state=state, word_animations=None)
+    return replace(revision, generation_metadata=metadata, studio_state=state, word_animations=None, word_sources=())
 
 
 def _geometry_project(revision):

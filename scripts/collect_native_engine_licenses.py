@@ -75,7 +75,7 @@ TODAY = "2026-12-11"
 LICENSE_FILE = re.compile(r"^(licen[cs]e|copying|copyright|notice|unlicense)", re.IGNORECASE)
 # Copyright lines, not the Apache appendix template or the words inside license terms.
 COPYRIGHT_LINE = re.compile(r"^\s*(copyright\s*(\(c\)|©)?\s*(\d{4}|\(c\)|©)|\(c\)\s*\d{4}|©\s*\d{4})", re.IGNORECASE)
-GPL_COMPATIBLE = {"MIT", "Apache-2.0", "Zlib", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Unlicense", "Unicode-3.0"}
+GPL_COMPATIBLE = {"MIT", "Apache-2.0", "Zlib", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Unlicense", "Unicode-3.0", "BSL-1.0"}
 
 
 def run(command: list[str], cwd: Path = WORKSPACE) -> str:

@@ -1,8 +1,13 @@
-# 字幕搜尋核心（原型）
+# 字幕搜尋核心
 
 獨立的 Rust 搜尋引擎，專門找字幕：打錯字、聽錯字、繁簡、拼音、數字寫法都找得到，也能把文字、時間、說話人和笑聲合在一起問。每個結果都指回字幕的穩定 ID、原文的字元範圍和時間。
 
-**沒有接進正式 Studio**，也沒有改動這個資料夾以外的任何檔案。
+Studio 有兩個地方用它，都是把 `subsearch` 當成另一個行程來問：
+
+- **Ctrl+F／Ctrl+H 的「智能查找」**（預設關閉）：照原樣寫的才會先勾好，猜出來的要人自己勾。
+- **萬能秒搜**：同音、聽錯的字幕，以及「刚刚那个技能」這種一句話。
+
+沒有這個程式時，Studio 照舊運作，只是少了這兩樣。
 
 - [REPORT.md](REPORT.md)：結果、數字、限制
 - [docs/CONTRACT.md](docs/CONTRACT.md)：要接的人看這份（查詢契約與 Rust 介面）
@@ -57,6 +62,20 @@ target/release/subsearch index -o library.ssidx 一個放工程的資料夾
 | `evidence` | 量測結果與可重跑的實驗 |
 | `tools/make_data.py` | 重建引擎內建的字表 |
 
+## 編進 Studio
+
+```bash
+python scripts/build_subtitle_search.py --test
+```
+
+在專案根目錄執行。結果放到 `artifacts/`（不進 git），Studio 和打包腳本都從那裡拿。正式版要用 `licenses/native-engine-crates.json` 記下的 Rust 版本編譯（設 `RUSTUP_TOOLCHAIN`，CI 就是這樣做），授權清單才對得上。改了 `Cargo.lock` 之後要重跑 `python scripts/collect_subtitle_search_licenses.py`。
+
+| Studio 裡的檔案 | 做什麼 |
+| --- | --- |
+| `twobyteasr/studio/caption_search.py` | 客戶端：開程式、只送有變的字幕、取消、當掉後重開 |
+| `twobyteasr/studio/smart_search_job.py` | 智能查找：把答案變成查找卡片的列 |
+| `twobyteasr/studio/palette_ask.py` | 萬能秒搜：同音字幕和一句話 |
+
 ## 測試
 
 ```bash
@@ -68,6 +87,8 @@ python -m pytest native/subtitle_search/bridge -p no:cacheprovider -q --rootdir 
 ```
 
 第二個在專案根目錄執行，需要 Studio 的 Python 環境和已經編譯好的 `subsearch`。
+
+Studio 那一側的測試是 `tests/test_caption_search.py` 和 `tests/test_smart_find_and_palette_questions.py`：沒有編譯好的程式時用替身跑，有的話客戶端再對真的程式跑一次。
 
 示範頁（需要 Node 和 Playwright）：
 

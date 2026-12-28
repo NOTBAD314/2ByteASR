@@ -296,7 +296,12 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
             ass=temp/'native.ass';ass.write_text(compile_ass(native),encoding='utf-8-sig')
             fonts = Path(__file__).resolve().parents[2]/'assets/fonts'
             native_filter=f'ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(fonts)}'
-            filters.append(f'{base}{native_filter}[native]');base='[native]'
+            from fractions import Fraction
+            from .cut_frames import HALF
+            from .native_frame_windows import _caption_clock
+            rate = Fraction(str(fps)).limit_denominator(100100)
+            # Back to whole frames behind the captions: ``-t`` counts the last one in this time base.
+            filters.append(f'{base}{_caption_clock(HALF, rate)},{native_filter},setpts=PTS-STARTPTS,settb=1/({rate})[native]');base='[native]'
         total_png=sum(path.stat().st_size for path in {layer['path'] for layer in layers})
         schedule_start=time.perf_counter()
         if progress:progress(export_progress(STAGE_ADVANCED_RENDER,message='合成静态字幕变化场景…',percent=70))

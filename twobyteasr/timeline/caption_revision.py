@@ -284,6 +284,18 @@ class CaptionRevision:
             vars(edit)['_may_have_parents'] = possible
         return possible
 
+    def parents(self):
+        """``{caption ID: stored parent}`` of every caption that hangs on a clip."""
+        from .parenting import KEY as parent_key
+        name, found, node = parent_key.encode(), {}, self if self.may_have_parents() else None
+        while node is not None:         # a later edit wins; a shift in time leaves the parent as it is
+            for key, blob in (node.receipts.data if node.parent is None else node.boundaries).items():
+                if key not in found:
+                    found[key] = (marshal.loads(blob) if node.parent is None else marshal.loads(blob)[0]) if name in blob else None
+            node = node.parent
+        return {key: ref for key, receipt in found.items()
+                if receipt and (ref := receipt.get(parent_key)) and self.tree.get_by_id(key) is not None}
+
     def row_state(self, identity):
         """One caption's receipt and word override here: fresh objects, the caller may change them."""
         # A repaint asks for every visible caption again after each ripple and

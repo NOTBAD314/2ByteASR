@@ -167,21 +167,22 @@ def tracking_handoffs(project, delta: CueListDelta | None):
 def owned_timing_rollback(project, cue_ids):
     """Rollback for a timing-only, in-place edit with ``snapshot_cues=False``.
 
-    Batch timing changes only ``start_ms`` / ``end_ms`` of its targets (and a
-    committing transaction may replan display handoffs in place). Keeping
+    Batch timing changes only ``start_ms`` / ``end_ms`` of its targets, and on undo
+    puts their hand-off note back in a new ``transform`` (a committing transaction
+    may also replan display handoffs in place). Keeping
     those few values replaces a deep copy of every target cue -- the whole
     project for "shift all subtitles" -- inside the state transaction.
     """
     keys = set(cue_ids)
-    timings = [(cue, cue.start_ms, cue.end_ms) for cue in project.cues if cue.id in keys]
+    timings = [(cue, cue.start_ms, cue.end_ms, cue.transform) for cue in project.cues if cue.id in keys]
     with tracking_handoffs(project, None) as touched:
         try:
             yield
         except BaseException:
             for cue, end_ms, transform in reversed(touched):
                 cue.end_ms, cue.transform = end_ms, transform
-            for cue, start_ms, end_ms in timings:
-                cue.start_ms, cue.end_ms = start_ms, end_ms
+            for cue, start_ms, end_ms, transform in timings:
+                cue.start_ms, cue.end_ms, cue.transform = start_ms, end_ms, transform
             from ..projects.studio_runtime_state import state_for
 
             state_for(project).reindex_cues(project)

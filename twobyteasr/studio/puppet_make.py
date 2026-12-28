@@ -119,7 +119,7 @@ def make_command(project, clip_id, made: Made):
         captions = (working.studio_state.get(caption_parents.TIMELINE) or {}).get('instances') or {}
         for cue_id, receipt in captions.items():
             link = family.find(receipt.get(parenting.KEY))
-            if link is not None and link['clip_id'] == clip_id:
+            if link is not None and any(one['clip_id'] == clip_id for one in parenting.each_of(link)):
                 captions[cue_id] = picture_padding.padded_child(
                     receipt, clip_id, made.pad, (caption_parents.canvas_aspect(working), 1.), *before, leads_to=clip_id)
 

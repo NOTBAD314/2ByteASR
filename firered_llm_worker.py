@@ -25,7 +25,8 @@ def atomic_write(path, payload):
     try:
         with temporary.open("w", encoding="utf-8") as file:
             json.dump(payload, file, ensure_ascii=False, indent=2)
-        os.replace(temporary, output)
+        from twobyteasr.storage.atomic_files import replace_atomic
+        replace_atomic(temporary, output)      # waits while a virus scanner holds the last answer
     finally:
         if temporary.exists():
             temporary.unlink(missing_ok=True)
