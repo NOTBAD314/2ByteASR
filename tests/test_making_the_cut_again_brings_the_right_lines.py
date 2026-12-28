@@ -13,8 +13,6 @@ from twobyteasr.timeline.studio_edit_commands import generate_edit_command, rest
 from twobyteasr.timeline.studio_edit_sequence import sequence_of
 from twobyteasr.timeline.studio_timing import recommend_many
 
-defect = lambda reason: pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
-
 
 @pytest.fixture(scope="module", autouse=True)
 def app():
@@ -42,10 +40,6 @@ def heard(project):
 
 # ---------------------------------------------------------------- 再生成一次
 
-LEFT_OUT = "第二次生成剪輯時，上一次沒選到的字幕不會回來：新加的精彩片段一句字幕都沒有"
-
-
-@defect(LEFT_OUT)
 def test_a_highlight_added_later_has_its_lines():
     """先用一段生成，覺得不錯又加一段，再按一次「生成」：第二段也要有字幕。"""
     straight = recording()
@@ -58,7 +52,6 @@ def test_a_highlight_added_later_has_its_lines():
     assert lines(project) == lines(straight)
 
 
-@defect(LEFT_OUT)
 def test_changing_ones_mind_gives_the_lines_of_the_new_choice(tmp_path):
     project = simple(tmp_path)
     cues = sorted(project.cues, key=lambda cue: cue.start_ms)
@@ -68,16 +61,13 @@ def test_changing_ones_mind_gives_the_lines_of_the_new_choice(tmp_path):
     assert {cue.text for cue in project.cues} >= {cues[9].text, cues[10].text, cues[11].text}
 
 
-CUT_AGAIN = "一句字幕被剪掉一半後又生成了一次：返回完整錄影只拿回第一次剪剩的字（或那半句的逐字時間），後面的字永遠不見"
-
-
 @pytest.mark.parametrize("cuts", [
     pytest.param([(9000, 11_000)], id="只剪一次"),
-    pytest.param([(9000, 11_000), (40_000, 43_000)], id="第二次整句沒選", marks=defect(CUT_AGAIN)),
+    pytest.param([(9000, 11_000), (40_000, 43_000)], id="第二次整句沒選"),
     pytest.param([(9000, 11_000), (9000, 11_500)], id="第二次放寬"),
     pytest.param([(9000, 13_000), (29_000, 33_000)], id="換到別段"),
-    pytest.param([(9000, 11_000), (9000, 10_500)], id="第二次再縮短", marks=defect(CUT_AGAIN)),
-    pytest.param([(9000, 11_000), (10_500, 13_000)], id="起點也改了", marks=defect(CUT_AGAIN)),
+    pytest.param([(9000, 11_000), (9000, 10_500)], id="第二次再縮短"),
+    pytest.param([(9000, 11_000), (10_500, 13_000)], id="起點也改了"),
 ])
 def test_the_whole_recording_comes_back_after_any_number_of_cuts(cuts):
     """一句、一個字的時間都不差；復原這一步又回到剪好的樣子。"""
@@ -92,7 +82,6 @@ def test_the_whole_recording_comes_back_after_any_number_of_cuts(cuts):
     assert lines(project) == cut
 
 
-@defect(CUT_AGAIN)
 def test_trying_many_different_cuts_never_costs_a_word():
     for seed in range(20):
         rng, project = random.Random(seed), recording()
@@ -107,7 +96,6 @@ def test_trying_many_different_cuts_never_costs_a_word():
         assert lines(project) == whole
 
 
-@defect("沒有逐字時間、又被剪掉半句的字幕：返回完整錄影後時間仍停在剪點，回不到原本的長度")
 @pytest.mark.parametrize("cut", [(8000, 11_000), (11_000, 15_000)], ids=["後半被剪", "前半被剪"])
 def test_a_line_without_word_times_gets_its_length_back(cut):
     project = recording()

@@ -235,12 +235,10 @@ def _compile_video_filtergraph(ffmpeg, job, ass_filter, reader, caption_overlays
         offset = job.export_context['_static_first']
         caption_overlays = [caption_section(static_cpu['sparse'], offset, count, fps)]
         if static_cpu['native_filter']:
-            from .native_frame_windows import _caption_clock
-            caption_filter = (_caption_clock(offset / fps + HALF, fps) + ',' + static_cpu['native_filter']
-                              + ',setpts=PTS-STARTPTS')
-    elif caption_filter:
+            caption_filter = static_cpu['native_filter']
+    if caption_filter:
         from .native_frame_windows import _caption_clock
-        caption_filter = f'{_caption_clock(HALF, fps)},{caption_filter},setpts=PTS-STARTPTS'
+        caption_filter = f'{_caption_clock(start + HALF, fps)},{caption_filter},setpts=PTS-STARTPTS'     # project time
     from .static_caption_fallback import thread_budget
     filter_threads, decoder_threads = thread_budget(job.export_context.get('_workers', 1),
                                                     len(layout['base']) + len(layout['layers']))

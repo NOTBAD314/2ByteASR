@@ -147,14 +147,20 @@ def capture_audio_graph(project):
     resolved = []
     solos = solo_track_ids(project)
     solos = frozenset(next((v for v,a in linked.items() if a==key),key) for key in solos)
+    # S and the chosen master name the video track of a pair. They mean its whole sound lane: a sound there that has
+    # no picture on that track (taken off it, or left by a nest) is chosen with it. 2026-12-28
+    pair_of = {}
+    for video_id, lane_id in linked.items():
+        pair_of.setdefault(lane_id, video_id)
+    routed = [{**layer, 'track_id': pair_of[layer['track_id']]} if layer['track_id'] in pair_of else layer for layer in layers]
     active_indices = set()
     for start,end in zip(boundaries,boundaries[1:]):
         active_indices.difference_update(leaving.get(start, ()))
         active_indices.update(entering.get(start, ()))
-        active = [layers[index] for index in sorted(active_indices)]
+        active = [routed[index] for index in sorted(active_indices)]
         master = effective_audio_master_track_id(project, tuple(x['track_id'] for x in active),
             selected_track_id=str(project.studio_state.get('selected_video_track_id') or ''))
-        graph.configure(master_track_id='' if solos else master,solo_track_ids=solos)
+        graph.configure(master_track_id='' if solos else pair_of.get(master,master),solo_track_ids=solos)
         choice = graph.decide(active)
         ids = choice.mix_track_ids if choice.mix_mode else (choice.audible_track_id,)
         if replacements and not solos:
@@ -166,9 +172,10 @@ def capture_audio_graph(project):
                 if not originals.intersection(ids):
                     continue
                 ids.difference_update(originals)
-                ids.update(replacement['lanes'])
-        for layer in active:
-            if layer['track_id'] not in ids or not layer['audio_enabled'] or layer['track_muted']:
+                ids.update(pair_of.get(key,key) for key in replacement['lanes'])
+        for index in sorted(active_indices):
+            layer = layers[index]
+            if routed[index]['track_id'] not in ids or not layer['audio_enabled'] or layer['track_muted']:
                 continue
             rate=layer['playback_rate']
             resolved.append({**layer,'source_in_ms':layer['source_in_ms']+round((start-layer['timeline_in_ms'])*rate),

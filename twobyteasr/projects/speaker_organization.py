@@ -37,6 +37,16 @@ def organize(project, selected, action, target=None):
     from .studio_project import speaker_record
     for speaker in result.speakers:identities.setdefault(speaker.id,speaker_record(speaker))
     for cue in result.cues:origins.setdefault(cue.id,cue.speaker_id)
+    # Captions a highlight left out go where the track goes that they would come back to.
+    from ..timeline.set_aside_captions import holders, left_out, on_the_timeline
+    waiting,elsewhere = [],[]
+    for entry,track in on_the_timeline(result,left_out(result)):
+        if track is None:continue
+        if track not in selected:elsewhere.append((entry,track))
+        origins.setdefault(entry['cue']['id'],track)
+        if track in selected:
+            entry['cue']['speaker_id'] = track
+            waiting.append(entry)
     state.setdefault('decisions',{})
     if action == 'merge' and target not in {s.id for s in result.speakers}:
         raise ValueError('请选择仍存在的目标说话人。')
@@ -47,20 +57,29 @@ def organize(project, selected, action, target=None):
             result.speakers.append(StudioSpeaker(destination,name='统一字幕' if destination==UNIFIED else '游戏背景声'))
         for cue in result.cues:
             if cue.speaker_id in selected:cue.speaker_id=destination
+        for entry in waiting:
+            if entry['cue']['speaker_id'] in selected:entry['cue']['speaker_id']=destination
         result.speakers=[s for s in result.speakers if s.id not in selected or s.id==destination]
     elif action == 'delete':
         state.setdefault('deleted_cues',[]).extend(asdict(c) for c in result.cues if c.speaker_id in selected)
         result.cues=[c for c in result.cues if c.speaker_id not in selected]
         result.speakers=[s for s in result.speakers if s.id not in selected]
     elif action in {'restore','main'}:
-        for cue in result.cues:
-            if cue.speaker_id not in selected:continue
-            original=origins.get(cue.id,cue.speaker_id)
-            cue.speaker_id=original
+        def original_of(cue_id,speaker_id):
+            original=origins.get(cue_id,speaker_id)
             if original not in {s.id for s in result.speakers}:
                 result.speakers.append(StudioSpeaker(**identities.get(original,{'id':original})))
+                state.get('current_speaker_ids',{}).pop(original,None)      # that merge is over
             state['decisions'][original]='main' if action=='main' else 'restored'
-        used={c.speaker_id for c in result.cues}
+            return original
+        for cue in result.cues:
+            if cue.speaker_id in selected:cue.speaker_id=original_of(cue.id,cue.speaker_id)
+        for entry in waiting:
+            entry['cue']['speaker_id']=original_of(entry['cue']['id'],entry['cue']['speaker_id'])
+        holder=holders(result)
+        for entry,track in elsewhere:           # a speaker put back on the list takes none of the others
+            if holder(entry['cue']['speaker_id'])!=track:entry['cue']['speaker_id']=track
+        used={c.speaker_id for c in result.cues}|{track for _entry,track in on_the_timeline(result,left_out(result))}
         result.speakers=[s for s in result.speakers if s.id in used or s.id not in {UNIFIED,BACKGROUND}]
     elif selected:raise ValueError('未知的说话人整理操作')
     for label in selected:state['decisions'][label]=action
@@ -69,6 +88,50 @@ def organize(project, selected, action, target=None):
     result.studio_state['speaker_track_order']=[s for s in result.studio_state.get('speaker_track_order',[]) if s in valid]
     result.validate()
     return result
+
+
+def rejoin_speakers(project, back, known):
+    """Settle the speakers of captions that a generated edit had left out and that came back to a draft.
+
+    ``back``: ``(caption, the speaker it was put aside with)``; the caption already names who has that
+    speaker's captions now. ``known``: the speakers as they were when it was put aside. Captions of a
+    merged speaker can still be returned by 恢复原归属 or 拆开. A deleted speaker comes back with them.
+    The draft's captions, state and metadata must be its own; what they hold is replaced, never changed."""
+    from .studio_project import StudioSpeaker
+    from ..timeline.set_aside_captions import ways
+    metadata = project.generation_metadata
+    organization, recovery = (metadata.get(key) or {} for key in ('speaker_organization', 'speaker_recovery'))
+    roles, cache = recovery.get('roles') or {}, recovery.get('cue_cache') or {}
+    present, way = {speaker.id for speaker in project.speakers}, ways(project)
+    known_rows = {label: {row['id'] for row in rows} for label, rows in cache.items()}
+    origins, remembered, returning = {}, {}, {}
+    for cue, previous in back:
+        label = cue.speaker_id
+        if label != previous:
+            origins[cue.id] = previous
+            for step in way(previous):
+                # A role given before this version did not reach the captions left out: 说话人管理 finds them by id.
+                if (step not in present and str(roles.get(step) or '').startswith(('merge:', 'game'))
+                        and cue.id not in known_rows.get(step, ())):
+                    remembered.setdefault(step, []).append(dict(asdict(cue), speaker_id=step))
+        if label not in present and label not in returning:
+            names = (metadata.get('speaker_names') or {}).get('entries') or {}
+            record = (known.get(label) or (organization.get('original_speakers') or {}).get(label) or names.get(label)
+                      or {'name': {UNIFIED: '统一字幕', BACKGROUND: '游戏背景声'}.get(label, '')})
+            returning[label] = StudioSpeaker(**{**{key: value for key, value in record.items()
+                                                   if key in StudioSpeaker.__dataclass_fields__}, 'id': label})
+    if origins:
+        metadata['speaker_organization'] = dict(
+            organization, cue_origins={**origins, **(organization.get('cue_origins') or {})})
+    if remembered:
+        metadata['speaker_recovery'] = dict(recovery, cue_cache={
+            **cache, **{label: [*cache.get(label, ()), *rows] for label, rows in remembered.items()}})
+    if returning:
+        for speaker in returning.values():speaker.validate()
+        project.speakers = [*project.speakers, *returning.values()]
+        order = project.studio_state.get('speaker_track_order')
+        if order:
+            project.studio_state['speaker_track_order'] = [*order, *(key for key in returning if key not in order)]
 
 
 def apply_new_project_policy(project):
@@ -220,6 +283,10 @@ def speaker_edit_command(project, selected, *, target=None, category=None, renam
         origins = dict(before.get('cue_origins', {}))
         for cue_id, speaker_id in changes.items():
             origins.setdefault(cue_id, speaker_id)
+        from ..timeline.set_aside_captions import left_out, on_the_timeline
+        for entry, track in on_the_timeline(project, left_out(project)):
+            if track in selected:               # left out by a highlight: they come back to the target
+                origins.setdefault(entry['cue']['id'], track)
         identities = dict(before.get('original_speakers', {}))
         for speaker_id in selected:
             identities.setdefault(speaker_id, speaker_record(speakers[speaker_id]))

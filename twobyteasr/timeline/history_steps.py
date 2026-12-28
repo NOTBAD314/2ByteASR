@@ -133,7 +133,7 @@ def _take_back(stack):
         stack.endMacro()
         return
     if hasattr(stack, '_macro_records'):
-        stack._macro_records = []
+        stack._macro_records, stack._macro_captions = [], set()
     stack.endMacro()
     # Undone already. Qt drops a command that is marked obsolete without undoing it.
     macro.setObsolete(True)

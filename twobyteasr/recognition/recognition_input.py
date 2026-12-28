@@ -453,6 +453,9 @@ def attach_timeline_result(result, snapshot):
         captured.studio_state['speaker_roles'] = copy.deepcopy(result.studio_state['speaker_roles'])
     else:
         captured.studio_state.pop('speaker_roles', None)
+    # Cuts noted for somebody the old result had ignored; the new captions were heard after them.
+    from ..timeline.set_aside_captions import KEY as SET_ASIDE_EDITS
+    captured.studio_state.pop(SET_ASIDE_EDITS, None)
     if captured.studio_state.get('last_selected_cue') not in {c.id for c in result.cues}:
         captured.studio_state.pop('last_selected_cue', None)
     captured.generation_metadata.pop('speaker_recovery_error', None)

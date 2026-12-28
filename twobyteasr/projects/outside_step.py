@@ -8,7 +8,7 @@ the change is taken back first, so every earlier step finds the captions it knew
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from .edit_journal import changes
+from .edit_journal import changes, named_captions
 
 
 def _external(project):
@@ -35,7 +35,7 @@ class OutsideStep:
         """``project`` is the same document as it is about to be written, perhaps another copy of it."""
         if self.values is None:
             return
-        from ..studio.history_drawer_ui import _store
+        from ..studio.history_drawer_ui import _named_rows, _store
         before, now = self.values, _values(project)
         if ('asr_evidence' in before) != ('asr_evidence' in now):
             from .recognition_evidence_store import read_or_recover
@@ -49,10 +49,11 @@ class OutsideStep:
             changes(before[name], now[name], [name], delta)
         graph = self.graph
         if delta:
-            node = uuid4().hex
+            node, captions, rows = uuid4().hex, named_captions(delta, project.cues), _named_rows(project, delta)
             graph = {**graph, 'head': node, 'nodes': {**graph['nodes'], node: dict(
                 parent=graph['head'], time=datetime.now(timezone.utc).isoformat(timespec='milliseconds'),
-                label=str(label), delta=delta, star=False)}}
+                label=str(label), delta=delta, star=False, **({'captions': captions} if captions else {}),
+                **({'rows': rows} if rows else {}))}}
         _store(project, graph)
 
 

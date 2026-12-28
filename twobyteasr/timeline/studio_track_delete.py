@@ -518,6 +518,12 @@ def track_menu(page, kind, track_id, pos):
         sounds = {c.id for c in track.clips} & set(page.timeline.selected_audio_clip_ids)
         if sounds:
             menu.addAction(tr('查看源素材    {key}', key=page._shortcut_key_text('match_frame')), lambda: page._match_frame())
+        off = {c.id for c in track.clips if c.id in sounds and not c.enabled}
+        if off:
+            from .studio_media_commands import media_graph_command
+            from .studio_media_pool import switch_sounds_on
+            menu.addAction('启用片段', lambda: page.undo_stack.push(media_graph_command(
+                page.project, '启用片段', lambda working: switch_sounds_on(working, off)))).setEnabled(not track.locked)
         menu.addAction(tr('轨道音量…    {key}', key=page._shortcut_key_text('track_mixer')),
                        lambda:page._show_track_gain(track_id))
         menu.addAction('恢复声音' if track.muted else '静音轨道',lambda:page._audio_track_action(track_id,'muted'))

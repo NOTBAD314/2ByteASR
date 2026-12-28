@@ -252,7 +252,8 @@ def test_the_file_holds_what_the_flow_wrote_and_every_old_step(edited, flow):
     assert before['nodes'].items() <= after['nodes'].items()
     new = after['nodes'].keys() - before['nodes'].keys()
     assert after['head'] in new                                             # what the flow did is a step of its own
-    assert set(after['nodes'][after['head']]) == set(before['nodes'][before['head']])       # in the form of the others
+    # In the form of the others. One that replaces every caption has no neighbour to name (pull request 115).
+    assert set(after['nodes'][after['head']]) ^ set(before['nodes'][before['head']]) <= ({'captions'} if flow in (recognized, recognized_and_merged) else set())
 
 
 @pytest.mark.parametrize('flow', FLOWS, ids=lambda flow: flow.__name__)
@@ -263,6 +264,42 @@ def test_a_project_without_a_history_gets_none(tmp_path, edited, flow):
     sp.save_project(project, path)
     flow(path)
     assert hl.history.KEY not in sp.load_project(path).studio_state
+
+
+def taken_away(path, rows):
+    """An older version, which does not know the history, takes the first caption or clip away and saves."""
+    project = sp.load_project(path)
+    del rows(project)[0]
+    sp.save_project(project, path)
+
+
+def test_a_caption_that_comes_back_stands_between_its_neighbours_after_an_older_version_edited(edited):
+    path, looked = edited
+    undone_on_the_finished_page(path)
+    taken_away(path, lambda project: project.cues)
+    page = opened(path)
+    before = list(looked)[-1]
+    page.undo_stack.checkout(before)
+    assert [(row['id'], row['text']) for row in page.payload()['cues']] == [
+        (row.key, row.text) for row in looked[before].captions if row.key != 'c0']
+
+
+def test_the_clip_that_was_changed_beside_the_history_is_the_one_that_is_put_back(edited):
+    """Two clips look alike in what was changed: by its place alone the step would change the other one."""
+    path, _looked = edited
+    project = sp.load_project(path)
+    project.video_tracks[0].clips[2].enabled = False
+    sp.save_project(project, path)
+    before = steps(path)['head']
+
+    def hide(project, _target):
+        project.video_tracks[0].clips[1].enabled = False
+        return {}
+    cut_cli._edit(SimpleNamespace(project=str(path), out=''), hide)
+    taken_away(path, lambda project: project.video_tracks[0].clips)
+    page = opened(path)
+    page.undo_stack.checkout(before)
+    assert [(row['id'], row['enabled']) for row in page.payload()['video_tracks'][0]['clips']] == [('v1', True), ('v2', False)]
 
 
 def test_the_window_goes_on_after_a_retry(edited):

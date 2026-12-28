@@ -168,7 +168,7 @@ def _working_copy(project, *, independent=True, preserve_captions=False, ripple_
 
 
 def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
-                   locked_speakers=(), changed=None, rigid_shifts=None):
+                   locked_speakers=(), changed=None, rigid_shifts=None, returning_translations=None):
     """Validate the complete result, including changes made by AV materialization."""
     sequence = sequence_of(working)
     primary_id = primary_video_track_id(working)
@@ -183,6 +183,9 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
     if project.studio_state.get("link_imports"):
         from .link_timing import remap_download_captions
         remap_download_captions(project, working)
+        if returning_translations is not None:
+            from .studio_caption_timeline import note_followed_pieces
+            note_followed_pieces(working)
     sync_linked_av_contract(working)
     try:
         from .studio_transitions import reconcile_transitions
@@ -231,7 +234,8 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
     from .parenting import hand_over as hand_over_layers
     working._handover = hand_over_layers(working, project)
     hand_over(working, working._handover)
-    command = ClipEditCommand(project, working, label, page, playhead_after, changed, rigid_shifts=rigid_shifts)
+    command = ClipEditCommand(project, working, label, page, playhead_after, changed, rigid_shifts=rigid_shifts,
+                              returning_translations=returning_translations)
     command.handed = working._handover.handed
     return command
 
@@ -415,10 +419,13 @@ from ..projects.save_ownership import reads_owned_project
 
 @reads_owned_project
 def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), label, empty_project_gap=False,
-                           include_independent_audio=False, video_ids=None):
+                           include_independent_audio=False, video_ids=None, set_aside=None):
     ranges = merge_ranges(ranges)
     if not ranges:
         raise ValueError('没有可删除的有效区间')
+    from . import set_aside_captions
+    if set_aside is None:
+        set_aside = set_aside_captions.waiting(project)
     from .caption_revision import available
     before = available(project)
     if before is not None:
@@ -440,7 +447,7 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
         command, draft = _prepare_ripple_ranges(media, ranges, page=page, locked_speakers=locked_speakers,
                                                label=label, empty_project_gap=empty_project_gap,
                                                include_independent_audio=include_independent_audio,
-                                               video_ids=video_ids)
+                                               video_ids=video_ids, set_aside=set_aside)
         from ..caption_style.caption_parents import handed_over
         after = handed_over(after, draft._handover)
         command.project = project
@@ -460,6 +467,7 @@ def _prepare_ripple_ranges(project, ranges, *, page=None, locked_speakers=(), la
     sequence = sequence_of(working)
     from .studio_caption_timeline import ripple_caption_range, locked_caption_speakers
     locked = locked_caption_speakers(project, page, locked_speakers)
+    set_aside_captions.note(working.studio_state, set_aside, 'cut', locked=locked, ranges=[[a, b] for a, b in ranges])
     skipped = set()
     # A single canonical cut has exactly one old interval and offset for
     # each rigidly shifted row. A compound or legacy edit uses the full diff.
@@ -923,7 +931,8 @@ class _TrackEdit:
 
 
 class ClipEditCommand(QUndoCommand):
-    def __init__(self, project, after, label, page=None, playhead_after=None, changed=None, *, rigid_shifts=None):
+    def __init__(self, project, after, label, page=None, playhead_after=None, changed=None, *, rigid_shifts=None,
+                 returning_translations=None):
         super().__init__(label)
         self.project, self.page, self.changed = project, page, changed
         old_video, new_video = _TrackEdit.pair(project.video_tracks, after.video_tracks)
@@ -938,6 +947,16 @@ class ClipEditCommand(QUndoCommand):
         self.cue_shifts = {} if rigid_shifts is None else rigid_shifts
         self.affected_cues = frozenset()
         self.caption_translations = None
+        # Set by an edit that replaces the whole sequence (``_replace_primary_sequence``): captions that
+        # come back from an earlier one can change who is in the project.
+        self.speakers, self.speaker_metadata = None, {}
+        if getattr(after, '_owns_speaker_metadata', False):
+            if after.speakers != project.speakers:
+                self.speakers = tuple(copy.deepcopy(side.speakers) for side in (project, after))
+            for key in ('speaker_organization', 'speaker_recovery'):
+                sides = project.generation_metadata.get(key), after.generation_metadata.get(key)
+                if sides[0] is not sides[1] and sides[0] != sides[1]:
+                    self.speaker_metadata[key] = copy.deepcopy(sides)
         if not getattr(after, '_media_only_captions', False) and after.cues is not project.cues:
             from .caption_translation_splice import RemovedTranslations, TranslationSplice
             old = {cue.id: cue for cue in project.cues}
@@ -945,13 +964,15 @@ class ClipEditCommand(QUndoCommand):
             removed = old.keys() - new.keys()
             added = new.keys() - old.keys()
             legacy_view = project.generation_metadata.get("translations")
-            if (removed and not added and "translation_records" not in project.generation_metadata
+            returning = returning_translations or {}
+            if (removed and not added and not returning and "translation_records" not in project.generation_metadata
                     and isinstance(legacy_view, dict)):
                 self.caption_translations = RemovedTranslations(legacy_view, removed)
-            elif removed or added:
+            elif removed or added or returning:
                 self.caption_translations = TranslationSplice(project,
-                    [cue for cue in project.cues if cue.id not in new],
-                    [cue for cue in after.cues if cue.id not in old])
+                    [cue for cue in project.cues if cue.id not in new or cue.id in returning],
+                    [cue for cue in after.cues if cue.id not in old or cue.id in returning],
+                    returning=returning)
             shared = old.keys() & new.keys()
             remaining = shared - self.cue_shifts.keys()
             changed_rows = {key for key in remaining if old[key] is not new[key] and old[key] != new[key]}
@@ -1000,7 +1021,7 @@ class ClipEditCommand(QUndoCommand):
     def journal_before(self, project):
         # For a ripple that really edits captions, capture its caption inputs
         # only. A pure media edit takes this branch without reading any cue.
-        if self.before_cues is None and self.receipt_patch is None:
+        if self.before_cues is None and self.receipt_patch is None and not self.speaker_metadata:
             return {}
         roots = getattr(self, 'caption_roots', None)
         from .caption_revision import current
@@ -1013,9 +1034,12 @@ class ClipEditCommand(QUndoCommand):
         with access(project):
             if self.before_cues is not None:
                 fields['cues'] = [copy.deepcopy(borrowed_record(c)) for c in read_cues(project)]
+            if self.speakers:
+                fields['speakers'] = [copy.deepcopy(borrowed_record(s)) for s in project.speakers]
             for name, keys in (('studio_state', self.state_keys | {'intentional_empty_sources', 'caption_timeline',
                                   'cue_statuses', 'term_word_overrides', 'review_confirmations'}),
-                               ('generation_metadata', {'translations', 'translation_records'})):
+                               ('generation_metadata', {'translations', 'translation_records'}
+                                | self.speaker_metadata.keys())):
                 view = read_fields(project, name)
                 fields[name] = {k: copy.deepcopy(view[k]) for k in keys if k in view}
         return fields
@@ -1128,6 +1152,8 @@ class ClipEditCommand(QUndoCommand):
         if cues is None and (self.state_keys or self.before_settings != self.after_settings):
             dirty |= D.PROJECT_METADATA
         page = self.page
+        # Only looked at when this edit changes them: reading lends the list and marks it as possibly edited.
+        speakers, committed = project.speakers if self.speakers else None, False
         if page:
             page._defer_clip_edit_seek = True
             page._resume_after_rolling_edit = False
@@ -1136,7 +1162,8 @@ class ClipEditCommand(QUndoCommand):
         try:
             replacement = state._active is None
             scoped_metadata = self.state_keys | {"intentional_empty_sources"} if self.before_settings == self.after_settings else None
-            generation_keys = self.caption_translations.fields if self.caption_translations else ()
+            translation_keys = self.caption_translations.fields if self.caption_translations else ()
+            generation_keys = (*translation_keys, *self.speaker_metadata)
             replace_translations = replacement and cues is not None and scoped_metadata is not None
             with state.transaction(project, action_id=self.text(), dirty=dirty, replace_media=replacement,
                                    replace_cues=replacement and cues is not None,
@@ -1146,7 +1173,7 @@ class ClipEditCommand(QUndoCommand):
                                    studio_state_keys=scoped_metadata if dirty & D.PROJECT_METADATA else (),
                                    replace_state_keys=self.state_keys if replacement and scoped_metadata is not None else (),
                                    generation_metadata_keys=generation_keys,
-                                   replace_generation_keys=generation_keys if replace_translations else ()) as transaction:
+                                   replace_generation_keys=translation_keys if replace_translations else ()) as transaction:
                 transaction.preserved_captions=getattr(self,'_preserved_caption_root',None)
                 if replacement and self.cue_shifts:
                     transaction.timing_only_cue_ids = frozenset(self.cue_shifts)
@@ -1176,6 +1203,14 @@ class ClipEditCommand(QUndoCommand):
                 if cues is not None and self.caption_translations:
                     self.caption_translations.apply(project, snapshot is self._after,
                                                     replace_containers=replace_translations)
+                if self.speakers:
+                    project.speakers = copy.deepcopy(self.speakers[snapshot is self._after])
+                for key, sides in self.speaker_metadata.items():
+                    value = copy.deepcopy(sides[snapshot is self._after])
+                    if value is None:
+                        project.generation_metadata.pop(key, None)
+                    else:
+                        project.generation_metadata[key] = value
                 if self.before_settings != self.after_settings:
                     project.render_settings = marshal.loads(settings)
                 for key in self.state_keys:
@@ -1188,12 +1223,19 @@ class ClipEditCommand(QUndoCommand):
                     else:
                         project.studio_state.pop(key, None)
                 replace_runtime_sequence(project, sequence, validate=False)
+            committed = True
             if notify_legacy:
                 self.changed(before_sequence, copy.deepcopy(sequence_of(project)))
+        except BaseException:
+            if self.speakers and not committed:
+                project.speakers = speakers         # a transaction does not own the speakers
+            raise
         finally:
             if page:
                 page._defer_clip_edit_seek = False
         page = self.page
+        if self.speakers and page and page.project is project:
+            page._populate_speakers()
         if page and page.project is project:
             from .studio_edit_sequence import timeline_duration_ms
             page.timeline.selected_gap = None

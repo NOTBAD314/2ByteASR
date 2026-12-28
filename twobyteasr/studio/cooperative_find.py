@@ -4,7 +4,6 @@ No worker touches a mutable project or widget. Ordinary Python matching and
 row preparation yield every 6ms, avoiding a CPU thread competing for the GIL.
 """
 import logging
-from collections import Counter
 from time import perf_counter
 from PySide6.QtCore import QTimer, Qt
 from ..diagnostics.text_work import TextWork, count
@@ -28,6 +27,21 @@ class CooperativeFind:
         return (page.session.selected_cue_id, tuple(page.selected_cue_ids()),
             getattr(timeline,'active_subtitle_layer',''),tuple(getattr(timeline,'translation_selected_ids',())),
             getattr(page,'_playhead_ms',getattr(page,'playhead_ms',0)) if self._current_scope() == 'range' else None)
+
+    # The rows whose tick is not the one they came with, {(text, came ticked): ticked}, and the words they
+    # were found by. The list is made anew after every replacement, undo and edit; without this 替换下一个
+    # took the captions the user had just unticked. Noted as they are made: reading all rows back takes too
+    # long for one turn of the event loop when there are thousands.
+    def _forget_ticks(self,words=()):
+        self._tick_words,self._tick_changes=words,{}
+
+    def _note_tick(self,item):
+        hit=self._preview_row_hits[self.preview.row(item)][0]
+        self._tick_changes[hit.target_key,hit.default_selected]=item.checkState()==Qt.Checked
+
+    def _set_all_preview_checked(self,checked):
+        super()._set_all_preview_checked(checked)
+        self._tick_changes={(row[0].target_key,row[0].default_selected):checked for row in self._preview_row_hits}
 
     def cancel_text_search(self):
         self._search_generation=getattr(self,'_search_generation',0)+1
@@ -54,6 +68,7 @@ class CooperativeFind:
         if project is None:return
         if getattr(self,'_search_project',getattr(self.text_targets,'_project',None)) is not project:
             self._text_snapshot=None
+            self._forget_ticks()
             self.text_targets.bind(project,self._page)
         self._search_project=project
         self._preview_snapshot_digest=None
@@ -191,6 +206,9 @@ class CooperativeFind:
             self.cancel_text_search()
             self._queue_live_search()
             return
+        words=(query[0],*query[3:7],query[-1])
+        if self._tick_words!=words:self._forget_ticks(words)
+        ticks=self._tick_changes
         self._entry_by_key=lookup
         self._preview_hits=[]
         self._applied_rows.clear()
@@ -199,7 +217,11 @@ class CooperativeFind:
         colors=_preview_colors() if hits else {}
         pending=[]
         deadline=perf_counter()+self.SEARCH_BUDGET_S
-        for item in self._iter_preview_items(hits,texts,colors):
+        for index,item in enumerate(self._iter_preview_items(hits,texts,colors)):
+            if ticks:
+                hit=self._preview_row_hits[index][0]
+                ticked=ticks.get((hit.target_key,hit.default_selected))
+                if ticked is not None:item.setCheckState(Qt.Checked if ticked else Qt.Unchecked)
             pending.append(item)
             if perf_counter()>=deadline:
                 with work.activate('result_fill'):self.preview.append_items(pending)
@@ -219,9 +241,6 @@ class CooperativeFind:
         self._search_iterator=None
         self._show_smart_note(hits,left_out)
         self._refresh_status()
-        skipped=getattr(self,'_restore_skipped',None)
-        self._restore_skipped=None
-        if skipped and Counter(h.target_key for h in hits)==skipped:self._set_all_preview_checked(False)
         self._last_search_metrics=work.finish()
         if action:QTimer.singleShot(0,lambda:self._run_search_action(generation,project,query,action))
 
