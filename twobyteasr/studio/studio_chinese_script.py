@@ -236,13 +236,15 @@ def _note_conversion(project, script):
     from .studio_text_tools import locked_tracks
     note, people = set_aside_captions.KEY, set_aside_captions.waiting(project)
     stash, locked = project.studio_state.get(STASH_KEY), locked_tracks(project)
+    fixed = set(project.studio_state.get('locked_cue_ids') or ())
     before = {note: project.studio_state.get(note), STASH_KEY: stash}
     after = dict(before)
-    if locked and stash:
-        # Those of a locked track stay as they are too, whether or not it is still locked when they return.
+    if (locked or fixed) and stash:
+        # What is locked stays as it is, whether or not it is still locked when it returns.
         track, now = set_aside_captions.holders(project), [script, scripts_of(project)[1]]
         after[STASH_KEY] = dict(stash, entries=[
-            dict(entry, scripts=now) if track(entry['cue']['speaker_id']) in locked else entry for entry in stash['entries']])
+            dict(entry, scripts=now) if entry['cue']['id'] in fixed or track(entry['cue']['speaker_id']) in locked else entry
+            for entry in stash['entries']])
     kept = sorted(people & locked)
     set_aside_captions.note(after, people, 'script', script=script, was=scripts_of(project)[0], **({'kept': kept} if kept else {}))
     changed = [key for key in before if before[key] != after[key]]
