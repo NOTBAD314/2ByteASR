@@ -142,6 +142,32 @@ def _shown_at(clip, source_ms):
     return clip.timeline_out_ms if mapped is None else mapped
 
 
+def _shown_pieces(clips, link):
+    """The pieces of the caption's passage it is shown on, as (source start, source end, shown from,
+    shown to, clip), and whether they play it whole. Pieces that play on without a gap count as one,
+    so a razor cut changes nothing; of several such runs only the longest counts."""
+    source_lo, source_hi = link["source_interval"]
+    spans = []
+    for _track, clip in clips:
+        a,b=max(source_lo,clip.source_in_ms),min(source_hi,clip.source_out_ms)
+        if b>a:
+            spans.append((a,b,_shown_at(clip,a),_shown_at(clip,b),clip))
+    spans.sort(key=lambda s:s[0])
+    runs = []
+    for span in spans:
+        # The clips' own edges: a slowed clip's last source millisecond rounds to some way off its end.
+        joined = next((run for run in runs if run[-1][1]==span[0]
+                       and abs(run[-1][4].timeline_out_ms-span[4].timeline_in_ms)<=1), None)
+        if joined:
+            joined.append(span)
+        else:
+            runs.append([span])
+    if not runs:
+        return [], False
+    run = max(runs,key=lambda run:run[-1][1]-run[0][0])
+    return run, run[0][0]==source_lo and run[-1][1]==source_hi
+
+
 def part_basis(project, cue):
     """What the parts of a caption take over when a cut divides it between words:
     (link, or None when it no longer follows its clip; known word starts).
@@ -224,15 +250,18 @@ def bind_part(project, basis, part, lo, offset, source, cut_word, *, on="", cut_
                    anchor_base_interval=[part.start_ms, part.end_ms])
 
 
-def _follow_words(receipt, old, original, cue, complete):
+def _follow_words(receipt, old, original, cue, shown, complete):
     """Downloaded word onsets move with their caption; a cut or retimed
     caption falls back to sentence timing instead of keeping stale words.
-    A length that differs by 1 ms is the rounding of a clip whose speed was changed."""
+    A length that differs by a source millisecond is the rounding of a clip at another speed.
+    Words measured by a re-alignment are ``_follow_measured``'s."""
     from ..recognition.cue_word_alignment import DOWNLOADED_WORD_ONSETS
+    from .studio_clip_edit import _rate
     if old.get("word_alignment") != DOWNLOADED_WORD_ONSETS or not old.get("words"):
         return
     words, alignment = [], SENTENCE_TIMING
-    if complete and abs((cue.end_ms - cue.start_ms) - (original.end_ms - original.start_ms)) <= 1:
+    rounding = max(1, 1/_rate(shown[0][4]))
+    if complete and abs((cue.end_ms - cue.start_ms) - (original.end_ms - original.start_ms)) <= rounding:
         delta = cue.start_ms - original.start_ms
         moved = [dict(w, start_ms=w["start_ms"]+delta, end_ms=min(w["end_ms"]+delta, cue.end_ms))
                  for w in old["words"]]
@@ -241,6 +270,108 @@ def _follow_words(receipt, old, original, cue, complete):
     receipt.update(words=words, word_alignment=alignment, word_base_words=copy.deepcopy(words),
                    word_base_interval=[cue.start_ms, cue.end_ms], word_base_alignment=alignment,
                    word_clock_offset_ms=0)
+
+
+def _graded_at(rows, at):
+    """Graded cut positions (``boundary_grades``) with each of their times put through ``at``."""
+    return [dict(row, **{key: [at(value) for value in row[key]]
+                         for key in ("at_ms", "second_ms", "pause_ms") if row.get(key)}) for row in rows]
+
+
+def _sound_moves(before, link, now):
+    """Where the sound heard at a project time plays after the edit, read through the source.
+    ``now``: the pieces the caption is shown on. None when it was cut away; with ``cut`` False
+    the time is only converted, for a pause that may lie outside the clip."""
+    from .studio_clip_edit import _rate
+    was = _shown_pieces(_linked_clips(before, link), link)[0]
+    if not was:
+        return None
+
+    def at(time_ms, cut=True):
+        old = min(was, key=lambda s: max(s[2]-time_ms, time_ms-s[3]))[4]
+        rate = _rate(old)
+        source = old.source_in_ms + (time_ms-old.timeline_in_ms)*rate
+        new = min(now, key=lambda s: max(s[0]-source, source-s[1]))[4]
+        moved = round(new.timeline_in_ms + (source-new.source_in_ms)/_rate(new))
+        if not cut:
+            return moved
+        # At another speed whole project milliseconds do not name an exact source moment.
+        slack = 0 if rate == 1 else max(1, rate)
+        if not new.source_in_ms-slack <= source <= new.source_out_ms+slack:
+            return None
+        return min(max(moved, new.timeline_in_ms), new.timeline_out_ms)
+    return at
+
+
+def _carried(words, at):
+    """``words`` where ``at`` (``_sound_moves``) puts their sound; none when one is no longer whole."""
+    rows = [dict(w, start_ms=at(w["start_ms"]), end_ms=at(w["end_ms"])) for w in words] if at else []
+    whole = all(None not in (w["start_ms"], w["end_ms"]) and w["start_ms"] < w["end_ms"] for w in rows)
+    return rows if whole else []
+
+
+def _follow_measured(before, after, cue, receipt, old, original, placed, link, shown, complete):
+    """What a re-alignment measured is on the project clock too and goes where the caption goes:
+    words and their basis, the evidence clock, graded cut positions, a batch replacement's words.
+
+    ``placed`` is where the edit itself had put the caption. A ripple, a cut or an inserted hold
+    has then moved the words already, so only the way from there is left; a remainder within the
+    rounding of a clip at another speed is none. When the clip was trimmed into the caption or
+    plays at another speed, every word is put where its sound is now. If one of them is no longer
+    whole, none is kept: the caption has sentence timing until it is aligned again."""
+    from ..recognition.cue_word_alignment import DOWNLOADED_WORD_ONSETS
+    from .studio_caption_timeline import CLOCK, _shift_term_override
+    from .studio_clip_edit import _rate
+    here = cue.start_ms, cue.end_ms
+    divided = link["timeline_interval"] is None
+    settled = divided or placed != (original.start_ms, original.end_ms)
+    rounding = max(1, 1/_rate(shown[0][4])) if settled else 0
+    if max(abs(a-b) for a, b in zip(here, placed)) <= rounding:
+        return
+    onsets = old.get("word_alignment") == DOWNLOADED_WORD_ONSETS  # _follow_words places them
+    override = after.studio_state.get("term_word_overrides", {}).get(cue.id)
+    replaced = before.studio_state.get("term_word_overrides", {}).get(cue.id, override)
+    if complete and (divided or abs((here[1]-here[0]) - (original.end_ms-original.start_ms)) <= 1):
+        delta = here[0]-placed[0]
+        if not onsets:
+            for key in ("words", "word_base_words"):
+                if receipt.get(key):
+                    receipt[key] = [dict(w, start_ms=w["start_ms"]+delta, end_ms=w["end_ms"]+delta) for w in receipt[key]]
+            if receipt.get("word_base_interval"):
+                receipt["word_base_interval"] = [value+delta for value in receipt["word_base_interval"]]
+        if CLOCK in receipt:
+            receipt[CLOCK] = int(receipt[CLOCK])+delta
+        if divided:  # these describe the whole caption; a part that still has its text needs them
+            if override and override.get("words") and override.get("text") == cue.text:
+                override["words"] = _carried(replaced.get("words", ()), _sound_moves(before, link, shown))
+        else:
+            _shift_term_override(after, cue.id, delta)
+            if receipt.get("boundaries"):
+                # A ripple does not move these, so they have the whole way to go.
+                way = here[0]-original.start_ms
+                receipt["boundaries"] = _graded_at(receipt["boundaries"], lambda value: value+way)
+        return
+    if settled and not receipt.get("words"):
+        return  # the edit's own cut left no whole word
+    at = None if divided else _sound_moves(before, link, shown)  # a part's words are on the cut's clock already
+    measured = old.get("words") or []
+    words = _carried(measured, at)
+    if not onsets:
+        alignment = old.get("word_alignment", "exact_token_text") if words or not measured else SENTENCE_TIMING
+        receipt.update(text=old.get("text", cue.text), words=words, word_alignment=alignment,
+                       word_base_words=copy.deepcopy(words), word_base_interval=list(here),
+                       word_base_alignment=alignment, word_clock_offset_ms=0)
+    # Evidence without kept words would only be read back as words at the old times.
+    shifts = {b[key]-a[key] for a, b in zip(measured, words) for key in ("start_ms", "end_ms")}
+    if receipt.pop(CLOCK, None) is not None and CLOCK in old and len(shifts) == 1:
+        receipt[CLOCK] = int(old[CLOCK])+shifts.pop()
+    if words and old.get("boundaries"):
+        receipt["boundaries"] = _graded_at(old["boundaries"], lambda value: at(value, cut=False))
+    else:
+        for key in ("boundaries", "boundary_policy", "boundary_second"):
+            receipt.pop(key, None)
+    if override and override.get("words"):
+        override["words"] = _carried(replaced.get("words", ()), at)
 
 
 def remap_download_captions(before, after):
@@ -268,30 +399,23 @@ def remap_download_captions(before, after):
                 receipt.pop("link_follow", None)
                 continue
             anchors = cue_start_anchors(before, original)
-        source_lo, source_hi = link["source_interval"]
         family = link["asset_id"], link["clip_id"], link.get("instance_id")
         if family not in families:
             families[family] = _linked_clips(after, link)
-        spans = []
-        for _track, clip in families[family]:
-            a,b=max(source_lo,clip.source_in_ms),min(source_hi,clip.source_out_ms)
-            if b>a:
-                spans.append((a,b,_shown_at(clip,a),_shown_at(clip,b),clip))
-        spans.sort(key=lambda s:s[0])
-        complete = bool(spans) and spans[0][0]==source_lo and spans[-1][1]==source_hi and all(
-            a[1]==b[0] and abs(a[3]-b[2])<=1 for a,b in zip(spans,spans[1:]))
-        if not spans:
+        selected, complete = _shown_pieces(families[family], link)
+        if not selected:
             # Removed media: preserve current text for review, never silently delete it.
             receipt["review"]="download_media_removed_needs_text_review"
             review.append(cue.id)
             receipt.pop("link_follow", None)
             continue
-        selected = spans if complete else [max(spans,key=lambda s:s[1]-s[0])]
+        placed = cue.start_ms, cue.end_ms
         cue.start_ms,cue.end_ms=selected[0][2],selected[-1][3]
         if not complete or link.get("cut_word"):
             receipt["review"]=CUT_REVIEW
             review.append(cue.id)
-        _follow_words(receipt, old, original, cue, complete)
+        _follow_measured(before, after, cue, receipt, old, original, placed, link, selected, complete)
+        _follow_words(receipt, old, original, cue, selected, complete)
         mapped = []
         for anchor in anchors:
             # Source anchors persisted at import; an onset remains a point.
