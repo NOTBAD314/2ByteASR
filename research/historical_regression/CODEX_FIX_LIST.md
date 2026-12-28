@@ -3,7 +3,7 @@
 每一項都在 1.3.3（`4d3ca878`）重現過。編號對應 [defects.json](data/defects.json)，成因與證據見 [REPORT.md](REPORT.md)。
 補丁都**沒有套用**，只在 Linux、無視窗環境測過；套用後請在 Windows 主環境再跑一次。
 
-## 目前狀態（2026-12-27 21:40 UTC，main `d0267256`）
+## 目前狀態（2026-12-28 02:00 UTC，main `d0267256`）
 
 1.3.3 仍開著的 27 個裡，D7 已由 [NOTBAD314/2ByteASR#68](https://github.com/NOTBAD314/2ByteASR/pull/68) 在 main 修好；**其餘 26 個都有開著的修復 PR，請不要重做**，這份清單下面的「修法」留作審查對照。
 
@@ -32,19 +32,18 @@
 | R11、S1、S2 | [NOTBAD314/2ByteASR#100](https://github.com/NOTBAD314/2ByteASR/pull/100) | 對話裡一直推；兩處重複定義 |
 | P2 | [NOTBAD314/2ByteASR#101](https://github.com/NOTBAD314/2ByteASR/pull/101) | 字幕交界處留下空白 |
 
-驗證方式：全部反例在 `d0267256` 上跑一次，在每個 PR 的最新提交上跑一次，再把這 22 個 PR 一起合到 `d0267256` 上跑一次。逐項數字與測試時的提交在 [main_status.csv](data/main_status.csv)。全部合在一起時沒有任何反例從通過變成失敗，還剩兩個沒過：
+驗證方式：全部反例在 `d0267256` 上跑一次，在每個 PR 的最新提交上跑一次，再把這 22 個 PR 一起合到 `d0267256` 上跑一次。逐項數字與測試時的提交在 [main_status.csv](data/main_status.csv)。全部合在一起時沒有任何反例從通過變成失敗，編輯反例 70 個過 69 個，其他全過。只剩一個沒過：
 
 - **D9 的後一種**：相鄰兩個字先後各改一次，逐字時間仍會遺失。[NOTBAD314/2ByteASR#105](https://github.com/NOTBAD314/2ByteASR/pull/105) 寫明還沒有好的作法，**這是目前唯一沒有人修的行為**。
-- **D3 的一個反例**（`test_going_back_past_a_join_can_be_undone`）：只差內部的重繪計數 `appearance_generation`，文字、時間與其他欄位都相同。每次復原、重做本來就會讓這個數字增加，所以推定不影響使用者；反例維持原樣，不為了通過而改。
 
-單獨看時，[NOTBAD314/2ByteASR#94](https://github.com/NOTBAD314/2ByteASR/pull/94) 過 D3 的 16／20，另外 3 個要等 [NOTBAD314/2ByteASR#98](https://github.com/NOTBAD314/2ByteASR/pull/98)、[NOTBAD314/2ByteASR#104](https://github.com/NOTBAD314/2ByteASR/pull/104)、[NOTBAD314/2ByteASR#106](https://github.com/NOTBAD314/2ByteASR/pull/106)；[NOTBAD314/2ByteASR#106](https://github.com/NOTBAD314/2ByteASR/pull/106) 過 D11 的 5／6，另外 1 個要等 [NOTBAD314/2ByteASR#94](https://github.com/NOTBAD314/2ByteASR/pull/94)。
+單獨看時，[NOTBAD314/2ByteASR#94](https://github.com/NOTBAD314/2ByteASR/pull/94) 過 D3 的 17／20，另外 3 個要等 [NOTBAD314/2ByteASR#98](https://github.com/NOTBAD314/2ByteASR/pull/98)、[NOTBAD314/2ByteASR#104](https://github.com/NOTBAD314/2ByteASR/pull/104)、[NOTBAD314/2ByteASR#106](https://github.com/NOTBAD314/2ByteASR/pull/106)；[NOTBAD314/2ByteASR#106](https://github.com/NOTBAD314/2ByteASR/pull/106) 過 D11 的 5／6，另外 1 個要等 [NOTBAD314/2ByteASR#94](https://github.com/NOTBAD314/2ByteASR/pull/94)。
 
 合併時要知道：
 
-- **[NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59) 要在 [NOTBAD314/2ByteASR#94](https://github.com/NOTBAD314/2ByteASR/pull/94) 之前合併。** 兩個目前都和 main 衝突，只卡在 `tests/test_history_returns_to_every_step.py`：main 那份把幾項標成已知缺陷（`xfail`），修好後標記要拿掉。
+- **[NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59) 要在 [NOTBAD314/2ByteASR#94](https://github.com/NOTBAD314/2ByteASR/pull/94) 之前合併**，94 疊在 59 上。兩個都還沒合併，但分支已經跟上目前的 main，沒有衝突。
 - **R6 建議用 [NOTBAD314/2ByteASR#72](https://github.com/NOTBAD314/2ByteASR/pull/72)**：它能直接合進 main。[NOTBAD314/2ByteASR#70](https://github.com/NOTBAD314/2ByteASR/pull/70) 也能修好 R6，但目前和 main 有多處衝突。
-- 實際合過的順序：86、90～93、95～108、94（含 59）、72。除了上面那一個測試檔，沒有文字衝突。
-- **既有測試**：22 個 PR 裡只有 [NOTBAD314/2ByteASR#72](https://github.com/NOTBAD314/2ByteASR/pull/72) 改到既有測試檔，內容是拿掉兩個已修好的「已知缺陷」標記，斷言沒有改。全部合在一起時，main 上其他嚴格的已知缺陷標記（`strict=True`，共 9 個檔）沒有一個因為缺陷修好而變紅。
+- 實際合過的順序：59、72、86、90～108，照編號合進 `d0267256`，沒有任何文字衝突。
+- **既有測試**：22 個 PR 裡只有 [NOTBAD314/2ByteASR#59](https://github.com/NOTBAD314/2ByteASR/pull/59)（94 也帶著）和 [NOTBAD314/2ByteASR#72](https://github.com/NOTBAD314/2ByteASR/pull/72) 改到既有測試檔，內容都是拿掉已修好的「已知缺陷」標記，檢查內容沒有改。全部合在一起時，main 上其他嚴格的已知缺陷標記（`strict=True`，共 9 個檔）沒有一個因為缺陷修好而變紅。
 - 重播只在 Linux 執行，合併後請在 Windows 主環境再跑一次。
 
 開始前：
