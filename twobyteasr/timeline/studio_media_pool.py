@@ -549,9 +549,11 @@ def detach_clip_audio(project: SubtitleProject, track_id: str, clip_id: str, *, 
     clip = next(item for item in track_by_id(project, track_id).clips if item.id == clip_id)
     sound = linked_audio_clip(project, track_id, clip_id)
     clip.audio_enabled = False
-    sound.id = "audio-" + uuid.uuid4().hex[:12]
+    owned, sound.id = sound.id, "audio-" + uuid.uuid4().hex[:12]
     sound.linked_video_clip_id = ""
     sound.link_group_id = ""
+    from .studio_transitions import rename_sound
+    rename_sound(project, owned, sound.id)
     sync_linked_av_contract(project)
     return sound
 

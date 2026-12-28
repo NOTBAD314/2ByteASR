@@ -260,7 +260,7 @@ class PaintCard(PaintCardFace):
             captions = (project.studio_state.get(caption_parents.TIMELINE) or {}).get('instances') or {}
             for cue_id, receipt in captions.items():
                 link = family.find(receipt.get(parenting.KEY))
-                if link is not None and link['clip_id'] == target.id:
+                if link is not None and any(one['clip_id'] == target.id for one in parenting.each_of(link)):
                     captions[cue_id] = picture_padding.padded_child(
                         receipt, target.id, pad, (caption_parents.canvas_aspect(project), 1.), *before, leads_to=target.id)
             target.asset_id = backing.asset_id

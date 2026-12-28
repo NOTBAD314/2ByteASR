@@ -514,6 +514,7 @@ class ChapterWizard(QDialog):
         self._fit_screen()
         self.controller.adjust = self._adjust
         self.controller.changed.connect(self._controller_changed)
+        self.controller.film_edited.connect(self._film_edited)
         self.finished.connect(lambda _result: self._cleanup())     # Esc closes through reject()
         self._fetch_frame()                     # the first picture before the captions are measured
         self._start_measuring()
@@ -806,6 +807,10 @@ QToolButton#chapterBarLook:checked {{border:2px solid {theme.accent};background:
             self.controller.preview(self.shown())       # comes back here with the preview in place
             return
         self.refresh()
+
+    def _film_edited(self, setting):
+        """A cut moved the chapters while the wizard is open: 取消 must not put them back where the film was."""
+        self.opened = dict(self.opened, chapters=setting['chapters'])
 
     def refresh(self):
         self.steps[self.step].refresh()

@@ -15,6 +15,10 @@ the movement of that moment into the child's values and keyframes.
 re-evaluates both poses on the new canvas. Only when the parent was itself being carried at that
 moment, that movement is stored as six numbers (``carried``).
 
+A child that is on screen with several pieces of a parent that was cut has ``pieces`` as well: a
+reference to each later piece. From the start of a piece on, that piece carries the child.
+``Handover`` keeps these names right when clips are cut.
+
 A mask anchor is the middle and the size of the mask's outline over time, in the picture of the
 clip that owns the mask. It therefore moves with that clip and with that clip's own parents.
 
@@ -70,6 +74,25 @@ def _numbers(values, count):
 
 def ref_of(raw):
     """A stored reference made safe, or None when it names no parent."""
+    result = _named(raw)
+    pieces = raw.get('pieces') if result is not None else None
+    if isinstance(pieces, (list, tuple)) and (pieces := [ref for item in pieces if (ref := _named(item))]):
+        result['pieces'] = pieces
+    return result
+
+
+def one_of(refs):
+    """One reference for these, the first piece first."""
+    first, *later = refs
+    return dict(first, pieces=later) if later else first
+
+
+def each_of(ref):
+    """The references ``ref`` stands for: one to each piece of the parent."""
+    return [{name: value for name, value in ref.items() if name != 'pieces'}, *ref.get('pieces', ())]
+
+
+def _named(raw):
     if not isinstance(raw, dict) or raw.get('kind') not in KINDS or not raw.get('clip_id'):
         return None
     if raw['kind'] == 'mask_anchor' and not raw.get('mask_id'):
@@ -162,6 +185,34 @@ def _anchored(matrix, anchor, sized):
 
 # ---- solving
 
+def lines(rig):
+    """Every plain line of ancestors in ``rig``, whichever piece of a cut parent has its turn."""
+    for index, link in enumerate(rig or ()):
+        if link.get('pieces'):
+            plain = {name: value for name, value in link.items() if name != 'pieces'}
+            return [line for rest in ([plain, *rig[index+1:]], *(piece for _start, piece in link['pieces']))
+                    for line in lines([*rig[:index], *rest])]
+    return [list(rig or ())]
+
+
+def turns(rig):
+    """The project times at which another piece of a cut ancestor takes over."""
+    return {time for link in rig or () for start, piece in link.get('pieces') or () for time in (start, *turns(piece))}
+
+
+def _line_at(rig, project_ms):
+    """The ancestors that carry a child at this moment, nearest first."""
+    if not any('pieces' in link for link in rig):
+        return rig
+    line, index = list(rig), 0
+    while index < len(line):
+        turn = next((piece for start, piece in reversed(line[index].get('pieces') or ()) if project_ms >= start), None)
+        if turn is not None:
+            line[index:] = turn
+        index += 1
+    return line
+
+
 def resolve_world_transforms(rig, project_ms, aspect):
     """Canvas placement of every ancestor's frame at a project time, nearest parent first."""
     worlds, _carries = _solved(rig, project_ms, aspect)
@@ -175,7 +226,7 @@ def carry(rig, project_ms, aspect):
 
 def _solved(rig, project_ms, aspect):
     worlds, carries, above = [], [], IDENTITY
-    for link in reversed(rig):
+    for link in reversed(_line_at(rig, project_ms)):
         timeline_in, source_in, rate = link['clock']
         source_ms = source_in+(float(project_ms)-timeline_in)*rate
         effects, rest = link['effects'], link['rest']
@@ -222,7 +273,7 @@ def _carry_in_space(rig, project_ms, aspect):
     over or moves away, and a tracked object's anchor moves it within the parent's own plane.
     """
     above = space_math.IDENTITY
-    for link in reversed(rig or ()):
+    for link in reversed(_line_at(rig or (), project_ms)):
         timeline_in, source_in, rate = link['clock']
         source_ms = source_in+(float(project_ms)-timeline_in)*rate
         effects, rest = link['effects'], link['rest']
@@ -371,6 +422,11 @@ class Family:
     def find(self, raw):
         """The stored reference; a mask that was moved to a layer of its own is found there."""
         ref = ref_of(raw)
+        if ref is not None and 'pieces' in ref:
+            there = [one for one in each_of(ref) if (self._has_mask(one['clip_id'], one['mask_id']) if one['kind'] == 'mask_anchor'
+                                                     else one['clip_id'] in self.clips)]
+            there.sort(key=lambda one: _get(self.clips[one['clip_id']], 'timeline_in_ms') or 0)
+            ref = one_of(there or each_of(ref)[:1])
         if ref is None or ref['kind'] != 'mask_anchor' or self._has_mask(ref['clip_id'], ref['mask_id']):
             return ref
         return dict(ref, clip_id=next((key for key in self.clips if self._has_mask(key, ref['mask_id'])), ref['clip_id']))
@@ -385,20 +441,24 @@ class Family:
                 children = {}
                 for child in self.clips:
                     if ref := self.parent_of(child):
-                        children.setdefault(ref['clip_id'],[]).append(child)
+                        for one in each_of(ref):
+                            children.setdefault(one['clip_id'],[]).append(child)
                 self._children = children
             return list(self._children.get(clip_id,()))
-        return [child for child in self.clips if (ref := self.parent_of(child)) and ref['clip_id'] == clip_id]
+        return [child for child in self.clips
+                if (ref := self.parent_of(child)) and any(one['clip_id'] == clip_id for one in each_of(ref))]
 
     def may_adopt(self, child_id, parent_id):
         """Whether ``child_id`` may hang on ``parent_id`` without hanging on itself."""
-        seen = set()
-        while parent_id and parent_id not in seen:
+        seen, above = set(), [parent_id]
+        while above:
+            parent_id = above.pop()
             if parent_id == child_id:
                 return False
-            seen.add(parent_id)
-            ref = self.parent_of(parent_id)
-            parent_id = ref and ref['clip_id']
+            if parent_id not in seen:
+                seen.add(parent_id)
+                if ref := self.parent_of(parent_id):
+                    above += [one['clip_id'] for one in each_of(ref)]
         return True
 
     def _kept(self, clip_id, effects):
@@ -450,19 +510,26 @@ class Family:
             held=cache.get(id(raw))
             if held is not None and held[0] is raw:
                 return held[1]
-        links, seen, ref = [], set(), self.find(raw)
-        while ref is not None and len(links) < DEPTH:
-            link = self._link(ref)
-            if link is None or ref['clip_id'] in seen:
-                break
-            seen.add(ref['clip_id'])
-            links.append(link)
-            ref = self.parent_of(ref['clip_id'])
+        links = self._line(self.find(raw), frozenset())
         result=(_PreviewRig(links) if getattr(self,'indexed',False) else links) if links else None
         if cache is not None:
             if len(cache)>=256:cache.pop(next(iter(cache)))
             cache[id(raw)]=raw,result
         return result
+
+    def _line(self, ref, seen):
+        links = []
+        while ref is not None and len(seen) < DEPTH:
+            link = self._link(ref)
+            if link is None or ref['clip_id'] in seen:
+                break
+            later = [[piece[0]['clock'][0], piece] for one in ref.get('pieces', ()) if (piece := self._line(one, seen))]
+            if later:
+                link['pieces'] = later
+            seen = seen | {ref['clip_id']}
+            links.append(link)
+            ref = self.parent_of(ref['clip_id'])
+        return links
 
     def reference(self, parent_id, project_ms, aspect, *, mask_id='', follow_size=True):
         """A new reference with the parent's pose of this moment as its rest."""
@@ -544,8 +611,106 @@ def release(project, child_id, project_ms):
 
 def remap(refs, copies):
     """New references for copies: a child copied together with its parent follows the copied parent."""
-    return {key: dict(ref, clip_id=copies[ref['clip_id']]) for key, raw in refs.items()
-            if (ref := ref_of(raw)) and ref['clip_id'] in copies}
+    return {key: one_of(there) for key, raw in refs.items() if (ref := ref_of(raw))
+            and (there := [dict(one, clip_id=copies[one['clip_id']]) for one in each_of(ref) if one['clip_id'] in copies])}
+
+
+class Handover:
+    """What the children of a clip follow once an edit has cut it.
+
+    The razor leaves the name of a clip on one of its pieces, and a ripple may take exactly that piece
+    away. So a child is given the piece, or the pieces, it is on screen with. ``before`` and ``after``
+    are the video tracks; ``lineage`` says which clip a piece was cut from, nearest first."""
+
+    def __init__(self, before, after, lineage):
+        self.before, self.lineage = Family(before, ()), lineage
+        self.after = {clip.id: clip for track in after for clip in track.clips}
+        self.left, self._refs, self._pieces, self._kin = {}, {}, {}, {}     # left: clip of ``before`` -> its pieces, in time order
+        for clip in sorted(self.after.values(), key=lambda clip: (clip.timeline_in_ms, clip.id)):
+            origin = next((key for key in (clip.id, *lineage.get(clip.id, ())) if key in self.before.clips), None)
+            if origin is not None:
+                self.left.setdefault(origin, []).append(clip)
+
+    @property
+    def handed(self):
+        """Clips that are gone while pieces of them play on: their children are not orphans."""
+        return frozenset(key for key in self.left if key not in self.after)
+
+    def _as_one(self, clip):
+        """The other pieces of the same first clip that, before this edit, moved on as if never cut from ``clip``."""
+        def first(key):
+            return (self.lineage.get(key) or (key,))[-1]
+        if not self._kin:
+            for key, other in self.before.clips.items():
+                self._kin.setdefault(first(key), []).append(other)
+        return [other for other in self._kin[first(clip.id)] if other is not clip and self._alike(other, clip)]
+
+    def _all_pieces(self, named):
+        """(piece, index in ``named`` of the clip it stands for) of these clips, in time order."""
+        if named not in self._pieces:
+            owner = {key: index for index, key in enumerate(named) if key in self.before.clips}
+            for key, index in list(owner.items()):
+                for clip in self._as_one(self.before.clips[key]):
+                    owner.setdefault(clip.id, index)
+            self._pieces[named] = sorted(((clip, index) for key, index in owner.items() for clip in self.left.get(key, ())),
+                                         key=lambda pair: (pair[0].timeline_in_ms, pair[0].id))
+        return self._pieces[named]
+
+    def ref(self, raw, start_ms, end_ms):
+        """The reference of a child that is now on screen from ``start_ms`` to ``end_ms``: ``raw`` itself
+        when that still says the right thing."""
+        found = self.before.find(raw)
+        if found is None:
+            return raw
+        stored = each_of(found)
+        named = tuple(one['clip_id'] for one in stored)
+        pieces = self._all_pieces(named)
+        if not pieces:
+            return raw
+        near = [pair for pair in pieces if (len(named) > 1 and pair[0].id in named)
+                or (pair[0].timeline_in_ms < end_ms and pair[0].timeline_out_ms > start_ms)]
+        if not near:
+            near = [min(pieces, key=lambda pair: max(pair[0].timeline_in_ms-end_ms, start_ms-pair[0].timeline_out_ms))]
+        chosen = near[:1]
+        for pair in near[1:]:
+            if not self._alike(pair[0], chosen[-1][0], self.of_clip):
+                chosen.append(pair)
+        now = tuple(clip.id for clip, _index in chosen)
+        if now == named or (len(now) == len(named) == 1 and named[0] in self.after
+                            and self._alike(chosen[0][0], self.after[named[0]], self.of_clip)):
+            return raw
+        return one_of([dict(stored[index], clip_id=clip.id) for clip, index in chosen])
+
+    def of_clip(self, clip):
+        """The reference a clip of ``after`` has now, or None."""
+        raw = (clip.effects or {}).get(KEY)
+        if raw is None:
+            return None
+        if clip.id not in self._refs:
+            self._refs[clip.id] = raw               # a damaged file may hang a clip on itself
+            self._refs[clip.id] = self.ref(raw, clip.timeline_in_ms, clip.timeline_out_ms)
+        return self._refs[clip.id]
+
+    @staticmethod
+    def _alike(clip, other, ref=lambda clip: (clip.effects or {}).get(KEY)):
+        """Whether both pieces move a child in the same way at every moment."""
+        rate = clip.playback_rate
+        shift = (clip.source_in_ms-clip.timeline_in_ms*rate)-(other.source_in_ms-other.timeline_in_ms*rate)
+        mine, others = clip.effects or {}, other.effects or {}
+        return clip is other or (rate == other.playback_rate and abs(shift) < 1.5 and clip.asset_id == other.asset_id
+                                 and clip.transform == other.transform and ref(clip) == ref(other)
+                                 and all(mine.get(name) == others.get(name) for name in (*_EFFECTS, 'object_masks')))
+
+
+def hand_over(project, before):
+    """Give the layers of cut clips the pieces they are on screen with now, and say what became of each
+    clip. ``before``: the project the edit started from."""
+    from .studio_edit_sequence import sequence_of
+    handover = Handover(before.video_tracks, project.video_tracks, sequence_of(project).segment_lineage)
+    for clip in handover.after.values():
+        if (ref := handover.of_clip(clip)) is not (clip.effects or {}).get(KEY):
+            clip.effects = {**clip.effects, KEY: ref}
+    return handover
 
 
 def release_orphans(project, before, project_ms):

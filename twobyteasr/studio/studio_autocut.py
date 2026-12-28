@@ -144,59 +144,6 @@ def auto_cut_silence_command(project, timeline_ranges: Iterable[tuple[int, int]]
     return EditSequenceCommand(project, sequence, None, label, changed)
 
 
-def _rough_cut_audio(command, project, cuts):
-    """Add unlinked clips to this ripple only, before the undo command is published.
-
-    Linked audio is already materialized from the new video clips. Remap every
-    independent clip once from its original clock to avoid rounding drift.
-    """
-    from bisect import bisect_right
-    from dataclasses import replace
-    from fractions import Fraction
-    from uuid import uuid4
-    from ..timeline.studio_clip_edit import _TrackEdit
-    from .ai_rough_cut import _subtract_intervals
-
-    first = cuts[0][0]
-    detached = {g.audio_track_id for g in project.av_track_groups if not g.linked}
-    if not any((lane.id in detached or not c.linked_video_clip_id) and c.timeline_out_ms > first
-               for lane in project.audio_tracks for c in lane.clips):
-        return
-    ends = [b for _,b in cuts]
-    shifts = [0]
-    for a,b in cuts:
-        shifts.append(shifts[-1]+b-a)
-    videos, audios, groups, sequence = command._after
-    tracks = audios.resolve(project.audio_tracks)
-    for lane in tracks:
-        moved = []
-        for clip in lane.clips:
-            start, end = clip.timeline_in_ms, clip.timeline_out_ms
-            if (clip.linked_video_clip_id and lane.id not in detached) or end <= first:
-                moved.append(clip)
-                continue
-            if end <= start:
-                raise ValueError(f"音轨 {lane.name} 含无效片段，未执行粗剪")
-            scale = Fraction(clip.source_out_ms-clip.source_in_ms, end-start)
-            for i,(a,b) in enumerate(_subtract_intervals([(start,end)], cuts)):
-                shift = shifts[bisect_right(ends,a)]
-                lo = clip.source_in_ms + round((a-start)*scale)
-                hi = clip.source_in_ms + round((b-start)*scale)
-                piece = replace(clip, id=clip.id if not i else "audio-"+uuid4().hex[:12],
-                                linked_video_clip_id=clip.linked_video_clip_id if not i else "",
-                                source_in_ms=lo, source_out_ms=hi,
-                                timeline_in_ms=a-shift, timeline_out_ms=b-shift)
-                piece.validate()
-                if hi <= lo or piece.timeline_out_ms != b-shift:
-                    raise ValueError(f"音轨 {lane.name} 的变速切点无法精确对齐，未执行粗剪")
-                moved.append(piece)
-        lane.clips = sorted(moved, key=lambda c: (c.timeline_in_ms,c.timeline_out_ms,c.id))
-    before_audio, after_audio = _TrackEdit.pair(project.audio_tracks, tracks)
-    before = command._before
-    command._before = (before[0], before_audio, before[2], before[3])
-    command._after = (videos, after_audio, groups, sequence)
-
-
 def rough_cut_apply_command(
     project,
     timeline_ranges: Iterable[tuple[int, int]],
@@ -217,6 +164,7 @@ def rough_cut_apply_command(
     from ..timeline.studio_clip_edit import merge_ranges, ripple_ranges_command, video_track_locked
     from ..timeline.studio_edit_commands import EditSequenceCommand
     from ..timeline.studio_edit_sequence import delete_timeline_range, sequence_of, timeline_duration_ms, projected_cues
+    from ..playback.chapter_progress_bar import KEY as CHAPTERS, follow_film
     from .ai_rough_cut import ROUGH_CUT_MARKS_KEY, ROUGH_CUT_REASONS_OFF_KEY, clear_rough_cut_marks
     from .rough_cut_timeline import INTERVALS, locked_until
 
@@ -249,15 +197,9 @@ def rough_cut_apply_command(
     removed = sum(b-a for a,b in ordered)
     command_label = label or f"文稿粗剪（{len(ordered)} 段，共 {removed / 1000:.1f} 秒）"
 
-    def remap_markers(sequence):
-        for marker in sequence.markers:
-            marker.time_ms -= sum(max(0, min(marker.time_ms,b)-a) for a,b in ordered)
-
     if project.video_tracks:
-        command = ripple_ranges_command(project, ordered, page=page, label=command_label)
+        command = ripple_ranges_command(project, ordered, page=page, label=command_label, include_independent_audio=True)
         command.changed = changed
-        _rough_cut_audio(command, project, ordered)
-        remap_markers(command._after[3])
         for key in keys:
             if key not in before:
                 continue
@@ -274,7 +216,15 @@ def rough_cut_apply_command(
         raise ValueError("视频轨已锁定，无法粗剪")
     for a,b in reversed(ordered):
         sequence = delete_timeline_range(sequence, a, b)
-    remap_markers(sequence)
+    # The multitrack ripple above moves markers and chapters itself.
+    moved_to = lambda time: time - sum(max(0, min(time,b)-a) for a,b in ordered)
+    for marker in sequence.markers:
+        marker.time_ms = moved_to(marker.time_ms)
+    if CHAPTERS in project.studio_state:
+        keys = (*keys, CHAPTERS)
+        before[CHAPTERS] = copy.deepcopy(project.studio_state[CHAPTERS])
+        after[CHAPTERS] = copy.deepcopy(before[CHAPTERS])
+        follow_film(after, moved_to)
     after_cues = None
     if project.render_settings.get("_cue_domain") == "timeline":
         from ..timeline.studio_caption_timeline import ripple_caption_range

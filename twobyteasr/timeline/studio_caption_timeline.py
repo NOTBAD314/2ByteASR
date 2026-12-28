@@ -521,6 +521,7 @@ def _cut_term_override(project, cue, words, start, end):
 def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shifts=None):
     ensure_independent_captions(project)
     delta = end-start
+    from ..caption_style.caption_keyframes import cut_keys, start_later
     from ..projects.studio_project import StudioCue
     skipped = caption_ripple_skipped(project, locked)
     output = []
@@ -557,6 +558,7 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
                 item.end_ms = min(b, rows[-1]['end_ms']) + offset
                 if item.end_ms <= item.start_ms or not item.text.strip():
                     continue
+                start_later(item, item.start_ms - offset - a)
                 adjusted = copy.deepcopy(rows)
                 for w in adjusted:
                     w['char_start'] -= lo; w['char_end'] -= lo
@@ -575,6 +577,10 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
         item.start_ms = a if a < start else start
         item.end_ms = b-delta if b > end else start
         if item.end_ms > item.start_ms:
+            if a >= start:
+                start_later(item, end - a)
+            elif b > end:
+                cut_keys(item, start - a, end - a)
             note = NO_WHOLE_WORD if words else reason
             if words:
                 words, reason = _heard_after_cut(words, start, end, (item.start_ms, item.end_ms), reason)

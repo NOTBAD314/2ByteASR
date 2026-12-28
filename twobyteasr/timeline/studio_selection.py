@@ -123,6 +123,9 @@ def move_selection_command(project, selection, delta_ms, *, page=None, locked_sp
     if not intervals:
         raise ValueError('没有可移动的未锁定片段')
     delta = max(-min(a for a,b in intervals),int(delta_ms))
+    if not selection.alone:
+        from . import nest_sound
+        nest_sound.shift(working,nest_sound.going_with(project,selection.video_ids)-selection.audio_ids,delta)
     for track in working.video_tracks:
         if video_track_locked(project,track):
             continue
