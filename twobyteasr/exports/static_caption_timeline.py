@@ -6,6 +6,8 @@ import math
 import time
 from pathlib import Path
 
+from .cut_frames import frame_index
+
 
 def build_caption_timeline(layers, folder, *, fps, duration, cancelled=None, progress=None):
     """Bake only active-set changes, preserving the original layer paint order.
@@ -26,8 +28,8 @@ def build_caption_timeline(layers, folder, *, fps, duration, cancelled=None, pro
     height = max((b[3] for b in bounds), default=1) - y
     events = {0: [], count: []}
     for index, layer in enumerate(layers):
-        first = max(0, layer.get('first_frame', math.ceil(Fraction(str(layer['start'])) * rate)))
-        last = min(count, layer.get('last_frame', math.ceil(Fraction(str(layer['end'])) * rate)))
+        first = max(0, layer.get('first_frame', frame_index(Fraction(str(layer['start']))*1000, 0, rate)))
+        last = min(count, layer.get('last_frame', frame_index(Fraction(str(layer['end']))*1000, 0, rate)))
         if first < last:
             events.setdefault(first, []).append((index, True))
             events.setdefault(last, []).append((index, False))

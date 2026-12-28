@@ -17,7 +17,7 @@
 | [AI校對](#ai校對) | 154 | 44 | 2005 | 27 | 19 | 419/2886（14%） | 603 | D4、D5、P1 |
 | [斷句](#斷句) | 43 | 38 | 716 | 18 | 15 | 41/531（7%） | 54 | D1、D5、D9、P2 |
 | [翻譯](#翻譯) | 33 | 36 | 446 | 10 | 8 | 121/621（19%） | 157 | R6、R10、R14、D4、D8、S2 |
-| [工程格式](#工程格式) | 70 | 46 | 816 | 25 | 17 | 137/940（14%） | 104 | R5、R7、R13、D7 |
+| [工程格式](#工程格式) | 70 | 46 | 816 | 25 | 17 | 137/940（14%） | 104 | R5、R7、R13 |
 | [歷史](#歷史) | 22 | 34 | 494 | 8 | 8 | 61/514（11%） | 106 | R7、R10、R12、D2、D3、P1 |
 | [快取](#快取) | 37 | 29 | 218 | 9 | 9 | 21/392（5%） | 62 | — |
 | [匯出](#匯出) | 119 | 36 | 1004 | 30 | 16 | 257/1349（19%） | 266 | R4、P1 |
@@ -119,7 +119,7 @@
 
 **沒有通過的測試檔**：46 個在 Windows 沒有通過，其中 40 個在 Linux 也沒有通過；多數是測試過期，不等於 46 個缺陷。最近才開始失敗的：`test_owned_audio_tail.py`（1.3.2）、`test_picture_padding.py`（1.3.1）、`test_studio_polish_feedback.py`（1.3.0）、`test_object_mask_selection_20261204.py`（1.3.0）、`test_export_decode_work.py`（1.3.0）、`test_mask_frame_editing.py`（1.3.0）、`test_decode_selection_observation.py`（1.2.2）、`test_studio_qt_preview.py`（1.2.2）
 
-**已修復的歷史回歸**：R2 Mac 開啟工程時停在「準備播放器」（0.9.0 壞掉，1.3.3 修好）
+**已修復的問題**：R2 Mac 開啟工程時停在「準備播放器」（0.9.0 壞掉，1.3.3 修好）
 
 **仍然保留的歷史問題**
 
@@ -255,14 +255,13 @@
 
 **沒有通過的測試檔**：123 個在 Windows 沒有通過，其中 115 個在 Linux 也沒有通過；多數是測試過期，不等於 123 個缺陷。最近才開始失敗的：`test_glossary_proofread.py`（1.3.3）、`test_application_presentation.py`（1.3.3）、`test_universal_clip_preview.py`（1.3.2）、`test_studio_project.py`（1.3.1）、`test_candy_prompts.py`（1.3.1）、`test_w2e_object_mask_and_tracking.py`（1.3.0）、`test_caption_preview_window.py`（1.2.2）、`test_cleanup_translation_atomic.py`（1.2.2）
 
-**已修復的歷史回歸**：R1 功能頁切換後存檔失敗（IndexError）（0.8.2 壞掉，0.8.5 修好）
+**已修復的問題**：R1 功能頁切換後存檔失敗（IndexError）（0.8.2 壞掉，0.8.5 修好）、D7 存檔時把主影片長度拉長到時間軸結尾（0.6.5 起就有，1.3.3 之後的 main（PR 68） 修好）
 
 **仍然保留的歷史問題**
 
 - R5（曾正常後來壞掉，1.3.2 起）1.3.2 起存的工程，1.3.1 以前的版本全部打不開
 - R7（曾正常後來壞掉，1.3.0 起）刪掉某軌最後一段有聲音的片段時拋出 IndexError，修改已套用但不在歷史裡
 - R13（曾正常後來壞掉，1.3.1 起）連續兩次當掉後選「不保存」，下次開啟又把更早的那份帶回來
-- D7（功能第一次出現就有，0.6.5 起）存檔時把主影片長度拉長到時間軸結尾
 
 ## 歷史
 
@@ -484,7 +483,7 @@
 
 **沒有通過的測試檔**：234 個在 Windows 沒有通過，其中 202 個在 Linux 也沒有通過；多數是測試過期，不等於 234 個缺陷。最近才開始失敗的：`test_complete_window_theme.py`（1.3.3）、`test_history_json_page_20261122.py`（1.3.3）、`test_application_presentation.py`（1.3.3）、`test_studio_editing_20261217.py`（1.3.3）、`test_puppet_export_hook.py`（1.3.2）、`test_bunny_harness_p2.py`（1.3.2）、`test_motion_delivery_contract.py`（1.3.2）、`test_round19_live_web_preview.py`（1.3.2）
 
-**已修復的歷史回歸**：R1 功能頁切換後存檔失敗（IndexError）（0.8.2 壞掉，0.8.5 修好）
+**已修復的問題**：R1 功能頁切換後存檔失敗（IndexError）（0.8.2 壞掉，0.8.5 修好）
 
 **仍然保留的歷史問題**
 

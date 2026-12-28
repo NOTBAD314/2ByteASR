@@ -188,6 +188,10 @@ def padded_child(effects, parent_clip_id, pad, canvas, parent_transform, parent_
     one the link names (a mask that was cut out to a layer of its own)."""
     link = effects.get(parenting.KEY) if effects else None
     ref = parenting.ref_of(link)
+    if ref is not None and 'pieces' in ref:         # each piece of a cut parent has its own margins
+        first, *later = [padded_child({parenting.KEY: one}, parent_clip_id, pad, canvas, parent_transform, parent_effects)[parenting.KEY]
+                         for one in ({name: value for name, value in link.items() if name != 'pieces'}, *link['pieces'])]
+        return dict(effects, **{parenting.KEY: dict(first, pieces=later)})
     if ref is None or (leads_to or ref['clip_id']) != parent_clip_id or is_adjustment(parent_effects):
         return effects
     given = ref['rest']

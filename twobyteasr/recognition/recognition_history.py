@@ -62,6 +62,7 @@ from .recognition_outcome import (
 from .report_stream import INLINE_BYTES, ReportPages, save_redacted_report, search_report
 from ..system.resident_worker import ResidentWorker
 from ..design.typography import emphasis_qss, emphasized, weighted_font
+from ..storage.atomic_files import replace_atomic
 
 
 _SENSITIVE_KEY_PARTS = (
@@ -796,7 +797,7 @@ class RecognitionHistoryIndex:
         temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
         try:
             temporary.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-            os.replace(temporary, path)
+            replace_atomic(temporary, path)
             snapshot = RecognitionHistoryIndex(path)
             if len(payload.get('entries', {})) <= 256:
                 snapshot._decode(payload)

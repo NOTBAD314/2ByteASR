@@ -311,6 +311,7 @@ class TrackStateCommand(QUndoCommand):
     """Only scalar track switches, names, linked sound and legacy solo aliases."""
 
     _solo = 'audio_solo_track_ids'
+    retired = None      # the sound lanes and pairs there were, when this step makes one of them go
 
     def __init__(self, project, text, mutate):
         from ..projects.save_ownership import access
@@ -345,8 +346,11 @@ class TrackStateCommand(QUndoCommand):
     def _apply(self, forward):
         from .studio_edit_sequence import sequence_of
         state = self.new_state if forward else self.old_state
+        lanes = (list(self.project.audio_tracks), list(self.project.av_track_groups))
         with state_for(self.project).transaction(self.project, action_id=self.text(), dirty=self.dirty,
                                                   studio_state_keys={self._solo}):
+            if not forward and self.retired:
+                self.project.audio_tracks, self.project.av_track_groups = map(list, self.retired)
             for name, key, field, old, new in self.edits:
                 track = next(t for t in getattr(self.project, name) if t.id == key)
                 setattr(track, field, new if forward else old)
@@ -357,6 +361,9 @@ class TrackStateCommand(QUndoCommand):
                     self.project.studio_state.pop(self._solo, None)
             if self.old_lock != self.new_lock:
                 sequence_of(self.project).video_track_locked = self.new_lock if forward else self.old_lock
+        if forward:
+            # Unlocked or unmuted, an empty lane of silent pictures is a default one again; validation takes it away.
+            self.retired = lanes if len(self.project.audio_tracks) != len(lanes[0]) else None
 
     def redo(self):
         self._apply(True)
@@ -365,10 +372,15 @@ class TrackStateCommand(QUndoCommand):
         self._apply(False)
 
     def journal_delta(self, project, changes):
+        from ..projects.studio_project import borrowed_record
         result = []
         for name, key, field, old, new in self.edits:
-            rank = next(i for i, track in enumerate(getattr(project, name)) if track.id == key)
+            tracks = self.retired[0] if self.retired and name == 'audio_tracks' else getattr(project, name)
+            rank = next(i for i, track in enumerate(tracks) if track.id == key)
             changes(old, new, [name, rank, field], result)
+        if self.retired:
+            for name, before in zip(('audio_tracks', 'av_track_groups'), self.retired):
+                changes(borrowed_record(before), borrowed_record(getattr(project, name)), [name], result)
         changes(self.old_state, self.new_state, ['studio_state'], result)
         changes(self.old_lock, self.new_lock, ['edit_sequence', 'video_track_locked'], result)
         return result

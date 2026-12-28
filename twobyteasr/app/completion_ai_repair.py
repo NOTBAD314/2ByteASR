@@ -1344,6 +1344,7 @@ def text_change_ids(result):
 
 def commit_repair(plan, result, *, approved_text_ids=()):
     """Back up the original bytes, then save the repaired copy. Returns the record."""
+    from ..projects import before_upgrade
     from ..projects.recognition_evidence_store import publish_staged
     from ..projects.studio_project import PROJECT_SUFFIX, load_project, save_project
     from ..projects.outside_step import OutsideStep
@@ -1381,6 +1382,7 @@ def commit_repair(plan, result, *, approved_text_ids=()):
         if file_identity(path) != plan.file_identity:
             raise ValueError('兔白保存前工程被改过，结果没有写入')
         publish_staged(staging, path)     # first: the project refers to these files
+        before_upgrade.keep(path)
         os.replace(staged, path)
     _log('completion.ai_repair.saved', project, record)
     return record

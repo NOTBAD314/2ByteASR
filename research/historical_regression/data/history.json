@@ -18592,6 +18592,20 @@
 "twobyteasr/rendering/caption_scene.py::SceneRasterizer.frame",
 "twobyteasr/rendering/caption_scene.py::SceneRasterizer.native_frame"
 ]
+},
+{
+"id": "PR68:test_a_film_is_as_long_as_its_file",
+"version": "1.3.3 之後的 main",
+"test": "tests/test_a_film_is_as_long_as_its_file.py",
+"cases": [
+"test_saving_an_edit_keeps_the_length_of_the_film_and_every_clip",
+"test_opening_a_project_saved_with_too_long_a_film_reads_the_file_again"
+],
+"failure": "存檔把主影片長度拉長到時間軸結尾（D7）",
+"note": "2026-12-27 合併",
+"functions": [
+"twobyteasr/projects/studio_project.py::_repair_primary_media_contract"
+]
 }
 ],
 "regressions": [
@@ -18810,8 +18824,8 @@
 "id": "D7",
 "title": "存檔時把主影片長度拉長到時間軸結尾",
 "introduced": "0.6.5",
-"fixed": "",
-"open": true,
+"fixed": "1.3.3 之後的 main（PR 68）",
+"open": false,
 "functions": [
 "twobyteasr/projects/studio_project.py::_repair_primary_media_contract"
 ]

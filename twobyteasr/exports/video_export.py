@@ -6,7 +6,6 @@ and encoder routes. Memory is bounded by active clips, never by video length.
 """
 from __future__ import annotations
 
-import math
 import os
 import queue
 import subprocess
@@ -24,6 +23,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPainter
 
 from ..system.processes import popen_hidden_subprocess
+from . import cut_frames
 from .export_media import SequentialExportDecoder, probe_media, identity_video_graph
 from .export_filtergraph import _default_geometry
 from ..timeline.clip_time_mapper import project_to_source_exact
@@ -232,8 +232,7 @@ def _video_frame_clock(ffmpeg: Path, job):
         fps = float(Fraction(value)) if value != "0/0" else 30.
     start = float(job.start_seconds or 0.)
     duration = float(job.duration_seconds or max(.001, graph["duration_ms"] / 1000 - start))
-    frame_count = max(1, math.ceil(duration * fps - 1e-8))
-    return fps, start, duration, frame_count
+    return fps, start, duration, cut_frames.frame_count(duration, Fraction(str(fps)))
 
 
 def _painted_fit(clip, width, height):
@@ -303,7 +302,8 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
     """
     from .studio_render import export_progress, STAGE_COMPOSE_VIDEO
     from ..timeline.studio_transitions import transition_effect, transition_fx_active
-    width, height, fps, start = plan['width'], plan['height'], plan['fps'], plan['start']
+    plan = cut_frames.painted_by_cut(plan, job.video_graph)
+    width, height, fps, start, clocks = plan['width'], plan['height'], plan['fps'], plan['start'], plan['cut_clocks']
     frame_count, clips, assets, indexes = plan['frame_count'], plan['clips'], plan['assets'], plan['indexes']
     heartbeat = heartbeat if heartbeat is not None else [time.monotonic()]
     fits = {clip['id']: _painted_fit(clip, width, height) for clip in clips}
@@ -380,7 +380,7 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
         def read(clip):
             source_seconds = project_to_source_exact(clip, timeline_seconds)
             fit, fit_key = fits[clip['id']]
-            result = decoders[clip["id"]].read(source_seconds,context=dict(export_job_id=job_id,
+            result = decoders[clip["id"]].read(clocks[clip['track_id'],clip['id']].stamp(i),context=dict(export_job_id=job_id,
                 clip_id=clip['id'],timeline_frame_index=i,timeline_pts=str(timeline_seconds),
                 clip_local_pts=str(timeline_seconds-Fraction(clip['timeline_in_ms'],1000)),
                 clip_in=clip['source_in_ms'],clip_out=clip['source_out_ms']), fit=fit, fit_key=fit_key)
@@ -456,7 +456,7 @@ def _compose_frames(job, plan, sink, *, cancelled=None, progress=None, preview=T
             if space is not None:
                 fallback_count += int(drawn_flat(space.finish(image)))
             if chapters is not None:
-                chapter_progress_bar.paint_on(image, chapters, float(timeline_ms))
+                chapter_progress_bar.paint_on(image, chapters, float(timeline_ms - plan['late']*1000))
             timings['decoder_read_seconds'] += frame_decode
             timings['receipt_json_seconds'] += frame_json
             timings['canvas_and_paint_seconds'] += time.perf_counter()-frame_started-frame_json
@@ -676,6 +676,8 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None, stream=Fal
             timestamp_index='not_required', intermediate_video=False))
         yield replace(job, video_graph=None, edit_segments=(), settings=replace(job.settings, fps=fps))
         return
+    fps, start, _, _ = _video_frame_clock(Path(ffmpeg), job)
+    job = replace(job, video_graph=cut_frames.without_slivers(job.video_graph, Fraction(str(start)), Fraction(str(fps))))
     try:
         indexes = preflight_video_job(ffmpeg,job,cancelled=cancelled,progress=progress)
     except Exception as exc:
@@ -753,8 +755,8 @@ def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
             # The clip and export are half-open intervals on the exact output
             # frame grid. Neither exclusive out nor a clip outside this range
             # is an actual decoder request for this job.
-            first=max(0,math.ceil((Fraction(clip['timeline_in_ms'],1000)-origin)*rate))
-            last=min(frame_count-1,math.ceil((Fraction(clip['timeline_out_ms'],1000)-origin)*rate)-1)
+            first=max(0,cut_frames.frame_index(clip['timeline_in_ms'],origin,rate))
+            last=min(frame_count-1,cut_frames.frame_index(clip['timeline_out_ms'],origin,rate)-1)
             if first>last:
                 receipts.append(dict(clip_id=clip['id'],status='not_sampled',
                     reason='no active output frame in requested range',export_start_seconds=start,
@@ -783,7 +785,7 @@ def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
             # samples. Check representative interior/tail frames as well.
             samples=sorted({first,(first+last)//2,max(first,last-2),max(first,last-1),last})
             for index in samples:
-                timeline=origin+Fraction(index)/rate
+                timeline=max(origin+Fraction(index)/rate,Fraction(clip['timeline_in_ms'],1000))
                 value=project_to_source_exact(clip,timeline)
                 if value is None:raise RuntimeError('Preflight/raster active-frame disagreement')
                 try: target=media.target(value)

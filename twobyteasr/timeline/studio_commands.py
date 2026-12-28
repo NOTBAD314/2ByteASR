@@ -69,7 +69,13 @@ def _commit_mutation(
     local_caption_state: bool = False,
     identified_splice: bool = False,
     entries_replaced: bool = False,
+    moved_from: Mapping[str, tuple[int, int]] | None = None,
 ) -> None:
+    """``moved_from``: the intervals this step takes its captions from, as the command itself set them.
+
+    By now a caption may show less: it gave way to the next speaker when the last step
+    was committed. A move measured from what is shown would pass for a trim, and the
+    word times would stay behind."""
     if (mutate is None) == (prepared_geometry is None):
         raise ValueError("supply one mutation or one prepared geometry patch")
     if project.render_settings.get('_cue_domain') == 'timeline' and dirty & DirtyDomain.CUE_TIMING:
@@ -138,9 +144,10 @@ def _commit_mutation(
         } if capture_ranges else {}
         from .studio_caption_timeline import independent_captions, sync_caption_interval_words
         if sync_caption_words and before_ranges and independent_captions(project):
+            origins = {**before_ranges, **(moved_from or {})}
             for cue in project.cues:
-                if cue.id in before_ranges and cue.id in after_ranges and before_ranges[cue.id] != after_ranges[cue.id]:
-                    sync_caption_interval_words(project, cue, before_ranges[cue.id])
+                if cue.id in before_ranges and cue.id in after_ranges and origins[cue.id] != after_ranges[cue.id]:
+                    sync_caption_interval_words(project, cue, origins[cue.id])
         transaction.mark_dirty(
             DirtyDomain.NONE,
             ranges=(*before_ranges.values(), *after_ranges.values()),
@@ -206,6 +213,24 @@ def seal_undo_merge(stack) -> None:
 
 
 _INTERVAL_FIELDS = frozenset(('start_ms', 'end_ms', 'speaker_id', 'id'))
+_TIME_FIELDS = frozenset(('start_ms', 'end_ms'))
+
+
+def _handoff_marks(cues: Iterable[StudioCue]) -> dict[str, dict]:
+    """The notes of the captions that give way to the next speaker, before a timing edit.
+
+    The note holds the full length. Committing the edit writes a new one from the
+    edited interval, so undo has to put the first one back together with the interval."""
+    return {cue.id: copy.deepcopy(mark) for cue in cues if (mark := cue.transform.get('display_handoff'))}
+
+
+def _put_back_handoff(cue: StudioCue, marks: Mapping[str, dict]) -> None:
+    mark = marks.get(cue.id)
+    if cue.transform.get('display_handoff') == mark:
+        return
+    cue.transform = {key: value for key, value in cue.transform.items() if key != 'display_handoff'}
+    if mark:
+        cue.transform['display_handoff'] = copy.deepcopy(mark)
 
 
 class SetCueFieldsCommand(QUndoCommand):
@@ -292,6 +317,10 @@ class SetCueFieldsCommand(QUndoCommand):
             self._alignment_marker_only = False
         self.before = {key: copy.deepcopy(getattr(cue, key)) for key in changes}
         self.after = {key: copy.deepcopy(value) for key, value in changes.items()}
+        self._retimed = bool(_TIME_FIELDS & set(changes))
+        self._handoffs = _handoff_marks((cue,)) if self._retimed else {}
+        self._intervals = tuple((int(values.get('start_ms', cue.start_ms)), int(values.get('end_ms', cue.end_ms)))
+                                for values in (self.before, self.after)) if self._retimed else ()
         self.changed = changed
         self.origin = MutationOrigin(origin)
         self.learning_observer = learning_observer
@@ -364,6 +393,8 @@ class SetCueFieldsCommand(QUndoCommand):
                 if key not in StudioCue.__dataclass_fields__:
                     raise AttributeError(key)
                 setattr(cue, key, copy.deepcopy(value))
+            if self._retimed and values is self.before:
+                _put_back_handoff(cue, self._handoffs)
             if appearance_changed:
                 cue.appearance_generation = int(cue.appearance_generation) + 1
 
@@ -382,6 +413,8 @@ class SetCueFieldsCommand(QUndoCommand):
                 cue_ids=(self.cue_id if self.project.render_settings.get('_cue_domain') == 'timeline' else self.source_cue_id,),
                 mutate=mutate,
                 changed=self.changed, local_caption_state=True, studio_state_keys=(("caption_timeline","manual_caption_text","term_word_overrides") if dirty & DirtyDomain.CUE_TIMING else ("manual_caption_text",)),
+                moved_from=({self.source_cue_id: self._intervals[1 if values is self.before else 0]}
+                            if self._retimed else None),
             )
         if (
             text_applied
@@ -412,6 +445,7 @@ class SetCueFieldsCommand(QUndoCommand):
         if not self._coalesce_text or not other._coalesce_text:
             return False
         self.after = copy.deepcopy(other.after)
+        self._intervals = self._intervals[:1] + other._intervals[1:]
         self._alignment_marker_only = self._alignment_marker_only and other._alignment_marker_only
         return True
 
@@ -599,6 +633,7 @@ class ReplaceCuesCommand(QUndoCommand):
         self._selection_after = selection_after
 
         self._translation_states = None
+        self._hand_typed = None
 
     def _apply(self, cues: list[StudioCue], selection_override: str | None = None) -> None:
         delta = self._delta if self._delta.owns(cues) else None
@@ -648,11 +683,13 @@ class ReplaceCuesCommand(QUndoCommand):
         # The command builds a new list and leaves the previous one intact,
         # so it owns rollback: no full-list snapshot inside the transaction.
         from .cue_delta import owned_cue_rollback
+        left = delta.private_rows(self.before if cues is self.after else self.after)
         with owned_cue_rollback(self.project, delta):
             _commit_mutation(
                 self.project, action_id=self.text(), dirty=dirty, cue_ids=affected,
                 mutate=lambda: self._mutate(cues), changed=self.changed,
                 selection_after=selection_after, snapshot_cues=False,
+                moved_from={cue.id: (cue.start_ms, cue.end_ms) for cue in left},
             )
 
     def _mutate(self, cues: list[StudioCue]) -> None:
@@ -673,6 +710,8 @@ class ReplaceCuesCommand(QUndoCommand):
             for key, value in receipts[1 if cues is self.after else 0].items():
                 if value is None: live.pop(key, None)
                 else: live[key] = copy.deepcopy(value)
+        if self._hand_typed is not None:
+            self._hand_typed.apply(self.project, cues is self.after)
 
     def redo(self) -> None:
         self._apply(self.after, self._selection_after)
@@ -782,6 +821,8 @@ class SpliceCuesCommand(QUndoCommand):
             self._translations=TranslationSplice(project,self._before_cues,self._after_cues,stamp=translation_stamp)
         from .studio_caption_timeline import caption_replacement_receipts
         self._caption_before, self._caption_after = caption_replacement_receipts(project, self._before_cues, self._after_cues)
+        from .hand_typed import HandedOn, families
+        self._hand_typed = HandedOn(project, families(self._before_cues, self._after_cues))
         self.changed = changed
         self.origin = MutationOrigin(origin)
         self._selection_before = state_for(project).selected_cue_id
@@ -863,6 +904,7 @@ class SpliceCuesCommand(QUndoCommand):
                 for key,value in caption_receipts.items():
                     if value is None:receipts.pop(key,None)
                     else:receipts[key]=copy.deepcopy(value)
+            self._hand_typed.apply(self.project, inserted_source is self._after_cues)
             if self.also is not None:
                 self.also(inserted_source is self._after_cues)
 
@@ -887,7 +929,7 @@ class SpliceCuesCommand(QUndoCommand):
             snapshot_cues=False,
             sync_caption_words=caption_receipts is None, identified_splice=True,
             local_caption_state=True, entries_replaced=caption_receipts is not None,
-            studio_state_keys=("caption_timeline","term_word_overrides",*self.also_state_keys),
+            studio_state_keys=("caption_timeline","term_word_overrides",*self._hand_typed.keys,*self.also_state_keys),
             generation_metadata_keys=("translations","translation_records",*self.also_generation_keys),
         )
 
@@ -919,6 +961,8 @@ def _splice_split(
     right.id = f"{cue.id}-split-{uuid.uuid4().hex[:8]}"
     right.start_ms = int(split_ms)
     right.text = str(right_text)
+    from ..caption_style.caption_keyframes import start_later
+    start_later(right, right.start_ms - cue.start_ms)
     from ..caption_style.text_marks import remap_marks, layer_marks, with_marks
     left_marks = ([dict(m,end=min(len(left.text),m['end'])) for m in layer_marks(cue) if m['start']<len(left.text)]
                   if cue.text.startswith(left.text) else remap_marks(cue.text,left.text,layer_marks(cue)))
@@ -1783,6 +1827,8 @@ def merge_cues_command(
         command = ReplaceCuesCommand(project, replacement, "Merge subtitles", changed, selection_after=merged.id)
         from .studio_caption_timeline import caption_replacement_receipts
         command._merge_caption_states = caption_replacement_receipts(project, matches, [merged])
+        from .hand_typed import HandedOn
+        command._hand_typed = HandedOn(project, [(matches, [merged])])
     from ..subtitle_rules.subtitle_translation import merged_snapshot
     command._translation_states = merged_snapshot(project, matches, merged)
     command._translations.follow(command._after_cues if hasattr(command, '_after_cues') else command.after,
@@ -1851,6 +1897,11 @@ class SetCuesFieldsCommand(QUndoCommand):
         if len(self.before) != len(self.ids):
             raise KeyError("one or more cues were not found")
         self.appearance_before = {c.id:copy.deepcopy(c.appearance_override) for c in project.cues if c.id in self.ids}
+        targets = [c for c in project.cues if c.id in self.ids]
+        self._retimed = bool(_TIME_FIELDS & set(self.changes))
+        self._handoffs = _handoff_marks(targets) if self._retimed else {}
+        self._intervals = tuple({c.id: (int(patch.get('start_ms', c.start_ms)), int(patch.get('end_ms', c.end_ms)))
+                                 for c in targets} for patch in ({}, self.changes)) if self._retimed else (None, None)
         self.changed = changed
 
     def _apply(self, values: Mapping[str, Mapping[str, object]] | None = None) -> None:
@@ -1865,6 +1916,8 @@ class SetCuesFieldsCommand(QUndoCommand):
                         else copy.deepcopy(self.appearance_before[cue.id]))
                 for key, value in patch.items():
                     setattr(cue, key, copy.deepcopy(value))
+                if self._retimed and values is not None:
+                    _put_back_handoff(cue, self._handoffs)
 
         fields = self.changes if values is None else {
             key for patch in values.values() for key in patch
@@ -1876,6 +1929,7 @@ class SetCuesFieldsCommand(QUndoCommand):
             cue_ids=self.ids,
             mutate=mutate,
             changed=self.changed,
+            moved_from=self._intervals[0 if values is None else 1],
         )
 
     def redo(self) -> None:
@@ -2259,6 +2313,7 @@ class EditCueIntervalsCommand(QUndoCommand):
         self.after = resolved
         self.before = {cue.id: (cue.start_ms, cue.end_ms, cue.speaker_id)
                        for cue in project.cues if cue.id in self.after}
+        self._handoffs = _handoff_marks(cue for cue in project.cues if cue.id in self.after)
         if len(self.before) != len(self.after):
             raise KeyError("one or more edited cues no longer exist")
         if any(start < 0 or end-start < 50 for start, end, _ in self.after.values()):
@@ -2269,9 +2324,13 @@ class EditCueIntervalsCommand(QUndoCommand):
             for cue in self.project.cues:
                 if cue.id in values:
                     cue.start_ms, cue.end_ms, cue.speaker_id = values[cue.id]
+                    if values is self.before:
+                        _put_back_handoff(cue, self._handoffs)
+        origin = self.before if values is self.after else self.after
         _commit_mutation(self.project, action_id=self.text(),
                          dirty=_field_domains(("start_ms", "end_ms", "speaker_id")) | DirtyDomain.ADVANCED_PREVIEW,
-                         cue_ids=values, mutate=mutate, changed=self.changed, local_caption_state=True, studio_state_keys=("caption_timeline","term_word_overrides"))
+                         cue_ids=values, mutate=mutate, changed=self.changed, local_caption_state=True, studio_state_keys=("caption_timeline","term_word_overrides"),
+                         moved_from={key: value[:2] for key, value in origin.items()})
 
     def redo(self): self._apply(self.after)
 
@@ -2282,6 +2341,7 @@ class RepairDisplayHandoffsCommand(EditCueIntervalsCommand):
     """Undoable end-only policy repair; acoustic evidence and visual styles stay intact."""
     def __init__(self, project, ends, audit, changed=None):
         from .timeline_cue_gesture import CueInterval
+        from ..subtitle_rules.display_timing import handoff_mark
         values={c.id:CueInterval(c.start_ms,ends[c.id],c.speaker_id) for c in project.cues if c.id in ends}
         super().__init__(project,values,changed)
         self.setText("收口说话人交接边界")
@@ -2291,12 +2351,9 @@ class RepairDisplayHandoffsCommand(EditCueIntervalsCommand):
         self.transforms_after=copy.deepcopy(self.transforms_before)
         for key,(start,end,_) in self.after.items():
             if any(p['left']==key and p['classification']=='editorial_handoff' for p in audit.get('pairs_before',())):
-                self.transforms_after[key]['display_handoff']=dict(version='editorial-handoff-v1',
-                    base_display_interval_ms=list(self.before[key][:2]),display_interval_ms=[start,end],
-                    reason='bounded_tail_handoff',adjustment_ms=end-self.before[key][1],
-                    acoustic_overlap_claim='unchanged')
                 pair=next(p for p in audit['pairs_before'] if p['left']==key and p['classification']=='editorial_handoff')
-                self.transforms_after[key]['display_handoff']['successor_id']=pair['right']
+                self.transforms_after[key]['display_handoff']=handoff_mark(
+                    self.transforms_before[key],self.before[key][:2],end,pair['right'])
 
     def _apply(self,values):
         forward=values is self.after
@@ -2361,6 +2418,7 @@ class BatchTimingCommand(QUndoCommand):
         independent = project.render_settings.get('_cue_domain') == 'timeline'
         self.after = {(str(k) if independent else source_cue_id_of(str(k))): tuple(map(int, v)) for k, v in values.items()}
         self.before = {cue.id: (cue.start_ms, cue.end_ms) for cue in project.cues if cue.id in self.after}
+        self._handoffs = _handoff_marks(cue for cue in project.cues if cue.id in self.after)
         if len(self.before) != len(self.after):
             raise KeyError("one or more cues were not found")
 
@@ -2369,8 +2427,10 @@ class BatchTimingCommand(QUndoCommand):
             for cue in self.project.cues:
                 if cue.id in values:
                     cue.start_ms, cue.end_ms = values[cue.id]
+                    if values is self.before:
+                        _put_back_handoff(cue, self._handoffs)
 
-        # Only start/end change: this command owns their rollback, so the
+        # Only start/end and the hand-off note change: this command owns their rollback, so the
         # transaction does not deep-copy every target cue (all of them for
         # "shift all subtitles": ~1 s of copies on 10,000 cues per redo/undo).
         from .cue_delta import owned_timing_rollback
@@ -2384,6 +2444,7 @@ class BatchTimingCommand(QUndoCommand):
                 mutate=mutate,
                 changed=self.changed,
                 snapshot_cues=False,
+                moved_from=self.before if values is self.after else self.after,
             )
 
     def redo(self): self._apply(self.after)

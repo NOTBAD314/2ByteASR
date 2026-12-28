@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from ..storage.half_characters import AS_JSON, whole
 from ..storage.atomic_files import replace_atomic
 from .field_flags import flag
 from .project_snapshot import copy_json_value
@@ -205,6 +206,11 @@ class VideoTransform:
             self.fit_mode = "contain"
 
 
+def span_fits_speed(timeline_ms: int, source_ms: int, rate: float) -> bool:
+    """Both ends are rounded to whole milliseconds, so a span may be off by that much."""
+    return abs(timeline_ms * rate - source_ms) <= max(1.0, rate)
+
+
 @dataclass
 class VideoClip:
     id: str
@@ -234,7 +240,7 @@ class VideoClip:
         self.timeline_out_ms = max(self.timeline_in_ms, int(self.timeline_out_ms or expected_out))
         # Integer source/project endpoints each quantize to milliseconds. A
         # split at a fractional rate must not move its shared project edge.
-        if abs((self.timeline_out_ms - self.timeline_in_ms) * self.playback_rate - (self.source_out_ms - self.source_in_ms)) > max(1.0, self.playback_rate):
+        if not span_fits_speed(self.timeline_out_ms - self.timeline_in_ms, self.source_out_ms - self.source_in_ms, self.playback_rate):
             self.timeline_out_ms = expected_out
         self.enabled = bool(self.enabled)
         self.audio_enabled = bool(self.audio_enabled)
@@ -361,8 +367,7 @@ class AudioClip:
         expected_out = self.timeline_in_ms + round((self.source_out_ms - self.source_in_ms) / self.playback_rate)
         self.timeline_out_ms = max(self.timeline_in_ms, int(self.timeline_out_ms or expected_out))
         if (not self.linked_video_clip_id
-                and abs((self.timeline_out_ms - self.timeline_in_ms) * self.playback_rate
-                        - (self.source_out_ms - self.source_in_ms)) > max(1.0, self.playback_rate)):
+                and not span_fits_speed(self.timeline_out_ms - self.timeline_in_ms, self.source_out_ms - self.source_in_ms, self.playback_rate)):
             self.timeline_out_ms = expected_out
         self.stream_index = max(0, int(self.stream_index or 0))
         self.linked_video_clip_id = str(self.linked_video_clip_id or "").strip()
@@ -509,6 +514,7 @@ class StudioCue:
 _ATOMIC_CUE_VALUES = (str, int, float, bool)
 
 
+STYLE_FIELDS_WRITTEN_WHEN_SET = ("latin_font_family",)
 SPEAKER_NAME_STYLE_FIELDS = ("name_color", "name_font", "name_bold")
 
 
@@ -964,9 +970,13 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
             if (group is not None and group.linked and audio_track is not None
                     and group.id == f"av-{video_track.id.lower()}-{audio_track.id.lower()}"
                     and audio_track.linked_video_track_id == video_track.id
-                    and not audio_track.clips and audio_track.stream_ordinal < 0
+                    # Sound of pictures that have gone goes below; the lane is as good as empty.
+                    and not any(not c.linked_video_clip_id or c.linked_video_clip_id in {v.id for v in video_track.clips}
+                                for c in audio_track.clips) and audio_track.stream_ordinal < 0
                     and audio_track.id != project.studio_state.get("audio_master_track_id")
                     and audio_track.id not in (project.studio_state.get("audio_track_gain_db") or {})
+                    # A person has drawn volume keys on this lane (timeline.audio_keyframes.KEY).
+                    and audio_track.id not in (project.studio_state.get("audio_keyframes") or {})
                     and audio_track.name == audio_track.id and audio_track.enabled
                     and not (audio_track.muted or audio_track.locked or audio_track.soloed)
                     and sum(g.audio_track_id == audio_track.id for g in project.av_track_groups) == 1):
@@ -1334,8 +1344,8 @@ class SubtitleProject:
             state = object.__getattribute__(self,'__dict__')
             ref = state.get('_external_asr')
             if ref:
-                from .recognition_evidence_store import read_field
-                state[name] = read_field(*ref)
+                from .recognition_evidence_store import read_or_recover
+                state[name] = read_or_recover(*ref)
                 state.pop('_external_asr',None)
         return object.__getattribute__(self,name)
 
@@ -1555,8 +1565,10 @@ class SubtitleProject:
         # Ordinary lanes are written exactly as before, so projects without
         # multi-track sources keep opening in earlier builds.
         payload["audio_tracks"] = [audio_track_payload(track) for track in self.audio_tracks]
-        # Same for speakers: name styling is written only when it is set.
+        # Same for speakers: name styling is written only when it is set, and for
+        # style fields added after 1.3.1.
         drop_unset_speaker_name_styles(payload)
+        drop_unset_style_fields(payload)
         return payload
 
     @classmethod
@@ -1879,7 +1891,7 @@ def _atomic_json_write(path: Path, payload: Mapping[str, Any], *, compact: bool 
     )
     temporary = Path(temporary_name)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+        with os.fdopen(descriptor, "w", encoding="utf-8", errors=AS_JSON, newline="\n") as stream:
             if compact and cooperative:
                 # The detached proofreading writer must let the GUI run while
                 # large receipts are encoded. The one-shot C encoder holds
@@ -1923,7 +1935,7 @@ def _atomic_json_blob_write(path: Path, content: str | Iterable[str]) -> dict[st
     fsync_ms = 0.0
     from ..diagnostics.save_trace import phase
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+        with os.fdopen(descriptor, "w", encoding="utf-8", errors=AS_JSON, newline="\n") as stream:
             with phase('file.temp_write_flush'):
                 if isinstance(content, str):
                     stream.write(content)
@@ -2136,6 +2148,7 @@ def _private_project_payload(project: SubtitleProject) -> dict[str, Any]:
     for track in payload["audio_tracks"]:
         _omit_unset_stream_ordinal(track)
     drop_unset_speaker_name_styles(payload)
+    drop_unset_style_fields(payload)
     return payload
 
 
@@ -2158,6 +2171,14 @@ def drop_unset_speaker_name_styles(payload: dict[str, Any]) -> None:
         for key in SPEAKER_NAME_STYLE_FIELDS:
             if not speaker.get(key):
                 speaker.pop(key, None)
+
+
+def drop_unset_style_fields(payload: dict[str, Any]) -> None:
+    """Styles that use nothing newer keep opening in earlier builds, which refuse unknown fields."""
+    for style in payload.get("styles", ()):
+        for key in STYLE_FIELDS_WRITTEN_WHEN_SET:
+            if not style.get(key):
+                style.pop(key, None)
 
 
 def detached_snapshot_payload(project: SubtitleProject) -> dict[str, Any]:
@@ -2276,6 +2297,9 @@ def _publish_json(temporary, target):
     import time
     from ..diagnostics.save_trace import phase
     from .project_disk import before_replace
+    if _formal_target.get() == target:
+        from . import before_upgrade
+        before_upgrade.written(temporary)       # its size and time stay as they are when it is renamed
     if _formal_target.get() != target or not target.is_file():
         if _formal_target.get() == target:
             before_replace(temporary, target)
@@ -2283,6 +2307,7 @@ def _publish_json(temporary, target):
         return 0.0
     started = time.perf_counter()
     _finish_previous(target)
+    before_upgrade.keep(target)
     backup = project_backup_path(target)
     pending = _pending_previous(target, temporary)
     staged = False
@@ -2492,8 +2517,22 @@ def save_project_revision(
     return target, phases
 
 
+# These records name files and the media made from them; a name has to stay what it is on the disk.
+_FILE_FIELDS = frozenset(("media", "media_pool", "video_tracks", "audio_tracks", "av_track_groups",
+                          "edit_sequence", "report_path"))
+
+
+def load_project_to_edit(path: str | os.PathLike[str]) -> SubtitleProject:
+    """``load_project`` for the Studio: its text holds no half character (see ``half_characters``).
+
+    The editor hashes, draws, searches and sends caption text in many places, and each of them needs
+    text that UTF-8 can express. The file itself only changes with the next save.
+    """
+    return load_project(path, whole_text=True)
+
+
 @project_io("load")
-def load_project(path: str | os.PathLike[str], *, apply_annotations=True) -> SubtitleProject:
+def load_project(path: str | os.PathLike[str], *, apply_annotations=True, whole_text=False) -> SubtitleProject:
     project_path = Path(path)
     try:
         from .project_read_cache import identity, read_payload
@@ -2519,6 +2558,8 @@ def load_project(path: str | os.PathLike[str], *, apply_annotations=True) -> Sub
     from .media_graph_integrity import validate_autosave_integrity, graph_counts
     try:
         expected = validate_autosave_integrity(payload)
+        if whole_text:
+            payload = {key: value if key in _FILE_FIELDS else whole(value) for key, value in payload.items()}
         # 2026-10-21: projects saved after a 「已选」 batch style edit carry one
         # dead derived style per subtitle; every later commit paid for all of them.
         # Drop them from the raw data: building them first cost seconds per open.
@@ -2592,6 +2633,7 @@ def _project_autosave_snapshots(
     *,
     newer_than_ns: int | None = None,
 ) -> list[tuple[Path, SubtitleProject]]:
+    from .declined_recovery import is_declined
     autosave_dir = project_path.resolve().parent / "autosave"
     try:
         paths = sorted(
@@ -2610,7 +2652,7 @@ def _project_autosave_snapshots(
         # 2026-09-19：官方保存成功后其内容总是 autosave 的超集；恢复链
         # (recoverable_autosave) 也只考虑 mtime 更新的候选。旧于官方的
         # autosave 在 Library 富化里永远不提供增量，跳过免掉重复全量解析。
-        if newer_than_ns is not None and mtime_ns <= newer_than_ns:
+        if newer_than_ns is not None and mtime_ns <= newer_than_ns or is_declined(path):
             continue
         try:
             snapshots.append((path, load_project(path)))
@@ -3067,7 +3109,7 @@ def _save_frozen_autosave_revision(revision, project_path, base, *, session_id: 
     fingerprint_started = time.perf_counter()
     digest = hashlib.sha256()
     for chunk in _text_chunks(fingerprint):
-        digest.update(chunk.encode("utf-8"))
+        digest.update(chunk.encode("utf-8", AS_JSON))
     _write_autosave_fingerprint_sidecar(
         target, {"project_id": revision.project_id}, fingerprint=digest.hexdigest(), generation=generation,
     )
@@ -3125,12 +3167,34 @@ def discard_autosave(candidate: Path) -> None:
     candidate = Path(candidate)
     with _AUTOSAVE_TEXT_CACHES_LOCK:
         _forget_autosave(str(candidate))
+        _AUTOSAVE_SOURCES.pop(str(candidate), None)
     for path in (candidate, _autosave_overlay_path(candidate),
                  candidate.with_name(f"{candidate.stem}.fingerprint.json")):
         try:
             path.unlink()
         except FileNotFoundError:
             pass
+    from .declined_recovery import forget
+    forget(candidate)
+
+
+def continue_autosave_from(target: Path, source: Path) -> None:
+    """The session that writes ``target`` starts from the recovery file ``source``."""
+    from .declined_recovery import lineage, stamp
+    rows = [stamp(source), *lineage(source)]
+    with _AUTOSAVE_TEXT_CACHES_LOCK:
+        _AUTOSAVE_SOURCES[str(target)] = rows
+        while len(_AUTOSAVE_SOURCES) > 64:
+            _AUTOSAVE_SOURCES.pop(next(iter(_AUTOSAVE_SOURCES)))
+
+
+def decline_autosave(candidate: Path) -> None:
+    """Delete a recovery point nobody wants, and stop offering the older ones it went on from."""
+    from .declined_recovery import decline, lineage
+    with _AUTOSAVE_TEXT_CACHES_LOCK:
+        older = _AUTOSAVE_SOURCES.get(str(candidate))
+    decline(Path(candidate).parent, older if older is not None else lineage(candidate))
+    discard_autosave(candidate)
 
 
 def _prefetch_evidence(cache, revision, *, caption_state: bool = False, wait: bool = False) -> None:
@@ -3349,6 +3413,9 @@ def _autosave_text_cache(target: Path):
 
 # Highest autosave generation this process wrote to each per-session target.
 _AUTOSAVE_GENERATIONS: dict[str, int] = {}
+# Own recovery file -> the ones its session went on from (declined_recovery). A closing window
+# drops its other caches before its last write, which still has to note these.
+_AUTOSAVE_SOURCES: dict[str, list] = {}
 
 
 def _autosave_generation_on_disk(target: Path) -> int | None:
@@ -3428,7 +3495,7 @@ def _content_fingerprint_payload(payload: dict, *, parts: Mapping[str, str] | No
         })
     else:
         encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    return hashlib.sha256(encoded.encode("utf-8", AS_JSON)).hexdigest()
 
 
 def project_content_fingerprint(project: SubtitleProject) -> str:
@@ -3460,6 +3527,10 @@ def _write_autosave_fingerprint_sidecar(
         }
         if generation is not None:
             sidecar["generation"] = int(generation)
+        with _AUTOSAVE_TEXT_CACHES_LOCK:
+            sources = _AUTOSAVE_SOURCES.get(str(target))
+        if sources:
+            sidecar["continues"] = sources
         _atomic_json_write(
             target.with_name(f"{target.stem}.fingerprint.json"),
             sidecar,
@@ -3494,8 +3565,9 @@ def recoverable_autosave(
     canonical = autosave_path(project, target, base)
     candidates = [canonical, *canonical.parent.glob(f"{canonical.stem}.*{PROJECT_SUFFIX}")]
     candidates = sorted((x for x in candidates if x.is_file()), key=autosave_effective_mtime_ns, reverse=True)
+    from .declined_recovery import is_declined
     for candidate in candidates:
-        if autosave_effective_mtime_ns(candidate) <= target.stat().st_mtime_ns:
+        if autosave_effective_mtime_ns(candidate) <= target.stat().st_mtime_ns or is_declined(candidate):
             continue
         # 新鲜边车可直接校验身份，免去候选全量解析。
         sidecar = autosave_fingerprint_sidecar(candidate)

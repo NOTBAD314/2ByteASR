@@ -16,6 +16,7 @@ from functools import wraps
 
 from .learning_review import storage_lock
 from .silent_term_harvester import project_tokens, selection_stamp, settle, term_sound_score
+from ..storage.atomic_files import replace_atomic
 
 
 SCHEMA_VERSION = 4
@@ -62,7 +63,7 @@ def _atomic_write(path: Path, payload: dict[str, Any]) -> None:
             json.dump(payload, stream, ensure_ascii=False, indent=2)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        replace_atomic(temporary, path)
     except Exception:
         try:
             os.unlink(temporary)

@@ -22,6 +22,7 @@ class RazorSplice(QUndoCommand):
 
     @classmethod
     def prepare_many(cls, project, targets, point, page):
+        from .grade_cut import has_keys
         from .studio_media_pool import primary_video_track_id
         seq = sequence_of(project)
         if (not targets or len({t.id for t, _ in targets}) != len(targets)
@@ -33,7 +34,7 @@ class RazorSplice(QUndoCommand):
         bounds = ('timeline_in_ms', 'timeline_out_ms', 'source_in_ms', 'source_out_ms')
         parts, families = [], []
         for track, clip in targets:
-            if (track.locked or not clip.timeline_in_ms < point < clip.timeline_out_ms or clip.playback_rate != 1
+            if (track.locked or not clip.timeline_in_ms < point < clip.timeline_out_ms or clip.playback_rate != 1 or has_keys(clip)
                     or clip.source_out_ms-clip.source_in_ms != clip.timeline_out_ms-clip.timeline_in_ms):
                 return None
             i = track.clips.index(clip)
@@ -61,6 +62,10 @@ class RazorSplice(QUndoCommand):
                 if len(sounds) != 1:
                     return None
                 j, sound = sounds[0]
+                # Other sound may overlap: then the halves need not lie next to each other in the lane's order of time.
+                if (j and (audio.clips[j-1].timeline_in_ms, audio.clips[j-1].timeline_out_ms) >= (sound.timeline_in_ms, point)
+                        or j+1 < len(audio.clips) and audio.clips[j+1].timeline_in_ms <= point):
+                    return None
                 if (sound.asset_id != clip.asset_id or sound.link_group_id != group.id or sound.playback_rate != 1
                         or any(getattr(sound,k) != getattr(clip,k) for k in bounds)):
                     return None

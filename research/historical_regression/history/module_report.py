@@ -104,7 +104,7 @@ def main():
                       + ("最近才開始失敗的：" + "、".join(f"`{r['file'].replace('tests/', '')}`（{r['since']}）" for r in lately[:8]) if lately else ""), ""]
         repaired = [d for d in defects if m in d["modules"] and d.get("fixed")]
         if repaired:
-            lines += ["**已修復的歷史回歸**：" + "、".join(f"{d['id']} {d['title']}（{d['introduced']} 壞掉，{d['fixed']} 修好）" for d in repaired), ""]
+            lines += ["**已修復的問題**：" + "、".join(f"{d['id']} {d['title']}（{d['introduced']} {'壞掉' if d['kind'] == 'regression' else '起就有'}，{d['fixed']} 修好）" for d in repaired), ""]
         lines += ["**仍然保留的歷史問題**", ""]
         lines += [f"- {d['id']}（{KINDS[d['kind']]}，{d['introduced']} 起）{d['title']}" for d in opened[m]] or ["- 本次沒有證實到仍開著的問題；不代表沒有。"]
         lines.append("")

@@ -1841,6 +1841,8 @@ class StudioCueController:
         """A manual caption target is deliberate; playback highlight is not.
 
         A chosen sound clip standing on its own gets its own end moved; nothing else does.
+        With no picture on the timeline a caption is only ever shortened: one that is not under
+        the playhead stays as it is (user decision, 2026-12-27).
         """
         project = self.session.project
         if not project:
@@ -1858,6 +1860,8 @@ class StudioCueController:
                             for track in tracks)
         if cue is None and not self._video_edit_mode() and (subtitle_context or not media_present):
             cue = self.resolve_edit_target(int(timeline.playhead_ms), speaker_only=subtitle_lane)
+            if self._would_lengthen(project, cue):
+                return
             if cue is not None:
                 self.session.observed_playhead_target_id = cue.id
                 self.session.playhead_target_id = cue.id
@@ -1875,6 +1879,8 @@ class StudioCueController:
         if cue.speaker_id in self.page.timeline.locked_speakers:
             bind_text(self.page.save_state, '轨道已锁定，请先解锁')
             return
+        if self._would_lengthen(project, cue):
+            return
         point = int(self.page.timeline.playhead_ms)
         start, end = (point, cue.end_ms) if edge == 'start' else (cue.start_ms, point)
         if start < 0 or end - start < MIN_CUE_DURATION_MS:
@@ -1885,6 +1891,14 @@ class StudioCueController:
             bind_text(self.page.save_state, '字幕跨剪辑边界，无法无损调整时间')
             return
         self.set_timing(cue.id, start, end)
+
+    def _would_lengthen(self, project, cue):
+        """Whether Q/W has nothing to shorten: no picture on the timeline and ``cue`` beside the playhead."""
+        if (cue is None or cue.start_ms <= int(self.page.timeline.playhead_ms) <= cue.end_ms
+                or any(track.clips for track in project.video_tracks)):
+            return False
+        bind_text(self.page.save_state, '时间轴上没有画面时，Q/W 只能剪短播放头处的字幕')
+        return True
 
     def explicit_edit_target(self):
         """Manual cue selection, independent of the playback highlight."""

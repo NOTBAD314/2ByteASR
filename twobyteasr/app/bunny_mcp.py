@@ -299,7 +299,8 @@ def dispatch(window, method, params, *, active=lambda: True, confirmed=False):
     from . import bunny_tools
     from ..local_mcp.production import OPERATIONS
     from PySide6.QtCore import QThread
-    if QThread.currentThread() != window.thread():
+    from ..design.widget_teardown import thread_of
+    if QThread.currentThread() != thread_of(window):
         raise RuntimeError('工作台只能在主线程操作')
     if not active():
         raise PermissionError('请求已取消')

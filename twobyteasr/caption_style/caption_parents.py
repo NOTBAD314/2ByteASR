@@ -11,12 +11,15 @@ compiler, the browser renderer and the still route all use it. Both languages sh
 from __future__ import annotations
 
 import copy
+import marshal
 from hashlib import blake2b
+from types import MappingProxyType
 
 from PySide6.QtGui import QUndoCommand
 
 from ..projects.document_read import read_fields
 from ..timeline import parenting
+from ..timeline.caption_revision import editable
 from ..timeline.layer_placement import inverse, point
 from ..timeline.studio_caption_timeline import KEY as TIMELINE, locked_caption_speakers
 from ..timeline.video_keyframes import MODIFIERS, MOTION
@@ -78,17 +81,22 @@ def _digest(value):
     return held[1]
 
 
+def _named(rig):
+    """What tells one line of parents from another."""
+    return tuple((repr([value for name, value in link.items() if name not in ('effects', 'anchor', 'pieces')]),
+                  _digest(link['effects']), _digest(link['anchor']) if link.get('anchor') else '',
+                  *((start, _named(piece)) for start, piece in link.get('pieces') or ())) for link in rig)
+
+
 class Carrier:
     """The parents of one caption. Plain data: safe in worker threads and shared by copies."""
     __slots__ = ('rig', 'aspect', 'width', 'height', 'clock', 'moving', 'key')
 
     def __init__(self, rig, aspect, width, height, clock=0.):
         self.rig, self.aspect, self.width, self.height, self.clock = rig, aspect, width, height, clock
-        self.moving = any(len(points) > 1 for link in rig for points in (link['effects'].get(MOTION) or {}).values()) \
-            or any(link['effects'].get(MODIFIERS) or len((link.get('anchor') or {}).get('x') or ()) > 1 for link in rig)
-        self.key = (aspect, clock, *((repr([value for name, value in link.items() if name not in ('effects', 'anchor')]),
-                                      _digest(link['effects']), _digest(link['anchor']) if link.get('anchor') else '')
-                                     for link in rig))
+        self.moving = any(link.get('pieces') or link['effects'].get(MODIFIERS) or len((link.get('anchor') or {}).get('x') or ()) > 1
+                          or any(len(points) > 1 for points in (link['effects'].get(MOTION) or {}).values()) for link in rig)
+        self.key = (aspect, clock, *_named(rig))
 
     def __deepcopy__(self, memo):
         return self
@@ -296,7 +304,32 @@ def release_command(project, cue_ids, project_ms, *, changed=None, text='解除�
                                 mutate=lambda working: release(working, cue_ids, project_ms))
 
 
-# ---- edits that take a parent away
+# ---- edits that cut a parent, or take it away
+
+def hand_over(project, handover):
+    """Give the captions of cut clips the pieces they are on screen with now (``parenting.Handover``)."""
+    refs = {key: ref for key, receipt in _receipts(project).items() if (ref := receipt.get(parenting.KEY))}
+    if refs:
+        _store(project, {cue.id: ref for cue in project.cues if cue.id in refs
+                         and (ref := handover.ref(refs[cue.id], cue.start_ms, cue.end_ms)) is not refs[cue.id]})
+
+
+def handed_over(root, handover):
+    """``hand_over`` for a caption revision: the revision after it, ``root`` itself when nothing changes."""
+    from ..timeline.managed_caption_fields import with_rows
+    boundaries, rows = {}, []
+    for key, raw in root.parents().items():
+        row = root.tree.get_by_id(key)
+        if (ref := handover.ref(raw, row.start_ms, row.end_ms)) is not raw:
+            receipt, override = root.row_state(key)
+            boundaries[key] = marshal.dumps(({**receipt, parenting.KEY: ref}, override), 2)
+            rows.append(editable(row))
+    if not rows:
+        return root
+    after = with_rows(root, rows)
+    after.boundaries = MappingProxyType(boundaries)
+    return after
+
 
 class KeepChildren(QUndoCommand):
     """An edit that removes parents, and what keeps their layers and captions in place: one undo step."""
@@ -341,12 +374,19 @@ def keep_children(project, command, project_ms):
     leaves = getattr(command, 'video_tracks_after', None)
     if leaves is None:
         return command
+    def refs_in(family):
+        return [clip.effects[parenting.KEY] for clip in family.clips.values() if (clip.effects or {}).get(parenting.KEY)]
+
     family = parenting.Family.of(project)
     captions = [receipt[parenting.KEY] for receipt in _receipts(project).values() if receipt.get(parenting.KEY)]
-    refs = [clip.effects[parenting.KEY] for clip in family.clips.values() if (clip.effects or {}).get(parenting.KEY)]
-    if not refs and not captions:
+    if not captions and not refs_in(family):
         return command
     after = parenting.Family(leaves(), project.media_pool)
+    refs = refs_in(after)
+    if handed := getattr(command, 'handed', None):
+        # Cut, not taken away: the edit itself gave these captions a piece that plays on.
+        captions = [raw for raw in captions if (ref := parenting.ref_of(raw)) is None
+                    or handed.isdisjoint(one['clip_id'] for one in parenting.each_of(ref))]
     if any(after.rig(ref) is None and family.rig(ref) is not None for ref in (*refs, *captions)):
         return KeepChildren(project, command, project_ms)
     return command

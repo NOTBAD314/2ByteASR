@@ -162,9 +162,10 @@ def run(request, output, stop, *, yield_after_block=lambda: False):
         tail=list(ids)
         while tail:
             link=family.parent_of(tail.pop())
-            if link and link['clip_id'] not in ids:
-                ids.add(link['clip_id'])
-                tail.append(link['clip_id'])
+            for piece in parenting.each_of(link) if link else ():
+                if piece['clip_id'] not in ids:
+                    ids.add(piece['clip_id'])
+                    tail.append(piece['clip_id'])
         return sorted(ids)
     graph['video_tracks'] = export_tracks(graph['video_tracks'],graph['media_pool'])
     root = studio_data_root()/'render-cache'

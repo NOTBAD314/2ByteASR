@@ -38,9 +38,9 @@ class OutsideStep:
         from ..studio.history_drawer_ui import _store
         before, now = self.values, _values(project)
         if ('asr_evidence' in before) != ('asr_evidence' in now):
-            from .recognition_evidence_store import read_field
+            from .recognition_evidence_store import read_or_recover
             try:
-                before.setdefault('asr_evidence', self.evidence and read_field(*self.evidence))
+                before.setdefault('asr_evidence', self.evidence and read_or_recover(*self.evidence))
                 now.setdefault('asr_evidence', project.asr_evidence)
             except (OSError, ValueError):
                 now.pop('asr_evidence', None)   # damaged where it is kept: the change is written without it

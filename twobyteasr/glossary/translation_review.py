@@ -82,13 +82,17 @@ def preview_language_correction(project, entries, snapshot, settings, *, token, 
     from .studio_glossary_service import GlossaryReviewPreview
     from .proofread_constraints import policy_of as edit_policy_of, request_rule, constrain_text, quoted_evidence, policy_key, local_reference_support
     edit_policy = edit_policy_of(project)
-    from ..studio.studio_text_tools import cue_locked
+    from ..studio.studio_text_tools import cue_locked, locked_caption_ids, locked_tracks
     from ..providers.ai_providers import provider_for_stage
     token.raise_if_cancelled()
-    locked = set(project.studio_state.get("locked_cue_ids", ()))
+    # A review copy (review_project) names a translation by its key and keeps the owner's
+    # speaker: a track lock is found under that key, a lock on the owner under its own id.
+    locked = locked_caption_ids(project)
+    translations_locked = "translation" in locked_tracks(project)
     cues = {cue.id: cue for cue in project.cues}
     entries = [entry for entry in entries if entry.text.strip() and entry.target.cue_id not in locked
-               and not bool(getattr(cues.get(entry.key), "locked", False))]
+               and not (entry.key in cues and cue_locked(cues[entry.key], locked))
+               and not (translations_locked and entry.target.storage == "translation")]
     receipt = {"kind": "current_glossary_text_review", "project_id": project.project_id,
         "snapshot": snapshot.to_dict(), "snapshot_summary": snapshot.summary(), "mode": "existing_text_language_review",
         "checked_cues": len(entries), "requested_cues": len(entries), "successful_cues": 0, "fallback_cues": 0,

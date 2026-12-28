@@ -46,6 +46,23 @@ def delete_tree_before_collection(widget) -> None:
         pass  # interpreter shutdown: shiboken6/PySide6 may already be gone
 
 
+def thread_of(widget):
+    """``widget.thread()`` for widgets that may be the top of a collected cycle.
+
+    2026-12-27: the call makes PySide treat Qt's object for the main thread as
+    a child of the widget. Collected with it, that object was deleted while Qt
+    still used it: ``QThread.currentThread()`` was None from then on, and the
+    next Studio page crashed at an icon. The last object asked is the parent,
+    so ask the application, which outlives every widget.
+    """
+    from PySide6.QtCore import QCoreApplication
+    thread = widget.thread()
+    app = QCoreApplication.instance()
+    if app is not None:
+        app.thread()
+    return thread
+
+
 def _delete_deferred() -> None:
     import shiboken6
     while _deferred:

@@ -83,6 +83,9 @@ class VisualCueSnapshot:
 
     caption_keys: dict | None = None
     caption_opacity: float = 1.
+    # The plate of an on-screen-text caption (onscreen_plate.plate_of). It is no part of the caption's own
+    # raster: the scene painter lays it under that raster. Absent from the hash when there is none.
+    onscreen_plate: tuple | None = None
 
     def to_dict(self) -> dict[str, Any]:
         # dataclasses.asdict already recursively copies every mutable field.
@@ -102,6 +105,8 @@ class VisualCueSnapshot:
             payload.pop('caption_opacity')
         if not payload.get("theme_marks"):
             payload.pop("theme_marks", None)
+        if not self.onscreen_plate:
+            payload.pop('onscreen_plate')
         encoded = json.dumps(
             payload, ensure_ascii=False, sort_keys=True,
             separators=(",", ":"),
@@ -454,8 +459,8 @@ def build_visual_cue_snapshot(
     glow = normalize_glow_contract(effects.get("glow", {}))
     from .style_recipe import MOTION_SOURCE_NONE, motion_source
     from .effect_dsl import validate_effect
-    from .motion_application import native_motion_graph
-    from .word_animation import WORD_MODES, build_word_animation, needs_word_plan
+    from .motion_application import authored_motion_tracks, native_motion_graph, overrides_style_motion
+    from .word_animation import build_word_animation, needs_word_plan
     from .glyph_sheet import caption_sheet
     from .caption_font_faces import effective_text_marks
     effect = validate_effect(project.effects.get(cue.effect_id, {}))
@@ -464,9 +469,8 @@ def build_visual_cue_snapshot(
         sheet=caption_sheet(caption, text_marks) if needs_word_plan(effect) else None)
     # Cue effects are the inspector's explicit motion choice. The raster
     # preview previously consumed only recipes, silently dropping this choice.
-    override_motion = effect.get('motion_override') or (
-        effect['entry']['type'] not in WORD_MODES | {'none', 'emphasis'}
-        or effect['exit']['type'] != 'none' or effect.get('loop', {}).get('type', 'none') != 'none')
+    # An AI graph recipe's compat entrance is not a choice (overrides_style_motion).
+    override_motion = overrides_style_motion(effect, authored_motion_tracks(recipe.visual_graph))
     if override_motion and not recipe.web_theme:
         from ..caption_design.visual_design_graph import graph_from_style_recipe
         graph = copy.deepcopy(recipe.visual_graph) if recipe.visual_graph else graph_from_style_recipe(recipe).to_dict()
@@ -528,6 +532,7 @@ def build_visual_cue_snapshot(
     typography = recipe.typography if isinstance(recipe.typography, Mapping) else {}
     from .speaker_labels import template_speaker
     from ..caption_design.theme_visual_bounds import measured_bounds
+    from .onscreen_plate import plate_of
     theme_bounds = measured_bounds(project, cue, caption, playres_x, playres_y) if recipe.web_theme else None
     return VisualCueSnapshot(
         cue_id=cue.id, text=caption.text, start_ms=cue.start_ms, end_ms=cue.end_ms,
@@ -541,6 +546,7 @@ def build_visual_cue_snapshot(
         position_x=position_x, position_y=position_y, alignment=int(style.alignment),
         caption_keys=cue.transform.get('caption_keys'),
         caption_opacity=cue.transform.get('caption_opacity', 1.),
+        onscreen_plate=plate_of(cue, playres_x, playres_y),
         anchor_x=anchor_x, anchor_y=anchor_y,
         scale_x=float(style.scale_x) / 100.0, scale_y=float(style.scale_y) / 100.0,
         rotation=float(cue.transform.get("rotation", recipe.layout.get("rotation", 0)) or 0),

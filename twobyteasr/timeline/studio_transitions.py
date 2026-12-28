@@ -127,29 +127,58 @@ def _constraint(graph, item, *, bounds=None):
                 type='cross_dissolve' if media == 'video' else 'equal_power')
 
 
-def reconcile_transitions(project):
+def _descent(before, project, media):
+    """``origin(clip)``: the clip of ``before`` that this clip is, or was cut from in the edit that just happened."""
+    from .studio_edit_sequence import sequence_of
+    lineage = sequence_of(project).segment_lineage
+    known = {c.id for t in getattr(before, media+'_tracks') for c in t.clips}
+    pictures = {c.id for t in before.video_tracks for c in t.clips} if media == 'audio' else known
+
+    def origin(clip):
+        if clip['id'] in known:
+            return clip['id']
+        # The sound of a picture has no ancestry of its own: it was cut with its picture.
+        owner = clip.get('linked_video_clip_id')
+        names, own = (pictures, owner) if owner else (known, clip['id'])
+        return next((key for key in (own, *lineage.get(own, ())) if key in names), None)
+    return known, origin
+
+
+def reconcile_transitions(project, before=None):
+    """Move every transition along with its clips after an edit. ``before``: the project the edit started from.
+
+    A cut leaves the parent ID on one piece and records the ancestry of the others. Only pieces this
+    edit made are looked at: a clip cut earlier is a clip of its own, and a fade set on it since then
+    stays on it."""
     if project.studio_state.get(KEY, []) == []:
         return []
+    before = before or project
     graph = _graph(project)
     from .studio_edit_sequence import sequence_of
-    lineage=sequence_of(project).segment_lineage
+    lineage = sequence_of(project).segment_lineage
+    descents = {media: _descent(before, project, media) for media in ('video', 'audio')}
     records = []
     seen = set()
     for original in transition_records(graph):
         item=dict(original)
-        # A razor preserves the parent ID on one child and records the other
-        # child's ancestry. Keep terminal fades on the correct surviving end
-        # and seam references on the adjacent descendants. Cross-track moves
-        # similarly relocate the transition when both endpoint IDs move.
+        # Keep terminal fades on the correct surviving end and seam references
+        # on the adjacent pieces. Cross-track moves similarly relocate the
+        # transition when both endpoint IDs move.
         tracks=graph.get(item.get('media','')+'_tracks',[])
+        known,origin=descents.get(item.get('media'),(frozenset(),None))
+        def descendants(key):
+            identity=item.get(key,'')
+            if not identity:return lambda clip:False
+            ancestor=item.get(key.replace('_clip_id','_linked_video_clip_id')) or identity
+            if identity in known:
+                return lambda clip:clip['id']==identity or clip['id'] not in known and origin(clip) in (identity,ancestor)
+            # Pasted with this edit, or an edit that did not look after transitions took the clip away
+            # earlier: then any piece of it will do.
+            return lambda clip:clip['id']==identity or ancestor in lineage.get(clip.get('linked_video_clip_id') or clip['id'],[])
+        is_left,is_right=descendants('left_clip_id'),descendants('right_clip_id')
         matches=[]
         for track in tracks:
-            clips=track['clips']
-            def descendants(key):
-                identity=item.get(key,'')
-                ancestor=item.get(key.replace('_clip_id','_linked_video_clip_id'),identity)
-                return [c for c in clips if c['id']==identity or ancestor in lineage.get(c.get('linked_video_clip_id') or c['id'],[])]
-            left=descendants('left_clip_id');right=descendants('right_clip_id')
+            left=[c for c in track['clips'] if is_left(c)];right=[c for c in track['clips'] if is_right(c)]
             if item.get('edge')=='seam':
                 matches.extend(dict(item,track_id=track['id'],left_clip_id=l['id'],right_clip_id=r['id'])
                     for l in left for r in right if l['timeline_out_ms']==r['timeline_in_ms'] and l['id']!=r['id'])
@@ -173,6 +202,43 @@ def reconcile_transitions(project):
     if records or KEY in project.studio_state:
         project.studio_state[KEY] = records
     return records
+
+
+def rename_sound(project, old_id, new_id):
+    """A sound that got a new ID and no longer belongs to a picture (分离音频) keeps its fades and crossings."""
+    records = project.studio_state.get(KEY)
+    if not isinstance(records, list):
+        return
+    changed = []
+    for item in records:
+        if isinstance(item, dict) and item.get('media') == 'audio':
+            for side in ('left', 'right'):
+                if item.get(side+'_clip_id') == old_id:
+                    item = {**item, side+'_clip_id': new_id, side+'_linked_video_clip_id': ''}
+        changed.append(item)
+    project.studio_state[KEY] = changed
+
+
+def part_sounds(project, lane_id, new_lane_id, clip_ids):
+    """These sounds moved from one lane to another without moving in time: their fades go along. A crossing with a
+    sound that stayed cannot reach across lanes, so each side keeps its half of it as a fade."""
+    records = project.studio_state.get(KEY)
+    if not isinstance(records, list):
+        return
+    changed, graph = [], _graph(project)
+    for item in records:
+        sides = [side for side in ('left', 'right') if isinstance(item, dict) and item.get(side+'_clip_id')]
+        moved = [side for side in sides if item[side+'_clip_id'] in clip_ids]
+        if not moved or item.get('media') != 'audio' or item.get('track_id') != lane_id:
+            changed.append(item)
+        elif moved == sides:
+            changed.append({**item, 'track_id': new_lane_id})
+        else:
+            for side, other, edge in (('left', 'right', 'out'), ('right', 'left', 'in')):
+                changed.append(_constraint(graph, {**item, 'id': 'transition-'+uuid.uuid4().hex[:12], 'edge': edge,
+                    'track_id': new_lane_id if side in moved else lane_id, other+'_clip_id': '',
+                    'duration_ms': max(1, int(item.get('duration_ms', 500))//2)}))
+    project.studio_state[KEY] = changed
 
 
 def set_transition(project, media, track_id, left_clip_id='', right_clip_id='', edge='seam', duration_ms=500,

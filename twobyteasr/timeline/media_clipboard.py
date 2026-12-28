@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from .studio_selection import ClipSelection, expand_linked_selection, _duplicate
 from .studio_clip_edit import _working_copy
+from .hand_typed import KEY as TYPED, is_typed
 from .studio_caption_timeline import KEY, locked_caption_speakers
 
 
@@ -20,6 +21,7 @@ class MediaSnapshot:
     receipts: dict
     translations: dict
     start: int
+    typed: frozenset = frozenset()
 
 
 def capture(project, selection, locked=()):
@@ -45,7 +47,7 @@ def capture(project, selection, locked=()):
     audios = lanes(project.audio_tracks, chosen.audio_ids)
     groups = [copy(g) for g in project.av_track_groups if g.linked
               and any(g.video_track_id == lane.id for _, lane in videos)]
-    cues, receipts, translations = [], {}, {}
+    cues, receipts, translations, typed = [], {}, {}, frozenset()
     if chosen.cue_ids:
         draft = _working_copy(project)
         cues = [deepcopy(c) for c in draft.cues if c.id in chosen.cue_ids]
@@ -55,9 +57,10 @@ def capture(project, selection, locked=()):
         records = (_migrated_container(project.generation_metadata, project.cues)[0] or {}).get('records', {})
         receipts = {c.id: deepcopy(source[c.id]) for c in cues if c.id in source}
         translations = {c.id: deepcopy(records[c.id]) for c in cues if c.id in records}
+        typed = frozenset(c.id for c in cues if is_typed(draft.studio_state.get(TYPED), c.id))
     start = min([c.timeline_in_ms for _, lane in videos + audios for c in lane.clips]
                 + [c.start_ms for c in cues])
-    return MediaSnapshot(project.project_id, chosen, videos, audios, groups, cues, receipts, translations, start)
+    return MediaSnapshot(project.project_id, chosen, videos, audios, groups, cues, receipts, translations, start, typed)
 
 
 def _restore(tracks, rows):
@@ -94,6 +97,10 @@ def paste_command(project, data, at, *, target=None, page=None, locked=()):
     pool = {asset.asset_id for asset in project.media_pool}
     if any(c.asset_id not in pool for _, lane in data.videos + data.audios for c in lane.clips):
         raise ValueError('源素材已从媒体池移除')
+    from .studio_clip_edit import media_edit_limit
+    limits = {asset.asset_id: media_edit_limit(asset) for asset in project.media_pool if asset.duration_ms}
+    if any(c.source_out_ms > limits.get(c.asset_id, c.source_out_ms) for _, lane in data.videos + data.audios for c in lane.clips):
+        raise ValueError('源素材已换成更短的文件，请重新复制')
     draft = _working_copy(project)
     video, audio = draft.video_tracks, draft.audio_tracks
     _restore(video, data.videos)
@@ -103,6 +110,10 @@ def paste_command(project, data, at, *, target=None, page=None, locked=()):
                     for g in draft.av_track_groups)
                 and any(a.id == group.audio_track_id for a in audio)):
             draft.av_track_groups.append(copy(group))
+    present, paired = {t.id for t in project.audio_tracks}, {g.audio_track_id for g in draft.av_track_groups}
+    for lane in audio:
+        if lane.id not in present and lane.id not in paired and lane.stream_ordinal < 0:
+            lane.linked_video_track_id = ''     # it came back alone: its picture lane has gone or does without
     kind, dest = target or ('', '')
     vtarget = dest if kind == 'video' else ''
     if kind == 'audio' and data.videos:

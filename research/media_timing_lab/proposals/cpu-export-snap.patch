@@ -1,7 +1,8 @@
 Proposal for the product's CPU export, written for the rule `snap` that the user chose on 2026-12-26.
-NOT applied to the product. Made against main c245b49; the files are the same in 0abb160.
-Measured on 58 scenes: 9 pass before, 55 after. See REPORT.md, section 試改結果, for what is left.
-Try it on a copy:  git apply research/media_timing_lab/proposals/cpu-export-snap.patch
+Kept as a record; do not apply it. Made against main c245b49; the files are the same in 0abb160.
+The product follows the rule since 2026-12-27 through twobyteasr/exports/cut_frames.py. This first try
+changes the direct route only: graded and redacted clips then show one frame without grade or box.
+Measured on 58 scenes: 9 pass before, 56 after. See REPORT.md, sections 試改結果 and 套用到產品.
 
 --- a/twobyteasr/exports/export_filtergraph.py
 +++ b/twobyteasr/exports/export_filtergraph.py

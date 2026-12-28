@@ -20,8 +20,10 @@ class TextEditResult:
         return {key for key, state in self.states.items() if state == 'changed'}
 
 
-def submit_text_changes(page, values, expected, *, label, operation='replace', operation_id=None, **command_options):
+def submit_text_changes(page, values, expected, *, label, operation='replace', operation_id=None,
+                        locked_too=False, **command_options):
     from .subtitle_text_targets import entry_lookup
+    from .studio_text_tools import locked_reason, split_locked
     from ..timeline.studio_commands import BatchReplaceTextCommand
     project = page.session.project
     result = TextEditResult(operation_id=operation_id or uuid4().hex)
@@ -30,16 +32,27 @@ def submit_text_changes(page, values, expected, *, label, operation='replace', o
     # 添加标点: captions whose automatic final mark this edit turns off or back on.
     end_marks = dict(command_options.pop('end_marks', None) or {})
     accepted = {}
+    # Decided when it is written: the caption may have been locked while the change was under way.
+    # ``locked_too``: the user asked for the locked captions as well (不修改锁定字幕 is off).
+    timeline = getattr(page, 'timeline', None)
+    locked = {} if locked_too else {(storage, cue.id): cue for storage in ('cue', 'translation') for cue in split_locked(
+        project, [entry.target.cue_id for entry in live.values() if entry.target.storage == storage], timeline,
+        translation=storage == 'translation')[1]}
     for key, value in values.items():
         before, now = expected.get(key), live.get(key)
         if before is None or now is None or before.target != now.target:
             result.states[key] = 'missing'
+        elif (now.target.storage, now.target.cue_id) in locked:
+            result.states[key] = 'locked'
         elif now.text == value and not (now.target.storage == 'cue' and now.target.cue_id in end_marks):
             result.states[key] = 'already_target'
         elif now != before:
             result.states[key] = 'conflict'
         else:
             accepted[key] = value
+    if not accepted and 'locked' in result.states.values():
+        result.error = locked_reason(project, locked.values(), timeline,
+                                     translation=any(storage == 'translation' for storage, _cue_id in locked))
     emit('text_edit.command', module=__name__, operation_id=result.operation_id,
          action=operation, project_id=project.project_id, project_object=id(project),
          revision_before=result.revision_before,

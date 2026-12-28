@@ -472,12 +472,12 @@ class StudioReadiness(QObject):
         expected_result_ref = self.expected_result_ref
         def read():
             try:
-                from ..projects.studio_project import load_project
+                from ..projects.studio_project import load_project_to_edit
                 from ..projects.project_read_cache import take,release_open_bytes
                 from ..projects.project_disk import read_for_studio
                 value = None if disk_reload is not None else read_for_studio(path, take)
                 reused = value is not None
-                if value is None:value = read_for_studio(path, load_project)
+                if value is None:value = read_for_studio(path, load_project_to_edit)
                 release_open_bytes(path)
                 if expected_result_ref:
                     from ..recognition.recognition_result import verify_result_reference

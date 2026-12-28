@@ -450,7 +450,9 @@ class ProjectStateRuntime:
 def encode_snapshot(value):
     """Seal a data-only transaction value without invoking extension copy hooks."""
     from .document_read import FieldDirectory
-    if isinstance(value,FieldDirectory):value=value.copy()
+    from .recognition_evidence_store import EvidenceDirectory
+    # Reads the attachments nobody has read yet. Outside the ``try``: a damaged one says so itself.
+    if isinstance(value,(FieldDirectory,EvidenceDirectory)):value=value.copy()
     try:
         return marshal.dumps(value)
     except (ValueError, TypeError) as exc:
@@ -874,7 +876,9 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             tuple(sorted(light.get('subtitle_track_visibility',{}).items())))
         old_visibility=getattr(self.project,'_editorial_visibility_signature',visibility)
         self.project._editorial_visibility_signature=visibility
-        if (not self.caption_switch and self.action_id != 'caption_editor_preview'
+        # A history jump puts recorded captions back, their hand-offs included: planning the
+        # whole document again here would shorten or lengthen captions no step has touched.
+        if (not self.caption_switch and self.action_id not in ('caption_editor_preview', 'history_checkout')
                 and self.project.generation_metadata.get('display_overlap_audit',{}).get('status') != 'user_undone'
                 and (self.dirty & (DirtyDomain.CUE_CONTENT|DirtyDomain.CUE_TIMING|DirtyDomain.CUE_MODEL)
                      or visibility!=old_visibility)):
@@ -984,8 +988,9 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             # Intent to omit an empty source belongs to one committed state.
             # Text/track/timing edits (including undo) retire that intent; style
             # and selection transactions leave unrelated confirmations alone.
+            # A history jump brings its own. Each one holds only for the text it was given for.
             decisions = light.get('intentional_empty_sources')
-            if isinstance(decisions, dict):
+            if isinstance(decisions, dict) and self.action_id != 'history_checkout':
                 for cue_id in self.affected_cue_ids:
                     decisions.pop(cue_id, None)
         self.state.commit_count += 1

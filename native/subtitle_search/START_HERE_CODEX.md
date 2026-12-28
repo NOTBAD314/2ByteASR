@@ -1,5 +1,7 @@
 # START HERE：字幕搜尋核心交接
 
+> **2026-12-27：已經接進 Studio。** 接在哪裡、怎麼編譯，看 [README.md](README.md)。以下是原型交接時寫的；「建議順序」的第 1 項已由 [NOTBAD314/2ByteASR#39](https://github.com/NOTBAD314/2ByteASR/pull/39) 修好，第 4、5 項照做了。沒有用 `ProjectFeed`：Studio 查找前本來就會取一份字幕快照，客戶端直接比對兩份快照，只送有變的。審片台、素材庫和跨工程還沒有接。
+
 | 項目 | 內容 |
 | --- | --- |
 | 分支 | `claude/subtitle-search-next`（草稿 PR [NOTBAD314/2ByteASR#36](https://github.com/NOTBAD314/2ByteASR/pull/36)，未合併） |
