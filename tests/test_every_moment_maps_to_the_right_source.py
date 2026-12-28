@@ -1,5 +1,6 @@
 """片段的時間換算：畫面、聲音、字幕、匯出都靠它決定「這一刻要看素材的哪裡」。逐毫秒和精確分數算出來的答案比對；損壞的錄影只在用到缺損部分時才不能匯出。"""
 import math
+import os
 import random
 import shutil
 import subprocess
@@ -113,6 +114,11 @@ def job(start=0, seconds=None, *, fps=30, audio="aac"):
     return SimpleNamespace(start_seconds=start, duration_seconds=seconds, settings=SimpleNamespace(fps=fps, audio_codec=audio))
 
 
+def film(name):
+    """素材的路徑，寫成這台電腦的樣子（Windows 上有磁碟代號和反斜線）。"""
+    return os.path.normcase(os.path.abspath(f"/media/{name}.mp4"))
+
+
 def timeline(pick):
     """兩軌隨機片段（同一軌不重疊）加聲音。"""
     tracks, sounds, end = [], [], 0
@@ -124,12 +130,12 @@ def timeline(pick):
             length = one.timeline_out_ms - one.timeline_in_ms
             clips.append(dict(id=f"c{number}{index}", asset_id=pick.choice("ab"), enabled=pick.random() > 0.2, timeline_in_ms=at, timeline_out_ms=at + length, source_in_ms=one.source_in_ms,
                               source_out_ms=one.source_out_ms, playback_rate=one.playback_rate))
-            sounds.append(dict(source_path=f"/media/{clips[-1]['asset_id']}.mp4", stream_index=pick.randrange(2), playback_rate=one.playback_rate, stream_start_ms=pick.choice([0, one.source_in_ms + 50]),
+            sounds.append(dict(source_path=film(clips[-1]['asset_id']), stream_index=pick.randrange(2), playback_rate=one.playback_rate, stream_start_ms=pick.choice([0, one.source_in_ms + 50]),
                                **{key: clips[-1][key] for key in ("timeline_in_ms", "timeline_out_ms", "source_in_ms")}))
             at += length
             end = max(end, at)
         tracks.append(dict(id=f"v{number}", enabled=pick.random() > 0.15, clips=clips))
-    pool = [dict(asset_id="a", canonical_source="/media/a.mp4", video_metadata={"has_video": True}), dict(asset_id="b", canonical_source="/media/b.mp4")]
+    pool = [dict(asset_id="a", canonical_source=film("a"), video_metadata={"has_video": True}), dict(asset_id="b", canonical_source=film("b"))]
     return dict(duration_ms=end, media_pool=pool, video_tracks=tracks, audio_mix=sounds, transitions=[])
 
 
@@ -146,7 +152,7 @@ def test_the_list_holds_exactly_the_pictures_that_will_be_read(seed):
             for item in track["clips"] if track["enabled"] else ():
                 if item["enabled"] and item["timeline_in_ms"] <= at * 1000 < item["timeline_out_ms"]:
                     source = Fraction(item["source_in_ms"], 1000) + (at - Fraction(item["timeline_in_ms"], 1000)) * Fraction(str(item["playback_rate"]))
-                    wanted.setdefault(f"/media/{item['asset_id']}.mp4", []).append(source)
+                    wanted.setdefault(film(item['asset_id']), []).append(source)
         number += 1
     found = {}
     for path, streams in ranges.source_ranges(graph, one).items():
