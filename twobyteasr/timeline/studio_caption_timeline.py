@@ -366,6 +366,9 @@ def caption_replacement_receipts(project, removed, inserted):
     after=copy.deepcopy(before)
     from ..recognition.cue_word_alignment import DOWNLOADED_WORD_ONSETS
     stream=[];tokens=[];cursor=0;derived=False;downloaded=False
+    if len(inserted)==1:
+        # Joined text follows the time line, whatever order the rows are stored in.
+        removed=sorted(removed,key=lambda c:(c.start_ms,c.end_ms,c.id))
     for cue in removed:
         positions=content_positions(cue.text);stream.extend(char for _,char in positions)
         words,source_reason=_words(project,cue)
