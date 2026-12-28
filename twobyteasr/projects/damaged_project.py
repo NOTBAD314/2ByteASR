@@ -7,6 +7,7 @@ user's click. The damaged file is never deleted or written over, only renamed.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import re
@@ -15,6 +16,7 @@ import tempfile
 from ..storage import kept_copy
 
 AUTOSAVE, PREVIOUS, BEFORE_REPAIR = '自动保存', '上一次保存', '兔白处理之前'
+WITHOUT_RECORD = 'without_record'
 
 
 @dataclass(frozen=True)
@@ -77,12 +79,42 @@ def newest_readable(path) -> Readable | None:
     for candidate, kind in _others(path, project_id):
         try:
             project = load_project(candidate)
+            project.asr_evidence, dict(project.generation_metadata)     # its attachments may be the damaged ones
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             continue
         if project_id and str(project.project_id) != project_id:
             continue                                    # another project was saved under this name
         return Readable(candidate, kind, project)
     return None
+
+
+def without_record(path) -> Readable | None:
+    """The project itself without the recognition attachments that are lost; None when that is not what is wrong.
+
+    Only for a click of the user: a project never opens without its records by itself.
+    """
+    from .recognition_evidence_store import KEY, bind, leave_out, unreadable
+    from .studio_project import SubtitleProject
+    path = Path(path).resolve()
+    try:
+        payload = json.loads(path.read_bytes())
+        lost = unreadable(path, payload['project_id'], payload[KEY]['fields'])
+        if not lost:
+            return None
+        payload = leave_out(payload, lost)
+        manifest = payload.pop(KEY, None)
+        project = SubtitleProject.from_dict(payload, owned=True)
+        if manifest:
+            bind(project, manifest, path)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+    return Readable(path, WITHOUT_RECORD, project)
+
+
+def has_word_times(project) -> bool:
+    """Whether the captions hold word times themselves; before Studio opened a project only the record had them."""
+    held = (project.studio_state.get('caption_timeline') or {}).get('instances') or {}
+    return any(held.get(cue.id, {}).get('words') for cue in project.cues)
 
 
 def put_back(path, found: Readable) -> Path | None:
