@@ -16248,5 +16248,6 @@
   "未配置文字 AI 密钥，请先在设置中填写。": "No key for the text AI is set. Enter one in the settings first.",
   "到了同意的上限": "the limit you agreed to was reached",
   "到了同意的上限，没有再发送": "the limit you agreed to was reached; nothing more was sent",
-  "模型的回应不是要求的 JSON 对象": "the model did not answer in the form that was asked for"
+  "模型的回应不是要求的 JSON 对象": "the model did not answer in the form that was asked for",
+  "{count} 条字幕用了逐字、循环或特殊进出场动效，动效保留，不写卡拉 OK 标签：第 {numbers} 条。": "{count} captions use a word-by-word, looping or special entrance/exit animation. They keep it and get no karaoke tags: no. {numbers}."
 }

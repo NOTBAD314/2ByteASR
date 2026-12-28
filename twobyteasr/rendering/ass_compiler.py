@@ -386,8 +386,9 @@ def _ass_lines(
 ):
     styles = sorted(styles, key=lambda item: (item.id != "default", item.id))
     from ..caption_style.caption_font_faces import effective_text_marks
-    from .marked_glyphs import marked_ass_text
-    from ..caption_style.word_animation import compile_word_ass, word_part, needs_word_plan, build_word_animation
+    from .marked_glyphs import karaoke_looks, marked_ass_text
+    from ..caption_style.word_animation import (build_word_animation, compile_word_ass, leaves_no_karaoke,
+                                                needs_word_plan, word_part)
     from ..caption_style.glyph_sheet import caption_sheet
     from ..caption_style.bilingual_layout import is_companion
     from types import SimpleNamespace
@@ -482,15 +483,16 @@ def _ass_lines(
         marks = effective_text_marks(cue, caption)
         effect = effects.get(cue.effect_id, effects.get("none", {}))
         karaoke_text = None
-        if karaoke_tag and not marks and not word_part(effect) and cue.effect_id not in plan_effects:
+        if karaoke_tag and not leaves_no_karaoke(effects, cue):
             from ..subtitle_rules.karaoke_timing import karaoke_ass_text, status, timing_of
             if status(cue) == 'ok':
-                karaoke_text = karaoke_ass_text(timing_of(cue), karaoke_tag, caption.text,
-                                                getattr(cue, '_speaker_name_prefix', ''))
-                if karaoke_text is not None:
-                    # Sung part: highlight colour; not yet sung: the caption's own colour.
-                    karaoke_text = ('{' + r'\1c' + _ass_color(KARAOKE_SUNG_COLOR, '#FFD166') + r'\2c'
-                                    + _ass_color(cue_styles[cue.id].primary_color, '#FFFFFF') + '}' + karaoke_text)
+                name = getattr(cue, '_speaker_name_prefix', '')
+                # Sung part: highlight colour; not yet sung: the caption's own colour, or the marked word's.
+                karaoke_text = karaoke_ass_text(
+                    timing_of(cue), karaoke_tag, caption.text, name,
+                    opening=('{' + r'\1c' + _ass_color(KARAOKE_SUNG_COLOR, '#FFD166') + r'\2c'
+                             + _ass_color(cue_styles[cue.id].primary_color, '#FFFFFF') + '}'),
+                    looks=karaoke_looks(caption.text, marks, cue_styles[cue.id], len(name)) if marks else None)
         def escaped_text():
             if karaoke_text is not None:
                 return karaoke_text
@@ -532,11 +534,12 @@ def _ass_lines(
         # may animate placement/opacity but cannot repaint fill/stroke/shadow.
         ass_override = rf"\q2\b{resolved_style.font_weight}\fs{_ass_number(resolved_style.font_size)}"
         target_position = _style_anchor_position(resolved_style, play_res_x, play_res_y)
+        # Every event starts its karaoke tags again, so a line that has them moves in one event (below).
         motion_segments = compile_position_motion_segments(
             effect,
             cue_duration_ms=cue_duration,
             target_position=target_position,
-        )
+        ) if karaoke_text is None else []
         # ASS's scalar Shadow field cannot express the authored color or
         # independent horizontal/vertical offsets. Event tags can.
         from ..caption_style.style_resolution import recipe_for_cue
