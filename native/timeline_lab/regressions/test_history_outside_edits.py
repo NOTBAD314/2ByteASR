@@ -252,8 +252,10 @@ def test_the_file_holds_what_the_flow_wrote_and_every_old_step(edited, flow):
     assert before['nodes'].items() <= after['nodes'].items()
     new = after['nodes'].keys() - before['nodes'].keys()
     assert after['head'] in new                                             # what the flow did is a step of its own
-    # In the form of the others. One that replaces every caption has no neighbour to name (pull request 115).
-    assert set(after['nodes'][after['head']]) ^ set(before['nodes'][before['head']]) <= ({'captions'} if flow in (recognized, recognized_and_merged) else set())
+    # In the form of the others. One that replaces every caption has no neighbour to name (pull request 115),
+    # and only one sound track recognized again changes the speakers, which it names (pull request 117).
+    may = {recognized: {'captions'}, recognized_and_merged: {'captions'}, one_track_recognized: {'rows'}}.get(flow, set())
+    assert set(after['nodes'][after['head']]) ^ set(before['nodes'][before['head']]) <= may
 
 
 @pytest.mark.parametrize('flow', FLOWS, ids=lambda flow: flow.__name__)
