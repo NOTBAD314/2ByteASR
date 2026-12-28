@@ -24,7 +24,6 @@ import copy
 
 from ..projects.speaker_organization import rejoin_speakers
 from ..projects.studio_project import speaker_record
-from ..studio.studio_chinese_script import follow_conversions, scripts_of
 from ..subtitle_rules import subtitle_translation as st
 from .caption_translation_splice import stored_translations
 from .set_aside_captions import holders, on_the_timeline, pieces_away
@@ -35,7 +34,8 @@ class LeftOutCaptions:
     """The stash of a draft (``project``), taken out of it until ``put_back``. Its metadata is its own."""
 
     def __init__(self, project, locked=()):
-        self.project = project
+        from ..studio.studio_chinese_script import follow_conversions, scripts_of
+        self.project, self.scripts = project, list(scripts_of(project))
         stash = project.studio_state.get(STASH_KEY) or {}
         self.speakers = dict(stash.get('speakers') or {})
         self.live = {cue.id: cue for cue in project.cues}
@@ -52,7 +52,7 @@ class LeftOutCaptions:
             if track not in {None, cue['speaker_id']}:
                 self.previous[cue['id']] = cue['speaker_id']
                 cue['speaker_id'] = track
-            if written != scripts_of(project):
+            if list(written) != self.scripts:
                 follow_conversions(project, written, entry, locked)
             self.entries.append(entry)
 
@@ -117,7 +117,7 @@ class LeftOutCaptions:
         stash_generated_edit_captions(self.project, self.ignored + entries)
         if self.ignored or entries:
             self.project.studio_state[STASH_KEY].update(
-                speakers={**self.speakers, **present}, scripts=list(scripts_of(self.project)))
+                speakers={**self.speakers, **present}, scripts=list(self.scripts))
 
 
 def _said(record):
