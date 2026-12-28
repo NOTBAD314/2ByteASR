@@ -427,6 +427,8 @@ class SubtitleRenderRevision:
     timeline_cues: tuple[RenderCueDTO, ...] | None = None
     word_animations: FrozenJSON = None
     glossary_ids: tuple[str, ...] = ()
+    # (evidence reference, kind) of every recognition row, never the rows: see recognition/word_sources.py.
+    word_sources: tuple[tuple[str, str], ...] = ()
 
     @property
     def compile_key(self) -> tuple[str, int, int, str]:
@@ -918,7 +920,29 @@ class StudioRevisionStore:
             timeline_cues=self._timeline_cues,
             word_animations=freeze_json(word_plans),
             glossary_ids=applied_library_ids(self.project)[0],
+            word_sources=self._word_sources(),
         )
+
+    def _word_sources(self) -> tuple[tuple[str, str], ...]:
+        """Which recognition rows exist, and which of them measured their words.
+
+        Every edit asks. Rows seen before are recognized by identity, as in
+        ``_frozen_evidence``; only new ones are looked into."""
+        from operator import is_
+        from .save_ownership import access
+        with access(self.project):      # nothing of the rows leaves here, so they are not lent out
+            evidence = self.project.asr_evidence
+        if not isinstance(evidence, Mapping):
+            return ()
+        rows, sources = getattr(self, '_word_source_memo', None) or ({}, ())
+        if len(rows) == len(evidence) and all(map(is_, evidence.values(), map(rows.get, evidence))):
+            return sources
+        from ..recognition.word_sources import source_kind
+        kinds = dict(sources)
+        sources = tuple(sorted((str(key), kinds[str(key)] if key in rows and rows[key] is row else source_kind(row))
+                               for key, row in evidence.items()))
+        self._word_source_memo = dict(evidence), sources
+        return sources
 
     def _render_metadata(self):
         """Keep the immutable translation view across edits to unrelated rows."""
@@ -1149,7 +1173,12 @@ class StudioRevisionStore:
             if not delta.local_caption_state or dirty & DirtyDomain.CUE_TIMING:
                 self.mapping_revision += 1
             self.visual_revision += 1
+            # These edits keep every recognition row. Only an edit made while the page was hidden,
+            # and not captured since, may have changed one.
+            sources = (self.render.word_sources if getattr(self, '_render_pending_revision', None) is None
+                       else self._word_sources())
             self.render = replace(self.render, revision_id=delta.revision, cues=(), timeline_cues=root.tree,
+                word_sources=sources,
                 visual_revision=self.visual_revision, mapping_revision=self.mapping_revision,
                 generation_metadata=(self._render_punctuation_metadata(meta_bank.frozen_map(('translations','speaker_names'))) if meta_bank is not None
                                      else CaptionField(root,'render_metadata')),
