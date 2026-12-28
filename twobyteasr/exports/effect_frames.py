@@ -122,7 +122,7 @@ def keyed_frames(plan, graph, protect, cancelled, indices):
             decoder, lease = decoders[key]
             # A seam extends both clips beyond their visible cut. Keep the
             # same MP4 sample indices as the surrounding NVDEC intervals.
-            cut = (plan.get('source_clocks') or {}).get(clip['id'])
+            cut = (plan.get('source_clocks') or {}).get(clip['id']) or (plan.get('cut_clocks') or {}).get(key)
             stamp = cut.stamp(index) if cut else source
             result = decoder.read(stamp, context=dict(clip_id=clip['id'], timeline_frame_index=index,
                         timeline_pts=str(clock), clip_in=clip['source_in_ms'], clip_out=clip['source_out_ms']))
@@ -329,7 +329,7 @@ def keyed_frames(plan, graph, protect, cancelled, indices):
         if fallback and plan.get("strict_preview"):
             raise ValueError("画面使用回退画法，不写入预渲染缓存")
         if chapters is not None:
-            chapter_progress_bar.paint_on(picture, chapters, float(stamp))
+            chapter_progress_bar.paint_on(picture, chapters, float(stamp - plan.get('late', 0)*1000))
         return QImage(picture), QImage(guard) if guard is not None else None, fallback
 
     # The decoder owns its containers; every frame on its way has Qt surfaces of its own.

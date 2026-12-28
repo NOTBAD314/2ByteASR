@@ -131,7 +131,7 @@ def start(page, *, clip_id: str = '', speaker: str | None = None, ui: bool = Fal
         dialog.setMinimumDuration(0)
         dialog.setAutoClose(False)
         dialog.setAutoReset(False)
-        dialog.canceled.connect(cancel.set)
+        dialog.canceled.connect(lambda: cancel.set())  # not the bound method: the thread lets go last
 
     def work():
         picks, error = [], ''

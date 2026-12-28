@@ -14,6 +14,7 @@ from statistics import median
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr.recognition import reporting as task_reporting
 from twobyteasr.recognition.run_context import get_runtime_context
+from twobyteasr.storage.atomic_files import replace_atomic
 from twobyteasr.subtitle_rules.language_rules import finished_cue_limits
 
 # Grouping origins of lines kept on purpose: retained for a later AI retry, or
@@ -607,7 +608,7 @@ def write_all_outputs_transactional(
                 backup_paths[companion] = backup
 
         for path, temporary in temporary_paths.items():
-            os.replace(temporary, path)
+            replace_atomic(temporary, path)
             replaced.append(path)
 
         expected_tracks = {
@@ -647,7 +648,7 @@ def write_all_outputs_transactional(
         for path in reversed(replaced):
             backup = backup_paths.get(path)
             if backup and os.path.isfile(backup):
-                os.replace(backup, path)
+                replace_atomic(backup, path)
             elif os.path.isfile(path):
                 os.remove(path)
         raise

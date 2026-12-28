@@ -2,13 +2,13 @@
 
 | 項目 | 內容 |
 |---|---|
-| 分支 | `claude/media-timing-laboratory`（草稿 PR [NOTBAD314/2ByteASR#37](https://github.com/NOTBAD314/2ByteASR/pull/37)，未合併） |
+| 分支 | `claude/media-timing-laboratory`（[NOTBAD314/2ByteASR#37](https://github.com/NOTBAD314/2ByteASR/pull/37)，2026-12-27 已合併） |
 | 基準提交 | `0abb160`（main，1.3.3） |
-| 範圍 | 只新增 `research/media_timing_lab/`。沒有改動任何正式程式碼 |
+| 範圍 | #37 只新增 `research/media_timing_lab/`，沒有改動正式程式碼。之後 CPU 匯出照 `snap` 改寫，見「CPU 匯出已改」 |
 | 驗收結果 | 平台本身 0 錯誤。產品 CPU 匯出 58 個場景：9 通過、30 需要判斷、19 不通過 |
 | 優先閱讀 | 本檔 → [`REPORT.md`](REPORT.md) 的「產品發現」→ [`ACCEPTANCE.md`](ACCEPTANCE.md) → [`README.md`](README.md) → [`MODEL.md`](MODEL.md) |
 | 已決定 | 取樣規則採用 `snap`（使用者，2026-12-26） |
-| 尚未完成 | 發現 1、5、6、7 有補丁，尚未套用；發現 2、3、4 只有改法 |
+| 尚未完成 | 發現 1、5、6、7 的 CPU 部分已改進產品；GPU 路徑沒有改。發現 2、3、4 只有改法 |
 | 需要 Windows／GPU 複驗 | **兩者都要。** 只在 Linux、CPU 上跑過；NVENC 與 GPU 匯出路徑完全沒測 |
 
 ## 先做這件事
@@ -21,19 +21,45 @@ powershell -ExecutionPolicy Bypass -File research\media_timing_lab\windows\repla
 
 約 10 分鐘。會自動找 `.venv-main`、`tools\ffmpeg`、`tools\mpv`，並測試真的能用的 NVENC、QSV、AMF。只看 NVENC 時加 `-Encoder h264_nvenc -Only product`。結果寫在 `work\replay.json`；沒有執行的項目會標明，不算通過。
 
+## CPU 匯出已改（2026-12-27）
+
+規則集中在 `twobyteasr/exports/cut_frames.py`，CPU 的每一條匯出路線都用它。同樣 58 個場景，從 9 個通過變成 56 個；數字與沒改到的地方見 `REPORT.md` 的「套用到產品」。測試在 `tests/test_cut_frames_20261227.py`。
+
+只在 Linux、CPU 上驗證過。請在 Windows 上跑：
+
+1. 新測試，用產品隨附的 FFmpeg：
+
+   ```powershell
+   .venv-main\Scripts\python.exe -m pytest -q tests\test_cut_frames_20261227.py
+   ```
+
+2. 產品的 58 個場景，CPU 編碼。預期 56 個通過，只有 `six-sources` 與 `start-1_4s` 不通過：
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File research\media_timing_lab\windows\replay.ps1 -Only product -Encoder libx264
+   ```
+
+3. 同樣場景，NVENC。**有 NVIDIA 顯示卡時，許多剪接匯出會先走 GPU 路徑，那裡沒有改，預期仍會不通過**。要確認的是結果沒有比改之前差：
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File research\media_timing_lab\windows\replay.ps1 -Only product -Encoder h264_nvenc
+   ```
+
+4. 一部有剪接、特效、隱私遮蔽和字幕的長片，分段平行匯出與單段匯出各一次，逐格比對。Linux 上只用半秒的小片驗證過兩段。
+
 ## 待整合（依影響排序）
 
 | 順序 | 改什麼 | 位置 | 改完重跑 |
 |---|---|---|---|
-| 1 | 取樣時把影格邊緣 0.5 ms 內視為邊緣，不再用 `trim=start` 丟掉入點前正在顯示的那一格 | `exports/export_filtergraph.py:372`、`:270-271` | `aligned`、`offsets` |
-| 2 | CPU 直接濾鏡、點陣合成、GPU 三條路徑共用同一個取樣函式 | 同上，加 `transition_cuda` 的取樣時鐘 | `offsets`，每條路徑各一次 |
-| 3 | 燒字幕前把影格時間加 0.5 ms，之後換回 | `exports/export_filtergraph.py:443`；`native_frame_windows._caption_clock` | `captions` |
+| 1（已改） | 取樣時把影格邊緣 0.5 ms 內視為邊緣，不再用 `trim=start` 丟掉入點前正在顯示的那一格 | `exports/cut_frames.py` | `aligned`、`offsets` |
+| 2（CPU 已改，GPU 未改） | CPU 直接濾鏡、點陣合成、GPU 三條路徑共用同一個取樣函式 | GPU：`native_frame_windows`、`roughcut_windows`、`transition_cuda`、`static_caption_cuda` 改用 `cut_frames` | `offsets`，每條路徑各一次 |
+| 3（已改） | 燒字幕前把影格時間加 0.5 ms，之後換回。沒有剪接、直接燒字幕的匯出還沒改 | `exports/export_filtergraph.py`、`static_caption_export.py`、`studio_render.py` | `captions` |
 | 4 | 預覽 EDL 起點對齊影格後提前 2 ms，並加上容器起點 | `timeline/studio_sequence_mapper.py:200` | `aligned`、`start` |
 | 5 | TS 素材的入點加回「畫面起點減容器起點」 | `exports/export_filtergraph.py` 的 `clip_input` | `start-1_4s`、`six-sources` |
-| 6 | 慢速聲音多讀 0.1 秒真實聲音，不要先補靜音 | `exports/audio_export.py:68`、`:83` | `speed` |
-| 7 | 總格數先扣半毫秒再 `ceil` | `exports/export_filtergraph.py:244` | `aligned` |
+| 6（已改） | 慢速聲音多讀 0.1 秒真實聲音，不要先補靜音 | `exports/audio_export.py` | `speed` |
+| 7（已改） | 總格數先扣半毫秒再 `ceil` | `cut_frames.frame_count` | `aligned` |
 
-第 1、3、6、7 項的補丁在 [`proposals/cpu-export-snap.patch`](proposals/cpu-export-snap.patch)，照 `snap` 寫成，套用後 58 個場景從 9 個通過變成 56 個，一千兩百刀從 1,272 格錯變成 0。只在 Linux、CPU 上驗證過；套用後請在 Windows 重跑，並補上分段平行匯出。剩下的項目見 `REPORT.md` 的「試改結果」。
+[`proposals/cpu-export-snap.patch`](proposals/cpu-export-snap.patch) 是最早的試改，只留作紀錄，**不要再套用**：它只改直接濾鏡這一條路線，會讓調色與隱私遮蔽在剪接點漏掉一格，原因見 `REPORT.md` 的「套用到產品」。
 
 第 1、2、7 項是同一件事：全產品只留一個「輸出第 n 格對應哪個來源時間」的函式。分開修很容易又不一致。
 
