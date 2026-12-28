@@ -139,6 +139,17 @@ class NumericEvent:
     kind: str = 'integer'
 
 
+def _in_grouped_amount(text, start, end):
+    """Whether this run is a piece of one amount with separators and a unit: 1,234万, 2,000万5千, 1亿2,000万.
+
+    Read by itself the piece has another value: 2,000万 was written 2,0 and 1,234万 1,2340000.
+    """
+    raw = text[start:end].removeprefix('百分之')
+    return bool(re.search('[百千万亿]', raw)) and bool(
+        re.match(r'\d{3}(?!\d)', raw) and re.search(r'\d[,，]$', text[:start])
+        or re.search(r'\d$', raw) and re.match(r'[,，]\d{3}(?:\.\d+)?[百千万亿]', text[end:]))
+
+
 def numeric_events(text, *, protected_terms=()):
     text=str(text)
     protected = _protected_spans(text, protected_terms)
@@ -149,6 +160,7 @@ def numeric_events(text, *, protected_terms=()):
         if _overlaps(start, end, protected): continue
         before=text[start-1:start]; after=text[end:end+1]
         if before=='几' or after in ('几', '多', '来', '余'): continue
+        if _in_grouped_amount(text, start, end): continue  # it stays as recognized
         percent=raw.startswith('百分之') or raw.endswith(('%','％'))
         body=raw.removeprefix('百分之').rstrip('%％')
         pieces=body.split('点')
