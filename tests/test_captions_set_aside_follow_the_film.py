@@ -300,6 +300,32 @@ def test_what_is_locked_keeps_its_script_while_its_speaker_is_ignored(lock):
         key: "这里" if lane or kept and key == "pass2" else "這裡" for key in owners(project)}
 
 
+def typed(project):
+    """每句是不是使用者自己打的，記下的文字又是什麼。"""
+    kept = project.studio_state["manual_caption_text"]
+    return sorted((re.sub(r"-part-[0-9a-f]{10}", "-part", cue.id), cue.start_ms, cue.text, kept.get(cue.id)) for cue in project.cues)
+
+
+@pytest.mark.parametrize("order", [*ORDERS, ("half a caption",), ("through a caption", "highlight", "whole again")], ids=", ".join)
+def test_typed_text_stays_protected_when_its_speaker_was_ignored_during_the_cut(order):
+    """自己打的字，人被忽略時剪開了，回來後每一段都還算自己打的，重新識別不會蓋掉。"""
+    straight, project = film(), film()
+    for one in (straight, project):
+        one.studio_state["manual_caption_text"] = {cue.id: cue.text for cue in one.cues}
+    give(project, ("PASSER", "ignore"))
+    for name in order:
+        EDITS[name](straight).redo()
+        EDITS[name](project).redo()
+    away = snapshot(project)
+    command = give(project, ("PASSER", OWN))
+    assert typed(project) == typed(straight) and all(row[-1] for row in typed(project))
+    back = snapshot(project)
+    command.undo()
+    assert not changed(away, project)
+    command.redo()
+    assert not changed(back, project)
+
+
 # ---------------------------------------------------------------- 長工程走的快速路徑
 
 def long_film(path):

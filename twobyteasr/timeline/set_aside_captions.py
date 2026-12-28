@@ -26,7 +26,8 @@ from functools import cache
 
 KEY = 'set_aside_edits'
 # What ``come_back`` may change besides, in ``studio_state`` and in ``generation_metadata``.
-STATE_KEYS = ('caption_timeline', 'term_word_overrides', 'cue_statuses', 'generated_edit_caption_stash')
+STATE_KEYS = ('caption_timeline', 'term_word_overrides', 'cue_statuses', 'generated_edit_caption_stash',
+              'manual_caption_text')
 METADATA_KEYS = ('translation_records', 'translations')
 # What a split, a cut through the middle and an older projection add to a caption's id.
 _PIECE = re.compile(r'(?:-split-[0-9a-f]{8}|-part-[0-9a-f]{10}|#[^#]*)$')
@@ -280,7 +281,9 @@ def _film(project, cues, ids, entries):
     """A film of nothing but these captions, with their own copies of everything the edits touch."""
     from ..projects.studio_project import StudioMedia, StudioSpeaker, SubtitleProject
     from ..subtitle_rules.subtitle_translation import RECORDS_KEY, records_of
+    from .hand_typed import KEY as TYPED
     from .studio_caption_timeline import KEY as TIMELINE
+    from .studio_edit_sequence import source_cue_id_of
     state, metadata = project.studio_state, project.generation_metadata
     own = lambda bank: {key: copy.deepcopy(bank[key]) for key in ids if key in bank}
     speakers = {cue.speaker_id for cue in cues} | {entry['cue']['speaker_id'] for entry in entries}
@@ -290,6 +293,9 @@ def _film(project, cues, ids, entries):
     film.studio_state = {TIMELINE: {'version': 1, 'instances': own((state.get(TIMELINE) or {}).get('instances', {}))},
                          'term_word_overrides': own(state.get('term_word_overrides', {})),
                          'locked_cue_ids': [key for key in state.get('locked_cue_ids') or () if key in ids]}
+    typed = state.get(TYPED) or {}          # kept by the id of the caption a projected one stands for
+    if typed := {key: typed[key] for key in ids.union(map(source_cue_id_of, ids)) if key in typed}:
+        film.studio_state[TYPED] = typed
     film.media_pool = project.media_pool    # where the files are now; the edits do not touch it
     keep_left_out(film.studio_state, copy.deepcopy(list(entries)))
     if 'language' in metadata:
@@ -382,6 +388,7 @@ def _cut(film, cuts):
 
 def _merge_state(project, film, ids):
     """``ids``: the captions whose word overrides are now what the film has, if anything."""
+    from .hand_typed import KEY as TYPED
     from .studio_caption_timeline import KEY as TIMELINE
     state, own = project.studio_state, film.studio_state
     timeline = state.get(TIMELINE) or {'version': 1}
@@ -392,6 +399,8 @@ def _merge_state(project, film, ids):
     others = {key: value for key, value in overrides.items() if key not in ids}
     if others != overrides or own.get('term_word_overrides'):
         state['term_word_overrides'] = {**others, **own.get('term_word_overrides', {})}
+    if own.get(TYPED):
+        state[TYPED] = {**state.get(TYPED, {}), **own[TYPED]}
 
 
 def _merge_records(project, film, ids):
