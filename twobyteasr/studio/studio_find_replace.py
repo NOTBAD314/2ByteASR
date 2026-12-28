@@ -12,7 +12,6 @@ from __future__ import annotations
 from ..diagnostics.studio_events import observed, revision as read_project_revision
 from ..diagnostics.text_work import operation_measured
 
-from collections import Counter
 from dataclasses import asdict, dataclass, fields, is_dataclass
 import hashlib
 import json
@@ -1110,7 +1109,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self._defer_project = defer_project
         self._presented_project = None
         self._return_focus = None
-        self._skipped = Counter()
+        self._forget_ticks()
         self._replacement_summary = None
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -1233,6 +1232,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         card_layout.setContentsMargins(6, 6, 6, 6)
         card_layout.setSpacing(4)
         self._add_results(card_layout)
+        self.preview.itemChanged.connect(self._note_tick)
         head = card_layout.itemAt(0).layout()
         head.setContentsMargins(8, 2, 2, 0)
         self.status_label.setWordWrap(False)
@@ -1734,14 +1734,10 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         if getattr(self,'_search_pending',False) or self._preview_query != self._query():
             self.start_text_search(action='apply')
             return
-        # Per cue, how many rows were left unticked: after the apply those are what remains.
-        self._skipped = (Counter(hit.target_key for hit in self._preview_hits)
-                         - Counter(hit.target_key for hit in self._checked_hits()))
         super()._apply_checked()
 
     def _after_apply(self, total: int, cue_count: int) -> None:
         self._keep_result_height=True
-        self._restore_skipped = self._skipped
         if total:
             result = self._page._last_text_edit_result
             self._replacement_summary = (total, result.cue_count, cue_count)
@@ -1809,7 +1805,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
                 bind_text(self.status_label, '正在查找…')
             return
         self.count_badge.set_count(len(hits))
-        if not hits or self._smart_on() and not checked:
+        if not checked:                     # 替换下一个 passes over the unticked ones, so nothing is left for it
             self.next_button.setEnabled(False)
         if self._show_replacement_summary():
             return
@@ -1931,6 +1927,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         self._preview_binding=None
         self._preview_query=None
         self._regex_job=None
+        self._forget_ticks()
         self.preview.clear()
 
 
