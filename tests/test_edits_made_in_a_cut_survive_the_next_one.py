@@ -307,3 +307,30 @@ def test_a_line_joined_before_the_track_was_locked_is_there_once(desk):
     assert lines(desk.project) == held
     desk.back()
     assert sorted("".join(cue.text for cue in desk.project.cues)) == sorted("第一句话中间一句跨越剪点")
+
+
+@pytest.mark.parametrize("again", [False, True], ids=["back at once", "after another cut"])
+@pytest.mark.parametrize("ranges, move, joined, at, letters, wanted", [
+    ([(500, 6500)], True, ["host1", "pass1"], 5000, 4, [("大家好看", 5000, 5250)]),
+    ([(500, 6500), (11_500, 14_000)], False, ["host1", "pass1", "host2"], 1000, 8, [("大家好看这边", 1000, 5750), ("我们", 12_000, 12_500)]),
+], ids=["before the recording", "words of two clips"])
+def test_a_caption_that_ends_before_its_words_comes_back_where_they_are_heard(again, ranges, move, joined, at, letters, wanted):
+    """合併後在還沒說到的地方就切開：前半句的結尾比最後幾個字早。回到完整錄影時它在那幾個字的位置，一個字都不少。"""
+    from tests.test_a_speaker_set_aside_comes_back_in_place import film
+    from twobyteasr.timeline.studio_selection import ClipSelection, move_selection_command
+    desk = Desk(film())
+    whole = sorted("".join(cue.text for cue in desk.project.cues))
+    desk.cut(*ranges)
+    if move:            # 片段往後移 9 秒，開頭那句留在原地
+        clip = desk.project.video_tracks[0].clips[0]
+        desk.do(move_selection_command(desk.project, ClipSelection(video_ids={clip.id}, cue_ids={"pass1"}), 9000))
+    desk.do(merge_cues_command(desk.project, joined))
+    text = desk.cue("host1").text
+    desk.do(split_cue_command(desk.project, "host1", at, text[:letters], text[letters:]))
+    if again:
+        desk.cut((500, 6500))
+    desk.back()
+    parts = [(cue.text, cue.start_ms, cue.end_ms) for cue in desk.project.cues if cue.text in {row[0] for row in wanted}]
+    assert parts == wanted
+    assert sorted("".join(cue.text for cue in desk.project.cues)) == whole
+    desk.walk()

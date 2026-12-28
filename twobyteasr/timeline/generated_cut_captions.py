@@ -35,7 +35,7 @@ from .studio_caption_timeline import (
     _source_of, _to_source, _to_time, _whole_caption, _without_seams, _words, clip_names, ensure_independent_captions,
     follow_in_recording, media_paths, parent_on, put_overrides_on_the_clock, remap_captions_to_sequence,
     restore_generated_edit_captions, source_now, starts_on, stash_generated_edit_captions, take_back_review_mark,
-    take_stashed_captions)
+    take_stashed_captions, time_in_recording)
 from .studio_edit_sequence import EditSequence, VideoSegment
 
 # Written by the display pass, never by a person.
@@ -695,7 +695,7 @@ def _more_than_shown(project, before, blocked, edges):
         for number, (clip, run) in enumerate(runs):
             part, clock = _excerpt(whole, run), _source_clock(clip)
             part.path = _source_of(before, clip)
-            part.cue.start_ms, part.cue.end_ms = max(0, clock(part.cue.start_ms)), clock(part.cue.end_ms)
+            part.cue.start_ms, part.cue.end_ms = time_in_recording(before, clip, part.cue, run)
             if not number:
                 part.cue.start_ms = own.get('start_ms', part.cue.start_ms)
             if number + 1 == len(runs):

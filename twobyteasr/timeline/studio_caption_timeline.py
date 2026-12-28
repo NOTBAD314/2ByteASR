@@ -713,6 +713,17 @@ def _clip_of(sequence, word):
     return segment if segment is _to_source(sequence, word['end_ms'], end=True)[0] else None
 
 
+def time_in_recording(sequence, segment, cue, words):
+    """Start and end of a caption in the time of the recording that ``segment`` of the ``sequence`` plays.
+
+    Its own time can lie before the recording, when it has only words there: then these say where it is."""
+    clock = _source_clock(segment)
+    start, end = max(0, clock(cue.start_ms)), clock(cue.end_ms)
+    if start >= end and (heard := [word for word in words if _clip_of(sequence, word) is segment]):
+        return clock(heard[0]['start_ms']), clock(heard[-1]['end_ms'])
+    return start, end
+
+
 def _whole_caption(project, cue, before, words=()):
     """The caption as it is now, in the time of its recording: what a later cut starts from.
 
@@ -729,7 +740,7 @@ def _whole_caption(project, cue, before, words=()):
                         if s.timeline_in_ms < cue.end_ms and cue.start_ms < s.timeline_out_ms), None))
     if segment is not None:
         clock = _source_clock(segment)
-        row['start_ms'], row['end_ms'] = max(0, clock(cue.start_ms)), clock(cue.end_ms)
+        row['start_ms'], row['end_ms'] = time_in_recording(before, segment, cue, words)
         names, link = clip_names(before, segment), following(receipt, cue.start_ms, cue.end_ms)
         on_it = bool(link) and not {link['clip_id'], link.get('instance_id')}.isdisjoint(names)
         if on_it:
