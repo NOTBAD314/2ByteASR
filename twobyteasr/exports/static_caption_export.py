@@ -87,9 +87,9 @@ def static_graph_project(project, *, start_ms=None, end_ms=None):
 def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, trace=None):
     from ..caption_style.bilingual_layout import materialize_display_project
     project = materialize_display_project(project)
-    from ..rendering.advanced_renderer import split_renderer_cues, _run_streaming_process, _ffmpeg_filter_path, _native_segment_project
+    from ..rendering.advanced_renderer import split_renderer_cues, _run_streaming_process, _ffmpeg_filter_path, native_captions
     from ..rendering.ass_compiler import compile_ass
-    from .studio_render import select_encoder, _quality_arguments, encoder_preset, export_progress, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX, STAGE_VALIDATE
+    from .studio_render import CAPTION_PICTURE, select_encoder, _quality_arguments, encoder_preset, export_progress, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX, STAGE_VALIDATE
     from .export_validation import validate_output, output_validation_options
     output=Path(job.output_path).resolve()
     if output.exists() and not job.overwrite_existing:raise FileExistsError(output)
@@ -284,7 +284,7 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         job.completion_metadata['caption_assets']=dict(static=dict(total=len(props['cues']),
             rendered=rasterized,hits=persistent_hits))
         filters=[];inputs=[];native_filter=None
-        native=_native_segment_project(project,round(start*1000),round((start+duration)*1000))
+        native=native_captions(project,round(start*1000),round((start+duration)*1000))
         base='[staticfps]'
         from .native_frame_windows import painter_yuv
         convert = painter_yuv(job) + 'format=yuv444p,' if job.export_context.get('raw_video_input') else ''
@@ -295,13 +295,13 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         if native.cues:
             ass=temp/'native.ass';ass.write_text(compile_ass(native),encoding='utf-8-sig')
             fonts = Path(__file__).resolve().parents[2]/'assets/fonts'
-            native_filter=f'ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(fonts)}'
+            native_filter=f'{CAPTION_PICTURE},ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(fonts)}'
             from fractions import Fraction
             from .cut_frames import HALF
             from .native_frame_windows import _caption_clock
             rate = Fraction(str(fps)).limit_denominator(100100)
             # Back to whole frames behind the captions: ``-t`` counts the last one in this time base.
-            filters.append(f'{base}{_caption_clock(HALF, rate)},{native_filter},setpts=PTS-STARTPTS,settb=1/({rate})[native]');base='[native]'
+            filters.append(f'{base}{_caption_clock(Fraction(str(start)) + HALF, rate)},{native_filter},setpts=PTS-STARTPTS,settb=1/({rate})[native]');base='[native]'
         total_png=sum(path.stat().st_size for path in {layer['path'] for layer in layers})
         schedule_start=time.perf_counter()
         if progress:progress(export_progress(STAGE_ADVANCED_RENDER,message='合成静态字幕变化场景…',percent=70))

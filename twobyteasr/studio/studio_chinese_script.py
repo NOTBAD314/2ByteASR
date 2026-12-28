@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from ..i18n import tr
 from ..subtitle_rules import chinese_script
 from ..subtitle_rules.chinese_script import SIMPLIFIED, TRADITIONAL
+from ..timeline import set_aside_captions
 from ..timeline.studio_commands import MutationOrigin, ReplaceCuesCommand
 
 SCRIPT_LABELS = {SIMPLIFIED: '简体中文', TRADITIONAL: '繁体中文'}
@@ -64,25 +65,28 @@ def plan_conversion(project, script: str, cue_ids=None, *, layer='original', tim
     return _plan(project, script, cue_ids, layer, timeline)[0]
 
 
-def _plan(project, script, cue_ids, layer, timeline):
-    """(the changes to make, the locked captions that would have changed)"""
+def _plan(project, script, cue_ids, layer, timeline=None, ignored=()):
+    """(the changes to make, the locked captions that would have changed)
+
+    ``ignored``: captions of ignored speakers, which are not on the timeline and change with the others."""
     from .studio_text_tools import split_locked
-    changes = _changes(project, script, cue_ids, layer)
-    free, locked = split_locked(project, [change.cue_id for change in changes], timeline, translation=layer == 'translation')
+    changes = _changes(project, script, cue_ids, layer, ignored)
+    free, locked = split_locked(project, [change.cue_id for change in changes], timeline,
+                                lookup={cue.id: cue for cue in (*project.cues, *ignored)}, translation=layer == 'translation')
     if locked:
         free = set(free)
         changes = [change for change in changes if change.cue_id in free]
     return changes, locked
 
 
-def _changes(project, script, cue_ids, layer) -> list[ScriptChange]:
+def _changes(project, script, cue_ids, layer, ignored=()) -> list[ScriptChange]:
     changes = []
     ids = None if cue_ids is None else set(cue_ids)
     if layer == 'translation':
         from ..subtitle_rules.subtitle_translation import records_of
         records = records_of(project)
         rendered = project.generation_metadata.get('translations', {})
-        for cue in project.cues:
+        for cue in (*project.cues, *ignored):
             if ids is not None and cue.id not in ids:
                 continue
             record = records.get(cue.id) or {}
@@ -182,6 +186,84 @@ def _translation_state(project, changes):
     return before, after
 
 
+def scripts_of(project) -> tuple:
+    """The script the whole project, and its Chinese translations, were last converted into (None: never)."""
+    from ..subtitle_rules.subtitle_translation import RECORDS_KEY
+    metadata = project.generation_metadata
+    language, records = metadata.get('language'), metadata.get(RECORDS_KEY)
+    return (language.get('script') if isinstance(language, dict) else None,
+            records.get('display_script') if isinstance(records, dict) else None)
+
+
+def follow_conversions(project, written, entry, locked=()) -> None:
+    """A caption that was put aside takes the conversions the project went through without it, unless it is locked.
+
+    ``written``: ``scripts_of(project)`` from when it was put aside. ``entry`` holds its ``cue``, ``receipt``,
+    ``override`` and ``translation``, which change in the way the commands of this module change a project.
+    ``locked``: the tracks whose translations stay as they are now; their text was noted when the project was
+    converted (``_note_conversion``)."""
+    from types import SimpleNamespace
+    from ..projects.studio_project import StudioCue
+    from ..subtitle_rules.subtitle_translation import RECORDS_KEY
+    from ..timeline.studio_caption_timeline import KEY
+    script, shown = scripts_of(project)
+    cue = StudioCue(**entry['cue'])
+    held = {name: {cue.id: entry[name]} if entry.get(name) else {} for name in ('receipt', 'override', 'translation')}
+    alone = SimpleNamespace(
+        cues=[cue], studio_state={KEY: {'instances': held['receipt']}, 'term_word_overrides': held['override'],
+                                  'locked_cue_ids': project.studio_state.get('locked_cue_ids')},
+        generation_metadata={'language': project.generation_metadata.get('language'),
+                             RECORDS_KEY: {'records': held['translation']}})
+    changes = plan_conversion(alone, script) if script and script != written[0] else ()
+    if changes:
+        words = _word_state(alone, changes, script)[1]
+        held['receipt'].update(words['instances'])
+        held['override'].update(words['overrides'])
+        held['translation'].update(_translation_state(alone, changes)[1])
+        cue.text, cue.original_text = changes[0].after, changes[0].original_after
+        entry['cue'].update(text=cue.text, original_text=cue.original_text)
+    alone.studio_state['locked_speakers'] = locked
+    if shown and shown != written[1]:
+        held['translation'].update(_translations_after(
+            alone, plan_conversion(alone, shown, layer='translation'), shown))
+    entry.update((name, row[cue.id]) for name, row in held.items() if row)
+
+
+def _note_conversion(project, script):
+    """What the conversion of the project leaves for captions that are not on the timeline: the ``studio_state``
+    entries it changes, as they were and as they will be."""
+    from ..timeline.studio_caption_timeline import STASH_KEY
+    from .studio_text_tools import locked_tracks
+    note, people = set_aside_captions.KEY, set_aside_captions.waiting(project)
+    stash, locked = project.studio_state.get(STASH_KEY), locked_tracks(project)
+    fixed = set(project.studio_state.get('locked_cue_ids') or ())
+    before = {note: project.studio_state.get(note), STASH_KEY: stash}
+    after = dict(before)
+    if (locked or fixed) and stash:
+        # What is locked stays as it is, whether or not it is still locked when it returns.
+        track, now = set_aside_captions.holders(project), [script, scripts_of(project)[1]]
+        after[STASH_KEY] = dict(stash, entries=[
+            dict(entry, scripts=now) if entry['cue']['id'] in fixed or track(entry['cue']['speaker_id']) in locked else entry
+            for entry in stash['entries']])
+    kept = sorted(people & locked)
+    set_aside_captions.note(after, people, 'script', script=script, was=scripts_of(project)[0], **({'kept': kept} if kept else {}))
+    changed = [key for key in before if before[key] != after[key]]
+    return {key: before[key] for key in changed}, {key: after[key] for key in changed}
+
+
+def _translations_after(project, changes, script) -> dict:
+    from ..subtitle_rules import subtitle_translation as st
+    records, texts = st.records_of(project), {cue.id: cue.text for cue in project.cues}
+    after = {}
+    for change in changes:
+        previous = records[change.cue_id]
+        record = after[change.cue_id] = copy.deepcopy(previous)
+        record.setdefault('previous', []).append({**copy.deepcopy(previous), 'previous': []})
+        record.update(text=change.after, origin='manual', status=st.MANUAL, source_text=texts[change.cue_id],
+                      source_sha=st.source_sha(texts[change.cue_id]), display_script=script)
+    return after
+
+
 class ConvertChineseScriptCommand(ReplaceCuesCommand):
     """The project's subtitles written in 简体 or 繁體: exactly one undo step."""
 
@@ -208,6 +290,7 @@ class ConvertChineseScriptCommand(ReplaceCuesCommand):
             self._language_after = self._language_before
         self._words_before, self._words_after = _word_state(project, changes, script)
         self._records_before, self._records_after = _translation_state(project, changes)
+        self._noted = copy.deepcopy(_note_conversion(project, script)) if set_project_script else ({}, {})
 
     def _mutate(self, cues) -> None:
         super()._mutate(cues)
@@ -226,6 +309,11 @@ class ConvertChineseScriptCommand(ReplaceCuesCommand):
             live = records_of(self.project)
             for cue_id, record in records.items():
                 live[cue_id] = copy.deepcopy(record)
+        for key, noted in self._noted[1 if redo else 0].items():
+            if noted:
+                self.project.studio_state[key] = copy.deepcopy(noted)
+            else:
+                self.project.studio_state.pop(key, None)
 
 
 def convert_project(page, script: str, *, layer='original', cue_ids=None) -> bool:
@@ -234,7 +322,9 @@ def convert_project(page, script: str, *, layer='original', cue_ids=None) -> boo
     if project is None or not chinese_script.available(script):
         return False
     timeline, hint = getattr(page, 'timeline', None), getattr(page, '_show_studio_hint', None)
-    changes, locked = _plan(project, script, cue_ids, layer, timeline)
+    # The whole project includes whoever is ignored: their translations stay in the same records.
+    ignored = set_aside_captions.captions(project) if layer == 'translation' and cue_ids is None else []
+    changes, locked = _plan(project, script, cue_ids, layer, timeline, ignored)
     if locked and not changes:
         if callable(hint):
             from .studio_text_tools import locked_reason
@@ -247,19 +337,15 @@ def convert_project(page, script: str, *, layer='original', cue_ids=None) -> boo
         from ..subtitle_rules import subtitle_translation as st
         from .studio_bilingual import ApplyTranslationSnapshotCommand
         before = st.snapshot(project)
-        shadow = SimpleNamespace(generation_metadata=copy.deepcopy(before), cues=project.cues)
+        shadow = SimpleNamespace(generation_metadata=copy.deepcopy(before), cues=[*project.cues, *ignored])
         st.migrate(shadow)
-        records = st.records_of(shadow)
-        by_id = {cue.id: cue for cue in project.cues}
-        for change in changes:
-            record = records[change.cue_id]
-            record.setdefault('previous', []).append({**copy.deepcopy(record), 'previous': []})
-            record.update(text=change.after, origin='manual', status=st.MANUAL,
-                          source_text=by_id[change.cue_id].text,
-                          source_sha=st.source_sha(by_id[change.cue_id].text), display_script=script)
+        st.records_of(shadow).update(_translations_after(shadow, changes, script))
+        if cue_ids is None:
+            shadow.generation_metadata[st.RECORDS_KEY]['display_script'] = script
         st._rebuild_view(shadow)
+        shown = {cue.id for cue in project.cues}
         page.undo_stack.push(ApplyTranslationSnapshotCommand(project, before, st.snapshot(shadow),
-            [change.cue_id for change in changes], label='中文译文简繁转换'))
+            [change.cue_id for change in changes if change.cue_id in shown], label='中文译文简繁转换'))
     else:
         if not is_chinese_project(project):
             return False

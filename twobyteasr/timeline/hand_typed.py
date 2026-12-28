@@ -36,6 +36,24 @@ def hand_on(state, parent, cue) -> None:
         state[KEY] = dict(manual, **{cue.id: str(cue.text)})
 
 
+def mark(state, cue, typed) -> None:
+    """``cue`` counts as typed, with the text it has now, or does not. ``state`` is a working copy's."""
+    manual = state.get(KEY) or {}
+    if typed:
+        state[KEY] = dict(manual, **{cue.id: str(cue.text)})
+    else:
+        forget(state, (cue.id,))
+
+
+def forget(state, cue_ids) -> None:
+    """These captions are gone, or their text is not a person's."""
+    manual = state.get(KEY) or {}
+    if not manual.keys().isdisjoint(cue_ids):
+        state[KEY] = {key: text for key, text in manual.items() if key not in cue_ids}
+        if not state[KEY]:
+            del state[KEY]
+
+
 def families(removed, inserted):
     """Which captions of a replaced stretch the new ones got their words from: (parents, children) pairs."""
     if len(removed) == len(inserted) == 1 and removed[0].id == inserted[0].id:

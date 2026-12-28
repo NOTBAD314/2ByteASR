@@ -47,6 +47,9 @@
   | --- | --- |
   | `studio_commands.py` | 字幕欄位（`SetCueFieldsCommand`，連續打字會合併）、拆分／合併／刪除／新增、區間與批次時間 |
   | `studio_edit_commands.py` | 主影片序列（V1）的剃刀、波紋、產生與還原 |
+  | `generated_cut_captions.py` | 產生剪輯與返回完整錄影時字幕怎麼走：被剪掉或縮短的整句原文存在 `studio_state['generated_edit_caption_stash']`，每次都從整段錄影的字幕重新剪，剪輯裡改過的內容寫回原句（規則見檔案開頭） |
+  | `left_out_captions.py` | 收在上面那個 stash 裡的字幕怎麼跟上全片的變動：剪輯期間合併或刪除說話人、簡繁轉換，還有每句自己的譯文 |
+  | `set_aside_captions.py` | 被忽略的說話人：記下這段期間全片做過的剪輯，恢復時讓收起來的字幕走過同樣的剪輯；也負責查出某位說話人的字幕現在歸誰 |
   | `studio_clip_edit.py` | 多軌片段編輯，含波紋刪除 `ripple_ranges_command` 與播放頭編輯 `playhead_edit_command` |
   | `studio_media_commands.py`、`studio_track_delete.py`、`studio_selection.py` | 素材池與多軌、刪除軌道、跨軌選取的移動／複製／刪除 |
   | `range_replace.py` | 「只重新識別這一段字幕」的整段替換（字幕、證據、字級回執、來源快照、譯文一步撤銷） |
@@ -54,6 +57,7 @@
 - **Q／W**：`trim_start` / `trim_end`。明确选中或指定字幕层仍改字幕边界，只有播放高亮不算明确选择。时间轴上没有画面片段时，字幕只能剪短，不会被拉长。音视频由 `studio_ripple_target` 确定播放头下的目标与时间范围，再由 `studio_clip_edit.playhead_edit_command` 一次修改可参与波纹的轨道，撤销名为 Q/W 波纹删除。锁定的音画联动保持原位。
 - **收成一段后的声音**：`nest_sound` 每次从时间轴判断哪些声音属于嵌套片段（同一素材、同一时刻、同一速度，且大半在画面底下），剪切、波纹删除、拆分和移动时与画面一起走；工程文件不记录归属。用户移开的声音和锁定音轨上的声音不动。
 - **有多条声音的素材收成一段**：`nest_sound.stay` 让每一条声音都留在原处。跟随画面的声音轨变成普通轨；轨上还有别的片段时，另开一条静音、音量、曲线、独奏都相同的轨。需要分开的轨若已锁定，就说明原因、不收合。
+- **收成一段前后听到的一样**：关掉或隐藏的声音留在原处但保持无声，右键「启用片段」可再打开。独奏（S）和指定声音按整条声音轨计算，没有画面的声音也算在内（`audio_graph` 的 `pair_of`）。
 - **标记与章节**：波纹剪切和插入定格时，时间轴标记与 `chapter_bar` 的章节随主画面移动；整段剪掉的章节移除，撤销后恢复。
 - **拖动磁吸**：`studio_snap_policy` 使用 Qt 逻辑像素。同轨及全局播放头、标记、镜头切点沿用 8 px；跨轨 3 px，吸上后到 4.5 px 释放。同轨或全局目标可优先；Alt 暂时旁路。
 - 吸附：`studio_group_snap.snap_group_delta`（整組移動）；時間軸元件內另有 `_snap_time` 等實作。

@@ -16,6 +16,7 @@ from ..caption_style.effect_dsl import (
 
 
 ASS_FORMAT_VERSION = "v4.00+"
+VIDEO_COLOURS = "YCbCr Matrix: TV.709"
 _ASS_COLOR = re.compile(r"^&H([0-9A-Fa-f]{8})&?$")
 _HEX_COLOR = re.compile(r"^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
 
@@ -236,6 +237,11 @@ def onscreen_plate_text(cue, play_res_x: int, play_res_y: int) -> str:
             f'm 0 0 l {_ass_number(width)} 0 {_ass_number(width)} {_ass_number(height)} 0 {_ass_number(height)}{{\\p0}}')
 
 
+def for_rgb_picture(ass: str) -> str:
+    """The same subtitles for libass on an RGB picture: FFmpeg would squeeze their colours into video range."""
+    return ass.replace(VIDEO_COLOURS, "YCbCr Matrix: None", 1)
+
+
 def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any] | None = None, validated: bool = False, display_cues=None, stream=False):
     if not validated:
         project.validate()
@@ -401,7 +407,7 @@ def _ass_lines(
         f"ScriptType: {ASS_FORMAT_VERSION}",
         "WrapStyle: 2",
         "ScaledBorderAndShadow: yes",
-        "YCbCr Matrix: TV.709",
+        VIDEO_COLOURS,
         f"PlayResX: {play_res_x}",
         f"PlayResY: {play_res_y}",
         "",
