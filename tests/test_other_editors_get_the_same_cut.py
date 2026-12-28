@@ -134,7 +134,6 @@ def test_resolve_gets_every_clip_at_its_place(project, fps):
             assert all(abs(a - b) <= 1 for clip, other in zip(clips, wanted) for a, b in zip(clip[1:], other[1:]))
 
 
-@pytest.mark.xfail(strict=True, reason="產品缺陷：OTIO 沒有寫出「隱藏的軌道」和「靜音的音軌」，在 Resolve 裡會全部顯示、全部有聲音；說明檔也沒提")
 def test_resolve_keeps_hidden_and_muted_tracks_off(project):
     found = read_otio(cut_interchange.to_otio(project, 25, STILLS))
     assert [shown for _, shown, _ in found["Video"]] == [True, False] and [shown for _, shown, _ in found["Audio"]] == [True, False]
@@ -162,7 +161,6 @@ def test_premiere_stays_in_sync_through_hundreds_of_cuts():
     assert furthest(read_xml(cut_interchange.to_xmeml(project, FPS["29.97"], {}))[1][0][1], clips, FPS["29.97"]) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="產品缺陷：OTIO 的每段長度各自取整，誤差一路累積；剪了 300 刀後畫面會偏 5–11 格，和聲音對不上")
 def test_resolve_stays_in_sync_through_hundreds_of_cuts():
     project, clips = many_cuts(300)
     assert furthest(read_otio(cut_interchange.to_otio(project, FPS["29.97"], {}))["Video"][0][2], clips, FPS["29.97"]) <= 1

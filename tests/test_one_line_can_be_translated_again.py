@@ -131,7 +131,7 @@ def test_an_answer_that_comes_after_leaving_changes_nothing(page, leave):
 
 def test_a_failure_changes_nothing_says_so_and_can_be_tried_again(page):
     before = copy.deepcopy(page.project.generation_metadata)
-    provider = start(page, Slow({}, RuntimeError("服務忙線 sk-abcdefghijklmnopqrstuvwxyz123456")))
+    provider = start(page, Slow({}, RuntimeError("服務忙線 sk-" + "abcdefghijklmnopqrstuvwxyz123456")))
     provider.go.set()
     finished(page)
     assert page.project.generation_metadata == before and page.undo_stack.count() == 0

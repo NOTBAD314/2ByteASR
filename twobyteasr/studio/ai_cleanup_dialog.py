@@ -255,6 +255,7 @@ class AiCleanupDialog(_TextPreviewDialog):
         self._local_used: set[str] = set()
         self._filter = "all"
         self._no_word_times = False
+        self._locked_count = 0  # captions the current run leaves out because they are locked
         self._cleanup_running = False
         self._cleanup_cancel = threading.Event()
         self._run_generation = 0
@@ -545,6 +546,10 @@ class AiCleanupDialog(_TextPreviewDialog):
         if not local and not options:
             bind_text(self.status_label, "请至少选择一项整理。")
             return
+        ids, locked = self._split_locked(scope_cue_ids(self._page, self._current_scope()))
+        if locked and not ids:
+            self.status_label.setText(self._locked_reason(locked))
+            return
         settings = {}
         if options:
             from ..app.api_key_explainer import ask_for_key_if_missing
@@ -559,6 +564,7 @@ class AiCleanupDialog(_TextPreviewDialog):
         self._local_splices = []
         self._local_used = local
         self._no_word_times = False
+        self._locked_count = len(locked)
         self._clear_rows()
         self._run_generation += 1
         self._cleanup_running = True
@@ -570,8 +576,22 @@ class AiCleanupDialog(_TextPreviewDialog):
         self.progress.setVisible(bool(options))
         self.cancel_button.show()
         bind_text(self.status_label, "正在整理…")
-        ids = scope_cue_ids(self._page, self._current_scope())
         self._runner.start(copy.deepcopy(project), ids, local, options, settings)
+
+    def _split_locked(self, ids):
+        from .studio_text_tools import split_locked
+        return split_locked(self._project, ids, getattr(self._page, "timeline", None))
+
+    def _locked_reason(self, locked) -> str:
+        from .studio_text_tools import locked_reason
+        return locked_reason(self._project, locked, getattr(self._page, "timeline", None), recut=True)
+
+    def _drops_locked_translation(self, splice) -> bool:
+        """A caption that is deleted or cut anew loses its translation; one that only loses its label keeps it."""
+        from .studio_text_tools import locked_translations
+        kept = {cue.id for cue in splice.inserted}
+        return locked_translations(self._project, [cue for cue in splice.removed if cue.id not in kept],
+                                   getattr(self._page, "timeline", None))
 
     def _cancel(self) -> None:
         self._cleanup_cancel.set()
@@ -595,7 +615,8 @@ class AiCleanupDialog(_TextPreviewDialog):
                 self._cleanup_cancel.set()
                 return
             plan = message[1]
-            self._local_splices = list(plan.splices)
+            self._local_splices = [splice for splice in plan.splices if not self._drops_locked_translation(splice)]
+            self._locked_count += sum(len(splice.removed) for splice in plan.splices if splice not in self._local_splices)
             # Projects imported before word times were kept (before 2026-10-26)
             # can only lose their labels.
             self._no_word_times = "regroup" in self._local_used and plan.captions_before and not plan.word_timed
@@ -636,6 +657,9 @@ class AiCleanupDialog(_TextPreviewDialog):
         if self._no_word_times and not error:
             self.status_label.setText(self.status_label.text() + " "
                                       + tr("这些字幕导入时没有保存词时间，不能按词重排。"))
+        if self._locked_count:
+            self.status_label.setText(self.status_label.text() + " "
+                                      + tr("跳过锁定的字幕 {count} 条", count=self._locked_count))
 
     # ------------------------------------------------------------------ rows
     def _fill_preview(self, hits, binding=None) -> None:
@@ -777,6 +801,13 @@ class AiCleanupDialog(_TextPreviewDialog):
         splices = self._checked_local()
         if not hits and not splices:
             bind_text(self.status_label, "没有可应用的预览")
+            return
+        # A track locked since the preview.
+        held = [*self._split_locked([hit.cue_id for hit in hits])[1],
+                *self._split_locked([cue.id for splice in splices for cue in splice.removed])[1],
+                *(cue for splice in splices if self._drops_locked_translation(splice) for cue in splice.removed)]
+        if held:
+            self.status_label.setText(self._locked_reason(held))
             return
         if occurrence_conflicts(hits):
             self.status_label.setText(tr("同一位置选中了不同候选，请只保留一个后再应用；本次没有修改字幕。"))

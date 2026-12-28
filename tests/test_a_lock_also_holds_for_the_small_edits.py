@@ -61,6 +61,7 @@ def test_a_locked_persons_translations_stay_when_everyone_elses_part_is_cut(tmp_
     path = save_project(recognised(7), tmp_path / "p.2byteproj")
     for locked in ("S01", "S00"):
         p = opened(path)
+        p.studio_state["locked_speakers"] = [locked]                      # 時間軸上鎖軌道時，工程裡也會記下來
         rows = {cue.id: cue for cue in copy.copy(p).cues}
         middle = [cue for cue in rows.values() if cue.speaker_id == locked and 30_000 < cue.start_ms < 200_000][3]
         a, b = middle.start_ms - 3000, middle.end_ms + 3000

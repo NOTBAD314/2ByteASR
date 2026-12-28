@@ -121,6 +121,8 @@ QLabel#findEmptyIcon {{ background: {k['win']}; border: 1px solid {k['line']}; b
     min-width: 34px; max-width: 34px; min-height: 34px; max-height: 34px; }}
 QLabel#findEmptyHint {{ color: {t.text_muted}; font-size: 12px; background: transparent; }}
 
+QLabel#findSmartNote {{ color: {t.text_muted}; font-size: 12px; background: transparent; padding: 0 8px 4px 8px; }}
+
 QFrame#replaceFooter {{ background: {k['card']}; border: 0; border-top: 1px solid {k['line']};
     border-bottom-left-radius: {RADIUS - 1}px; border-bottom-right-radius: {RADIUS - 1}px; }}
 QLabel#findKeyCap {{ background: {k['win']}; color: {t.text_secondary}; border: 1px solid {k['line']};

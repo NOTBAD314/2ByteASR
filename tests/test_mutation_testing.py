@@ -142,6 +142,46 @@ def test_every_outcome_gets_its_own_name(mini, kind, spawn):
     assert (mini / PATH).read_bytes() == PRODUCT.encode("utf-8")
 
 
+@pytest.mark.parametrize("kind, spawn", MODES)
+def test_a_process_that_dies_only_once_is_not_a_kill(mini, tmp_path, kind, spawn):
+    """測試程序偶爾自己當掉。重跑就好了的，不能算成測試抓到了錯誤。"""
+    mark = str(tmp_path / "died")
+    row = mutant("dies by chance", "if flag:", f"if not os.path.exists({mark!r}) and not open({mark!r}, 'w').close():", "test_leave")
+    job = {"job": 1, "kind": kind, "files": ["tests/test_calc.py"], "tests": {row["tests"][0]: 0.05}, "timeout": 300, "floor": 6.0,
+           "mutants": [row]}
+    results = {}
+    Pool([mini], 1, spawn=spawn).run([job], lambda _job, event: results.__setitem__(event.get("id"), event))
+    assert os.path.exists(mark) and results[row["id"]]["status"] == "unstable", results
+
+
+NEIGHBOURS = '''from twobyteasr import calc
+
+
+def test_expects_a_clean_start():
+    assert not hasattr(calc, "left_behind")
+
+
+def test_leaves_something_behind():
+    calc.left_behind = True
+'''
+
+
+@pytest.mark.parametrize("kind, spawn", MODES)
+def test_failing_because_of_the_test_before_it_is_not_a_kill(mini, kind, spawn):
+    """前面的測試留下狀態，後面的測試才失敗：和變異無關，要改看其他測試。"""
+    (mini / "tests" / "test_neighbours.py").write_text(NEIGHBOURS, "utf-8")
+    tidy, messy = (f"tests/test_neighbours.py::test_{name}" for name in ("expects_a_clean_start", "leaves_something_behind"))
+    missed = mutant("boundary nobody checks", "value > LIMIT", "value >= LIMIT", "test_low")
+    caught = mutant("wrong comparison", "value > LIMIT", "value < LIMIT", "test_cap")
+    missed["tests"], caught["tests"] = [messy, tidy, *missed["tests"]], [messy, tidy, *caught["tests"]]
+    job = {"job": 1, "kind": kind, "files": ["tests/test_calc.py", "tests/test_neighbours.py"], "timeout": 300, "floor": 6.0,
+           "tests": {name: 0.05 for name in (tidy, messy, *missed["tests"][2:], *caught["tests"][2:])}, "mutants": [missed, caught]}
+    results = {}
+    Pool([mini], 1, spawn=spawn).run([job], lambda _job, event: results.__setitem__(event.get("id"), event))
+    assert results[missed["id"]]["status"] == "survived", results
+    assert (results[caught["id"]]["status"], results[caught["id"]]["killer"]) == ("killed", caught["tests"][2]), results
+
+
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="熱替換需要 fork")
 def test_one_stuck_test_is_noticed_without_waiting_for_the_time_of_all(mini):
     """選了上百個測試時，卡在其中一個不必等所有測試的時間加總。"""
@@ -435,6 +475,24 @@ def test_the_gate_accepts_nothing_but_a_kill(status, code_list):
     assert [name for name, rows in lists.items() if rows] == ([code_list] if code_list else [])
 
 
+def test_only_what_is_caught_every_time_enters_the_list():
+    """第一個候選抓不到、第二個只抓到一次：都要換掉；換上來的也要確認過才收。"""
+    order = ["never", "sometimes", "always", "late", "spare"]
+    runs = []
+
+    def choose(refused):
+        return [{"id": name} for name in order if name not in refused][:2]
+
+    def run(items):
+        names = {item["id"] for item in items}
+        runs.append(names)
+        return names - {"never"} - ({"sometimes"} if sum("sometimes" in seen for seen in runs) > 1 else set())
+
+    listed, refused = sentinels.proven(choose, run)
+    assert [item["id"] for item in listed] == ["always", "late"] and refused == {"never", "sometimes"}
+    assert all(sum(name in seen for seen in runs) == 2 for name in ("always", "late"))
+
+
 def test_committed_lists_still_match_the_source():
     """歷史事故必須都對得上目前的原始碼；自動挑出的清單容許少量失效，等下次更新。"""
     history = sentinels.locate_historical()
@@ -515,3 +573,15 @@ def test_try_lists_what_the_given_tests_miss(capsys):
     shown = capsys.readouterr().out.splitlines()
     counts = json.loads(shown[-1])
     assert counts.get("survived", 0) == sum(row.startswith("survived ") for row in shown) > 0
+
+
+def test_a_slow_command_still_ends_with_its_result(capsys, monkeypatch):
+    from types import SimpleNamespace
+    from scripts.mutation_testing import cli
+    clock = iter(range(0, 1000, 66))
+    monkeypatch.setattr(cli.time, "monotonic", lambda: next(clock))
+    command = SimpleNamespace(function=lambda _args: cli.say(json.dumps({"survived": 2})) or 0)
+    monkeypatch.setattr(cli, "build_parser", lambda: SimpleNamespace(parse_args=lambda _argv: command))
+    assert cli.main([]) == 0
+    shown = capsys.readouterr()
+    assert json.loads(shown.out.splitlines()[-1]) == {"survived": 2} and shown.err.strip().endswith("s")

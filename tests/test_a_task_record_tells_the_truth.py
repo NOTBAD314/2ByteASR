@@ -46,6 +46,7 @@ def test_no_secret_ever_reaches_the_disk(journal, tmp_path):
     journal.event("language_guard_summary", dict(token=SECRET, kept=3))
     journal.event("queue_failed", dict(details=dict(api_key=SECRET, code=7), failure_stage="x", error="stopped"))
     journal.configure_run(RunOptions(job_id=journal.job_id, settings_snapshot_json=json.dumps(dict(polish=dict(api_key=SECRET, api_key_env="OTHER")))))
+    journal.close()                       # Windows 不准讀別人鎖住的檔：先放開執行鎖，再把每個檔案都讀一遍
     files = [p for p in (tmp_path / "tasks").rglob("*") if p.is_file()]
     assert len(files) >= 4 and [p.name for p in files if SECRET in p.read_text("utf-8", "replace")] == []
     record = on_disk(journal)

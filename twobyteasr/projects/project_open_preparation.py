@@ -60,12 +60,6 @@ def _prepare_document(project):
     refresh_automatic_roles(project,speaker_track_preference())
     from ..subtitle_rules.current_issues import prepare_legacy_scopes
     prepare_legacy_scopes(project)
-    if project.generation_metadata.get('display_overlap_audit',{}).get('status') != 'user_undone':
-        from ..subtitle_rules.display_timing import apply_project_editorial_handoffs
-        prior_handoffs = any(c.transform.get('display_handoff') for c in project.cues)
-        changes = apply_project_editorial_handoffs(project)
-        migrated |= prior_handoffs or any(pair['classification'] == 'editorial_handoff'
-                                          for pair in changes['pairs_before'])
     final = validate_project(project, stage='load') if migrated or recovered or words else first
     if not final.ok:raise SubtitleConsistencyError(final)
     from ..subtitle_rules.subtitle_translation import prepare_context_dependencies

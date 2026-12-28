@@ -1,0 +1,31 @@
+diff --git a/twobyteasr/studio/object_mask_ui.py b/twobyteasr/studio/object_mask_ui.py
+index 7ec641f3..20196714 100644
+--- a/twobyteasr/studio/object_mask_ui.py
++++ b/twobyteasr/studio/object_mask_ui.py
+@@ -1027,6 +1027,7 @@ class MaskController(QObject):
+         self.track_timer = QTimer(self, interval=TRACK_REFRESH_MS)
+         self.track_timer.timeout.connect(self._progress)
+         self.writing = False
++        self._own_index = None                     # this editor's write whose delayed report is still to come
+         self.rasters, self.native, self.foregrounds = {}, set(), {}
+         from .object_mask_panel import UsePreviews
+         self.previews, self._pictured = UsePreviews(), None
+@@ -1473,6 +1474,7 @@ class MaskController(QObject):
+         try:
+             self.selected = value.id if value else None
+             self.page.undo_stack.push(mask_command(self.page.project, track.id, clip.id, key, value, label))
++            self._own_index = self.page.undo_stack.index()
+         finally:
+             self.writing = False
+         self.reflect()
+@@ -1668,7 +1670,9 @@ class MaskController(QObject):
+         sync_mask_card(self.page)                  # a mask added or removed shows or hides the card
+         if not self.opened and self.desired is None:
+             return
+-        if not self.writing:
++        # The history reports a media change on the next GUI turn, when ``writing`` is off again.
++        own, self._own_index = self._own_index == self.page.undo_stack.index(), None
++        if not self.writing and not own:
+             self.discard_input()
+             self.abandon_tracking()
+             self._restore_prompts()

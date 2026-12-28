@@ -181,6 +181,13 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         scoped.sort(key=lambda cue: cue.start_ms)
         return scoped
 
+    def _refine_unlocked(self, cues):
+        """The captions 断句 may cut or join, and the locked ones among these."""
+        from .studio_text_tools import split_locked
+        free, locked = split_locked(self.project, [cue.id for cue in cues], getattr(self, 'timeline', None), recut=True)
+        free = set(free)
+        return [cue for cue in cues if cue.id in free], locked
+
     def run_sentence_refine(self, *, whole_project: bool, retry_failed: bool = False, retry_ids=None) -> None:
         if self.project is None:
             return
@@ -204,6 +211,11 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
             message = f'AI 断句：{unmapped} 个历史范围尚未唯一定位' if unmapped else 'AI 断句：没有可处理的范围'
             bind_text(self.save_state, tr(message))
             return
+        cues, locked = self._refine_unlocked(cues)
+        if not cues:
+            from .studio_text_tools import locked_reason
+            self.save_state.setText(locked_reason(self.project, locked, getattr(self, 'timeline', None), recut=True))
+            return
         from ..storage.settings import load_runtime_settings
 
         settings = load_runtime_settings()
@@ -219,9 +231,11 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         if not retry_failed and (not whole_project or retry_ids is not None):
             from ..subtitle_rules.sentence_refine_ranges import include_adjacent_context
             from ..subtitle_rules.segmentation_profiles import project_language_tag
-            cues = include_adjacent_context(cues, self.project, project_language_tag(self.project))
+            cues, _beside = self._refine_unlocked(
+                include_adjacent_context(cues, self.project, project_language_tag(self.project)))
         task = self._new_subtitle_task('AI 断句', cues)
         task.is_retry = bool(retry_failed or retry_ids)
+        task.locked_count = len(locked)
         task.historical_windows = history
         task.configuration = self._refine_configuration()
         self._refine_task = task
@@ -303,6 +317,7 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
             if key not in current or (current[key].text,current[key].start_ms,current[key].end_ms,current[key].speaker_id)!=value}
         background_result(ticket,self.project,decision="partially_accepted" if stale else "accepted",stale_ids=stale)
         cues = [cue for cue in cues if cue.id not in stale]
+        cues, _locked = self._refine_unlocked(cues)
         state = self.project.studio_state.setdefault('ai_sentence_refine', {})
         state.update(last_status=outcome.llm_status, requests=outcome.requests,
             failed_cue_ids=sorted(set(outcome.failed_cue_ids)|stale), last_error=outcome.llm_error)
@@ -420,6 +435,8 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
                         or [positions[cue.id] for cue in originals] != list(range(
                             positions[originals[0].id], positions[originals[0].id] + len(originals)))):
                     raise RefineError('原范围已删除或重新分段，请选当前范围重试', 'stale_input')
+                if self._refine_unlocked(originals)[1]:
+                    raise RefineError('运行期间锁定了这段，已保留原字幕；解锁后可重试', 'stale_input')
                 if input_version(originals, self.project) != record['input_version']:
                     try:
                         rebound = rebind_speaker_only(unit, originals, self.project, record['input_version'], action)
@@ -500,5 +517,6 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         if replacements and 'command' in locals():
             command.refine_after = copy.deepcopy(self.project.studio_state['ai_sentence_refine'])
         self._persist_refine_status()
-        self.save_state.setText(task.summary() + ' · 点击任务进度查看详情')
+        from .studio_task_progress import skipped_note
+        self.save_state.setText(task.summary() + skipped_note(task) + ' · 点击任务进度查看详情')
         self._studio_trace('SentenceRefineTaskFinished', task_id=task.task_id, counts=task.counts())

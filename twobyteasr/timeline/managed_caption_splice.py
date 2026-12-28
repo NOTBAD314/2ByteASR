@@ -29,6 +29,7 @@ class ManagedSplice(QUndoCommand):
         runtime.entity_epoch_sequence += 1
         self.epoch = runtime.entity_epoch_sequence
         self.selection = runtime.selected_cue_id, selection
+        self.hand_typed = None
 
     def _apply(self, forward):
         a, b = self.caption_roots if forward else self.caption_roots[::-1]
@@ -37,10 +38,15 @@ class ManagedSplice(QUndoCommand):
         if selected and b.tree.get_by_id(selected) is None:
             selected = ''
         dirty = D.CUE_MODEL|D.CUE_CONTENT|D.CUE_TIMING|D.TIMELINE_INDEX|D.TIMELINE_PIXELS|D.NATIVE_SUBTITLE|D.QC|D.AUTOSAVE
+        if self.hand_typed:
+            self.project.studio_state, self.project.generation_metadata       # both banks exist before the switch
         with runtime.transaction(self.project, action_id=self.text(), dirty=dirty, affected_cue_ids=self.ids,
                                  affected_ranges=self.caption_roots[1].dirty_ranges, selection_after=selected,
+                                 studio_state_keys=self.hand_typed.keys if self.hand_typed else None,
                                  replace_cues=True, caption_switch=(a,b)):
             b.install(self.project, previous=a)
+            if self.hand_typed:
+                self.hand_typed.apply(self.project, forward)
             for key in self.ids:
                 epoch = (self.epoch if b.tree.get_by_id(key) is not None else None) if forward else self.old_epochs[key]
                 if epoch:
@@ -122,11 +128,18 @@ def prepare(project, action, ids, inserted, changed):
                                          for key,value in (command._caption_after or {}).items()})
     after.dirty_ranges = tuple((r.start_ms,r.end_ms) for r in (*old,*children))
     after.splice_ids = frozenset([r.id for r in old]+[r.id for r in children])
+    from .managed_handoffs import carries_further
+    if carries_further(project, root, after, after.splice_ids):
+        return None
     runtime = state_for(project)
     selected = command._selection_after or runtime.selected_cue_id
     if selected and after.tree.get_by_id(selected) is None:
         selected = after.tree[min(rank(selected),len(after.tree)-1)].id if len(after.tree) and tree.get_by_id(selected) else ''
-    return ManagedSplice(project,root,after.seal(),after.splice_ids,command.text(),selected,changed)
+    result = ManagedSplice(project,root,after.seal(),after.splice_ids,command.text(),selected,changed)
+    if action == 'merge':
+        from .hand_typed import HandedOn
+        result.hand_typed = HandedOn(project, [(old, children)])
+    return result
 
 
 class ManagedIntervals(ManagedSplice):
@@ -170,13 +183,9 @@ def prepare_intervals(project,values,name,changed=None):
     for key,(start,end,speaker) in values.items():
         row=root.tree.get_by_id(key)
         if row is None or end-start<50 or start<0:return None
-        for left,right in ((row.start_ms,row.end_ms),(start,end)):
-            # Neighbours with an authored editorial tail may also have to
-            # change. Let their reconciliation transaction capture that edit.
-            if any(r.id!=key and (r.start_ms < right and r.end_ms > left or
-                    editable(r).transform.get('display_handoff',{}).get('successor_id')==key)
-                    for r in root.tree.query_range(max(0,left-200),right+200)):
-                return None
+        if any(r.id!=key for left,right in ((row.start_ms,row.end_ms),(start,end))
+               for r in root.tree.query_range(left,right)):
+            return None
         cue=editable(row);cue.start_ms, cue.end_ms=int(start),int(end)
         cue.speaker_id=speaker or row.speaker_id
         cue.validate()
@@ -192,4 +201,7 @@ def prepare_intervals(project,values,name,changed=None):
     after.boundaries=MappingProxyType(boundaries)
     after.dirty_ranges=tuple(intervals)
     after.splice_ids=frozenset(values)
+    from .managed_handoffs import carries_further
+    if carries_further(project,root,after,after.splice_ids):
+        return None
     return ManagedIntervals(project,root,after.seal(),after.splice_ids,name,state_for(project).selected_cue_id,changed)

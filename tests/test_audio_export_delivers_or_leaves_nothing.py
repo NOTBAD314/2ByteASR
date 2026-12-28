@@ -11,6 +11,7 @@ import numpy as np
 import psutil
 import pytest
 
+from twobyteasr.exports import audio_delivery
 from twobyteasr.exports.audio_delivery import probe_audio, run_audio_job
 from twobyteasr.exports.studio_render import RenderJob, RenderSettings
 
@@ -98,9 +99,22 @@ class StopAt:
         return self.now
 
 
+def at_playing_speed(monkeypatch):
+    """讓 ffmpeg 讀得和播放一樣快：不然快的電腦在顯示進度之前就做完了，沒有機會按取消。"""
+    start = audio_delivery.popen_hidden_subprocess
+
+    def slower(command, **options):
+        if "-i" in command:  # ffprobe 只看檔案資訊，照舊
+            first = command.index("-i")
+            command = [*command[:first], "-re", *command[first:]]
+        return start(command, **options)
+    monkeypatch.setattr(audio_delivery, "popen_hidden_subprocess", slower)
+
+
 @pytest.mark.parametrize("stage", ["before anything", "准备", "正在处理工程音轨", "正在验证完整音频", "正在校验完整音频"])
 @pytest.mark.parametrize("previous", [None, b"the previous version"], ids=["new file", "replacing"])
-def test_cancelling_keeps_the_previous_file(job, stage, previous):
+def test_cancelling_keeps_the_previous_file(job, stage, previous, monkeypatch):
+    at_playing_speed(monkeypatch)
     target = Path(job.output_path)
     if previous is not None:
         target.write_bytes(previous)

@@ -351,7 +351,9 @@ class ForkRuntime:
         return fork_call(child, timeout, stall)
 
     def serve(self, job, items, session, emit):
-        """變異逐一執行；殺手測試之後在未變異狀態重跑兩次，不穩定的剔除並重做受影響的變異。"""
+        """變異逐一執行；殺手測試之後在未變異狀態重跑兩次，不穩定的剔除並重做受影響的變異。
+
+        靠前面的測試留下的狀態才失敗的，也不算抓到：那個測試對這個變異不再採用，改看其他測試。"""
         root = Path(job["root"])
         snapshot = DiskSnapshot(root)
         seconds = job["tests"]
@@ -359,22 +361,29 @@ class ForkRuntime:
         if missing:
             emit(event="missing_tests", tests=missing[:50], count=len(missing))
         banned, favourites, pending = set(), {}, list(job["mutants"])
+        refused = {mutant["id"]: set() for mutant in pending}
 
-        def attempt(mutant):
-            names = [name for name in mutant["tests"] if name in items and name not in banned]
-            if not names:
-                return {"status": "no_tests"}
-            liked = [name for name in favourites.get(mutant["qualname"], ()) if name in names]
-            names = liked + [name for name in names if name not in liked]
+        def measure(names, mutant):
             floor = job.get("floor", 12.0)
             limit = 5 * sum(seconds[name] for name in names) + floor
             # 每跑完一個測試就有一筆輸出；卡在其中一個（例如無窮迴圈）不必等到總上限。
             stall = 5 * max(seconds[name] for name in names) + floor
-            began = time.perf_counter()
             events, status = self.run_items(names, items, session, mutant, True, limit, root, stall)
             snapshot.restore()
-            row = judge(events, status, len(names))
+            return judge(events, status, len(names))
+
+        def attempt(mutant):
+            skipped = refused[mutant["id"]]
+            names = [name for name in mutant["tests"] if name in items and name not in banned | skipped]
+            if not names:
+                return {"status": "survived", "ran": len(skipped)} if skipped else {"status": "no_tests"}
+            liked = [name for name in favourites.get(mutant["qualname"], ()) if name in names]
+            names = liked + [name for name in names if name not in liked]
+            began = time.perf_counter()
+            row = measure(names, mutant)
             row["seconds"] = round(time.perf_counter() - began, 3)
+            if not caught_without_help(row, names, lambda some, changed: measure(some, mutant if changed else None)):
+                return dict(row, helped=True)
             if row.get("killer"):
                 best = favourites.setdefault(mutant["qualname"], [])
                 if row["killer"] not in best:
@@ -382,14 +391,17 @@ class ForkRuntime:
             return row
 
         for _round in range(4):
-            results = [(mutant, attempt(mutant)) for mutant in pending]
-            killers = {row["killer"] for _, row in results if row.get("killer")}
+            results = [(mutant, seen_twice(attempt(mutant), lambda: attempt(mutant))) for mutant in pending]
+            killers = {row["killer"] for _, row in results if row.get("killer") and not row.get("helped")}
             crashed = [mutant for mutant, row in results if row.get("kind") == "crash" or row["status"] == "timeout"]
             suspects = killers | {name for mutant in crashed for name in mutant["tests"] if name in items} - banned
             unstable = self.recheck([name for name in seconds if name in suspects], seconds, items, session, snapshot, root)
             pending = []
             for mutant, row in results:
-                doubtful = row.get("killer") in unstable or (
+                helped = row.pop("helped", False)
+                if helped:
+                    refused[mutant["id"]].add(row["killer"])
+                doubtful = helped or row.get("killer") in unstable or (
                     (row.get("kind") == "crash" or row["status"] == "timeout") and unstable & set(mutant["tests"]))
                 if doubtful and _round < 3:
                     pending.append(mutant)
@@ -440,6 +452,27 @@ def judge(events, status, planned):
     if len(ran) < planned:
         return {"status": "environment_blocked", "detail": f"ran {len(ran)} of {planned}", "ran": len(ran)}
     return {"status": "survived", "ran": len(ran)}
+
+
+def caught_without_help(row, names, run):
+    """排在別的測試後面才失敗的，確認是變異造成的，不是前面的測試留下了什麼。
+
+    ``run(測試, 是否放進變異)``。單獨跑也抓得到就算數；單獨跑抓不到時，同樣的順序在正常產品上必須全部通過。"""
+    killer = row.get("killer")
+    if row["status"] != "killed" or killer not in names or names[0] == killer:
+        return True
+    return (run([killer], True)["status"] == "killed"
+            or run(names[:names.index(killer) + 1], False)["status"] == "survived")
+
+
+def seen_twice(row, again):
+    """程序中止時沒有測試可以對照。再跑一次仍然抓到才算數；只發生一次的，是環境當掉，不是測試抓到。"""
+    if row.get("kind") != "crash":
+        return row
+    second = again()
+    if second["status"] == "killed":
+        return second
+    return dict(row, status="unstable", kind="", detail=f"{row['detail']}, but not when run again")
 
 
 def exit_code(status):
@@ -493,9 +526,16 @@ def run_cold(job, emit, repo, call):
                      detail=f"the unmutated control run did not start these tests (status {status})")
             continue
         began = time.perf_counter()
-        events, status = once(mutant, names, True, 6 * sum(good[name] for name in names) + 2 * startup + job.get("floor", 25.0),
-                              mutant["id"])
-        row = judge(events, status, len(names))
+
+        def measure(some, changed=True):
+            limit = 6 * sum(good[name] for name in some) + 2 * startup + job.get("floor", 25.0)
+            return judge(*once(mutant if changed else None, some, True, limit, mutant["id"]), len(some))
+        for _round in range(4):
+            row = seen_twice(measure(names), lambda: measure(names))
+            if caught_without_help(row, names, measure):
+                break
+            names = [name for name in names if name != row["killer"]]
+            row = dict(row, status="unstable")
         if row.get("killer"):
             killers.add(row["killer"])
         emit(event="mutant", id=mutant["id"], seconds=round(time.perf_counter() - began, 3), **row)

@@ -1,5 +1,6 @@
 """任務中斷後「先看已完成的部分」：只能放進確實完成、內容沒有損壞、而且是目前版本的分片。"""
 import json
+import shutil
 import wave
 
 import pytest
@@ -25,6 +26,7 @@ def task(tmp_path):
     yield running, cache / "ready-shards"
     if running.path.exists():
         running.path.unlink()
+    shutil.rmtree(running.directory / "partial-result", ignore_errors=True)   # 同一個編號會沿用留下的預覽工程
 
 
 def shard(folder, running, index, text, version="v1", status="ready_shard_completed", saved_version=None):

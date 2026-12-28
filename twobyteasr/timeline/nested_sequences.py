@@ -14,7 +14,8 @@ same picture. The clip says what it is in ``clip.effects['nestedSequence'] = {'i
 in ``video_metadata['nestedSequence']``. Nothing else in the project format changes.
 
 The inner clips keep their ids and their media stays in the project's media pool. Their sound stays
-on the main timeline. Clips on the recording track are not nested: that track is the captions' clock.
+on the main timeline and goes where the nest goes (``nest_sound``). Clips on the recording track are
+not nested: that track is the captions' clock.
 An adjustment layer inside a nest changes only what is below it in the nest.
 """
 from __future__ import annotations
@@ -71,7 +72,8 @@ def refusal(project, clip_ids):
         return "主录像轨上的片段决定字幕时间，不能嵌套；请先把它们移到其他轨道"
     if any(video_track_locked(project, track) for _index, track, _clip in found):
         return "轨道已锁定，请先解锁"
-    return ""
+    from .nest_sound import cannot_stay
+    return cannot_stay(project, clip_ids)
 
 
 def _working(project):
@@ -168,7 +170,7 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     Returns ``(command, {'sequence_id', 'track_id', 'clip_id'})``. ValueError when they cannot be nested.
     """
     from ..projects.studio_project import VideoClip
-    from . import clip_matte, parenting
+    from . import clip_matte, nest_sound, parenting
     from .studio_media_pool import (can_detach_clip_audio, detach_clip_audio, prune_emptied_tracks,
                                     remove_video_clip, sync_linked_av_contract)
     reason = refusal(project, clip_ids)
@@ -181,12 +183,16 @@ def nest_command(project, clip_ids, *, name="", playhead_ms=0, render=None):
     end = max(clip.timeline_out_ms for _index, _track, clip in found)
     mattes = clip_matte.for_nest(working, ids, start, end)          # 轨道遮罩: what cuts these layers goes in with them
     for _index, track, clip in [*found, *(_located(working, mattes["remove"])[0])]:
-        if not can_detach_clip_audio(working, track.id, clip.id):
-            detach_clip_audio(working, track.id, clip.id)          # the sound stays on the main timeline
+        if not can_detach_clip_audio(working, track.id, clip.id, locked_too=True):
+            detach_clip_audio(working, track.id, clip.id, locked_too=True)          # the sound stays on the main timeline
+    nest_sound.stay(working, ids | mattes["remove"])               # and so do all sounds of a file with several
     family = parenting.Family.of(working)
     for _index, _track, clip in found:
         ref = family.parent_of(clip.id)
-        if ref is not None and ref["clip_id"] not in ids:
+        inside = [one for one in parenting.each_of(ref) if one["clip_id"] in ids] if ref is not None else []
+        if inside and ref != parenting.one_of(inside):
+            clip.effects = {**clip.effects, parenting.KEY: parenting.one_of(inside)}
+        elif ref is not None and not inside:
             parenting.release(working, clip.id, playhead_ms)        # a parent outside the nest: stay where it is
     for _index, _track, clip in mattes["bring"]:
         ref = parenting.ref_of((clip.effects or {}).get(parenting.KEY))

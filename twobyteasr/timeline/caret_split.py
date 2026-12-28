@@ -79,6 +79,9 @@ def caret_split_command(project, cue, text, cut):
     command = SpliceCuesCommand(project, index, 1, source._after_cues, '按文字光标切割字幕',
                                selection_after=source._after_cues[-1].id)
     command._caption_after = source._caption_after
+    if text != cue.text:                # typed in the editor just before the cut
+        from .hand_typed import HandedOn
+        command._hand_typed = HandedOn(project, [([cue], command._after_cues)], typed=True)
     records = command._translations
     old = records.before.get(cue.id)
     if old and str(old.get('text') or '').strip():

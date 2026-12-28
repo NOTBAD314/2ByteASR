@@ -42,6 +42,9 @@ class RecognitionOperations:
         start = getattr(window, '_handle_studio_recognition_request', None)
         if not callable(start) or not callable(getattr(window, '_cancel_run', None)):
             raise BridgeError('unsupported', '当前宿主缺少原生识别入口。')
+        from ..studio.studio_full_recognition import locked_for_recognition
+        if reason := locked_for_recognition(project, getattr(page, 'timeline', None)):
+            raise BridgeError('locked', reason)
         snapshot = self.snapshot(page, project)
         job = self.new_job('recognition', snapshot)
         job_id = job['job_id']

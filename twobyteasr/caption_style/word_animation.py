@@ -28,6 +28,18 @@ def needs_word_plan(effect):
                 or effect.get('entry', {}).get('type') in RICH_ENTRY or effect.get('exit', {}).get('type') in RICH_EXIT)
 
 
+def leaves_no_karaoke(effects, cue):
+    """The caption's effect takes its line apart: into words, letters or frames.
+
+    Karaoke tags need the line in one piece, so the ASS export keeps the effect and writes none.
+    The export window asks here as well, and names these captions."""
+    effect = effects.get(cue.effect_id, effects.get('none', {}))
+    if needs_word_plan(effect):
+        return True
+    part = effect.get('word_highlight', effect.get('entry', {})) if isinstance(effect, Mapping) else {}
+    return part.get('type') == 'emphasis' and bool(part.get('terms'))
+
+
 def remap_word_animation(plan, text, sheet=None):
     """Map punctuation/line wrapping changes without moving acoustic intervals.
 
@@ -98,10 +110,13 @@ def build_word_animation(project, cue, text=None, *, effect=None, sheet=None):
     # Re-running SequenceMatcher here used to stall every draft refresh.
     prefix = getattr(cue, '_speaker_name_prefix', '')
     source_cue = cue
-    if prefix:
+    # The measured words belong to the text as written: neither the name in front nor the project's
+    # punctuation style, which may hide a ？, makes them those of an edited caption.
+    written = getattr(cue, '_manuscript_text', cue._speaker_name_body if prefix else cue.text)
+    if written != cue.text:
         import copy
         source_cue = copy.copy(cue)
-        source_cue.text = cue._speaker_name_body
+        source_cue.text = written
     from .bilingual_layout import is_companion
     if is_companion(cue.id) or (cue.transform or {}).get('_language_materialized')=='translation':
         # A companion ID resembles a projected source ID, but is another

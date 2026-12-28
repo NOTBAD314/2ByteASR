@@ -199,6 +199,11 @@ binaries = [(str(Path(NODE).resolve()), "tools/node")]
 # module when it is there; gpu_engine looks in <bundle>/native and the app draws flat without it.
 for _engine in sorted((ROOT / 'native' / 'twobyte_engine' / 'artifacts').glob('twobyte_gpu*.pyd')):
     binaries.append((str(_engine), 'native'))
+# Subtitle search (native/subtitle_search, scripts/build_subtitle_search.py): the program behind 智能查找 is looked for
+# in the same folder; without it the find card does not offer that option.
+_subsearch = ROOT / 'native' / 'subtitle_search' / 'artifacts' / 'subsearch.exe'
+if _subsearch.is_file():
+    binaries.append((str(_subsearch), 'native'))
 
 excluded_modules = [
     # Photopea was the sole QtWebEngine consumer. Subtitle HTML rendering uses
@@ -295,9 +300,10 @@ if _pin_root:
             a.datas.append((relative, str(marker), 'DATA'))
 
     def pinned_entry(entry):
-        # The 3D engine module is native code built from this commit (scripts/build_native_engine.py).
-        # The baseline only holds an older build of it, so it always ships as built, never pinned.
-        if Path(entry[0]).as_posix().startswith('native/twobyte_gpu'):
+        # The 3D engine module and the subtitle search are native code built from this commit
+        # (scripts/build_native_engine.py, scripts/build_subtitle_search.py). The baseline holds an older
+        # build of them or none, so they always ship as built, never pinned.
+        if Path(entry[0]).as_posix().startswith(('native/twobyte_gpu', 'native/subsearch')):
             return entry
         previous = _pin_root / entry[0]
         if not previous.is_file():

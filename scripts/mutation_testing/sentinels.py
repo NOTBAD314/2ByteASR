@@ -89,17 +89,14 @@ def locate_historical(rows=None, repo=REPO):
     return entries
 
 
-def refresh(store, impact, args, say):
-    """每個高風險檔案挑幾個不同類別、由斷言殺死、測試又快的變異；另寫測試與原始碼的關聯圖。"""
-    seconds = impact.stable_tests()
-    rows = store.db.execute(
-        "SELECT m.*, r.killer, r.kind FROM mutants m JOIN results r USING(id) WHERE r.status='killed' AND r.kind='assert'"
-        " AND r.killer<>'' ORDER BY m.rank").fetchall()
+def pick(rows, seconds, per_file, refused=()):
+    """每個檔案挑幾個不同類別、由斷言殺死、測試又快的變異；``refused`` 是試過而不能用的。"""
     chosen, used = defaultdict(list), defaultdict(set)
     for unique in (True, False):  # 先讓每個類別、每個函式各出現一次，再補滿
         for row in rows:
             path = row["path"]
-            if len(chosen[path]) >= args.per_file or row["killer"] not in seconds or seconds[row["killer"]] > 5:
+            if (len(chosen[path]) >= per_file or row["id"] in refused
+                    or row["killer"] not in seconds or seconds[row["killer"]] > 5):
                 continue
             key = (row["category"], row["qualname"])
             if row["id"] in used[path] or unique and (key[0] in used[path] or key[1] in used[path]):
@@ -110,9 +107,44 @@ def refresh(store, impact, args, say):
                 "id": row["id"], "path": path, "qualname": row["qualname"], "operator": row["operator"],
                 "category": row["category"], "group": row["grp"], "old": model.short(edit["old"], 120),
                 "new": model.short(edit["new"], 120), "tests": {row["killer"]: round(max(0.05, seconds[row["killer"]]), 2)}})
-    listed = [item for path in sorted(chosen) for item in chosen[path]]
+    return [item for path in sorted(chosen) for item in chosen[path]]
+
+
+def proven(choose, run, times=2):
+    """只留下「單獨跑那一個測試、連續幾次都在時限內抓得到」的；其餘換成下一個候選，直到全部確認過。
+
+    活動裡抓到，不代表關卡裡也抓得到：有的要整檔一起跑才失敗，有的要等半分鐘才失敗，有的時好時壞。
+    這種項目留在清單裡，沒有人改壞任何東西，關卡也會失敗。回傳（清單，換掉的編號）。"""
+    good, refused = set(), set()
+    while True:
+        listed = choose(refused)
+        waiting = [item for item in listed if item["id"] not in good]
+        if not waiting:
+            return listed, refused
+        for _ in range(times):
+            caught = run(waiting)
+            refused.update(item["id"] for item in waiting if item["id"] not in caught)
+            waiting = [item for item in waiting if item["id"] in caught]
+        good.update(item["id"] for item in waiting)
+
+
+def refresh(context, args, say):
+    """由變異活動的結果挑出必殺清單，逐一重放確認後寫檔；另寫測試與原始碼的關聯圖。"""
+    from . import gate
+    store, impact = context.store(), context.impact()
+    seconds = impact.stable_tests()
+    rows = store.db.execute(
+        "SELECT m.*, r.killer, r.kind FROM mutants m JOIN results r USING(id) WHERE r.status='killed' AND r.kind='assert'"
+        " AND r.killer<>'' ORDER BY m.rank").fetchall()
+
+    def run(items):
+        results = gate.run_entries(context, locate(items), "sentinels", say)
+        return {name for name, row in results.items() if row["status"] == model.KILLED}
+
+    listed, refused = proven(lambda known: pick(rows, seconds, args.per_file, known), run)
     dump(SENTINELS, "sentinels", listed)
-    say(f"{SENTINELS.name}: {len(listed)} sentinels in {len(chosen)} files")
+    say(f"{SENTINELS.name}: {len(listed)} sentinels in {len({item['path'] for item in listed})} files;"
+        f" {len(refused)} candidates left out because their test alone did not catch them twice in a row")
     write_coverage_map(impact, say)
     return 0
 

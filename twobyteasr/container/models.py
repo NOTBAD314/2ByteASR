@@ -6,10 +6,12 @@ from pathlib import Path
 SUPPORTED_MODELS = frozenset({"sensevoice", "paraformer", "funasr_nano",
                               "qwen_aligner", "qwen_ultra_aligner", "qwen_ultra_head", "whisper_turbo"})
 
+UNSUPPORTED = "Docker CPU 版支持 Qwen3 强制对齐、日语 CTC、Whisper、Paraformer、SenseVoice、Fun-ASR Nano；此模型需要其他运行环境。"
+
 def prepare(keys: list[str], source: str, destination: Path) -> None:
     unsupported = set(keys) - SUPPORTED_MODELS
     if not keys or unsupported:
-        raise ValueError("Docker CPU 版支持 Qwen3 强制对齐、日语 CTC、Whisper、Paraformer、SenseVoice、Fun-ASR Nano；此模型需要其他运行环境。")
+        raise ValueError(UNSUPPORTED)
     from twobyteasr.model_integrity import locked_model, verify_model_files
     from twobyteasr.repository_download import download_model
     from twobyteasr.runtime_paths import detect_install_root

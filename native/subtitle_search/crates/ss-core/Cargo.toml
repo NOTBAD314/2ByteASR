@@ -1,0 +1,25 @@
+[package]
+name = "ss-core"
+description = "Subtitle search: layered Chinese matching, time and event queries, safe replacement plans"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["parallel"]
+parallel = ["dep:rayon"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+regex-syntax.workspace = true
+fancy-regex.workspace = true
+unicode-normalization.workspace = true
+hashbrown.workspace = true
+memchr.workspace = true
+xxhash-rust.workspace = true
+rayon = { workspace = true, optional = true }
+

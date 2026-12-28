@@ -19,7 +19,10 @@ def main():
     from twobyteasr.test_isolation import install
     install()
     from twobyteasr.projects.studio_project import load_project,save_project
-    save_project(load_project(args.project),output/'input.2byteproj')
+    from twobyteasr.subtitle_rules.display_timing import apply_project_editorial_handoffs
+    project=load_project(args.project)
+    apply_project_editorial_handoffs(project)  # opening no longer shortens a caption by itself
+    save_project(project,output/'input.2byteproj')
     import shutil
     shutil.copyfile(ROOT/'tests/fixtures/grouping_contract/luoke_ace6.json',output/'fixture.json')
     env=dict(os.environ,QT_QPA_PLATFORM='windows',TWOBYTEASR_ACCEPTANCE_DIR=str(output),

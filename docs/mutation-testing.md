@@ -2,6 +2,8 @@
 
 測試全部通過，只代表「沒有測試失敗」，不代表「錯誤會被發現」。這套工具在隔離副本裡故意放進一個小錯誤（一個「變異」），再跑相關測試：有測試失敗，代表抓到了；全部照常通過，就是盲區。
 
+目前的分數、盲區與發現的產品缺陷見 [mutation-testing-results.md](mutation-testing-results.md)，新增的測試見 [mutation-testing-tests.md](mutation-testing-tests.md)。
+
 ## 改完核心演算法後（Codex 與開發者）
 
 ```bash
@@ -22,6 +24,21 @@ python -m scripts.mutation_testing gate --changed
 已提交的分支用 `--changed origin/main`。`--strict` 讓新錯誤存活也算失敗。`--json 檔名` 輸出機器可讀的結果。
 
 輸出裡的 `STALE` 表示原本的敘述已經改寫，舊錯誤放不進去。確認新寫法有測試守著，再更新清單。
+
+### 交給 Codex 的指示
+
+`AGENTS.md` 不在這個倉庫裡。把下面這段貼進 Codex 會讀的指示檔：
+
+```text
+改了 twobyteasr/ 底下的程式後，交付前執行：
+python -m scripts.mutation_testing gate --changed
+- 結束碼 0：讀新錯誤清單。對每個 survived 與 no_coverage 補一個行為測試，或在交付說明寫出為什麼結果相同。
+- 結束碼 1：有已知錯誤抓不到了。修好產品或補回測試再交付。不要修改既有測試，也不要刪 sentinels.json 的項目來過關。
+- 結束碼 2：環境無法執行。這不算通過，照實回報。
+做法與分類見 docs/mutation-testing.md。
+```
+
+實際試過三種改動：只加註解，6 個已知錯誤全部抓到，結束碼 0；把片段速度漏算，結束碼 1，並列出是哪個測試守著；加了兩行沒有測試檢查的程式碼，結束碼 0，但列出 5 個沒抓到的新錯誤。在 4 核心的機器上用兩個工作程序，各花 20 秒到 5 分半。
 
 ### 遇到存活的錯誤時
 
@@ -47,7 +64,7 @@ python -m scripts.mutation_testing try twobyteasr/timeline/studio_selection.py -
 
 | 分類 | 意思 | 算進分數嗎 |
 |---|---|---|
-| `killed` | 測試因為這個錯誤而失敗，而且同一個測試在沒有錯誤時重跑兩次都通過 | 是 |
+| `killed` | 測試因為這個錯誤而失敗。同一個測試在沒有錯誤時重跑兩次都通過，而且不是靠前面的測試留下的東西才失敗 | 是 |
 | `survived` | 選中的測試全部照常通過 | 是 |
 | `no_coverage` | 沒有任何測試執行到這一行 | 是，算沒抓到 |
 | `equivalent` | 位元組碼完全相同，或人工確認行為相同 | 否 |
@@ -83,7 +100,7 @@ python -m scripts.mutation_testing report
 - `--group`、`--path`、`--category` 可以只跑一部分；`plan --list` 先看會跑什麼。
 - `confirm` 用大得多的測試上限複核存活的變異；`reproduce` 抽樣重跑，量測結果的可重現率。
 - `inventory` 盤點測試本身：沒有檢查、恆真、只驗證呼叫、照抄實作等。
-- `sentinels` 由結果更新必殺清單與 `coverage_map.json`（每個產品檔最相關的測試檔）。
+- `sentinels` 由結果重新挑選必殺清單，並更新 `coverage_map.json`（每個產品檔最相關的測試檔）。每個候選都會單獨重放，連續兩次抓到才收，所以清單在沒改任何程式時不該有失敗的項目。1,400 個約需半小時。
 
 倉庫不收、但測試需要的工具，放進 `tmp/mutation/extras/`，會照相同路徑連進副本。例如 `extras/tools/ffmpeg/bin/ffmpeg`、`extras/renderer/node_modules`。補好之後只重跑沒通過的測試檔：
 

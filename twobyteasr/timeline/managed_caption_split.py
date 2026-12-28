@@ -53,7 +53,7 @@ class SplitTranslations:
 
 
 class CaptionSplitCommand(QUndoCommand):
-    def __init__(self,project,before,after,ids,changed):
+    def __init__(self,project,before,after,ids,changed,hand_typed):
         super().__init__('Split subtitle')
         self.project,self.caption_roots,self.ids,self.changed=project,(before,after),ids,changed
         rt=state_for(project)
@@ -62,6 +62,7 @@ class CaptionSplitCommand(QUndoCommand):
         self.epoch=rt.entity_epoch_sequence
         self._after_cues=[editable(after.tree.get_by_id(key)) for key in ids]
         self._before_cues=[editable(before.tree.get_by_id(ids[0]))]
+        self.hand_typed=hand_typed
 
     def _apply(self,forward):
         project=self.project;rt=state_for(project)
@@ -69,10 +70,12 @@ class CaptionSplitCommand(QUndoCommand):
         dirty=D.CUE_MODEL|D.CUE_CONTENT|D.CUE_TIMING|D.TIMELINE_INDEX|D.TIMELINE_PIXELS|D.NATIVE_SUBTITLE|D.QC|D.AUTOSAVE
         selected=rt.selected_cue_id
         if not forward and selected==self.ids[1]:selected=self.ids[0]
+        if self.hand_typed:project.studio_state,project.generation_metadata      # both banks exist before the switch
         with rt.transaction(project,action_id='Split subtitle',dirty=dirty,affected_cue_ids=self.ids,
                 affected_ranges=self.caption_roots[1].dirty_ranges,selection_after=selected,
-                replace_cues=True,caption_switch=(a,b)):
+                studio_state_keys=self.hand_typed.keys or None,replace_cues=True,caption_switch=(a,b)):
             b.install(project,previous=a)
+            self.hand_typed.apply(project,forward)
             for key in self.ids:
                 epoch=self.epoch if forward else self.old_epochs[key]
                 if epoch:rt.entity_epochs[key]=epoch
@@ -123,5 +126,8 @@ def prepare_split(project,identity,point,left_text,right_text,changed):
     result.boundaries=MappingProxyType({key:marshal.dumps((r,override if key==identity else None),2)
                                        for key,r in (work._caption_after or {}).items()})
     result.statuses=MappingProxyType({})
+    from .managed_handoffs import carries_further
+    if carries_further(project,before,result,result.split_ids):return None
     result.metadata_patch=SplitTranslations(before,result.tree,row,left,right,marshal.dumps(work._translation_states[1],2),stamp)
-    return CaptionSplitCommand(project,before,result.seal(),(left.id,right.id),changed)
+    from .hand_typed import HandedOn
+    return CaptionSplitCommand(project,before,result.seal(),(left.id,right.id),changed,HandedOn(project,[((row,),(left,right))]))
