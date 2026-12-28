@@ -15,6 +15,8 @@ from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ..runtime_paths import in_container
+
 _SESSION_SECRETS: dict[str, dict] = {}
 _SESSION_SECRETS_LOCK = threading.RLock()
 
@@ -53,6 +55,8 @@ def clear_session_secrets() -> None:
 
 def credential_storage_notice(language: str | None = None) -> str:
     session = session_credentials_enabled()
+    if in_container():
+        return '密钥加密保存在 Docker 的 /config 目录。'
     if not session and sys.platform != 'darwin':
         return '密钥使用 Windows DPAPI 加密保存在本机。'
     if language is None:
@@ -235,6 +239,9 @@ def _blob(data: bytes) -> tuple[_DataBlob, ctypes.Array]:
 
 
 def _dpapi(operation: str, data: bytes) -> bytes:
+    if in_container():
+        from ..container.secrets import transform
+        return transform(operation, data, secrets_path())
     if os.name != "nt":
         raise RuntimeError("本机密钥存储只支持 Windows DPAPI。")
     source, source_buffer = _blob(data)
@@ -454,7 +461,8 @@ def read_secret_value(*names: str) -> tuple[str, str]:
         value = str(payload.get(name, "") or "").strip()
         if value:
             label = ('macOS 钥匙串' if keychain_storage_enabled() else
-                     '当前会话' if session_credentials_enabled() else 'Windows DPAPI')
+                     '当前会话' if session_credentials_enabled() else
+                     'Docker 本机密钥文件' if in_container() else 'Windows DPAPI')
             return value, f"{label} / {name}"
     for name in names:
         value = str(os.environ.get(name, "") or "").strip()
