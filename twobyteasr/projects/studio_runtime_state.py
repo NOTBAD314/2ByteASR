@@ -450,7 +450,9 @@ class ProjectStateRuntime:
 def encode_snapshot(value):
     """Seal a data-only transaction value without invoking extension copy hooks."""
     from .document_read import FieldDirectory
-    if isinstance(value,FieldDirectory):value=value.copy()
+    from .recognition_evidence_store import EvidenceDirectory
+    # Reads the attachments nobody has read yet. Outside the ``try``: a damaged one says so itself.
+    if isinstance(value,(FieldDirectory,EvidenceDirectory)):value=value.copy()
     try:
         return marshal.dumps(value)
     except (ValueError, TypeError) as exc:
