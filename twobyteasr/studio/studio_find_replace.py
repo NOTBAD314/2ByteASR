@@ -386,6 +386,7 @@ def apply_occurrences(
     binding: PreviewBinding | None = None,
     glossary_ids=None,
     review_receipt=None,
+    locked_too: bool = False,
 ) -> tuple[int, int]:
     if page.session.project is None or not hits:
         return 0, 0
@@ -438,6 +439,7 @@ def apply_occurrences(
         glossary_ids=glossary_ids,
         review_receipt=review_receipt,
         end_marks=end_marks,
+        locked_too=locked_too,
     )
     return len([hit for hit in hits if hit.target_key in result.changed]), len(result.changed)
 
@@ -738,6 +740,10 @@ class _TextPreviewDialog(QDialog):
         """Undo title, learning and receipt for this tool's apply."""
         return {"title": self._title}
 
+    def _locked_too(self) -> bool:
+        """Whether the user asked for the locked captions as well."""
+        return False
+
     def _after_apply(self, total: int, cue_count: int) -> None:
         self._do_preview()
         self._refresh_status()
@@ -891,6 +897,7 @@ class _TextPreviewDialog(QDialog):
                 binding=self._preview_binding,
                 glossary_ids=extras.get("glossary_ids"),
                 review_receipt=extras.get("review_receipt"),
+                locked_too=self._locked_too(),
             )
         except Exception as exc:
             self.status_label.setText(tr('替换失败：{reason}；没有继续执行', reason=str(exc)[:200]))
@@ -1609,6 +1616,9 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         bind_text(self.more_options_button, '+ 更多选项')
         self.more_options_button.setVisible(hidden > 0)
 
+    def _locked_too(self) -> bool:
+        return not self.lock_box.isChecked()
+
     def _apply_extras(self, hits) -> dict:
         extras = {"title": self.find_edit.text() or self._title}
         if self.regex_box.isChecked() or any(h.target is not None and h.target.layer=='translation' for h in hits):
@@ -1780,7 +1790,8 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         hits = self._checked_hits()
         current = self._page.session.selected_cue_id
         hit = next((h for h in hits if h.cue_id == current), hits[0] if hits else None)
-        ok = apply_occurrences(self._page, [hit], title=needle, binding=self._preview_binding)[0] if hit else 0
+        ok = apply_occurrences(self._page, [hit], title=needle, binding=self._preview_binding,
+                               locked_too=self._locked_too())[0] if hit else 0
         if ok and hit.target is not None:
             from .subtitle_text_targets import navigate_target
             navigate_target(self._page, hit.target)

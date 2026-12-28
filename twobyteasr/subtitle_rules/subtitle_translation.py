@@ -2638,6 +2638,16 @@ def translate(project, cue_ids: Iterable[str] | None, provider, *, target: str, 
 # Applying a result (one undo step)
 
 
+def _locked_translations(project, cue_ids, cues) -> set[str]:
+    """The captions whose translation is locked now: by themselves, by their track or by the translation track.
+
+    A caption can be locked while its request is running; locked means unchanged."""
+    if getattr(project, 'studio_state', None) is None:  # a recognition result that is not a project yet
+        return set()
+    from ..studio.studio_text_tools import split_locked
+    return {cue.id for cue in split_locked(project, cue_ids, lookup=cues, translation=True)[1]}
+
+
 def _discard_stale(project, result, *, current_source=None):
     """A response owns one project instance and one revision of each cue.
 
@@ -2652,11 +2662,13 @@ def _discard_stale(project, result, *, current_source=None):
     wrong_language = (result.source_language_at_start is not None
                       and result.source_language_at_start != _translation_language(project))
     current_source=(current_source or translation_source(project)) if result.context_identities else None
+    locked = _locked_translations(project, {**result.translations, **result.suggestions, **result.failed}, cues)
     for cue_id in set(result.translations) | set(result.suggestions) | set(result.failed):
         item = result.translations.get(cue_id) or result.suggestions.get(cue_id)
         source = item.source_text if item is not None else result.sources.get(cue_id, '')
         cue = cues.get(cue_id)
         reason = ('project_changed' if wrong_project else 'source_language_changed' if wrong_language else 'cue_removed' if cue is None else
+                  'locked' if cue_id in locked else
                   'source_changed' if source_sha(cue.text) != source_sha(source) else
                   'revision_changed' if result.project_instance and
                   revisions.get(cue_id, 0) != result.content_revisions.get(cue_id, 0) else
