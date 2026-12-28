@@ -1,7 +1,7 @@
 """Going to a recorded step of the edit history: check it against the project, then apply it.
 
 A jump first checks that the project still holds what the step recorded, so that nothing done
-outside the history is lost. Eight things change without anybody editing the project, and a
+outside the history is lost. Nine things change without anybody editing the project, and a
 difference in them alone is no such edit:
   * ``appearance_generation`` counts repaints: every undo and redo raises it again. The step puts
     the count it recorded back;
@@ -16,6 +16,8 @@ difference in them alone is no such edit:
     (``display_interval``, a trace no rule goes by) and writes out a clock offset of zero;
   * an opening finds the words of a caption that has none in the recognition evidence
     (``studio_caption_timeline.recover_caption_words``) and says so in ``word_recovery``;
+  * undoing a first entry can leave an empty list, an empty text or a default where nothing
+    was written before (``_nothing``), and another branch may never have had the container;
   * an opening takes the words of a caption that was cut through away again where an older version
     had laid them on one clock (``_forget_one_clock_words`` there), and marks the caption. The step
     is then taken without its words: they were on the wrong side of the cut;
@@ -45,9 +47,9 @@ CONFIRMED = ['studio_state', 'intentional_empty_sources']
 
 
 def _observed(context):
-    """Whether this context is only what an opening filled in, or nothing at all."""
+    """Whether this context is only what an opening filled in, or names nothing: an opening fills those in too."""
     from ..subtitle_rules.subtitle_translation import OBSERVED_CONTEXT
-    return not context or context.get('source_context_basis') == OBSERVED_CONTEXT
+    return not context.get('source_context_identity') or context.get('source_context_basis') == OBSERVED_CONTEXT
 
 
 def _own_end(start, end, note):
@@ -155,9 +157,23 @@ def _same_receipts(now, then):
             and all(_same_receipt(now[key], then[key]) for key in now))
 
 
+def _nothing(key, value):
+    """Whether ``value`` under ``key`` says the same as no entry at all."""
+    from .studio_project import SPEAKER_NAME_STYLE_FIELDS
+    return (value is None or value == '' or value == [] or value == {} or key == 'stream_ordinal' and value == -1
+            or key in SPEAKER_NAME_STYLE_FIELDS and not value)
+
+
+def _said(value):
+    """``value`` without the entries that say nothing."""
+    if isinstance(value, dict):
+        return {key: _said(part) for key, part in value.items() if not _nothing(key, part)}
+    return [_said(part) for part in value] if isinstance(value, (list, tuple)) else value
+
+
 def unchanged(path, current, recorded):
     """Whether ``current`` is what was recorded at ``path``, apart from what the program fills in itself."""
-    if current == recorded:
+    if current == recorded or _said(current) == _said(recorded):
         return True
     if path[:3] == RECEIPTS and len(path) == 4:
         return _same_receipt(current, recorded)
@@ -181,23 +197,28 @@ def replay(data, record, reverse):
         old, new = new, old
     parent = data
     for part in path[:-1]:
+        if isinstance(parent, dict) and part not in parent and not old:
+            parent[part] = {}       # this branch began without the container
         parent = parent[part]
     key = path[-1]
     if splice == ['speaker_fields_v1'] and path == ['cues']:
         _replay_speakers(parent[key], old, new)
     elif splice:
-        start, sequence = splice[0], parent[key]
+        start, sequence = splice[0], parent.setdefault(key, []) if isinstance(parent, dict) else parent[key]
         if (not isinstance(sequence, list) or not 0 <= start <= len(sequence)
                 or not unchanged(path, sequence[start:start+len(old)], old)):
             raise ValueError('列表已在历史之外改变，未覆盖当前内容')
         sequence[start:start+len(old)] = deepcopy(new)
     else:
         present = not isinstance(parent, dict) or key in parent
-        if present != bool(old) or present and not unchanged(path, parent[key], old[0]):
+        held = [parent[key]] if present else []
+        if (not unchanged(path, held[0], old[0]) if held and old else not all(_nothing(key, value) for value in held or old)):
             raise ValueError('字段已在历史之外改变，未覆盖当前内容')
         if new:
             parent[key] = deepcopy(new[0])
-        elif present:
+        elif isinstance(parent, dict):
+            parent.pop(key, None)
+        else:
             del parent[key]
 
 
@@ -525,7 +546,7 @@ def _meet_translation(translation, run, reverse, whole=()):
 
 
 def _drop_nameless_context(translation):
-    """A context without its identity says nothing: the next opening fills in a whole one."""
-    if not translation.get('source_context_identity'):
+    """A part of a context says nothing: the next opening fills in a whole one."""
+    if 'source_context_identity' not in translation:
         for key in CONTEXT:
             translation.pop(key, None)
