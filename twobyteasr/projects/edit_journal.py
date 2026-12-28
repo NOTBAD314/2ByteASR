@@ -8,6 +8,7 @@ A record knows a caption by its place in the list only. ``captions`` in a node, 
 place after the step}``, names them (2026-12-28): captions are also added and removed outside the
 history, and the caption that then stands at a recorded place may hold the same text or style.
 A node without a changed caption has no ``captions``, and neither has one of an older version.
+``rows`` does the same for clips, tracks and the other lists (``edit_journal_rows``).
 
 2026-12-07: one ripple on 10,000 bilingual captions moves every later caption and
 its word receipts, 22,000-45,000 records. Building them copied and compared every
@@ -167,6 +168,10 @@ class JournalRecords(Sequence):
         for part in self.parts:
             result.extend(_unpack(part) if isinstance(part, bytes) else part.records())
         return result
+
+    def written(self):
+        """The records that are written out: all but the caption half of a ripple."""
+        return [record for part in self.parts if isinstance(part, bytes) for record in _unpack(part)]
 
     @property
     def deferred(self):
