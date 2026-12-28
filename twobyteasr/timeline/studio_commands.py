@@ -2319,6 +2319,7 @@ class RepairDisplayHandoffsCommand(EditCueIntervalsCommand):
     """Undoable end-only policy repair; acoustic evidence and visual styles stay intact."""
     def __init__(self, project, ends, audit, changed=None):
         from .timeline_cue_gesture import CueInterval
+        from ..subtitle_rules.display_timing import handoff_mark
         values={c.id:CueInterval(c.start_ms,ends[c.id],c.speaker_id) for c in project.cues if c.id in ends}
         super().__init__(project,values,changed)
         self.setText("收口说话人交接边界")
@@ -2328,12 +2329,9 @@ class RepairDisplayHandoffsCommand(EditCueIntervalsCommand):
         self.transforms_after=copy.deepcopy(self.transforms_before)
         for key,(start,end,_) in self.after.items():
             if any(p['left']==key and p['classification']=='editorial_handoff' for p in audit.get('pairs_before',())):
-                self.transforms_after[key]['display_handoff']=dict(version='editorial-handoff-v1',
-                    base_display_interval_ms=list(self.before[key][:2]),display_interval_ms=[start,end],
-                    reason='bounded_tail_handoff',adjustment_ms=end-self.before[key][1],
-                    acoustic_overlap_claim='unchanged')
                 pair=next(p for p in audit['pairs_before'] if p['left']==key and p['classification']=='editorial_handoff')
-                self.transforms_after[key]['display_handoff']['successor_id']=pair['right']
+                self.transforms_after[key]['display_handoff']=handoff_mark(
+                    self.transforms_before[key],self.before[key][:2],end,pair['right'])
 
     def _apply(self,values):
         forward=values is self.after
