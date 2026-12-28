@@ -262,8 +262,9 @@ def _duplicate(project, working, videos, audios, cues, delta_ms, page, locked_sp
         working.cues.append(clone)
         copied_cues[cue.id] = clone.id
         copied.cue_ids.add(clone.id)
+    # In the order of a committed lane: another one would count as a change of a locked lane.
     for track in working.video_tracks + working.audio_tracks:
-        track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
+        track.clips.sort(key=lambda c: (c.timeline_in_ms, c.timeline_out_ms, c.id))
     working.cues.sort(key=lambda c: (c.start_ms, c.id))
     label = '粘贴选中片段' if snapshot is not None else '复制选中片段'
     if snapshot is not None:

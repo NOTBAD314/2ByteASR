@@ -97,6 +97,10 @@ def paste_command(project, data, at, *, target=None, page=None, locked=()):
     pool = {asset.asset_id for asset in project.media_pool}
     if any(c.asset_id not in pool for _, lane in data.videos + data.audios for c in lane.clips):
         raise ValueError('源素材已从媒体池移除')
+    from .studio_clip_edit import media_edit_limit
+    limits = {asset.asset_id: media_edit_limit(asset) for asset in project.media_pool if asset.duration_ms}
+    if any(c.source_out_ms > limits.get(c.asset_id, c.source_out_ms) for _, lane in data.videos + data.audios for c in lane.clips):
+        raise ValueError('源素材已换成更短的文件，请重新复制')
     draft = _working_copy(project)
     video, audio = draft.video_tracks, draft.audio_tracks
     _restore(video, data.videos)
@@ -106,6 +110,10 @@ def paste_command(project, data, at, *, target=None, page=None, locked=()):
                     for g in draft.av_track_groups)
                 and any(a.id == group.audio_track_id for a in audio)):
             draft.av_track_groups.append(copy(group))
+    present, paired = {t.id for t in project.audio_tracks}, {g.audio_track_id for g in draft.av_track_groups}
+    for lane in audio:
+        if lane.id not in present and lane.id not in paired and lane.stream_ordinal < 0:
+            lane.linked_video_track_id = ''     # it came back alone: its picture lane has gone or does without
     kind, dest = target or ('', '')
     vtarget = dest if kind == 'video' else ''
     if kind == 'audio' and data.videos:
