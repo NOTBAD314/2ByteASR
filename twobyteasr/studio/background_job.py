@@ -9,15 +9,16 @@ from PySide6.QtCore import QTimer
 
 class BackgroundJob:
     """``work(cancelled, report)`` runs on a thread (``cancelled()`` says ``cancel`` was called,
-    ``report(value)`` hands ``on_progress`` a value); every 120 ms the GUI thread looks for news, and
+    ``report(value)`` hands ``on_progress`` a value); every ``interval`` ms the GUI thread looks for news, and
     when the work is over ``on_finished(kind, value)`` gets ('done', its result), ('failed', the
     exception) or ('cancelled', whatever it came to). Nothing is called any more once ``owner`` is gone."""
 
-    def __init__(self, owner, work, on_finished, *, on_progress=None, name='studio-background-job'):
+    def __init__(self, owner, work, on_finished, *, on_progress=None, name='studio-background-job',
+                 interval=120):
         self._cancel, self._mailbox = threading.Event(), queue.Queue()
         self._on_finished, self._on_progress = on_finished, on_progress
         self._timer = QTimer(owner)
-        self._timer.setInterval(120)
+        self._timer.setInterval(interval)
         self._timer.timeout.connect(self._poll)
         cancel, mailbox = self._cancel, self._mailbox
 
@@ -28,7 +29,8 @@ class BackgroundJob:
                 mailbox.put(('failed', exc))
 
         self._timer.start()
-        threading.Thread(target=run, daemon=True, name=name).start()
+        self.thread = threading.Thread(target=run, daemon=True, name=name)
+        self.thread.start()
 
     def cancel(self):
         self._cancel.set()

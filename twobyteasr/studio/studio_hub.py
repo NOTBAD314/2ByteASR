@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import re
 import threading
 
@@ -15,7 +16,7 @@ from time import perf_counter
 from pathlib import Path
 
 import qtawesome as qta
-from PySide6.QtCore import QObject, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -47,6 +48,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
 )
 
+from .background_job import BackgroundJob
 from .studio_helpers import _library_duration
 from ..projects.studio_project import (
     _LIBRARY_INDEX_SUMMARY_KEYS,
@@ -121,9 +123,11 @@ _SIGNATURE_IGNORED = frozenset({"status", "summary_version", "last_opened", "mod
                                 "cover_mtime_ns", "cover_size"})
 
 
-class _NameRelay(QObject):
-    """Carries names read on the library-names thread to the GUI thread."""
-    ready = Signal(str, str)
+# 2026-12-29: the library's threads (scan, presence, names, covers) call nothing of Qt that belongs to the
+# page. They used to send the page's own signals; when the page was deleted during that call, the whole
+# program crashed. Now they leave what they found with a BackgroundJob, and the GUI thread, which looks
+# this often while one of them works, sends the signals.
+_LIBRARY_NEWS_MS = 30
 
 
 class StudioHubMixin:
@@ -144,6 +148,7 @@ class StudioHubMixin:
         self._library_presence_generation = 0
         self._library_presence_cancel = threading.Event()
         self._library_presence_thread = None
+        self._hub_scan_report = None
         self._shelf_filter = 'all'
         self._shelf_all_records = []
 
@@ -157,8 +162,9 @@ class StudioHubMixin:
             timer = getattr(self, name, None)
             if timer is not None:timer.stop()
         self._library_cover_labels.clear()
-        queue = getattr(self, '_library_cover_queue', None)
-        if queue is not None:queue.put(None)
+        for name in ('_hub_name_job', '_library_cover_job'):
+            job = getattr(self, name, None)
+            if job is not None:job.cancel()
 
     def _library_trace(self, event, **fields):
         from ..diagnostics.event_log import emit
@@ -244,21 +250,33 @@ class StudioHubMixin:
         self._sync_library_message()
         self._library_trace('scan_started')
 
-        def scan():
+        def scan(_cancelled, report):
+            self._hub_scan_report = report
             try:
                 records = self._project_library_records()
             except Exception as exc:
                 import traceback
                 self._library_trace('scan_failed', error=str(exc), traceback=traceback.format_exc())
                 records = {'error': f'工程库读取失败：{exc}。原工程未被修改。'}
-            try:
-                self._library_trace('scan_finished', count=len(records) if isinstance(records,list) else None,
-                                    duration_ms=round((perf_counter()-now)*1000,3))
-                self.library_records_ready_signal.emit(records, scan_generation)
-            except RuntimeError:
-                pass  # The window may have been closed while files were read.
+            self._library_trace('scan_finished', count=len(records) if isinstance(records,list) else None,
+                                duration_ms=round((perf_counter()-now)*1000,3))
+            return records
 
-        threading.Thread(target=scan, name="studio-library-scan", daemon=True).start()
+        def over(kind, records):
+            if kind == 'done':
+                self.library_records_ready_signal.emit(records, scan_generation)
+
+        self._hub_scan_job = BackgroundJob(
+            self, scan, over, on_progress=lambda found: self.library_records_ready_signal.emit(*found),
+            name="studio-library-scan", interval=_LIBRARY_NEWS_MS)
+
+    def _offer_library_names(self, records, scan_generation: int) -> None:
+        """The names alone, before the files are read: on the scan's thread, or on the GUI thread."""
+        found = ({'partial': records}, scan_generation)
+        if threading.current_thread() is threading.main_thread():
+            self.library_records_ready_signal.emit(*found)
+        elif self._hub_scan_report is not None:
+            self._hub_scan_report(found)
 
     @staticmethod
     def _check_library_presence(records) -> dict[str, tuple[bool, bool | None]]:
@@ -368,15 +386,17 @@ class StudioHubMixin:
             self.library_presence_ready_signal.connect(self._library_presence_ready, Qt.ConnectionType.QueuedConnection)
             self._library_presence_connected = True
         started = perf_counter()
-        def probe():
+        def probe(_cancelled, _report):
             values = {}
             for row in records:
-                if cancel.is_set():return
+                if cancel.is_set():return None
                 values.update(self._check_library_presence([row]))
-            try:self.library_presence_ready_signal.emit(values, token)
-            except RuntimeError:pass
-        thread = self._library_presence_thread = threading.Thread(target=probe,name='studio-library-presence',daemon=True)
-        thread.start()
+            return values
+        def over(kind, values):
+            if kind == 'done' and values is not None:self.library_presence_ready_signal.emit(values, token)
+        job = self._library_presence_job = BackgroundJob(self, probe, over, name='studio-library-presence',
+                                                         interval=_LIBRARY_NEWS_MS)
+        self._library_presence_thread = job.thread
         def expired():
             if token != self._library_presence_generation:return
             cancel.set()
@@ -622,28 +642,35 @@ class StudioHubMixin:
         entries.append((widget, show))
         if len(entries) > 1:
             return  # already queued; the result updates every widget for it
-        work = self.__dict__.get("_hub_name_queue")
-        if work is None:
-            import queue
-            work = self._hub_name_queue = queue.SimpleQueue()
-            relay = self._hub_name_relay = _NameRelay(self)
-            relay.ready.connect(self._display_name_ready)
+        self.__dict__.setdefault("_hub_name_queue", queue.SimpleQueue()).put((path, dict(record)))
+        self._start_name_reader()
 
-            def read_names():
-                while True:
-                    item = work.get()
-                    if item is None:
-                        return
-                    try:
-                        value = display_project_name(item[1])
-                    except Exception:  # noqa: BLE001 - keep the provisional name
-                        value = None
-                    try:
-                        relay.ready.emit(item[0], value if value is not None else "")
-                    except RuntimeError:
-                        return  # the window is gone
-            threading.Thread(target=read_names, name="library-names", daemon=True).start()
-        work.put((path, dict(record)))
+    def _start_name_reader(self) -> None:
+        """Read the names that wait; one thread at a time, which ends when none is left."""
+        if self.__dict__.get("_hub_name_job") is not None:
+            return
+        work = self._hub_name_queue
+
+        def read_names(cancelled, report):
+            while not cancelled():
+                try:
+                    path, record = work.get_nowait()
+                except queue.Empty:
+                    return
+                try:
+                    value = display_project_name(record)
+                except Exception:  # noqa: BLE001 - keep the provisional name
+                    value = None
+                report((path, value if value is not None else ""))
+
+        def over(kind, _value):
+            self._hub_name_job = None
+            if kind != 'cancelled' and not work.empty():
+                self._start_name_reader()       # queued while the thread was ending
+
+        self._hub_name_job = BackgroundJob(
+            self, read_names, over, on_progress=lambda found: self._display_name_ready(*found),
+            name="library-names", interval=_LIBRARY_NEWS_MS)
 
     def _display_name_ready(self, path: str, value: str) -> None:
         from shiboken6 import isValid
@@ -717,6 +744,7 @@ class StudioHubMixin:
             self.resume_preview_image._library_cover_request = None
             return QPixmap()
         self._enqueue_library_cover(record, _HERO_COVER_MAX_WIDTH, round(_HERO_COVER_MAX_WIDTH*9/16), self.resume_preview_image)
+        self._start_library_cover_worker()
         key=getattr(self.resume_preview_image, '_library_cover_request', None)
         cached=getattr(self, '_library_cover_images', {}).get(key) if key else None
         return QPixmap.fromImage(cached[1]) if cached is not None else QPixmap()
@@ -749,32 +777,31 @@ class StudioHubMixin:
             return
         labels = self._library_cover_labels.setdefault(key, [])
         if label not in labels:labels.append(label)
-        queue = getattr(self, "_library_cover_queue", None)
-        if queue is None:
-            import queue as _queue
-            queue = self._library_cover_queue = _queue.Queue()
+        wanted = getattr(self, "_library_cover_queue", None)
+        if wanted is None:
+            wanted = self._library_cover_queue = queue.Queue()
             self._library_cover_queued = set()
-        if key not in self._library_cover_queued and queue.qsize() < 400:
+        if key not in self._library_cover_queued and wanted.qsize() < 400:
             self._library_cover_queued.add(key)
-            queue.put(key)
+            wanted.put(key)
 
     def _start_library_cover_worker(self) -> None:
-        if getattr(self, "_library_cover_thread", None) is not None:
+        """Read the covers that wait; one thread at a time, which ends when none is left."""
+        if getattr(self, "_library_cover_job", None) is not None or getattr(self, "_close_requested", False):
             return
-        if not hasattr(self, "library_cover_ready_signal"):
+        wanted = getattr(self, "_library_cover_queue", None)
+        if wanted is None or wanted.empty() or not hasattr(self, "library_cover_ready_signal"):
             return
-        if getattr(self, "_library_cover_queue", None) is None:
-            import queue as _queue
-            self._library_cover_queue = _queue.Queue()
-            self._library_cover_queued = set()
-        self.library_cover_ready_signal.connect(self._on_library_cover_ready)
-        queue = self._library_cover_queue
+        if not getattr(self, "_library_cover_connected", False):
+            self.library_cover_ready_signal.connect(self._on_library_cover_ready)
+            self._library_cover_connected = True
 
-        def worker():
+        def worker(cancelled, report):
             from PySide6.QtGui import QImage, Qt as _Qt
-            while True:
-                key = queue.get()
-                if key is None:
+            while not cancelled():
+                try:
+                    key = wanted.get_nowait()
+                except queue.Empty:
                     return
                 path, width, height = key
                 try:
@@ -789,19 +816,20 @@ class StudioHubMixin:
                         )
                         after=Path(path).stat()
                         if stamp!=f'{after.st_mtime_ns}:{after.st_size}':
-                            queue.put(key)
+                            wanted.put(key)
                             continue
                         image.setText('source_stamp', stamp)
-                    self.library_cover_ready_signal.emit(path, width, height, image)
+                    report((path, width, height, image))
                 except OSError:
-                    self.library_cover_ready_signal.emit(path, width, height, QImage())
-                except RuntimeError:
-                    pass  # 页面关闭后信号对象可能已析构
+                    report((path, width, height, QImage()))
 
-        import threading as _threading
-        thread = _threading.Thread(target=worker, name="studio-library-covers", daemon=True)
-        self._library_cover_thread = thread
-        thread.start()
+        def over(_kind, _value):
+            self._library_cover_job = None
+            self._start_library_cover_worker()      # asked for while the thread was ending
+
+        self._library_cover_job = BackgroundJob(
+            self, worker, over, on_progress=lambda found: self.library_cover_ready_signal.emit(*found),
+            name="studio-library-covers", interval=_LIBRARY_NEWS_MS)
 
     def _on_library_cover_ready(self, path: str, width: int, height: int, image) -> None:
         from PySide6.QtGui import QImage, QPixmap
@@ -1096,8 +1124,8 @@ class StudioHubMixin:
                             and not internal_snapshot(path)):
                         provisional.append({'path': str(path), 'name': path.stem, '_summary_pending': True})
             if provisional:
-                try:self.library_records_ready_signal.emit({'partial': provisional}, scan_generation)
-                except (AttributeError, RuntimeError):pass
+                try:self._offer_library_names(provisional, scan_generation)
+                except AttributeError:pass      # a stand-in without the page's signals
 
         for recent_index, item in enumerate(recent):
             path = str(item.get("path", ""))

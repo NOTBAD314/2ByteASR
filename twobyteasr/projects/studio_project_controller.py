@@ -64,15 +64,29 @@ _LIBRARY_INDEX_WRITER = ThreadPoolExecutor(max_workers=1, thread_name_prefix='li
 
 
 class _QueuedExportSave(QObject):
-    completed = Signal(object, int)
+    """Brings the end of a queued export from the render queue's thread to the GUI thread.
 
-    def __init__(self, page):
-        super().__init__(page)
+    2026-12-29: one for the whole program, never deleted. It used to be a child of the page; when the
+    page was deleted while that thread was sending the signal, the whole program crashed."""
+    completed = Signal(object, object, int)
+    _instance = None
+
+    @classmethod
+    def instance(cls):
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+
+    def __init__(self):
+        super().__init__()
         self.completed.connect(self.deliver, Qt.ConnectionType.QueuedConnection)
 
-    @Slot(object, int)
-    def deliver(self, project_ref, generation):
-        self.parent().project_controller.save_after_video_export(project_ref(), generation)
+    @Slot(object, object, int)
+    def deliver(self, page_ref, project_ref, generation):
+        from shiboken6 import isValid
+        page = page_ref()
+        if page is not None and isValid(page):
+            page.project_controller.save_after_video_export(project_ref(), generation)
 
 
 class StudioProjectController:
@@ -1503,18 +1517,12 @@ class StudioProjectController:
 
     def bind_export_saves(self, workspace):
         """Queued jobs may outlive their export widget and the editing session."""
-        from shiboken6 import isValid
-
-        if not hasattr(self.page, '_queued_export_save'):
-            self.page._queued_export_save = _QueuedExportSave(self.page)
-        relay_ref = ref(self.page._queued_export_save)
-        project_ref = ref(self.session.project)
+        relay = _QueuedExportSave.instance()
+        page_ref, project_ref = ref(self.page), ref(self.session.project)
         generation = self.session.generation
 
         def queued_success():
-            relay = relay_ref()
-            if relay is not None and isValid(relay):
-                relay.completed.emit(project_ref, generation)
+            relay.completed.emit(page_ref, project_ref, generation)
 
         workspace.video_export_succeeded.connect(
             lambda _path: self.save_after_video_export(project_ref(), generation))

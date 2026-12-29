@@ -13,12 +13,11 @@
 
 The preview and submit sheets are dimmed overlays hosted by the dialog.
 
-Network work runs on a daemon thread; results come back through a QObject
-that lives in the GUI thread.  See glossary_hub.py for the data rules.
+Network work runs on a daemon thread, which leaves its result for a timer of
+the GUI thread.  See glossary_hub.py for the data rules.
 """
 from __future__ import annotations
 
-import threading
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRect, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
@@ -52,6 +51,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QColor
 
 from ..i18n import bind_text, tr, user_text
+from ..studio.background_job import BackgroundJob
 from . import glossary_hub as hub
 from .glossary_lint import BLOCK, WARN, blocking, findings_by_row, lint_rows
 from .glossary_plates import CARD_RADIUS, PageDim, Plate, SearchField
@@ -65,34 +65,19 @@ _ROW_NOTES = {
 }
 
 
-class _Relay(QObject):
-    """Carries a worker-thread result back to the GUI thread."""
-
-    finished = Signal(object, object)
-
-    def __init__(self, parent, callback):
-        super().__init__(parent)
-        self._callback = callback
-        self.finished.connect(self._deliver)
-
-    def _deliver(self, result, error):
-        try:
-            self._callback(result, error)
-        finally:
-            self.deleteLater()
-
-
 def _run_async(owner, job, callback) -> None:
-    relay = _Relay(owner, callback)
+    """``job()`` on a thread, then ``callback(result, error)`` on the GUI thread.
 
-    def run():
-        try:
-            result, error = job(), None
-        except Exception as exc:  # noqa: BLE001 - shown to the user as text
-            result, error = None, exc
-        relay.finished.emit(result, error)
+    2026-12-29: the thread calls nothing of Qt. It used to send a signal of a child of ``owner``; when
+    ``owner`` was deleted during that call, the whole program crashed."""
+    jobs = owner.__dict__.setdefault("_hub_jobs", [])     # a job nobody keeps is never answered
 
-    threading.Thread(target=run, name="glossary-hub-ui", daemon=True).start()
+    def over(kind, value):
+        jobs.remove(work)
+        callback(*((value, None) if kind == "done" else (None, value)))
+
+    work = BackgroundJob(owner, lambda _cancelled, _report: job(), over, name="glossary-hub-ui")
+    jobs.append(work)
 
 
 def _theme():
