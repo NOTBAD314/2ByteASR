@@ -206,9 +206,23 @@ class VideoTransform:
             self.fit_mode = "contain"
 
 
+# A clip plays from a hundredth of its speed to a hundred times as fast. Everything that plays, draws or
+# exports a clip takes the speed from the clip, so this is the only limit there is.
+MIN_CLIP_SPEED, MAX_CLIP_SPEED = 0.01, 100.0
+_UNPROVED_SPEED = 8.0       # as much of a speed as is believed that the clip's own length does not bear out
+
+
 def span_fits_speed(timeline_ms: int, source_ms: int, rate: float) -> bool:
     """Both ends are rounded to whole milliseconds, so a span may be off by that much."""
     return abs(timeline_ms * rate - source_ms) <= max(1.0, rate)
+
+
+def _clip_speed(clip) -> float:
+    rate = max(MIN_CLIP_SPEED, min(MAX_CLIP_SPEED, float(clip.playback_rate or 1.0)))
+    if rate > _UNPROVED_SPEED and not span_fits_speed(
+            int(clip.timeline_out_ms or 0) - clip.timeline_in_ms, clip.source_out_ms - clip.source_in_ms, rate):
+        return _UNPROVED_SPEED
+    return rate
 
 
 @dataclass
@@ -233,7 +247,7 @@ class VideoClip:
         self.source_in_ms = max(0, int(self.source_in_ms or 0))
         self.source_out_ms = max(self.source_in_ms, int(self.source_out_ms or 0))
         self.timeline_in_ms = max(0, int(self.timeline_in_ms or 0))
-        self.playback_rate = max(0.01, min(8.0, float(self.playback_rate or 1.0)))
+        self.playback_rate = _clip_speed(self)
         expected_out = self.timeline_in_ms + int(
             round((self.source_out_ms - self.source_in_ms) / self.playback_rate)
         )
@@ -362,7 +376,7 @@ class AudioClip:
         self.source_in_ms = max(0, int(self.source_in_ms or 0))
         self.source_out_ms = max(self.source_in_ms, int(self.source_out_ms or 0))
         self.timeline_in_ms = max(0, int(self.timeline_in_ms or 0))
-        self.playback_rate = max(0.01, min(8.0, float(self.playback_rate or 1.0)))
+        self.playback_rate = _clip_speed(self)
         self.gain_db = max(-60.0, min(24.0, float(self.gain_db or 0.0)))
         expected_out = self.timeline_in_ms + round((self.source_out_ms - self.source_in_ms) / self.playback_rate)
         self.timeline_out_ms = max(self.timeline_in_ms, int(self.timeline_out_ms or expected_out))

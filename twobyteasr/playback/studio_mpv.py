@@ -19,6 +19,7 @@ from typing import Any, Callable, Iterable, Mapping
 
 from ..system.processes import popen_hidden_subprocess, sanitized_child_environment
 from ..diagnostics.playback_probe import mark as playback_mark
+from .playback_clock import decoder_speed
 from .platform_mpv import (
     native_video_arguments, open_mpv_ipc, unix_ipc_path, cleanup_unix_ipc,
     preview_scale_filter, preview_scale_value,
@@ -2252,7 +2253,7 @@ class MpvController:
         return accepted
 
     def post_set_speed(self, value: float) -> bool:
-        actual = min(8.0, max(0.1, float(value)))
+        actual = decoder_speed(value)
         command = ["set_property", "speed", actual]
         self._remember_desired("speed", command)
         return self._post(

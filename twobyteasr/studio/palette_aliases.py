@@ -97,6 +97,8 @@ ALIASES: dict[str, tuple[str, ...]] = {
                          'Color Grading', 'Color Wheels', 'Curves', 'Color Board', 'Color Correction'),
     'place:page:ai': ('AI 字幕设计', '智能设计', 'AI Design'),
     'place:transform': ('位置', '缩放', '旋转', '不透明度', '运动', 'Transform', 'Position', 'Scale', 'Rotation', 'Opacity', 'Motion'),
+    'place:speed': ('变速', '倍速', '常规变速', '快进', '慢放', '慢动作', '升格', '降格', '速度/持续时间', '持续时间', 'Speed', 'Speed/Duration',
+                    'Slow Motion', 'Fast Motion', 'Retime', 'Rate Stretch', 'Change Clip Speed'),
     'place:crop': ('裁切', '画面裁剪', 'Crop'),
     'place:captions_motion': ('文字动画', '字幕动画', '入场动画', '出场动画', 'Text Animation', 'Caption Animation', 'Text Presets'),
     'place:effects': ('效果', '特效', '画面特效', '视频效果', '滤镜', '效果面板', 'Effects', 'Video Effects', 'Effects & Presets', 'FX',

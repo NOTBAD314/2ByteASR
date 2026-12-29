@@ -19,7 +19,7 @@ from . import further_sounds, grade_cut, nest_sound
 from ..playback.chapter_progress_bar import follow_film
 from .studio_edit_sequence import EditSequenceRuntime, VideoSegment, sequence_of, replace_runtime_sequence
 from .studio_media_pool import primary_video_track_id, track_by_id, asset_by_id
-from ..projects.studio_project import AudioClip, VideoClip, span_fits_speed, sync_linked_av_contract
+from ..projects.studio_project import AudioClip, VideoClip, normalize_clip_effects, span_fits_speed, sync_linked_av_contract
 from ..projects.studio_runtime_state import DirtyDomain as D, state_for, _json_snapshot, encode_snapshot
 
 
@@ -217,10 +217,13 @@ def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
     for original in project.audio_tracks:
         if original.locked and original != sounds.get(original.id):
             raise ValueError(f'关联音轨 {original.name or original.id} 已锁定，请先解锁')
-    # The commit's validation numbers the picture lanes and puts every lane in time order.
+    # The commit's validation numbers the picture lanes, puts every lane in time order and
+    # writes out the effects a new clip does not say.
     # The step's history record has to describe that, or it can never be walked back.
     for index, track in enumerate(working.video_tracks):
         track.z_index = index
+        for clip in track.clips:
+            clip.effects = normalize_clip_effects(clip.effects)
     for track in (*working.video_tracks, *working.audio_tracks):
         track.clips.sort(key=lambda c: (c.timeline_in_ms, c.timeline_out_ms, c.id))
     from .studio_edit_sequence import timeline_duration_ms

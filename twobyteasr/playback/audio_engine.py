@@ -21,6 +21,7 @@ from ..runtime_paths import get_runtime_paths
 from ..system.qt_threads import delete_after, outlives
 from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 from ..diagnostics.playback_probe import measured
+from .playback_clock import decoder_speed
 
 
 SAMPLE_RATE = 48_000
@@ -183,7 +184,7 @@ def studio_ffmpeg_path() -> Path:
 
 
 def _atempo_chain(rate: float) -> str:
-    remaining = max(0.125, min(8.0, float(rate or 1.0)))
+    remaining = decoder_speed(rate)
     if abs(remaining-1.) < .000001:
         return "anull"
     values: list[float] = []
@@ -194,7 +195,8 @@ def _atempo_chain(rate: float) -> str:
         values.append(0.5)
         remaining /= 0.5
     values.append(remaining)
-    return ",".join(f"atempo={value:.6f}" for value in values)
+    # Six digits are 10 ms off after six hours at 1.0333333: a speed they cannot write gets twelve.
+    return ",".join(f"atempo={value:.6f}" if float(f"{value:.6f}") == value else f"atempo={value:.12f}" for value in values)
 
 
 def _decode_input(source, seek_ms, stream_index, decode_source):
@@ -309,7 +311,7 @@ def build_audio_decode_command(
     if gain_db:
         filters.append(f"volume={gain_amplitude(gain_db):.9f}")
     if source_out_ms is not None:
-        filters.append(f"atrim=duration={max(0, source_out_ms-source_ms)/1000.0/max(.125,rate):.6f}")
+        filters.append(f"atrim=duration={max(0, source_out_ms-source_ms)/1000.0/decoder_speed(rate):.6f}")
     from .audio_envelope import envelope_filter
     envelope = envelope_filter(audio_envelopes, origin_ms=project_ms, clock_rate=transport_rate, channels=channels)
     if envelope:
@@ -332,7 +334,7 @@ def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
     command = [str(ffmpeg), "-hide_banner", "-loglevel", "error", "-nostdin"]
     filters = []
     durations = []
-    rates = [max(.125, float(x.get('playback_rate') or 1.) * transport_rate) for x in layers]
+    rates = [decoder_speed(float(x.get('playback_rate') or 1.) * transport_rate) for x in layers]
     # A common WSOLA state preserves relative phase of correlated recordings.
     # Independent states selected different overlap offsets even when both
     # clocks/start positions were correct. Do not collapse legitimate clips.
@@ -340,7 +342,7 @@ def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
     # amerge ends at its shortest input. Pad each lane to the *longest*
     # bounded clip duration so one short audio stream cannot silence V1+V2.
     mix_duration = max((max(0, int(x['source_out_ms'])-int(x.get('source_ms',0)))/1000/
-                        max(.125,float(x.get('playback_rate') or 1.)*transport_rate)
+                        decoder_speed(float(x.get('playback_rate') or 1.)*transport_rate)
                         for x in layers),default=0.) if all(x.get('source_out_ms') is not None for x in layers) else None
     for index, layer in enumerate(layers):
         source_ms = max(0, int(layer.get('source_ms', 0)))
@@ -357,7 +359,7 @@ def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
         head = f"atrim=start={source_ms/1000:.6f},asetpts=PTS-STARTPTS," if 0 < source_ms < 250 else ""
         if preroll_ms:
             head = f"atrim=start={preroll_ms/1000:.6f},asetpts=PTS-STARTPTS,"
-        rate = max(.125, float(layer.get('playback_rate') or 1.) * transport_rate)
+        rate = decoder_speed(float(layer.get('playback_rate') or 1.) * transport_rate)
         if layer.get('source_out_ms') is not None:
             durations.append(max(0, int(layer['source_out_ms'])-int(layer.get('source_ms', 0)))/1000/rate)
         limit = (f"atrim=duration={max(0, int(layer['source_out_ms'])-int(layer.get('source_ms', 0)))/1000:.6f},"
@@ -391,7 +393,7 @@ def trim_startup_pcm(
     effective_rate: float, bytes_per_second: int, bytes_per_frame: int,
 ) -> tuple[bytes, float]:
     """Discard decoded startup audio that is already behind the media clock."""
-    source_ms_per_byte = max(0.125, float(effective_rate)) * 1000.0 / max(1, int(bytes_per_second))
+    source_ms_per_byte = decoder_speed(effective_rate) * 1000.0 / max(1, int(bytes_per_second))
     trim_bytes = int(
         max(0.0, float(requested_source_ms) - float(chunk_source_ms)) / source_ms_per_byte
     )
@@ -1388,7 +1390,7 @@ class _AudioEngineWorker(QObject):
             layers = []
             for item in self._mix_layers:
                 clip_rate = max(.01, float(item.get('playback_rate') or 1.))
-                rate = max(.125, clip_rate * transport_rate)
+                rate = decoder_speed(clip_rate * transport_rate)
                 layers.append((item.get('source_path'), item.get('source_ms', 0), rate, item.get('source_out_ms'),
                                item.get('stream_index', 0), item.get('decode_source'), item.get('stream_start_ms', 0.),
                                envelope_filter(item.get('audio_envelopes', ()), origin_ms=item.get('project_ms', 0),
@@ -1587,7 +1589,7 @@ class _AudioEngineWorker(QObject):
         self._decoder_command_start_ms = self._source_start_ms
         self._startup_requested_source_ms = self._source_start_ms
         self._requested_source_ms = self._source_start_ms
-        self._effective_rate = max(0.125, min(8.0, float(effective_rate)))
+        self._effective_rate = decoder_speed(effective_rate)
         self._decode_started_at = time.perf_counter()
         self._first_pcm_at = 0.0
         self._sink_started = False
@@ -2073,10 +2075,8 @@ class _AudioEngineWorker(QObject):
                 return
             source_ms = max(0, int(request.get("source_ms") or 0))
             self._requested_source_ms = source_ms
-            effective_rate = max(
-                0.125,
-                min(8.0, float(request.get("clip_rate") or 1.0) * float(request.get("transport_rate") or 1.0)),
-            )
+            effective_rate = decoder_speed(
+                float(request.get("clip_rate") or 1.0) * float(request.get("transport_rate") or 1.0))
             self._active = True
             now=time.monotonic()
             if self.sink is not None and now-self._last_device_check>.5:

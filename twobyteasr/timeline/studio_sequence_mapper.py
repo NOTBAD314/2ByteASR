@@ -50,9 +50,13 @@ def timeline_to_source(sequence: EditSequence, timeline_ms: int) -> MappedTime |
     if segment is None:
         return None
     offset = min(segment.duration_ms, max(0, time - segment.timeline_in_ms))
+    source = segment.source_in_ms + round(offset * segment.source_duration_ms / max(1, segment.duration_ms))
+    if time < segment.timeline_out_ms:
+        # Several milliseconds of a slow clip round up to its end, which is no longer a moment of it.
+        source = min(source, max(segment.source_in_ms, segment.source_out_ms - 1))
     return MappedTime(
         timeline_ms=time,
-        source_ms=segment.source_in_ms + round(offset * segment.source_duration_ms / max(1, segment.duration_ms)),
+        source_ms=source,
         segment_id=segment.id,
         source_path=segment.source_path or sequence.source_path,
     )

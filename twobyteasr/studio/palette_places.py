@@ -78,6 +78,10 @@ def _crop(page):
     _video_card(page, lambda page: getattr(getattr(page, 'layer_cards', None), 'crop_card', None), clip=True)
 
 
+def _speed(page):
+    _video_card(page, lambda page: getattr(getattr(page, 'speed_card', None), 'card', None), clip=True)
+
+
 def _page(page_id):
     def show(page):
         from .tool_panel_pages import show_tool_panel
@@ -117,6 +121,7 @@ PLACES: tuple[Place, ...] = (
     Place('green_screen', '绿幕抠像', '把绿色或蓝色背景变透明 · 视频页', 'fa5s.eraser', _green_screen),
     Place('mask', '对象蒙版', '框出对象来打码、模糊或压字 · 视频页', 'fa5s.mask', _page('mask')),
     Place('transform', '变换', '位置、缩放、旋转、不透明度 · 视频页', 'fa5s.arrows-alt', _transform),
+    Place('speed', '速度', '变速、慢放、快进、目标时长 · 视频页', 'fa5s.tachometer-alt', _speed),
     Place('crop', '裁剪', '裁掉画面的边 · 视频页', 'fa5s.crop-alt', _crop),
     Place('keyframes', '蒙版与效果关键帧', '视频页', 'fa5s.key', _page('keyframes')),
     Place('captions_motion', '字幕动效', '动效页', 'fa5s.closed-captioning', _motion(0)),

@@ -8,9 +8,10 @@ from __future__ import annotations
 import copy
 import marshal
 import uuid
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from PySide6.QtGui import QUndoCommand
+from .studio_edit_sequence import VideoSegment
 
 KEY = 'caption_timeline'
 DISABLED_KEY = 'caption_ripple_disabled_speakers'
@@ -22,6 +23,9 @@ CLOCK = 'evidence_clock_offset_ms'
 # the caption has sound from both sides of the cut, with CLOCK only what lies inside
 # the caption is left.
 SPLICED = 'evidence_clock_spliced'
+# Receipt field: where the words of a caption's lyrics are sung, on a clip that is not at its own speed
+# (``clip_speed``). Goes where the evidence clock would go.
+LYRICS = 'lyrics_word_times'
 NO_WHOLE_WORD = 'no_complete_surviving_token'
 CLIP_EDIT = 'clip_edit_requires_review'     # a recognition result fitted to a timeline cut meanwhile
 CUT_REVIEW = 'ripple_boundary_requires_manual_text_review:'
@@ -275,6 +279,9 @@ def _remember(project, cue, parent, words, reason, review=None, clock_delta=0):
                    word_base_alignment=reason, word_clock_offset_ms=0)
     if CLOCK in receipt:
         receipt[CLOCK] = int(receipt[CLOCK]) + int(clock_delta)
+    if LYRICS in receipt:
+        moved = int(original.get('word_clock_offset_ms') or 0) + int(clock_delta)
+        receipt[LYRICS] = [[a + moved, b + moved] for a, b in receipt[LYRICS]]
     if review:
         receipt['needs_review'] = review
         from .studio_edit_sequence import source_cue_id_of
@@ -390,6 +397,7 @@ def caption_replacement_receipts(project, removed, inserted):
         # The splice still owns cue/translation undo; receipts stay untouched.
         return {}, {}
     from ..recognition.cue_word_alignment import content_positions
+    from .clip_speed import TIMES, joined_times
     receipts=project.studio_state[KEY].get('instances', {})
     keys={c.id for c in (*removed,*inserted)}
     before={key:copy.deepcopy(receipts.get(key)) for key in keys}
@@ -444,6 +452,13 @@ def caption_replacement_receipts(project, removed, inserted):
             receipt[CLOCK]=next(iter(clocks))
         else:
             receipt.pop(CLOCK,None)
+        times=joined_times([(receipts.get(c.id,{}),_words(project,c)[0]) for c in removed])
+        if times:
+            receipt[TIMES]=times
+        else:
+            receipt.pop(TIMES,None)
+        if len(removed)>1 or len(inserted)>1:
+            receipt.pop(LYRICS,None)
         if len(clocks-{None})>1 or any(cut_through(receipts.get(c.id,{})) for c in removed):
             receipt[SPLICED]=True  # sound from both sides of a cut: no neighbour's clock fits it
         # A split keeps the measured basis of its parent words, including
@@ -626,8 +641,12 @@ def _ripple_rows(project, start, end, *, locked=(), shared_cues=False, rigid_shi
             if a < start and b > end:
                 # Text spans both sides of the deleted range: no single clock.
                 receipt.pop(CLOCK, None)
-            elif a >= start and CLOCK in receipt:
-                receipt[CLOCK] -= delta
+                receipt.pop(LYRICS, None)
+            elif a >= start:
+                if CLOCK in receipt:
+                    receipt[CLOCK] -= delta
+                if LYRICS in receipt:
+                    receipt[LYRICS] = [[a - delta, b - delta] for a, b in receipt[LYRICS]]
             output.append(item)
     project.cues = sorted(output, key=lambda c: (c.start_ms, c.end_ms, c.id))
     return skipped
@@ -642,14 +661,41 @@ def _to_source(sequence, time_ms, *, end=False):
         inside = (segment.timeline_in_ms < time_ms <= segment.timeline_out_ms if end
                   else segment.timeline_in_ms <= time_ms < segment.timeline_out_ms)
         if inside:
-            rate = segment.source_duration_ms / max(1, segment.duration_ms)
-            return segment, segment.source_in_ms + (time_ms - segment.timeline_in_ms) * rate
+            return segment, _heard_at(segment, time_ms, end=end)
     return None, None
 
 
+@dataclass
+class _PlayedOn(VideoSegment):
+    """Clips that play one recording on without a gap, each at its own speed: nothing was cut out between them."""
+    clips: tuple = ()
+
+
+def _clips_in(segment):
+    return getattr(segment, 'clips', ()) or (segment,)
+
+
+def _clip_playing(segment, source_ms):
+    clips = _clips_in(segment)
+    return next((clip for clip in clips if source_ms < clip.source_out_ms), clips[-1])
+
+
+def _heard_at(segment, time_ms, *, end=False):
+    """Project time -> source time on the clock of one V1 segment, also a little outside it."""
+    clips = _clips_in(segment)
+    clip = next((clip for clip in clips if (time_ms <= clip.timeline_out_ms if end else time_ms < clip.timeline_out_ms)), clips[-1])
+    return clip.source_in_ms + (time_ms - clip.timeline_in_ms) * clip.source_duration_ms / max(1, clip.duration_ms)
+
+
+def _speed(segment):
+    """How fast it plays; the clip that is furthest from its own speed tells for clips that play on."""
+    return max((clip.source_duration_ms / max(1, clip.duration_ms) for clip in _clips_in(segment)),
+               key=lambda rate: max(rate, 1 / rate) if rate else 1)
+
+
 def _to_time(segment, source_ms):
-    rate = segment.source_duration_ms / max(1, segment.duration_ms)
-    return round(segment.timeline_in_ms + (source_ms - segment.source_in_ms) / rate)
+    clip = _clip_playing(segment, source_ms)
+    return round(clip.timeline_in_ms + (source_ms - clip.source_in_ms) * clip.duration_ms / max(1, clip.source_duration_ms))
 
 
 def _source_of(sequence, segment):
@@ -679,17 +725,23 @@ def source_now(paths, path, asset_id=''):
 
 
 def _without_seams(sequence):
-    """``sequence`` with every split that removed nothing joined again: a caption plays on across it.
+    """``sequence`` with every split that removed nothing joined again: a caption plays on across it,
+    also where the speed changes.
 
     A joined piece is still known by the names of all it was joined from."""
     joined, names = [], dict(sequence.segment_lineage)
     for segment in sorted(sequence.segments, key=lambda s: (s.timeline_in_ms, s.id)):
         last = joined[-1] if joined else None
         if (last is not None and last.timeline_out_ms == segment.timeline_in_ms
-                and last.source_out_ms == segment.source_in_ms
-                and _source_of(sequence, last) == _source_of(sequence, segment)
-                and last.source_duration_ms * segment.duration_ms == segment.source_duration_ms * last.duration_ms):
-            joined[-1] = replace(last, source_out_ms=segment.source_out_ms, timeline_out_ms=segment.timeline_out_ms)
+                and last.source_out_ms == segment.source_in_ms and last.duration_ms and segment.duration_ms
+                and _source_of(sequence, last) == _source_of(sequence, segment)):
+            clips = _clips_in(last)
+            if clips[-1].source_duration_ms * segment.duration_ms == segment.source_duration_ms * clips[-1].duration_ms:
+                clips = (*clips[:-1], replace(clips[-1], source_out_ms=segment.source_out_ms, timeline_out_ms=segment.timeline_out_ms))
+            else:
+                clips = (*clips, segment)
+            joined[-1] = clips[0] if len(clips) == 1 else _PlayedOn(
+                last.id, last.source_path, last.source_in_ms, segment.source_out_ms, last.timeline_in_ms, segment.timeline_out_ms, clips)
             names[last.id] = list(dict.fromkeys([*names.get(last.id, ()), segment.id, *names.get(segment.id, ())]))
         else:
             joined.append(segment)
@@ -697,9 +749,8 @@ def _without_seams(sequence):
 
 
 def _source_clock(segment):
-    """Project time -> source time on the clock of one V1 segment, also a little outside it."""
-    rate = segment.source_duration_ms / max(1, segment.duration_ms)
-    return lambda time_ms: round(segment.source_in_ms + (time_ms - segment.timeline_in_ms) * rate)
+    """``_heard_at`` in whole milliseconds."""
+    return lambda time_ms: round(_heard_at(segment, time_ms))
 
 
 def _retime(rows, clock):
@@ -748,7 +799,7 @@ def _whole_caption(project, cue, before, words=()):
         anchor = dict(source_path=_source_of(before, segment),
                       source_start_ms=row['start_ms'], source_end_ms=row['end_ms'])
         if receipt:
-            interval, same_speed = [row['start_ms'], row['end_ms']], segment.source_duration_ms == segment.duration_ms
+            interval, same_speed = [row['start_ms'], row['end_ms']], _speed(segment) == 1
             _retime(receipt.get('words'), clock)
             receipt.update(word_base_interval=interval, word_clock_offset_ms=0,
                            word_base_words=_json_snapshot(receipt.get('words', [])))
@@ -783,7 +834,7 @@ def clip_names(sequence, segment):
 
 def _as_downloaded(link, source, segment):
     """``source`` as the caption's download has it: a clip at another speed gives it only to within its rounding."""
-    rate = segment.source_duration_ms / max(1, segment.duration_ms)
+    rate = _speed(segment)
     exact = link['source_interval']
     return tuple(exact) if max(abs(a - b) for a, b in zip(exact, source)) <= max(1, rate) else source
 
@@ -874,9 +925,7 @@ def _silent_pieces(cue, before, after, targets):
         lo = max(cue.start_ms, segment.timeline_in_ms)
         hi = min(cue.end_ms, segment.timeline_out_ms)
         if hi > lo:
-            rate = segment.source_duration_ms / max(1, segment.duration_ms)
-            spans.append((segment, segment.source_in_ms + (lo - segment.timeline_in_ms) * rate,
-                          segment.source_in_ms + (hi - segment.timeline_in_ms) * rate))
+            spans.append((segment, _heard_at(segment, lo), _heard_at(segment, hi, end=True)))
 
     def piece(target, origin, a, b, whole):
         return dict(target=target, origin=origin, source=(a, b), whole=whole, chars=(0, len(cue.text)), words=[],
@@ -966,21 +1015,23 @@ def _carry_caption(project, cue, before, after, targets, output, *, taken=(), he
             elif not piece['whole']:
                 review = 'generated_edit_cut_requires_manual_text_review:' + reason
             _remember(project, item, cue, adjusted, reason, review, clock_delta=piece['moved'])
-            if not words and not piece['whole']:
-                receipts[item.id].pop(CLOCK, None)
+            if not words and not piece['whole'] or _speed(piece['origin']) != 1 or _speed(target) != 1:
+                receipts[item.id].pop(CLOCK, None)      # at another speed no single clock fits it
+                receipts[item.id].pop(LYRICS, None)
             origin, clock = clip_names(before, piece['origin']), _source_clock(piece['origin'])
-            _hang_on(receipts[item.id], origin, target.id)
+            on = _clip_playing(target, piece['source'][0]).id
+            _hang_on(receipts[item.id], origin, on)
             if words:
                 starts = basis and [dict(start, **{key: _to_time(target, start[key]) for key in ('start_ms', 'end_ms') if key in start})
                                     for start in starts_on(clock, basis[1], basis[0])]
                 bind_part(project, basis and (basis[0], starts), item, lo, 0, piece['source'], crossed,
-                          on=target.id, cut_from=origin)
+                          on=on, cut_from=origin)
             elif basis:
                 receipts[item.id].pop('link_follow', None)
                 if link := basis[0] and dict(basis[0]):
                     its = {link['clip_id'], link.get('instance_id')}
                     if not its.isdisjoint(origin) and its.isdisjoint(clip_names(after, target)):
-                        link['instance_id'] = target.id     # cut from none of the clips that played it before
+                        link['instance_id'] = on            # cut from none of the clips that played it before
                     if kept:
                         link['timeline_interval'] = None
                     receipts[item.id]['link_follow'] = link
@@ -1016,7 +1067,7 @@ def remap_captions_to_sequence(project, before, after, *, locked=(), originals=N
     """
     ensure_independent_captions(project)
     skipped = caption_ripple_skipped(project, locked)
-    before = _without_seams(before)
+    before, after = _without_seams(before), _without_seams(after)
     targets = sorted(after.segments, key=lambda s: (s.timeline_in_ms, s.id))
     project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
     output, dropped = [], []

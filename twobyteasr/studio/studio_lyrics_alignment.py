@@ -121,7 +121,8 @@ def _import_plan(project, request, rows):
     while label in names:
         label, suffix = f"{prefix} {suffix}", suffix + 1
     source = "htdemucs" if request.enhance_voice else "original"
-    plan = SubtitleImportPlan(speakers=[StudioSpeaker(track, label)])
+    # A plain text: the edit history keeps the name, and a project only takes plain data.
+    plan = SubtitleImportPlan(speakers=[StudioSpeaker(track, str(label))])
     plan.tracks[track] = dict(instance_id=instance, role="lyrics", timing_source="Sylla-600M",
                               audio_source=source)
     plan.instances[instance] = dict(kind="local_lyrics_alignment", range_ms=[lo, hi],

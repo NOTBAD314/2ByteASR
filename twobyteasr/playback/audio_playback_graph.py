@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping
 
+from .playback_clock import decoder_speed
+
 
 @dataclass(frozen=True, slots=True)
 class AudioPlaybackDecision:
@@ -92,7 +94,7 @@ class AudioPlaybackGraph:
             reason="studio-sink",
             source_path=str(candidate.get("source_path") or ""),
             source_ms=max(0, int(candidate.get("source_ms") or 0)),
-            playback_rate=max(0.125, float(candidate.get("playback_rate") or 1.0)),
+            playback_rate=decoder_speed(candidate.get("playback_rate")),
         )
         return self.last_decision
 
@@ -157,10 +159,7 @@ class AudioPlaybackGraph:
             reason=reason if mix_ids else f"{reason}-silent",
             source_path=str(base_layer.get("source_path") or "") if base_layer is not None else "",
             source_ms=max(0, int(base_layer.get("source_ms") or 0)) if base_layer is not None else 0,
-            playback_rate=max(
-                0.125,
-                float(base_layer.get("playback_rate") or 1.0) if base_layer is not None else 1.0,
-            ),
+            playback_rate=decoder_speed(base_layer.get("playback_rate") if base_layer is not None else 1.0),
             mix_mode=True,
             mix_track_ids=mix_ids,
             secondary_layers=tuple(([base_layer] if base_layer is not None else []) + overlays),

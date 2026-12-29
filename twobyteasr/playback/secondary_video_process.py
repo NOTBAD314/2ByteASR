@@ -9,6 +9,7 @@ from time import perf_counter
 from PySide6.QtCore import QObject, QTimer, Qt, Signal
 from PySide6.QtGui import QImage
 
+from .playback_clock import decoder_speed
 from .video_decode_pipe import VideoDecodePipe
 
 
@@ -134,7 +135,7 @@ class SecondaryVideoSource(QObject):
         self.video_output_attached = True
         self.playback_state = "PausedState" if paused else "PlayingState"
         self._epoch = self._pipe.request(self._pending_path, target, self.generation,
-                                        bool(paused), max(.25, min(8., float(rate))))
+                                        bool(paused), decoder_speed(rate))
         return self.generation
 
     def set_preview_size(self, width, height):

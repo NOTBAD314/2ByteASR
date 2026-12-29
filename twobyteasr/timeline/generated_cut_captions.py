@@ -26,13 +26,14 @@ from ..caption_style.text_marks import edit_marks, layer_marks, normalize_marks
 from ..projects.studio_project import StudioCue, _normalized_media_source
 from ..subtitle_rules.punctuation_style import NO_END_MARK_KEY
 from . import hand_typed
+from .clip_speed import at_own_speed
 from .left_out_captions import LeftOutCaptions
 from .link_timing import following, keep_starts, starts_in
 from .parenting import KEY as PARENT, ref_of
 from .set_aside_captions import left_out, on_the_timeline
 from .studio_caption_timeline import (
     CLOCK, DISABLED_KEY, KEY, _caption_pieces, _carry_caption, _clip_of, _retime, _source_clock,
-    _source_of, _to_source, _to_time, _whole_caption, _without_seams, _words, clip_names, ensure_independent_captions,
+    _source_of, _speed, _to_source, _to_time, _whole_caption, _without_seams, _words, clip_names, ensure_independent_captions,
     follow_in_recording, media_paths, parent_on, put_overrides_on_the_clock, remap_captions_to_sequence,
     restore_generated_edit_captions, source_now, starts_on, stash_generated_edit_captions, take_back_review_mark,
     take_stashed_captions, time_in_recording)
@@ -119,11 +120,13 @@ def carry_captions_through_cut(project, before, after, *, locked=(), whole_recor
     Returns ``(skipped speakers, captions left out, {caption id: translation record it gets, or None})``.
     """
     ensure_independent_captions(project)
-    before = _without_seams(before)
+    before = _without_seams(at_own_speed(project, before, locked=locked))
     if whole_recording:
         # Project time is recording time now, whatever length the media claims.
         clip = clip_names(after, after.segments[0])
         after = _recording(_normalized_media_source(after.source_path), clip)
+    else:
+        after = _without_seams(after)
     state = project.studio_state
     state.setdefault(KEY, {'version': 1, 'instances': {}}).setdefault('instances', {})
     put_overrides_on_the_clock(project)
@@ -376,7 +379,7 @@ def _piece(project, entry, original, identity, live, family, before, away):
             piece.others.append(other)
     if cue is None:
         return piece
-    clock, rate = _source_clock(home), home.source_duration_ms / max(1, home.duration_ms)
+    clock, rate = _source_clock(home), _speed(home)
     piece.slack = 0 if rate == 1 else int(rate) + 1
     piece.now = [was if time == there or piece.adrift else clock(time)
                  for time, there, was in zip(_interval(cue), at, source)]

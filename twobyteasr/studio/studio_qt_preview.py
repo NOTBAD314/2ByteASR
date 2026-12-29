@@ -20,6 +20,7 @@ from PySide6.QtMultimedia import QMediaPlayer, QMediaMetaData, QVideoSink
 from PySide6.QtWidgets import QApplication, QWidget
 
 from ..design.widget_teardown import thread_of
+from ..playback.playback_clock import decoder_speed
 
 
 class EmbeddedVideoSurface(QWidget):
@@ -329,7 +330,7 @@ class QtEmbeddedVideoController(QObject):
 
     def set_speed(self, value):
         self._require_gui()
-        speed = max(.1, min(8.0, float(value)))
+        speed = decoder_speed(value)
         self.player.setPlaybackRate(speed)
         self._properties['speed'] = speed
 

@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from time import perf_counter
 
 from ..timeline.media_time import MediaTimeMapping
-from ..playback.playback_clock import PlaybackPositionSnapshot, backward_replay_windows
+from ..playback.playback_clock import PlaybackPositionSnapshot, backward_replay_windows, decoder_speed
 from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 
 
@@ -472,7 +472,7 @@ class CanvasClockMixin:
         return "source"
 
     def _decoder_speed(self, transport_rate):
-        return max(0.1, min(8.0, float(transport_rate or 1.0) * getattr(self, '_source_rate_multiplier', 1.0)))
+        return decoder_speed(float(transport_rate or 1.0) * getattr(self, '_source_rate_multiplier', 1.0))
 
     def set_source_rate_multiplier(self, value):
         """Primary mapped clips: source clock advances at edit rate × UI rate.

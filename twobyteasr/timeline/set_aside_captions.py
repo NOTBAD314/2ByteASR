@@ -391,6 +391,9 @@ def _replay(film, edits, label):
             translations = carry_captions_through_cut(film, before, after, locked=locked,
                                                       whole_recording=edit['restore'])[2]
             TranslationSplice(film, rows, film.cues, returning=translations).apply(film, True)
+        elif kind == 'speed':
+            from .clip_speed import Warp, retime_captions
+            retime_captions(film, Warp.load(edit['warp']))
         elif kind == 'script':
             from ..studio.studio_chinese_script import ConvertChineseScriptCommand
             command = ConvertChineseScriptCommand(film, edit['script'])

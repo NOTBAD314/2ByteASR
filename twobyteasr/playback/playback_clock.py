@@ -17,6 +17,14 @@ import traceback
 from typing import Any
 
 
+MIN_DECODER_SPEED, MAX_DECODER_SPEED = 0.01, 100.0      # mpv's own range; as far as a clip's speed goes
+
+
+def decoder_speed(value) -> float:
+    """How fast a decoder has to run: a clip's speed, times the speed the project is played at."""
+    return min(MAX_DECODER_SPEED, max(MIN_DECODER_SPEED, float(value or 1.0)))
+
+
 @dataclass(frozen=True, slots=True)
 class PlaybackPositionSnapshot:
     playback_generation: int
@@ -150,11 +158,11 @@ class PlaybackClock:
 
     def milliseconds_until_media_frame(self, target_ms, rate, *, now_perf=None):
         if rate is None or self._observed_perf_counter_ts is None:
-            return max(0.,float(target_ms)-self._snapshot.presentation_media_ms)/max(.1,self._playback_rate)
+            return max(0.,float(target_ms)-self._snapshot.presentation_media_ms)/max(MIN_DECODER_SPEED,self._playback_rate)
         from ..timeline.caption_frame_time import observed_frame_ms
         base=observed_frame_ms(self._observed_media_ms,rate)
         now=time.perf_counter() if now_perf is None else now_perf
-        return max(0.,float(target_ms-base)/max(.1,self._playback_rate)
+        return max(0.,float(target_ms-base)/max(MIN_DECODER_SPEED,self._playback_rate)
                    -max(0.,now-self._observed_perf_counter_ts)*1000)
 
     def _record(self, event: str, *, accepted: bool, reason: str) -> None:
@@ -259,7 +267,7 @@ class PlaybackClock:
             self._paused = bool(paused)
             self._pause_target = None
         if playback_rate is not None:
-            self._playback_rate = min(8.0, max(0.1, float(playback_rate)))
+            self._playback_rate = decoder_speed(playback_rate)
         self._rate_correction = 0.0
         self._presentation_anchor_ms = target
         self._presentation_anchor_ts = current
@@ -388,9 +396,7 @@ class PlaybackClock:
             forward_allowance_ms = tolerance_ms
             if not paused and self._seek_started_ts is not None:
                 elapsed_ms = max(0.0, (current_ts - self._seek_started_ts) * 1000.0)
-                forward_allowance_ms += elapsed_ms * min(
-                    8.0, max(0.1, float(playback_rate))
-                )
+                forward_allowance_ms += elapsed_ms * decoder_speed(playback_rate)
             if (
                 not seek_gate_expired
                 and (
@@ -427,7 +433,7 @@ class PlaybackClock:
         self._observed_media_ms = observed
         self._observed_monotonic_ts = float(observed_monotonic_ts)
         self._observed_perf_counter_ts = observed_perf_counter_ts
-        self._playback_rate = min(8.0, max(0.1, float(playback_rate)))
+        self._playback_rate = decoder_speed(playback_rate)
         self._paused = bool(paused)
         self._seeking = bool(seeking)
         self._source = str(source)
