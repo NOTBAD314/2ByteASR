@@ -13,6 +13,7 @@ from weakref import ref
 from PySide6.QtCore import QTimer, Qt, QObject, Signal, Slot
 from ..timeline.studio_edit_sequence import (sequence_of, timeline_duration_ms)
 from .studio_helpers import _format_ms, format_timeline_timecode
+from .canvas_clock import clip_decoder_rate
 from ..playback.transport_coordinator import Forwarded, TransportCoordinator, clock_domain_of, transport_of
 from ..timeline.studio_sequence_mapper import (source_to_timeline, timeline_to_source)
 from .studio_widgets import _icon
@@ -120,7 +121,7 @@ class StudioPlaybackFlowMixin:
             return None
         payload = engine.clock_observation()
         source = str(getattr(self, '_active_video_preview_source_path', ''))
-        rate = float(self.video._playback_rate) * float(getattr(self.video, '_source_rate_multiplier', 1.))
+        rate = clip_decoder_rate(self.video)
         if owned_audio_sample(payload, engine._last_payload,
                 generation=self.video._playback_clock.generation,
                 session=engine._session_generation, source=source, paused=paused, rate=rate):
@@ -179,7 +180,7 @@ class StudioPlaybackFlowMixin:
             str(self._active_video_preview_key), str(self._active_video_preview_clip_id),
             str(self._active_video_preview_source_path), self.video._playback_clock.generation,
             self.audio_engine._session_generation,
-            float(self.video._playback_rate) * float(getattr(self.video, '_source_rate_multiplier', 1.)),
+            clip_decoder_rate(self.video),
             int(project_ms), source_ms, receipt)
         import time
         self._audio_tail_seek_started = time.monotonic()
@@ -224,7 +225,7 @@ class StudioPlaybackFlowMixin:
             and pending.matches(project=self.project, key=str(self._active_video_preview_key),
                 clip=str(self._active_video_preview_clip_id), source=str(self._active_video_preview_source_path),
                 generation=self.video._playback_clock.generation, session=self.audio_engine._session_generation,
-                rate=float(self.video._playback_rate) * float(getattr(self.video, '_source_rate_multiplier', 1.))))
+                rate=clip_decoder_rate(self.video)))
 
     def _audio_tail_visual_active(self):
         if getattr(self, '_owned_audio_tail', None) is not None:
@@ -416,7 +417,7 @@ class StudioPlaybackFlowMixin:
                 or getattr(clock.snapshot(), 'source', '') == 'frame_step'
                 or segment.timeline_out_ms >= sequence.timeline_duration_ms):
             return
-        rate = max(.01, float(self.video._playback_rate) * float(getattr(self.video, '_source_rate_multiplier', 1.)))
+        rate = max(.01, clip_decoder_rate(self.video))
         remaining = (int(segment.source_out_ms) - int(source_ms)) / rate  # wall-clock ms
         if remaining <= 0 or remaining > self.PREDICTED_CUT_WINDOW_MS:
             return

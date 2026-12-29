@@ -127,7 +127,7 @@ def measured(project, cue_ids, **_options):
     return rows
 
 
-def until(condition, seconds=40):
+def until(condition, seconds=120):       # 沒有字的時間時，本機檢查一百多句在 Windows 上要約 50 秒
     from PySide6.QtTest import QTest
     end = time.monotonic() + seconds
     while not condition():
@@ -377,13 +377,24 @@ def session(seed, folder, steps=9):
     return done, wrong
 
 
+def leave():
+    """馬上結束。Windows 上 os._exit 仍會卸載 DLL，Qt 的繫結在那時崩潰（0xC0000005），所以和應用一樣用 TerminateProcess。"""
+    sys.stdout.flush()
+    if sys.platform == 'win32':
+        import ctypes
+        kernel = ctypes.windll.kernel32
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.TerminateProcess(ctypes.c_void_p(kernel.GetCurrentProcess()), 0)
+    os._exit(0)
+
+
 def main(entry, folder, name, dies_at, *flags):
     service = Service(folder, name, int(dies_at), next((flag[6:] for flag in flags if flag.startswith('model:')), 'm1'))
     with product(service):
         rows = run(entry, folder, service, *flags)
     print(json.dumps({'rows': rows, 'asked': sum(service.asked, [])}, ensure_ascii=False))
     sys.stdout.flush()
-    os._exit(0)      # 視窗自己的收尾不是這裡要測的
+    leave()      # 視窗自己的收尾不是這裡要測的
 
 
 if __name__ == '__main__':

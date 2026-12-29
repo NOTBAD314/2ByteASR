@@ -19,9 +19,6 @@ from twobyteasr.timeline.studio_sequence_mapper import (contiguous_successor, ex
 from twobyteasr.timeline.timeline_markers import COLORS, add_or_edit, jump_marker, marker_command, next_rate
 
 
-KNOWN = pytest.mark.xfail(strict=True, reason="已知缺陷：慢速片段最後一兩毫秒的播放頭會跳到時間軸結尾")
-
-
 def edited(seed, rates=(1, 1, 2, .5), files=("甲.mp4", "乙.mp4")):
     pick, segments, at = random.Random(seed), [], 0
     for number in range(8):
@@ -92,9 +89,9 @@ def test_a_cut_leaves_the_playhead_on_its_picture(seed):
             assert abs(again.timeline_ms - time) <= 2 * max(1, 1 / rate), "復原後回到原來那格"
 
 
-@pytest.mark.parametrize("rate", [1., 2., .75, pytest.param(.5, marks=KNOWN), pytest.param(.25, marks=KNOWN)])
+@pytest.mark.parametrize("rate", [1., 2., .75, .5, .25])
 def test_an_edit_elsewhere_never_moves_the_playhead(rate):
-    """已知缺陷：放慢到一半以下的片段，播放頭停在最後一兩毫秒時，改別的地方會讓它跳到整條時間軸的結尾。"""
+    """放慢到一半以下的片段，播放頭停在最後一兩毫秒時，改別的地方以前會讓它跳到整條時間軸的結尾。"""
     before = EditSequence(source_path="a", source_duration_ms=20_000, segments=[VideoSegment("x", "a", 0, round(2000 * rate), 0, 2000), VideoSegment("y", "a", 9000, 12_000, 2000, 5000)])
     after = copy.deepcopy(before)
     after.segments[1].source_out_ms, after.segments[1].timeline_out_ms = 11_000, 4000

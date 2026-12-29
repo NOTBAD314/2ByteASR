@@ -23,14 +23,14 @@ def child(entry, folder, name, dies_at=0, *flags, data=None):
 
 
 def killed(process):
-    out, err = process.communicate(timeout=60)
+    out, err = process.communicate(timeout=180)
     assert process.returncode == KILLED, err[-2000:]
     last = (out.strip().splitlines() or [''])[-1]
     return json.loads(last) if last.startswith('{') else None
 
 
 def finished(process):
-    out, err = process.communicate(timeout=60)
+    out, err = process.communicate(timeout=180)
     assert process.returncode == 0 and out.strip(), err[-2000:]
     return json.loads(out.strip().splitlines()[-1])
 

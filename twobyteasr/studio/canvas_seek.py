@@ -11,6 +11,7 @@ import time
 from collections.abc import Mapping
 from ..playback.transport_coordinator import Forwarded, SeekHold
 from ..diagnostics.caller_frames import caller_frames
+from .canvas_clock import observed_clock_rate
 from time import perf_counter
 
 from PySide6.QtCore import Qt, QTimer
@@ -234,7 +235,7 @@ class CanvasSeekMixin:
             self._source_position_to_project_ms(float(position)),
             source_generation=int(observation['source_generation']), actor_sequence=int(observation['actor_sequence']),
             observed_monotonic_ts=float(observation['observed_monotonic_ts']),
-            playback_rate=float(observation.get('playback_rate', self._playback_rate)),
+            playback_rate=observed_clock_rate(self, observation),
             paused=True, seeking=False, seek_completed=True, source='frame_step', discontinuity=True,
             presentation_media_ms=self.visual_position()*1000,
             observed_perf_counter_ts=observation.get('observed_perf_counter_ts'))

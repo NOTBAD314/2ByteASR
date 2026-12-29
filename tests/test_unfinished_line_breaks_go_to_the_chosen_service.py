@@ -120,7 +120,7 @@ def main(entry, folder, settings):
         else:
             lab.film('en', Path(folder), SimpleNamespace())
     print('ok', flush=True)
-    os._exit(0)
+    lab.leave()
 
 
 if __name__ == '__main__':

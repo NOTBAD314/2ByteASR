@@ -3016,8 +3016,10 @@ class StudioVideoFlowMixin:
             source_in_ms=int(target.get("source_in_ms") or 0),
             playback_rate=float(target.get("playback_rate") or 1.0),
         )
+        clip_rate = float(target.get("playback_rate") or 1.0)
         self.video.set_source_rate_multiplier(
-            float(target.get("playback_rate") or 1.0) if target.get("mode") == "primary" else 1.0)
+            clip_rate if target.get("mode") == "primary" else 1.0,
+            mapped=clip_rate if target.get("mode") == "multitrack" else 1.0)
         if target.get('mode') != 'primary':
             self.video._duration_override = timeline_duration_ms(self.project) / 1000.0
             self.video._duration = self.video._duration_override

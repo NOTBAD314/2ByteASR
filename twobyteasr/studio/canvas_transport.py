@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import time
 from ..diagnostics.caller_frames import caller_frames
+from .canvas_clock import clock_rate
 
 
 class CanvasTransportMixin:
@@ -259,7 +260,7 @@ class CanvasTransportMixin:
         self._sync_timer.setInterval(50 if actual_rate >= 4.0 else 75 if actual_rate >= 2.0 else 150)
         snapshot = self._playback_clock.set_local_state(
             current * 1000.0,
-            playback_rate=decoder_speed,
+            playback_rate=clock_rate(self, decoder_speed),
             reason="local_speed_state",
         )
         self._adopt_playback_snapshot(snapshot)

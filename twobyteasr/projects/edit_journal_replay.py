@@ -52,6 +52,7 @@ MATCHED = ('word_alignment', 'word_base_alignment')
 EVIDENCE_CLOCK = 'evidence_clock_offset_ms'
 PLACED = (CLOCK, EVIDENCE_CLOCK, 'word_base_interval')
 CUT_MARK = 'evidence_clock_spliced'
+SPEED = 'clip_speed_times'       # written when the clip under the caption gets another speed
 CONFIRMED = ['studio_state', 'intentional_empty_sources']
 SHIFTED = '字幕的位置已在历史之外改变，未覆盖当前内容'
 
@@ -574,9 +575,11 @@ def _meet_receipt(receipt, run, reverse):
         if CUT_MARK not in fields and _silenced(receipt) and not _fits(receipt, 4, run, reverse):
             return _meet_silenced(receipt, run, asked, reverse)
         return run
-    # Words are recorded when their caption moves. If they are not, it had none at that step.
-    if 'words' not in fields and _moves(run) or not _fits(receipt, 4, run, reverse):
+    # Words are recorded when their caption moves or plays at another speed. If they are not, it had none at that step.
+    if 'words' not in fields and (_moves(run) or SPEED in fields) or not _fits(receipt, 4, run, reverse):
         bare = _wordless(receipt)
+        if SPEED in fields and (EVIDENCE_CLOCK,) not in asked:
+            bare.pop(EVIDENCE_CLOCK, None)      # that of the opening: it holds at the clip's own speed only
         if clock and isinstance(bare.get(PLACED[2]), list):
             bare[PLACED[2]] = [at - clock[0] for at in bare[PLACED[2]]]
         for path, then in asked.items():

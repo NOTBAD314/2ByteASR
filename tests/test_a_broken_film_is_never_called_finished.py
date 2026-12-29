@@ -154,8 +154,7 @@ def test_the_full_check_finds_damage_anywhere(tmp_path, name, kind, where):
         check(path, duration=8, fps=30, mode="full", expected_audio=True)
 
 
-@pytest.mark.parametrize("name", ["plain.mp4", pytest.param("box.mkv", marks=pytest.mark.xfail(strict=True, reason=(
-    "已知缺陷：完整檢查數出了實際格數，卻沒有和應有的格數比；MKV 中間少了一整秒畫面仍算完成")))])
+@pytest.mark.parametrize("name", ["plain.mp4", "box.mkv"])
 def test_a_film_with_a_second_of_pictures_missing_is_not_complete(tmp_path, name):
     path = film(tmp_path / name, video=(*FAST, "-g", "30", "-vf", "select=not(between(t\\,3\\,3.99))", "-fps_mode", "passthrough"))
     with pytest.raises(RuntimeError):

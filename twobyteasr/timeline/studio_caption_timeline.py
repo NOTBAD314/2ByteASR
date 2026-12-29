@@ -191,6 +191,7 @@ def recover_caption_words(project, *, allow_realign=True):
         return 0
     import bisect
     from ..recognition.cue_word_alignment import cue_words, recover_words_from_evidence
+    from .clip_speed import TIMES
     receipts = project.studio_state[KEY].setdefault('instances', {})
     ordered = sorted(project.cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
     cache = {}
@@ -205,7 +206,8 @@ def recover_caption_words(project, *, allow_realign=True):
             continue  # Loading must keep an edited caption on sentence time.
         words, _reason = cue_words(project, cue, allow_realign=allow_realign)
         if not words:
-            if CLOCK in receipt or not cut_through(receipt):
+            # On a clip at another speed no clock moves the words of the recording to where they are heard.
+            if TIMES not in receipt and (CLOCK in receipt or not cut_through(receipt)):
                 missing.append(cue)
         elif CLOCK in receipt:
             clocks.append((cue.start_ms, cue.speaker_id, int(receipt[CLOCK])))

@@ -521,6 +521,7 @@ class CanvasMediaBindingMixin:
         self._project_playback_rate = 1.0
         self._media_time_mapping = MediaTimeMapping()
         self._source_rate_multiplier = 1.0
+        self._mapped_clip_rate = 1.0
         self._media_has_video = True
         self._last_mpv_time_pos_ms = None
         self._last_audio_pts_ms = None
