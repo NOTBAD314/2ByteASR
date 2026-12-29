@@ -633,8 +633,13 @@ def drop_placeholder_source_rows(cues, segments):
 
 
 def _numbers_meet(before, after):
-    """Joined as they are, the end of one line and the beginning of the next would read as one number."""
-    return str(before)[-1:].isdecimal() and str(after)[:1].isdecimal()
+    """Joined as they are, the end of one line and the beginning of the next would read as one number.
+
+    他投了2， and 300个人看了 would read 2，300 too. A line that begins with 000 is the rest of an amount.
+    """
+    before, after = str(before), str(after)
+    return (before[-1:].isdecimal() and after[:1].isdecimal()
+            or bool(re.search(r"\d[,，]$", before) and re.match(r"[1-9]\d{2}(?!\d)", after)))
 
 
 def _numbers_apart(rows):

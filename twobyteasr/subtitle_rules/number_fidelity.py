@@ -20,6 +20,8 @@ TOKEN = re.compile(rf'(?:百分之)?(?:\d+(?:\.\d+)*(?:[万亿])?|[{CN}]+(?:点[
 LEXICAL_NUMERALS = re.compile(r'二游|二次元|一边|一般|一定|一下|一直')
 FIXED = re.compile(r'一会儿?|一点(?:也|都|不)|死路一条|一丝不苟|一心一意|三心二意|七上八下|乱七八糟|说一不二|万一|万物|统一|一起|一切|一试|一样|两位数|三国|七日杀|最终幻想十四|十有八九|十全十美|十拿九稳|十恶不赦|十年树木|十面埋伏|三十六计|三十年河东|三十年河西|七十二变|十二生肖|十二星座|二十四节气|十八般武艺|百发百中|百战百胜|千方百计|千奇百怪|千军万马|千言万语')
 CLOCK = re.compile(rf'[{CN}0-9]+点(?:半|[一二两三1-3]刻|[{CN}0-9]+分(?:[{CN}0-9]+秒)?)')
+# 2,000 and 1，234，567 are one amount. Longer runs of three digits (100，200，300，400，500) are a list.
+GROUPED_AMOUNT = re.compile(r'(?<![\d.点百千万亿])(?<!百分之)(?<!\d[,，])\d{1,3}(?:[,，]\d{3}){1,3}(?:\.\d+)?(?!\d|[,，]\d{3}(?!\d))')
 COUNTERS = '个张卡局颗刀抽层次只套发星年月日号分秒块元岁级把轮种位件台条枚份瓶杯米段小时倍'
 APPROXIMATE = re.compile(rf'[{CN}]+(?:几|多|来|余)|(?:两三|二三|三四|四五|五六|六七|七八|八九)[十百千万亿]?')
 RATIO = re.compile(rf'(?:\d+(?:\.\d+)?|[{CN}]+(?:点[零〇一二两三四五六七八九]+)?)\s*(?:比|[:：])\s*(?:\d+(?:\.\d+)?|[{CN}]+(?:点[零〇一二两三四五六七八九]+)?)')
@@ -307,11 +309,12 @@ def numeric_unsafe_cut_offsets(text, window=NUMERIC_CUT_WINDOW):
         return set()
     unsafe = set()
     # Losing the ordinal prefix or the counter can leave the numeric value
-    # unchanged, so the value comparison below cannot detect these cuts.
+    # unchanged, so the value comparison below cannot detect these cuts. Neither
+    # can it for 2，000块: its two groups are read as 2 and 000, cut or not.
     ordinal = re.compile(rf'第\s*(?:\d+(?:\.\d+)?|[{CN}]+)')
     counter = re.compile(rf'(?:\d+(?:\.\d+)?|[{CN}]+)\s*(?:[{COUNTERS}]|厘米|公里|分钟|公斤)')
     adverbs = _adverb_shifen_spans(text)
-    for pattern in (ordinal, counter, LEXICAL_NUMERALS):
+    for pattern in (ordinal, counter, LEXICAL_NUMERALS, GROUPED_AMOUNT):
         for match in pattern.finditer(text):
             if pattern is counter and _overlaps(*match.span(), adverbs):
                 continue
