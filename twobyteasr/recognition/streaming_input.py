@@ -5,6 +5,7 @@ import json,os,threading,time
 from dataclasses import replace
 from pathlib import Path
 
+from . import held_sentences
 from .run_context import ContextExecutor,local_runtime_context
 from .streaming_audio import StreamingAudio,probe_samples,RATE
 from .streaming_recognition import LongMediaPipeline,eligible
@@ -27,6 +28,7 @@ class LiveInput:
             self.graph.piece_vad=True
             context.long_pipeline=self.graph;context.primary_ready_callback=self.graph.accept
         self.asr_pool=ContextExecutor(max_workers=1,thread_name_prefix='early-mosi')
+        self.held=[]
         self.producer.start(self._piece if use_graph else None)
         self.future=self.asr_pool.submit(self._asr)
         context.early_primary=(self.asr_pool,self.future)
@@ -47,7 +49,16 @@ class LiveInput:
                 return bool(getattr(parent.cancellation_token,'is_cancelled',False) or producer.error)
         local=replace(parent,root_context=parent,cancellation_token=InputToken())
         with local_runtime_context(local),work(self.legacy,'mosi','MOSS 云端分片转写',total=self.producer.total):
-            return transcribe(self.media,[],publish_primary=True,prepared_source=self.producer.spec)
+            with held_sentences.collecting() as held:
+                rows=held_sentences.primary(transcribe)(self.media,[],publish_primary=True,prepared_source=self.producer.spec)
+            self.held=held.rows()
+            return rows
+
+    def primary_rows(self):
+        """The early transcript; what got no row is noted in the stage that uses (and caches) it."""
+        rows=self.future.result()
+        held_sentences.deliver(self.held)
+        return rows
 
     def _piece(self,index,start,end):
         with self.lock:self.vad_futures[index]=self.vad_pool.submit(self._vad,index,start,end)

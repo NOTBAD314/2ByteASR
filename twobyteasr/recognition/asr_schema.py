@@ -108,14 +108,13 @@ def _validate_segment(row: Any, *, producer: str, consumer: str) -> dict[str, An
             row,
             "ASRSegment dict with start/end/text (missing " + ",".join(missing) + ")",
         )
-    try:
-        start = float(row["start"])
-        end = float(row["end"])
-    except (TypeError, ValueError):
+    from .provider_values import seconds, spoken
+    start, end = seconds(row["start"]), seconds(row["end"])
+    if start is None or end is None:              # NaN passes every "end <= start" test
         _raise_contract(producer, consumer, row, "ASRSegment start/end are numeric")
     if end <= start:
         _raise_contract(producer, consumer, row, "ASRSegment end > start")
-    text = str(row.get("text") or "").strip()
+    text = spoken(row.get("text")).strip()
     if not text:
         _raise_contract(producer, consumer, row, "ASRSegment text is non-empty")
     normalized = dict(row)
@@ -232,31 +231,89 @@ def normalize_moss_result(
     return result
 
 
+def _stamps(row):
+    """The words of a FireRed window as (text, start s, end s), a time None where there is none; None for a broken row."""
+    from .provider_values import seconds
+    stamps = row.get("timestamp") if isinstance(row, Mapping) else None
+    if not isinstance(stamps, Sequence) or isinstance(stamps, (str, bytes, bytearray)):
+        return None
+    units = []
+    for stamp in stamps:
+        if isinstance(stamp, Mapping):
+            values = stamp.get("text", ""), stamp.get("start"), stamp.get("end")
+        elif isinstance(stamp, Sequence) and not isinstance(stamp, (str, bytes, bytearray)) and len(stamp) >= 3:
+            values = tuple(stamp[:3])
+        else:
+            return None                           # the caller reports it
+        units.append((firered_text(values[0]), seconds(values[1]), seconds(values[2])))
+    return units
+
+
+def _has_time(unit):
+    return unit[1] is not None and unit[2] is not None and unit[2] > unit[1]
+
+
+def _with_timed_words(row, first_owned=None, first_passed_on=None):
+    """A window whose words without a usable time are joined to the word beside them, and where it now meets its neighbours.
+
+    Such a word was counted as "owned by the neighbouring window" (NaN is in no
+    window) or skipped, and when the window text was then rebuilt from its timed
+    words, the word was gone from the captions. A window without any such word
+    is returned as it is. No word is joined across a border to the neighbouring
+    window (``first_owned``, ``first_passed_on``): that one wrote the word, too."""
+    from .provider_values import join_untimed
+    units = _stamps(row)
+    if not units or all(_has_time(unit) for unit in units if unit[0]):
+        return row, first_owned, first_passed_on
+    low = len(units) if first_owned == float("inf") else first_owned or 0
+    high = len(units) if first_passed_on in (None, float("inf")) else max(low, first_passed_on)
+    before, own, after = (join_untimed(part) for part in (units[:low], units[low:high], units[high:]))
+    if not own and any(text for text, *_ in units[low:high]):
+        # None of its own words has a time: only the words around them say where they were.
+        return {**row, "timestamp": [list(unit) for unit in join_untimed(units)]}, None, None
+    return ({**row, "timestamp": [list(unit) for unit in (*before, *own, *after)]},
+            None if first_owned is None else len(before), None if first_passed_on is None else len(before) + len(own))
+
+
 def firered_text(text):
     """These two literals are stripped by FireRedAsr2.transcribe itself."""
     return str(text or "").replace("<sil>", "").replace("<blank>", "").strip()
 
 
 def _window_words(row, job):
-    """The timed words of one FireRed window as (position, text, start s, end s), before any window owns them."""
+    """The words of one FireRed window as (position, text, start s, end s, slack s), before any window owns them.
+
+    Words without a usable time share out the span their timed neighbours (or the edge
+    of the window) leave, and ``slack`` says how rough that is. It only helps to find the
+    same word in the neighbouring window; ``_with_timed_words`` decides what the word's
+    time is."""
     if (not isinstance(row, Mapping) or row.get('transcription_status') == 'rejected_degenerate'
             or row.get('decode_stop') == 'degenerate' or not firered_text(row.get("text"))
             or row.get('timestamp_reliability') in {'estimated', 'unknown'}
             or row.get('alignment_status') in {'failed_or_unavailable', 'failed', 'unknown'}):
         return []
-    offset, words = float(job.get("offset", 0.0) or 0.0), []
-    for position, stamp in enumerate(row.get("timestamp") or []):
-        try:
-            text, start, end = ((stamp.get("text", ""), stamp.get("start", 0.0), stamp.get("end", 0.0))
-                                if isinstance(stamp, Mapping) else stamp[:3])
-            text, start, end = firered_text(text), float(start), float(end)
-        except (TypeError, ValueError):
-            return []                             # the caller reports a broken row
-        if end <= start or not text:
+    offset, words, waiting, before = float(job.get("offset", 0.0) or 0.0), [], [], None
+
+    def share_out(low, high):
+        step = max(0., high - low) / max(1, len(waiting))
+        words.extend((position, text, offset + low + step * number, offset + low + step * (number + 1),
+                      max(.05, step * (number + .5), step * (len(waiting) - number - .5)))
+                     for number, (position, text) in enumerate(waiting))
+        waiting.clear()
+    for position, unit in enumerate(_stamps(row) or ()):
+        text, start, end = unit
+        if not text:
+            continue
+        if not _has_time(unit):
+            waiting.append((position, text))
             continue
         if len(text) > 64 and len(text) / max(.01, end - start) > 12:
             return []
-        words.append((position, text, offset + start, offset + end))
+        share_out(min(0., start) if before is None else before, start)
+        words.append((position, text, offset + start, offset + end, 0.))
+        before = end
+    if waiting and before is not None:
+        share_out(before, float(job.get("duration", 0.0) or 0.0))
     return words
 
 
@@ -278,14 +335,23 @@ def _firered_seams(rows, jobs):
     return first_owned, first_passed_on
 
 
-def _word_owner(rows, jobs):
-    """Which window keeps a word: the seam where both wrote the same words, the overlap's middle elsewhere."""
+def _timed_and_owned(rows, jobs):
+    """The windows with a time for every word, and which window keeps a word:
+    the seam where both wrote the same words, the overlap's middle elsewhere."""
     first_owned, first_passed_on = _firered_seams(rows, jobs)
+    timed = []
+    for index, row in enumerate(rows):
+        row, first, passed_on = _with_timed_words(row, first_owned.pop(index, None), first_passed_on.pop(index, None))
+        timed.append(row)
+        if first is not None:
+            first_owned[index] = first
+        if passed_on is not None:
+            first_passed_on[index] = passed_on
 
     def owns(index, position, centre, owned_start, owned_end):
         return ((position >= first_owned[index] if index in first_owned else owned_start <= centre)
                 and (position < first_passed_on[index] if index in first_passed_on else centre < owned_end))
-    return owns
+    return timed, owns
 
 
 def owned_window_tokens(windows):
@@ -294,9 +360,9 @@ def owned_window_tokens(windows):
     ``windows``: (job, result) pairs; a job has ``offset``, ``duration`` and the ``owned_start``
     and ``owned_end`` that hold where the neighbour wrote none of the same words.
     """
-    jobs, rows = [job for job, _ in windows], [row for _, row in windows]
-    owns, tokens = _word_owner(rows, jobs), []
-    for index, (job, row) in enumerate(windows):
+    jobs = [job for job, _ in windows]
+    (rows, owns), tokens = _timed_and_owned([row for _, row in windows], jobs), []
+    for index, (job, row) in enumerate(zip(jobs, rows)):
         for position, stamp in enumerate(row.get("timestamp") or []):
             text = firered_text(stamp[0])
             start, end = float(job["offset"]) + float(stamp[1]), float(job["offset"]) + float(stamp[2])
@@ -319,10 +385,10 @@ def normalize_firered_worker_result(
     rows = value.get("results")
     if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes, bytearray)):
         _raise_contract(producer, consumer, value, "FireRed worker results: list[dict]")
+    rows, owns = _timed_and_owned(rows, jobs)
     segments: list[dict[str, Any]] = []
 
     excluded = []
-    owns = _word_owner(rows, jobs)
     def window(position):
         job = jobs[position] if 0 <= position < len(jobs) else None
         if not job:

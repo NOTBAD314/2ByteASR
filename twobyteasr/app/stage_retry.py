@@ -127,11 +127,20 @@ def _execute_unit(project,report,options,unit,token):
         with activate_runtime_context(context):
             answer=retry_failed_polish([row],project.media.display_name or project.media.path,
                 {'fallback_ids':[record_id],'fallback_cues':1},None)
+            # The service answers in clean_subtitle_text space: no ordinary punctuation, single
+            # spaces, no line breaks. Only what the model changed may be proposed; what a person
+            # typed is not an error it found (same rule as the Studio proofreading, 2026-10-12).
+            from ..glossary.studio_glossary_review import transplant_model_edits
+            after=transplant_model_edits(p['text'],answer.get(record_id,p['text']))
         result['details']=copy.deepcopy(answer.details)
         if record_id not in answer.succeeded:
             result.update(status='failed',reason=answer.failures.get(record_id,'文字校对响应未通过校验'))
         else:
-            after=answer.get(record_id,p['text']);hits,pending=proposal_hits(unit,after)
+            if after is None:
+                hits,pending=[],[{'before':p['text'],'after':answer[record_id],
+                    'reason':'校对结果无法对应到当前文字，需人工检查'}]
+                after=p['text']
+            else:hits,pending=proposal_hits(unit,after)
             result.update(status='proposals_pending' if hits or pending else 'completed_no_change',
                 proposals=[asdict(h) for h in hits],pending_projection=pending,proposed_text=after,
                 reason='文字校对已完成；有修改建议待确认' if hits or pending else '文字校对已完成，无需修改当前文字')

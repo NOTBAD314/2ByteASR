@@ -98,6 +98,19 @@ class AIProviderError(RuntimeError):
         self.category = category
 
 
+class AmbiguousJSONError(AIProviderError):
+    """The answer gives one key two different values, so it does not say which one it means.
+
+    ``value`` is the answer without those keys. Only a reader that checks every
+    row by itself may use it, to keep the rows that are not in doubt.
+    """
+
+    def __init__(self, keys, value) -> None:
+        super().__init__("AI 服务返回的 JSON 有重复且内容不同的字段：" + "、".join(sorted(keys)),
+                         category="structured_json_parse_error")
+        self.value = value
+
+
 def _cancelled(cancel_check: Callable[[], bool] | None) -> bool:
     return bool(cancel_check is not None and cancel_check())
 
@@ -147,6 +160,36 @@ def _extract_cli_text(stdout: str) -> str:
     return json.dumps(payload, ensure_ascii=False)
 
 
+def _same_json(left: Any, right: Any) -> bool:
+    """Equal as JSON: 1 and 1.0 are one number, but 1 and true (equal in Python) are not one value."""
+    if isinstance(left, bool) or isinstance(right, bool):
+        return left is right
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(map(_same_json, left, right))
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(_same_json(value, right[key]) for key, value in left.items())
+    return left == right
+
+
+def without_contradictions(ambiguous: set[str]):
+    """``object_pairs_hook`` that leaves out each key given two different values and names it in ``ambiguous``.
+
+    json.loads keeps the last of two equal keys: {"cues":[…],"cues":[]} read as
+    "nothing to change" and the edits were gone without a word. The keys that say
+    which row is meant stay as null: their other name must not answer for them."""
+    def read(pairs):
+        value = dict(pairs)
+        if len(value) != len(pairs):
+            for key in {key for key, item in pairs if not _same_json(item, value[key])}:
+                ambiguous.add(str(key)[:40])
+                if key in ("id", "cue_id"):
+                    value[key] = None
+                else:
+                    del value[key]
+        return value
+    return read
+
+
 def _extract_json_object(text: str) -> dict[str, Any]:
     """Extract one JSON object from plain or fenced CLI model output."""
     source = str(text or "").lstrip("\ufeff").strip()
@@ -159,10 +202,13 @@ def _extract_json_object(text: str) -> dict[str, Any]:
         source = "\n".join(lines).strip()
     # The transport has already selected the final business answer. Never
     # recover an arbitrary object from surrounding logs, tools or prose.
+    ambiguous: set[str] = set()
     try:
-        payload = json.loads(source)
-    except (TypeError, ValueError):
+        payload = json.loads(source, object_pairs_hook=without_contradictions(ambiguous))
+    except (TypeError, ValueError, RecursionError):
         payload = None
+    if isinstance(payload, dict) and ambiguous:
+        raise AmbiguousJSONError(ambiguous, payload)
     if isinstance(payload, dict):
         return payload
     raise AIProviderError("AI 服务未返回合法 JSON 对象。", category="structured_json_parse_error")

@@ -145,14 +145,16 @@ def _pieces(window, rows, content, fold):
     return result
 
 
-def pair_in_order(left, right, reach):
+def pair_in_order(left, right, reach, far=np.inf):
     """Pairs (i, j) of equal words: as many as possible, in order, in runs, close in time.
 
     ``left`` and ``right`` are (text, seconds, slack, earliest, latest, opening): a rough time,
     how rough it is, the span the measured line edges leave for the word, and whether it opens
     a line (1) or a very short line (2). A run of equal words that starts in the middle of both
     lines has to be three words long to count. A line said twice pairs with itself twice; a
-    copy with nothing left to pair with stays single.
+    copy with nothing left to pair with stays single. A pair counts less the further apart
+    its times are, up to ``far`` where one of them is rough: a word that shares out a long
+    gap with others may be anywhere in it.
     """
     if not left or not right:
         return []
@@ -173,7 +175,7 @@ def pair_in_order(left, right, reach):
         follow = np.concatenate(([low], ends[:-1])) + np.where(np.abs(gaps - (time - before)) < .6, 1.5, 1.)
         both = np.minimum(opening, opens) >= 1
         alone = best[:-1] + np.where(both | (np.maximum(opening, opens) == 2), 1., np.where(np.maximum(opening, opens) == 1, 0., -1.5))
-        ends = np.where(fits, np.maximum(follow, alone) - .3 * away, low)
+        ends = np.where(fits, np.maximum(follow, alone) - .3 * np.where(np.maximum(slack, own) > 0, np.minimum(away, far), away), low)
         joined.append(follow > alone)
         best = best.copy()
         best[1:] = np.maximum(best[1:], np.maximum.accumulate(ends))
@@ -567,32 +569,43 @@ def join_windows(windows, *, content, fold=str.casefold):
 def word_cut(left, right, begin, end, *, reach=.3, fold=str.casefold):
     """Where two windows of timed words meet: (left words kept, first right word kept), or None.
 
-    ``left`` and ``right`` are (text, start s, end s) in order. The same word is a few hundredths
-    of a second off between two windows. A border in time alone therefore keeps a word that
-    lies on it twice, or loses it; a border between two paired words does neither.
+    ``left`` and ``right`` are (text, start s, end s, slack s) in order; ``slack`` is 0 for a
+    measured time. The same word is a few hundredths of a second off between two windows. A
+    border in time alone therefore keeps a word that lies on it twice, or loses it; a border
+    between two paired words does neither. A word without a measured time is not parted from
+    the word before it, is only a copy of a word that is no copy of another one, and gives way
+    to its measured copy where a pause makes its own place unsure.
     """
-    near = [[number for number, (_, start, stop) in enumerate(words) if begin - reach <= (start + stop) / 2 <= end + reach]
-            for words in (left, right)]
-    lanes = [[(fold(words[number][0]), (words[number][1] + words[number][2]) / 2, 0., words[number][1], words[number][2], 1)
-              for number in numbers] for words, numbers in zip((left, right), near)]
-    pairs = pair_in_order(*lanes, reach)
+    near = [[number for number, (_, start, stop, slack) in enumerate(words)
+             if begin - reach - slack <= (start + stop) / 2 <= end + reach + slack] for words in (left, right)]
+    lanes = [[(fold(text), (start + stop) / 2, slack, start - slack, stop + slack, 1)
+              for text, start, stop, slack in (words[number] for number in numbers)] for words, numbers in zip((left, right), near)]
+    pairs = pair_in_order(*lanes, reach, far=1.)
     if not pairs:
         return None
     middle, best = (begin + end) / 2, None
     times = [[word[1] for word in lane] for lane in lanes]
     paired = [{pair[side] for pair in pairs} for side in (0, 1)]
     bounds = [(-1, -1), *pairs, (len(times[0]), len(times[1]))]
+    slacks = [(lanes[0][p][2], lanes[1][q][2]) for p, q in pairs]
+    unsure = sum(min(1., max(0., right_slack - left_slack)) for left_slack, right_slack in slacks)
     for (p1, q1), (p2, q2) in zip(bounds, bounds[1:]):
+        if p1 >= 0:                               # the pair before this place is now taken from the left window
+            left_slack, right_slack = slacks.pop(0)
+            unsure += min(1., max(0., left_slack - right_slack)) - min(1., max(0., right_slack - left_slack))
         for i in range(p1 + 1, p2 + 1):
             last = times[0][i - 1] if i else begin
             j = q1 + 1
-            while j < q2 and times[1][j] <= last + .04:
+            while j < q2 and times[1][j] <= last + .04 and (i > p1 + 1 or not lanes[1][j][2]):
                 j += 1
             first = times[1][j] if j < len(times[1]) else end
             kept = [*times[0][:i], *times[1][j:]]
-            dropped = ([times[0][number] for number in range(i, len(times[0])) if number not in paired[0]]
-                       + [times[1][number] for number in range(j) if number not in paired[1]])
-            lost = sum(all(abs(time - other) > .1 for other in kept) for time in dropped)
+            single = ([times[1][number] for number in range(j, len(times[1])) if number not in paired[1]],
+                      [times[0][number] for number in range(i) if number not in paired[0]])
+            dropped = ([(*lanes[0][number][1:3], single[0]) for number in range(i, len(times[0])) if number not in paired[0]]
+                       + [(*lanes[1][number][1:3], single[1]) for number in range(j) if number not in paired[1]])
+            lost = sum(all(abs(time - other) > .1 + slack for other in (alone if slack else kept)) for time, slack, alone in dropped)
+            lost += unsure + (j < len(times[1]) and near[1][j] > 0 and lanes[1][j][2] > 0)
             away = abs(min(max(middle, last), max(last, first)) - middle)
             if best is None or (lost + away, i, j) < best:
                 best = lost + away, i, j

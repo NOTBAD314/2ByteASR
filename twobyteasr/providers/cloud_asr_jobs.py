@@ -166,6 +166,34 @@ def validate_filetrans_result(payload, duration):
     return repairs
 
 
+def name_refused_sentences(sentences, duration, held, *, offset=0.0):
+    """One impossible sentence time makes Filetrans and Flash refuse the whole reply. The sentences that
+    caused it go to ``held`` with their times as sent, so the task's report names them."""
+    from ..recognition.asr import _api_transcription_rows
+    from ..recognition.held_sentences import NO_TIME, OUTSIDE, as_sent
+    from ..recognition.provider_values import milliseconds, rows_of, spoken
+    fine, aside, position = [], [], 0
+    for sentence in rows_of(sentences):
+        if not isinstance(sentence, dict) or not spoken(sentence.get('text')).strip():
+            continue
+        text, given = spoken(sentence['text']), (sentence.get('begin_time'), sentence.get('end_time'))
+        numbers = [None if isinstance(value, str) else milliseconds(value) for value in given]
+        start, end = numbers
+        if None in numbers or end < start:
+            reason = NO_TIME
+        else:
+            reason = '' if 0 <= start and end <= duration + .1 else OUTSIDE
+        if reason:
+            aside.append(dict(position=position, text=text, reason=reason, speaker=sentence.get('speaker_id'), sent_times=[
+                [as_sent(value) if number is None else round(number, 3) for value, number in zip(given, numbers)]]))
+        else:
+            fine.append(dict(text=text, start=start, end=max(start, min(end, duration))))
+        position += 1
+    if aside:
+        _api_transcription_rows(dict(text='', words=[], segments=fine, set_aside=aside),
+                                dict(start=offset, end=offset + duration), held)
+
+
 def verify_compiled_vocabulary(endpoint, vocabulary, client, headers, root):
     """Read the actual workspace binding; a saved model label is not proof."""
     vocabulary_id=endpoint.get('vocabulary_id')
@@ -307,13 +335,17 @@ def transcribe_chunks(audio, endpoint, cache_root, *, check=lambda:None, progres
                 raise uncertain()
     rows = {}
     failures = {}
+    from ..recognition import held_sentences
+    held = held_sentences.Ledger(provider=endpoint.get('provider'), model=endpoint.get('model'))
 
     def consume(completion):
         index, payload, state, error = completion
+        start, end = ranges[index]
         if error:
             failures[index] = error
+            if getattr(error, 'refused_sentences', None):
+                name_refused_sentences(error.refused_sentences, (end-start)/16000, held, offset=start/16000)
             return
-        start, end = ranges[index]
         if state == 'cached':
             progress('cached', len(rows), total)
         if endpoint['model'] in FLASH_MODELS:
@@ -324,7 +356,7 @@ def transcribe_chunks(audio, endpoint, cache_root, *, check=lambda:None, progres
                 'provider': endpoint.get('provider'), 'reason': 'provider_no_words', 'detail': payload['no_words'],
             })]
         else:
-            converted=_api_transcription_rows(payload,dict(start=start/16000,end=end/16000))
+            converted=_api_transcription_rows(payload,dict(start=start/16000,end=end/16000),held)
         if any(row.get('speaker') is not None for row in converted):
             converted=scope_request_speakers(converted,index,total)
         rows[index] = converted
@@ -339,6 +371,7 @@ def transcribe_chunks(audio, endpoint, cache_root, *, check=lambda:None, progres
 
     dispatch(enumerate(ranges), workers, load_or_request, consume, check,
              lambda: progress('request',len(rows),total), limit_changed)
+    held_sentences.announce(held.rows())
     if failures:
         first = min(failures)
         error = failures[first]
@@ -443,17 +476,26 @@ def _filetrans(audio, endpoint, cache_root, storage, lease, *, check, progress, 
     state=_saved_state(root)
     headers={'Authorization':'Bearer '+endpoint['api_key']}
     check()
+    from ..recognition import held_sentences
+    held=held_sentences.Ledger(provider=endpoint.get('provider'),model=model)
+    def refused(problem):
+        if problem.category in ('invalid_timing','invalid_response'):
+            from ..recognition.provider_values import rows_of
+            name_refused_sentences([row for part in rows_of(payload.get('transcripts')) if isinstance(part,dict)
+                                    for row in rows_of(part.get('sentences'))],duration,held)
+            held_sentences.announce(held.rows())
+        return problem
     repairs = None
     durable = True
     if raw_path.is_file():
         try:
             payload = json.loads(raw_path.read_text('utf8'))
             repairs = validate_filetrans_result(payload, duration)
-        except (ValueError, ASRProtocolError):
+        except (ValueError, ASRProtocolError) as problem:
             # A bad download is still evidence. Fetch it again only by the
             # saved task ID, never by starting a new paid transcription.
             if not state.get('task_id'):
-                raise
+                raise refused(problem) if isinstance(problem, ASRProtocolError) else problem
         else:
             progress('cached_result',0,1)
     if repairs is None:
@@ -623,7 +665,10 @@ def _filetrans(audio, endpoint, cache_root, storage, lease, *, check, progress, 
             raise
     check()
     if repairs is None:
-        repairs = validate_filetrans_result(payload, duration)
+        try:
+            repairs = validate_filetrans_result(payload, duration)
+        except ASRProtocolError as problem:
+            raise refused(problem)
     if any(repairs.values()):
         state['word_timing_repair'] = repairs
         keep(state_path, state)
@@ -631,7 +676,8 @@ def _filetrans(audio, endpoint, cache_root, storage, lease, *, check, progress, 
         record_run_event('filetrans_word_timing_repair', **repairs)
     converted=_filetrans_task_rows(payload,duration)
     converted['timestamp_source'] = spec.timestamp_source
-    rows=_api_transcription_rows(converted,dict(start=0,end=duration))
+    rows=_api_transcription_rows(converted,dict(start=0,end=duration),held)
+    held_sentences.announce(held.rows())
     if any(row.get('speaker') is not None for row in rows):
         rows=scope_request_speakers(rows,0,1)
     # Cleanup only after result is durable and parsed; failed polling never

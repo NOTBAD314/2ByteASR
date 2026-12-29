@@ -19,6 +19,7 @@ from ..design.typography import application_font
 from ..design.ui_theme import blend_hex, theme_definition
 from ..i18n import bind_text, tr
 from ..recognition.current_review import TASK_STEPS
+from ..recognition.held_sentences import CATEGORY, QUIET_CATEGORY
 from .completion_widgets import COMPLETION_RADIUS_MAIN, COMPLETION_RADIUS_SMALL
 from .ui_zoom import logical
 from ..design.typography import emphasis_qss
@@ -39,6 +40,8 @@ CATEGORY_LABELS = {
     '术语候选待确认': '术语写法待确认',
     '主力转写提前结束': '结尾可能漏了一段',
     'MOSS提前结束': '结尾可能漏了一段',
+    CATEGORY: '有识别到的话没放进字幕',
+    QUIET_CATEGORY: '没检测到人声的地方有识别到的话',
     **TASK_STEPS,
 }
 CHIP_LIMIT = 3

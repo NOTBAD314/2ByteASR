@@ -101,14 +101,21 @@ def _retry_options(project, report, options):
 
 
 def _project_proposals(project, proposals, stage):
+    from ..glossary.studio_glossary_review import transplant_model_edits
     from ..recognition.cue_evidence_slice import slice_evidence
     from ..studio.studio_text_tools import TextOccurrence, cue_locked, locked_caption_ids
+    from ..subtitle_rules.language_rules import language_scope, project_language
     hits, pending = [], []
     locked = locked_caption_ids(project)
     for record_id, after in proposals.items():
         reference = 'segment:' + str(record_id)
         original = project.asr_evidence.get(reference) or {}
         before = str(original.get('text') or '')
+        if after and stage == 'polish':
+            # The service answers without ordinary punctuation; that is not a change it made.
+            with language_scope(project_language(project)):
+                kept = transplant_model_edits(before, after)
+            after = after if kept is None else kept
         if not after or before == after:
             continue
         proposed = {**copy.deepcopy(original), 'retry_proposed_text': after}

@@ -435,12 +435,14 @@ def transcribe_recovery_window(backend, media_path, pcm, start, end, cache_conte
     key = hashlib.sha256(json.dumps([identity, settings, owner.asr_endpoint_snapshot, context],
         ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()
     path = Path(cache_context['cache_dir'])/'speech-recovery'/f'{key}.json'
-    rows = None
+    rows, held = None, []
+    from . import held_sentences
     try:
         saved = json.loads(path.read_bytes())
         if (saved['key'] == key and isinstance(saved['rows'], list)
                 and (saved['rows'] or saved.get('outcome') == 'empty_success')):
             rows = saved['rows']
+            held = [row for row in saved.get('held') or [] if isinstance(row, dict) and row.get('id')]
     except (OSError, ValueError, KeyError, TypeError):
         pass
     reused = rows is not None
@@ -463,16 +465,22 @@ def transcribe_recovery_window(backend, media_path, pcm, start, end, cache_conte
                 endpoint.update(hints(endpoint, owner.requested_language))
                 endpoint['speaker_source'] = owner.speaker_source
                 result = call_qwen_asr_api(audio,context,endpoint=endpoint)
-                rows = scope_request_speakers(_api_transcription_rows(result,dict(start=0.,end=duration)),0,1)
+                ledger = held_sentences.Ledger(provider=endpoint.get('provider'), model=endpoint.get('model'))
+                rows = scope_request_speakers(_api_transcription_rows(result,dict(start=0.,end=duration),ledger),0,1)
             else:
-                rows = legacy.transcribe_primary_reference(backend, media_path,
-                    [dict(start=0., end=duration)], audio, duration)
+                with held_sentences.collecting() as ledger:
+                    rows = legacy.transcribe_primary_reference(backend, media_path,
+                        [dict(start=0., end=duration)], audio, duration)
+            held = ledger.rows()
         except Exception as exc:
             from .service import CancelledError
             from ..providers.provider_diagnostics import redact_diagnostics
             problem = getattr(exc, 'problem', None)
             problem = problem if isinstance(problem, dict) else {}
             cancelled = isinstance(exc, CancelledError)
+            if not cancelled:
+                # The run goes on without this window; what it did say stays readable.
+                held_sentences.deliver(held_sentences.moved(held_sentences.of_failure(exc), left / 16000))
             empty_failure = 'ASR_RESPONSE_HAVE_NO_WORDS' in str(exc)
             category = problem.get('category') or getattr(exc, 'category', None) or (
                 'provider_empty_response_failure' if empty_failure else type(exc).__name__)
@@ -495,7 +503,10 @@ def transcribe_recovery_window(backend, media_path, pcm, start, end, cache_conte
         raise ValueError('缺口识别返回时间超出实际音频窗口')
     if not reused and not any(r.get('cloud_gap') for r in rows):
         path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_json(path, dict(key=key, rows=rows, outcome='transcribed' if rows else 'empty_success'))
+        atomic_write_json(path, dict(key=key, rows=rows, outcome='transcribed' if rows else 'empty_success',
+                                     **({'held': held} if held else {})))
+    # They are on this window's clock; the task's lists are on the recording's.
+    held_sentences.deliver(held_sentences.moved(held, left / 16000))
     if not reused:
         legacy.record_run_event('pipeline_work_progress', work_id=work_id, label='补识别：局部音频',
             phase='speech_recovery', state='completed', done=1, total=1)

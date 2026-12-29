@@ -270,6 +270,19 @@ def _seconds(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+def _placement(row: dict, duration: float) -> tuple[str, bool]:
+    """(what is wrong with a segment's time, whether it still has a place in the audio)."""
+    start, end = row.get('start'), row.get('end')
+    if not (_seconds(start) and _seconds(end)):
+        return 'invalid', False
+    if end < start:
+        return 'reversed', False
+    if start >= duration - .02 or end <= 0:
+        return 'outside', False
+    clipped = end > duration + END_TOLERANCE_SECONDS or start < -END_TOLERANCE_SECONDS
+    return ('clipped' if clipped else ''), True
+
+
 def usable_segments(payload, duration: float) -> tuple[list, dict]:
     """The result's segments with text, placed inside the request's audio,
     and what was changed (``REPAIR_KINDS`` counts plus a few examples).
@@ -294,20 +307,12 @@ def usable_segments(payload, duration: float) -> tuple[list, dict]:
         if not str(row.get('text') or '').strip():
             continue
         repair['segments'] += 1
-        start, end = row.get('start'), row.get('end')
-        if not (_seconds(start) and _seconds(end)):
-            kind = 'invalid'
-        else:
-            start, end = float(start), float(end)
+        kind, placed = _placement(row, duration)
+        if kind != 'invalid':
+            start, end = float(row['start']), float(row['end'])
             latest = repair['latest_end']
             repair['latest_end'] = round(end if latest is None else max(latest, end), 3)
-            if end < start:
-                kind = 'reversed'
-            elif start >= duration - .02 or end <= 0:
-                kind = 'outside'
-            else:
-                kind = ('clipped' if end > duration + END_TOLERANCE_SECONDS or start < -END_TOLERANCE_SECONDS
-                        else '')
+            if placed:
                 kept.append(dict(row, start=max(0.0, start), end=min(float(duration), end)))
         if kind:
             repair[kind] += 1
@@ -457,8 +462,27 @@ def _remote_error(message: str, category: str, state: dict, segment) -> ASRProto
     return error
 
 
-def result_rows(payload, *, offset: float, duration: float) -> list:
-    """Provider segments -> reference rows on the task clock (offset added once)."""
+def set_aside(payload, duration: float) -> list:
+    """The segments with text that ``usable_segments`` leaves out, or clips to less time than their
+    words take, as MOSI sent them and with their place among the segments with text."""
+    from ..recognition.held_sentences import NO_TIME, OUTSIDE, as_sent, shortest_time
+    left_out, position = [], 0
+    for row in payload.get('segments') or []:
+        if not isinstance(row, dict) or not str(row.get('text') or '').strip():
+            continue
+        kind, placed = _placement(row, duration)
+        if not placed or kind == 'clipped' and min(duration, row['end']) - max(0, row['start']) < shortest_time(row['text']):
+            left_out.append(dict(position=position, text=str(row['text']), speaker=row.get('speaker'),
+                                 reason=NO_TIME if kind in ('invalid', 'reversed') else OUTSIDE,
+                                 sent_times=[[as_sent(row.get('start')), as_sent(row.get('end'))]]))
+        position += 1
+    return left_out
+
+
+def result_rows(payload, *, offset: float, duration: float, held=None, sent=None) -> list:
+    """Provider segments -> reference rows on the task clock (offset added once).
+
+    ``sent``: the result as it came; what has no place in it goes to ``held``."""
     from ..recognition.asr import _api_transcription_rows
     segments = []
     for row in payload.get('segments') or []:
@@ -472,7 +496,13 @@ def result_rows(payload, *, offset: float, duration: float) -> list:
         segments.append(segment)
     converted = {'text': str(payload.get('text') or ''), 'segments': segments, 'words': [],
                  'timestamp_source': 'mosi_native'}
-    return _api_transcription_rows(converted, dict(start=offset, end=offset + duration))
+    if held is not None and sent is not None:
+        converted['set_aside'] = aside = set_aside(sent, duration)
+        said = [row for row in sent.get('segments') or [] if isinstance(row, dict) and str(row.get('text') or '').strip()]
+        placed = [position for position, row in enumerate(said) if _placement(row, duration)[1]]
+        gone = {row['position'] for row in aside}
+        converted['segments'] = [row for row, position in zip(segments, placed) if position not in gone]
+    return _api_transcription_rows(converted, dict(start=offset, end=offset + duration), held)
 
 
 # 安全取消 stopped the upload before MOSI had the whole request: nothing was
@@ -982,6 +1012,8 @@ def _transcribe(audio, endpoint, cache_root, lease, *, client, check, progress, 
     from ..recognition.run_context import get_runtime_context
     requested_language = get_runtime_context().requested_language
     lock = threading.Lock()
+    from ..recognition import held_sentences
+    held = held_sentences.Ledger(provider=PROVIDER, model=MODEL)
     converted = [None] * total
     timings = [dict(provider=PROVIDER, model=MODEL, request_index=i, request_total=total,
                     audio_seconds=None, cache_hit=False, submit_requests=0, poll_requests=0,
@@ -1003,6 +1035,8 @@ def _transcribe(audio, endpoint, cache_root, lease, *, client, check, progress, 
         try:
             kept, repair = usable_segments(payload, (end - start) / 16000)
         except ASRProtocolError as exc:
+            if isinstance(payload.get('segments'), list):
+                result_rows(dict(payload, segments=[]), offset=start / 16000, duration=(end - start) / 16000, held=held, sent=payload)
             where = segment_label(segment)
             raise ASRProtocolError((where + '：' if where else '') + str(exc), exc.category) from None
         if timing_changed(repair):
@@ -1013,7 +1047,8 @@ def _transcribe(audio, endpoint, cache_root, lease, *, client, check, progress, 
             _record_event('cloud_asr_timing_repaired', provider=PROVIDER, segment=[index + 1, total],
                           start=round(start / 16000, 3), end=round(end / 16000, 3),
                           **{key: value for key, value in repair.items() if key != 'examples'})
-        rows = result_rows(dict(payload, segments=kept), offset=start / 16000, duration=(end - start) / 16000)
+        rows = result_rows(dict(payload, segments=kept), offset=start / 16000, duration=(end - start) / 16000,
+                           held=held, sent=payload)
         from ..recognition.language_diagnostics import transcript_language_sample
         from ..subtitle_rules.language_rules import normalize_language, TASK_LANGUAGES
         detected = normalize_language(payload.get('language'))
@@ -1193,6 +1228,7 @@ def _transcribe(audio, endpoint, cache_root, lease, *, client, check, progress, 
             done, pending = wait_futures(pending, timeout=.1, return_when=FIRST_COMPLETED)
             for future in done:
                 future.result()
+    held_sentences.announce(held.rows())
     if errors:
         raise errors[0]
     if total > 1:

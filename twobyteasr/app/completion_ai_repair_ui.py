@@ -1111,7 +1111,7 @@ QPushButton#aiRepairPrimary:disabled {{ background:{t.panel}; color:{t.disabled}
         self.accept()
         if key == 'speech':
             window._open_ai_repair_speech()
-        elif rows and (rows[0].get('cue_ids') or rows[0].get('target') == 'speakers'):
+        elif rows and (rows[0].get('cue_ids') or rows[0].get('target') in ('speakers', 'held')):
             window._open_completion_review_row(rows[0])
         else:
             window._show_completion_review_details()

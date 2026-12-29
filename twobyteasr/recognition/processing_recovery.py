@@ -142,6 +142,28 @@ def _pending_grouping(project,report):
         if ids:yield str(row.get('batch_id')),ids,'断句没有完成，目前按识别出的原句分条'
 
 
+def _keep_word_changes(project,unit):
+    """Saved suggestions with only what the model changed.
+
+    Up to 1.3.3 a retry also saved the removal of the punctuation, spaces and
+    line breaks a person had typed (the proofreading service answers without
+    them). Such a project still offers it for adoption when it is opened."""
+    from ..glossary.studio_glossary_review import transplant_model_edits
+    from ..subtitle_rules.language_rules import language_scope,project_language
+    saved=unit.get('proposals')
+    if not saved:return
+    rows=[]
+    with language_scope(project_language(project)):
+        for row in saved:
+            original=str(row.get('original') or '')
+            text=transplant_model_edits(original,row.get('replacement') or '')
+            if text!=original:rows.append(row if text is None else {**row,'replacement':text})
+    if rows==saved:return
+    unit['proposals']=rows
+    if not rows and not unit.get('pending_projection'):
+        unit.update(status='completed_no_change',reason='文字校对已完成，无需修改当前文字')
+
+
 def _failed_translation_target(project,report):
     """The language of a translation that failed as a whole, or ''."""
     last=next((e for e in reversed(report.get('events') or ()) if e.get('event') in
@@ -275,6 +297,7 @@ def recover_units(project,report):
     for unit in rows:
         if unit.get('status')=='running' and unit['key'] not in ACTIVE_KEYS:
             unit.update(status='failed',reason='上次重试已中断或窗口已关闭；保留当前文字，可继续重试')
+        elif unit.get('status')=='proposals_pending':_keep_word_changes(project,unit)
     # Multiple callbacks/events of one stable stage unit remain one task.
     return list({row['key']: row for row in rows}.values())
 

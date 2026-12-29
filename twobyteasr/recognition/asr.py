@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 # The core owns runtime configuration; these imports preserve the existing public contract.
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr.storage.half_characters import whole
+from twobyteasr.recognition import held_sentences
 from twobyteasr.recognition.run_context import get_runtime_context
 from twobyteasr.recognition.service import CancelledError
 from twobyteasr.system.processes import (
@@ -1036,6 +1037,7 @@ def transcribe_whisper_reference(audio_path, speech_regions, shared_audio=None, 
                 [_main_worker_python(), "-I", "-X", "utf8", worker, "--model-key", "whisper_turbo",
                  "--model-dir", source, "--manifest", str(manifest), "--output", str(output)],
                 str(output), model_id="WHISPER", audio_input="shared_audio", model_path=source, entrypoint="sensevoice_worker.py")
+            held_sentences.from_worker(result.get("held"))
             if result.get("silent"):
                 raise NoRecognizedTextError("Whisper 没有生成有效文字。")
             return result["results"]
@@ -1113,6 +1115,8 @@ def transcribe_whisper_reference(audio_path, speech_regions, shared_audio=None, 
                             "source": "whisper-large-v3-turbo",
                         }
                     )
+                else:
+                    held_sentences.unsupported(cleaned, chunk, "whisper")
             completed = min(offset + len(batch), len(chunks))
             print(
                 f"      [Whisper 进度] {completed}/{len(chunks)} 个短块已处理"
@@ -1235,7 +1239,12 @@ def funasr_timestamp_tokens(result, *, base_start=0.0, source="paraformer"):
             timestamps = ast.literal_eval(timestamps)
         except (SyntaxError, ValueError):
             timestamps = []
-    valid = [item for item in timestamps if isinstance(item, (list, tuple)) and len(item) >= 2]
+    from .provider_values import from_zero, milliseconds
+    if not isinstance(timestamps, (list, tuple)):
+        return []
+    stamps = [(from_zero(milliseconds(item[0])), milliseconds(item[1]))
+              if isinstance(item, (list, tuple)) and len(item) >= 2 else (None, None) for item in timestamps]
+    valid = [stamp for stamp in stamps if None not in stamp and stamp[1] > stamp[0]]
     if not valid:
         return []
     supplied = result.get("tokens") or result.get("token")
@@ -1245,19 +1254,21 @@ def funasr_timestamp_tokens(result, *, base_start=0.0, source="paraformer"):
         units = [str(item) for item in supplied]
     else:
         units = []
-    if len(units) != len(valid):
-        units = _split_text_for_timestamps(_clean_funasr_text(result.get("text", "")), len(valid))
+    if len(units) == len(valid):
+        stamps = valid
+    elif len(units) != len(stamps):
+        units = _split_text_for_timestamps(_clean_funasr_text(result.get("text", "")), len(stamps))
+    # Pair every unit with its own stamp before a broken stamp is left out;
+    # otherwise all later units move onto their neighbour's time.
+    from .provider_values import join_untimed
     tokens = []
-    for unit, stamp in zip(units, valid):
-        text = _clean_funasr_text(unit)
-        start = base_start + max(0.0, float(stamp[0]) / 1000.0)
-        end = base_start + max(float(stamp[0]), float(stamp[1])) / 1000.0
-        if content_only(text) and end > start:
+    for unit, start, end in join_untimed([(_clean_funasr_text(unit), *stamp) for unit, stamp in zip(units, stamps)]):
+        if content_only(unit):
             tokens.append(
                 {
-                    "text": text,
-                    "start": round(start, 3),
-                    "end": round(end, 3),
+                    "text": unit,
+                    "start": round(base_start + start, 3),
+                    "end": round(base_start + end, 3),
                     "confidence": 0.82,
                     "source": source,
                 }
@@ -1345,6 +1356,8 @@ def transcribe_funasr_reference(model_key, audio_path, speech_regions, shared_au
                         "source": model_key,
                     }
                 )
+            else:
+                held_sentences.unsupported(text, chunk, model_key)
             print(f"      {model_key} 短块 {index}/{len(chunks)}", flush=True)
         if not references:
             raise NoRecognizedTextError(f"{model_key} 没有生成有效文字。")
@@ -1653,71 +1666,59 @@ def _normalize_speaker_id(value):
     与 MOSS 说话人命名一致，便于复用下游说话人机制；注意是 file-local ID，
     不承诺跨文件身份稳定（三十八轮 SpeakerIdentityResolver 预留映射层）。
     """
-    if value is None:
-        return None
-    text = str(value).strip()
-    if not text:
-        return None
-    digits = "".join(ch for ch in text if ch.isdigit())
-    if not digits:
-        return text
-    try:
-        return f"S{int(digits):02d}"
-    except (TypeError, ValueError):
-        return text
+    from .provider_values import speaker_label
+    return speaker_label(value)
 
 
-def _extract_transcription_segments(payload):
-    """Normalize verbose_json segments to {start, end, text, confidence} rows."""
+def _extract_transcription_segments(payload, duration=None):
+    """Normalize verbose_json segments to {start, end, text, confidence} rows.
+
+    ``duration``: length of the audio sent. A sentence whose own time is broken
+    is kept between its neighbours (``provider_values.place_untimed``)."""
+    from .provider_values import place_untimed, rows_of, seconds, spoken, untimed_as_sent
     rows = []
-    for item in payload.get("segments") or []:
+    for item in rows_of(payload.get("segments")):
         if not isinstance(item, dict):
             continue
-        try:
-            start = max(0.0, float(item.get("start")))
-            end = float(item.get("end"))
-        except (TypeError, ValueError):
+        text = clean_subtitle_text(spoken(item.get("text")))
+        if not text:
             continue
-        text = clean_subtitle_text(str(item.get("text", "") or ""))
-        if not text or end <= start:
-            continue
+        start, end = seconds(item.get("start")), seconds(item.get("end"))
         rows.append(
             {
-                "start": start,
+                "start": None if start is None else max(0.0, start),
                 "end": end,
                 "text": text,
                 "confidence": _logprob_confidence(item.get("avg_logprob")),
                 "speaker": _normalize_speaker_id(item.get("speaker")),
+                **untimed_as_sent(item, item.get("start"), item.get("end")),
             }
         )
-    return rows
+    return place_untimed(rows, duration)
 
 
 def _extract_transcription_words(payload):
     """Normalize verbose_json word timestamps (top-level or per-segment)."""
+    from .provider_values import rows_of, seconds, spoken
     raw = payload.get("words")
     if not isinstance(raw, list):
         raw = []
-        for segment in payload.get("segments") or []:
+        for segment in rows_of(payload.get("segments")):
             if isinstance(segment, dict) and isinstance(segment.get("words"), list):
                 raw.extend(segment["words"])
     words = []
     for item in raw:
         if not isinstance(item, dict):
             continue
-        try:
-            start = max(0.0, float(item.get("start")))
-            end = float(item.get("end"))
-        except (TypeError, ValueError):
-            continue
-        text = clean_subtitle_text(
-            str(item.get("word", item.get("text", "")) or "")
-        )
-        if not text or end <= start:
+        start, end = seconds(item.get("start")), seconds(item.get("end"))
+        text = clean_subtitle_text(spoken(item.get("word", item.get("text"))))
+        # A word without a time is no word time. Its sentence then keeps the
+        # provider's text at sentence precision (transcript_spans).
+        if start is None or end is None or not text or end <= max(0.0, start):
             continue
         words.append(
             {
-                "start": start,
+                "start": max(0.0, start),
                 "end": end,
                 "text": text,
                 "confidence": _logprob_confidence(item.get("avg_logprob")),
@@ -1768,25 +1769,37 @@ def _join_word_texts(texts) -> str:
     return line
 
 
-def _api_transcription_rows(result, chunk):
+def _api_transcription_rows(result, chunk, held=None):
     """Expand one verbose_json chunk result into reference rows with real timing.
 
     相对时间戳以 chunk 音频切片起点（含 pad）为绝对偏移。三十八轮起
     **speaker change 是最高优先级的强制行边界**：一行绝不混合不同说话人的
     字，每行携带自己的 speaker（S 命名，file-local）；words 缺 speaker 时
     按时间所处 segment 继承 diarization。无 segments 时回退整块单行。
+
+    ``held`` (a ``held_sentences.Ledger``) receives every sentence that gets no
+    row: its words and times as they were sent, why, and where to look for it.
     """
     base = max(0.0, float(chunk["start"]))
     limit = max(base, float(chunk["end"]))
     if limit <= base:
         return []
-    segments = list(result.get("segments") or [])
+    # Also for replies stored by an older version, which kept NaN as a time.
+    from .provider_values import place_untimed, rows_of, spoken, timed
+    segments = sentences_sent = place_untimed(result.get("segments"), limit - base)
+    reply = None
+    if held is not None:
+        reply = held_sentences.Reply(held, result, segments, base, limit)
+        segments = reply.placeable()
+    if untimed := sum(row.get("timing_precision") == "request" for row in segments):
+        record_run_event("asr_reply_time_unknown", rows=untimed, segments=len(segments), start=base, end=limit,
+                         action="text_kept_between_neighbours")
     words = _inherit_word_speakers_from_segments(
-        [dict(word) for word in result.get("words") or []], segments
+        [dict(word) for word in rows_of(result.get("words")) if isinstance(word, dict) and timed(word)], segments
     )
     # Some verbose responses supply a transcript and words but no sentences.
     # Use the same exact spelling/coverage check as for a provider sentence.
-    request_text = str(result.get("text") or "").strip() if not segments and words else ""
+    request_text = str(result.get("text") or "").strip() if not sentences_sent and words else ""
     if request_text:
         segments = [dict(start=0., end=limit - base, text=request_text)]
 
@@ -1814,6 +1827,10 @@ def _api_transcription_rows(result, chunk):
                     and _normalize_speaker_id(s.get('speaker')) == _normalize_speaker_id(word.get('speaker'))]
         if matching or candidates:
             owners[index] = max(matching or candidates, key=lambda s: min(float(s['end']),float(word['end']))-max(float(s['start']),float(word['start'])))
+    if reply is not None:
+        reply.compare()
+        if sentences_sent and not segments:
+            return []                      # every sentence is held; its words are no second transcript
     from .provider_turns import split_long_turn
     sentences = []
     for segment in segments:
@@ -1891,6 +1908,8 @@ def _api_transcription_rows(result, chunk):
             text = clean_subtitle_text(str(result.get("text", "") or ""))
             if content_only(text):
                 return [{"start": base, "end": limit, "text": text}]
+            if reply is not None:
+                reply.unsupported(text, base, limit, timed=False)
             return []
 
     rows = []
@@ -1901,6 +1920,8 @@ def _api_transcription_rows(result, chunk):
         rel_start, rel_end, speaker, group_words, fallback_text, confidence = group
         # A short final turn still belongs to this request, up to its exclusive end.
         if base + float(rel_start) >= limit:
+            if reply is not None:
+                reply.outside(fallback_text or _join_word_texts(_word_text(w) for w in group_words), rel_start, rel_end, speaker)
             continue
         start, end = _clamped(rel_start, rel_end, base)
         if end <= start:
@@ -1931,6 +1952,8 @@ def _api_transcription_rows(result, chunk):
             text = clean_transcript(str(fallback_text or ""))
             tokens = []
         if not content_only(text):
+            if reply is not None:
+                reply.unsupported(text, start, end)
             continue
         row = {
             "start": start,
@@ -1953,6 +1976,10 @@ def _api_transcription_rows(result, chunk):
                 text=_word_text(w)) for i,w in enumerate(words)
                 if (owners.get(i) is original and 0 <= float(w['start']) < float(w['end'])
                     and start-.01 <= base+float(w['start']) < base+float(w['end']) <= end+.01)])
+        if not tokens and original.get('timing_precision') == 'request' and any(
+                segment.get('timing_precision') != 'request' for segment in segments):
+            # The reply times its other sentences, but not this one nor its words: the person is told.
+            row['provider_source']['time_missing'] = True
         content_cursor += length
         native_source = result.get('timestamp_source')
         if native_source in {'qwen30_native', 'qwen31_native', 'qwen3_filetrans_native', 'mosi_native'}:
@@ -1960,16 +1987,22 @@ def _api_transcription_rows(result, chunk):
             # segment bounds (never per-character timing).
             row['timestamp_source'] = native_source + ('_word' if tokens else '_sentence')
             row['native_timing_owner'] = True
-            row['timing_precision'] = 'word' if tokens else 'segment'
+            row['timing_precision'] = 'word' if tokens else original.get('timing_precision', 'segment')
         else:
             # What the provider actually returned (2026-10-14): word times,
             # segment bounds, or nothing but the request's own range.
-            row['timing_precision'] = 'word' if tokens else ('segment' if segments and not request_text else 'request')
+            row['timing_precision'] = 'word' if tokens else (
+                original.get('timing_precision', 'segment') if segments and not request_text else 'request')
         if speaker:
             row["speaker"] = str(speaker)
         if tokens:
             row["tokens"] = tokens
         rows.append(row)
+    unplaced = len(content_only(spoken(result.get("text")))) - sum(len(content_only(row["text"])) for row in rows)
+    if unplaced > 0 and result.get("segments"):
+        # The reply's full text says more than its sentences (one lay outside the
+        # audio, or had no text of its own). Where it belongs is not known.
+        record_run_event("asr_reply_text_not_in_rows", characters=unplaced, rows=len(rows), start=base, end=limit)
     return rows
 
 
@@ -2185,7 +2218,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     validate_qwen_asr_endpoint(endpoint)
     requests_module = requests_module or requests_package
     wav_data = _pcm16_wav_bytes(audio)
-    from .asr_request_budget import AccountRefused, Exhausted, RequestBudget, SubmissionUncertain
+    from .asr_request_budget import AccountRefused, Exhausted, RequestBudget, SubmissionUncertain, UnreadableReply
     from ..providers.account_refusal import account_refusal
     budget = endpoint.get("_chunk_budget")
     request_token = get_runtime_context().cancellation_token
@@ -2511,7 +2544,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                     raise
                 payload = {"message": str(getattr(response, "text", "") or "")[:300]}
             _save_api_evidence(evidence_root, f"{request_id}-attempt{attempt}-raw", payload)
-            if response.status_code == 200 and is_mai_direct:
+            if response.status_code == 200 and is_mai_direct and isinstance(payload, dict):
                 payload = {**(mai.azure_to_verbose(payload) if is_azure_speech else mai.vercel_to_verbose(payload)),
                            "usage": payload.get("usage") if isinstance(payload, dict) else None}
             if response.status_code == 200:
@@ -2536,9 +2569,12 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                         return clean_subtitle_text(text)
                     raise RuntimeError("ASR API 返回成功，但没有识别文本。")
                 _save_api_evidence(evidence_root, f"{request_id}-attempt{attempt}-raw", payload)
-                segments = _extract_transcription_segments(payload)
+                from .provider_values import readable_transcription, spoken, untimed_words_text
+                if not readable_transcription(payload):
+                    raise UnreadableReply("服务已完成这一段，但回复的格式无法读取；不自动重发，避免重复计费")
+                segments = _extract_transcription_segments(payload, seconds)
                 words = _extract_transcription_words(payload)
-                text = clean_subtitle_text(str(payload.get("text", "") or ""))
+                text = clean_subtitle_text(spoken(payload.get("text")) or ("" if segments else untimed_words_text(payload)))
                 if text or segments:
                     return {"text": text, "segments": segments, "words": words}
                 if words:
@@ -2649,8 +2685,12 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
     endpoint.setdefault("audit_root", "")
     _save_api_evidence(endpoint["audit_root"], "request-ranges",
         [{"request":i,"start":c["start"],"end":c["end"],"samples":len(c["audio"][0])} for i,c in enumerate(chunks)])
+    held = held_sentences.Ledger(provider=endpoint.get("provider"), model=endpoint.get("model"))
+    def without_row(text, index):
+        start, end = float(chunks[index]["start"]), float(chunks[index]["end"])
+        held.hold(text, held_sentences.UNSUPPORTED, start, end, request=(start, end))
     def normalize(result, index):
-        rows = _api_transcription_rows(result, chunks[index])
+        rows = _api_transcription_rows(result, chunks[index], held)
         _save_api_evidence(endpoint["audit_root"], f"chunk{index}-normalized", rows)
         return scope_request_speakers(rows,index,len(chunks))
     display = asr_api_display(endpoint)
@@ -2736,7 +2776,7 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
             # Reserve six deterministic child IDs per parent. A retry cannot
             # collide with a primary scope or another parent's children.
             scope = len(chunks) + index * 6 + node - 1
-            return scope_request_speakers(_api_transcription_rows(result, bounds), scope, len(chunks)+1)
+            return scope_request_speakers(_api_transcription_rows(result, bounds, held), scope, len(chunks)+1)
 
         return send(0, len(audio))
 
@@ -2824,6 +2864,8 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
                             "text": result,
                         }
                     ]
+                else:
+                    without_row(result, index)
                 progress.complete(index,results[index] or [])
     except BaseException as exc:
         if batch is not None:
@@ -2844,6 +2886,7 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
     def stop_refused():
         from ..providers.account_refusal import stopped_message
         record_run_event("asr_batch_stopped", backend="api", reason=str(refused))
+        held_sentences.announce(held.rows())
         done = sum(index not in failed_indices for index in progress.completed)
         raise AccountRefused(refused.kind, f"{display}：" + stopped_message(refused.kind, done, len(chunks), refused))
 
@@ -2853,6 +2896,7 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
         _save_api_evidence(endpoint["audit_root"], "failed-request-ranges",
             [dict(request=i, start=chunks[i]["start"], end=chunks[i]["end"], reason=split_failures[i][:160])
              for i in sorted(split_failures)])
+        held_sentences.announce(held.rows())
         first = min(split_failures)
         raise RuntimeError(f"{display} 分片 {first + 1}/{len(chunks)} 拆分后仍失败：{split_failures[first]}")
     # 四十四轮：失败块补扫轮——主扫失败的块不再直接丢弃（字幕出空洞），
@@ -2906,6 +2950,8 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
                         "text": result,
                     }
                 ]
+            else:
+                without_row(result, index)
             # A recovered chunk shows at once instead of after the last sweep.
             progress.complete(index, results[index] or [])
     if no_replay:
@@ -2927,6 +2973,9 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
     progress.complete(max(progress.completed,default=0),[],force=True)
     references = [row for item in results if item for row in item]
     _save_api_evidence(endpoint["audit_root"], "merged", references)
+    held_sentences.announce(held.rows())
+    if not references and held.rows():
+        raise RuntimeError(f"{display}：" + held_sentences.explain(held.rows()))
     if not references:
         hint = "（检测到限流 HTTP 429：请稍后重试或降低并发）" if rate_limited else ""
         if no_replay:
@@ -3097,29 +3146,32 @@ def _filetrans_task_rows(result_payload, audio_seconds: float) -> dict:
     复用 `_api_transcription_rows` 的展开/说话人继承/边界钳制：句 speaker_id
     进 segment.speaker，词缺 speaker 时按时间所处 segment 继承（三十八轮语义）。
     """
+    from .provider_values import from_zero, milliseconds, place_untimed, spoken, untimed_as_sent
     transcripts = list(result_payload.get("transcripts") or [])
     segments = []
     words = []
     for transcript in transcripts:
         for sentence_index, sentence in enumerate(transcript.get("sentences") or []):
-            begin = max(0.0, float(sentence.get("begin_time") or 0) / 1000.0)
-            end = max(begin, float(sentence.get("end_time") or 0) / 1000.0)
             segment = {
-                "start": begin,
-                "end": end,
-                "text": str(sentence.get("text") or ""),
+                "start": from_zero(milliseconds(sentence.get("begin_time"))),
+                "end": milliseconds(sentence.get("end_time")),
+                "text": spoken(sentence.get("text")),
                 "confidence": 0.78,
                 "sentence_id": sentence.get("sentence_id", sentence_index),
                 "channel_id": transcript.get("channel_id",0),
+                **untimed_as_sent({}, sentence.get("begin_time"), sentence.get("end_time"), scale=.001),
             }
             speaker = sentence.get("speaker_id")
             if speaker is not None:
                 segment["speaker"] = speaker
             segments.append(segment)
             for word in sentence.get("words") or []:
+                start, end = from_zero(milliseconds(word.get("begin_time"))), milliseconds(word.get("end_time"))
+                if start is None or end is None or end <= 0:
+                    continue                  # no time is not 0 s; the sentence keeps the text
                 entry = {
-                    "start": max(0.0, float(word.get("begin_time") or 0) / 1000.0),
-                    "end": max(0.0, float(word.get("end_time") or 0) / 1000.0),
+                    "start": start,
+                    "end": end,
                     # 官方结果字段名是 text（非 word）。
                     "text": str(word.get("text") or word.get("word") or "") + str(word.get("punctuation") or ""),
                     "confidence": 0.78,
@@ -3131,7 +3183,7 @@ def _filetrans_task_rows(result_payload, audio_seconds: float) -> dict:
                     entry["speaker"] = word_speaker
                 words.append(entry)
     text = str((transcripts[0] if transcripts else {}).get("text") or "")
-    return {"text": text, "segments": segments, "words": words}
+    return {"text": text, "segments": place_untimed(segments, audio_seconds), "words": words}
 
 
 def _transcribe_qwen_filetrans(
@@ -3216,10 +3268,13 @@ def _transcribe_qwen_filetrans(
                 result_payload = _filetrans_download(requests_module, result_url)
                 save_speaker_evidence(endpoint["audit_root"],"filetrans-original",result_payload)
                 print("   [OSS 文件转写] PARSING：解析句/词级时间戳（ms→s）…")
+                held = held_sentences.Ledger(provider=endpoint.get("provider"), model=endpoint.get("model"))
                 rows = _api_transcription_rows(
                     _filetrans_task_rows(result_payload, audio_seconds),
                     {"start": 0.0, "end": audio_seconds},
+                    held,
                 )
+                held_sentences.deliver(held.rows())
                 save_speaker_evidence(endpoint["audit_root"],"filetrans-normalized",rows)
                 rows = scope_request_speakers(rows,0,1)
                 break
@@ -3360,6 +3415,8 @@ def _run_firered_llm_worker(chunks, *, keep_empty=False):
             if keep_empty or content_only(text):
                 references.append({"start": chunk["start"], "end": chunk["end"], "text": text,
                                    "raw_text": raw_text, "source_window_id": index})
+            else:
+                held_sentences.unsupported(text, chunk, "firered_llm")
         if not references:
             raise RuntimeError("FireRedASR2-LLM 没有生成可用文字。")
         return references
@@ -4198,6 +4255,8 @@ def _transcribe_qwen_worker(audio, chunks, model_path, *, context, evidence_root
                     "confidence": float(value.get("confidence", 0.0) or 0.0),
                     "language": str(value.get("language") or ""),
                     "generation": value.get('generation', {}), "source_window_id":value['segment_id']})
+            else:
+                held_sentences.unsupported(text, chunk, "qwen_local")
         if not references:
             if all(isinstance(v.get("text"), str) and not v["text"].strip()
                    and not generation_incomplete(v.get("generation")) for v in values):
@@ -4263,6 +4322,8 @@ def _transcribe_funasr_worker(model_key, chunks, *, native=False):
                         "source": model_key,
                     }
                 )
+            else:
+                held_sentences.unsupported(text, chunk, model_key)
         if not references:
             if len(values) != len(chunks):
                 raise RuntimeError(f"{model_key} worker returned {len(values)} of {len(chunks)} results")
@@ -4520,6 +4581,7 @@ def tokens_to_reference_chunks(tokens, speech_regions, *, source):
     return sorted(chunks, key=lambda item: (item["start"], item["end"]))
 
 
+@held_sentences.primary
 def transcribe_primary_reference(
     backend,
     audio_path,

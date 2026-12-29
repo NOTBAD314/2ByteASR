@@ -257,6 +257,32 @@ def _alias_cue_id_fields(value, segments):
     return ({**value, 'cues': rows} if aliased else value), aliased
 
 
+def _whole_numbers(value):
+    """1.0 as 1 in the numbers that say which caption and which characters are meant.
+
+    Both are the same JSON number and the schema accepts both. The span check
+    asked for ``int`` and skipped the whole batch for one 1.0: edits a character
+    off were then dropped although every caption was reported as checked.
+    """
+    def whole(item):
+        return int(item) if type(item) is float and item.is_integer() else item
+
+    def row(item, keys):
+        return {key: whole(field) if key in keys else field for key, field in item.items()} if isinstance(item, dict) else item
+
+    if not isinstance(value, dict):
+        return value
+    value = dict(value)
+    if isinstance(value.get('checked_ids'), list):
+        value['checked_ids'] = [whole(item) for item in value['checked_ids']]
+    if isinstance(value.get('cues'), list):
+        value['cues'] = [row(cue, ('id', 'cue_id')) for cue in value['cues']]
+        for cue in value['cues']:
+            if isinstance(cue, dict) and isinstance(cue.get('edits'), list):
+                cue['edits'] = [row(edit, ('start', 'end', 'cue_id')) for edit in cue['edits']]
+    return value
+
+
 def _regroup_flat_edits(value, segments):
     """Read a flat ``edits`` list keyed by ``cue_id`` as the ``cues`` the contract asks for.
 
@@ -498,6 +524,7 @@ class CueValidationFailures(dict):
 def _validate_polish_response(value, segments, batch_index, quarantined=None):
     from jsonschema import ValidationError, validate
     from ..providers.ai_providers import AIProviderError
+    value = _whole_numbers(value)
     value, regrouped = _regroup_flat_edits(value, segments)
     if regrouped is not None:
         record_run_event('polishing_response_shape_regrouped', batch_index=batch_index,
@@ -1490,7 +1517,15 @@ def call_correction_api(
             structured = getattr(provider, 'structured_complete', None)
             quarantined = CueValidationFailures()
             if callable(structured):
-                value = structured(working_messages, POLISH_SCHEMA, **options)
+                from ..providers.ai_providers import AmbiguousJSONError
+                try:
+                    value = structured(working_messages, POLISH_SCHEMA, **options)
+                except AmbiguousJSONError as exc:
+                    # Without the doubtful keys each row still goes through the
+                    # contract below: a row that needed one is asked again, the
+                    # others keep their answer. A doubtful id or cue list fails all.
+                    record_run_event('polishing_response_repeated_keys', batch_index=batch_index, error=str(exc)[:200])
+                    value = exc.value
                 if _retry_budget.expired:
                     from ..providers.ai_providers import AIProviderError
                     raise AIProviderError('校对任务总时限已用完，丢弃迟到结果。', category='total_timeout')

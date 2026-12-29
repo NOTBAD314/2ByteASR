@@ -45,6 +45,7 @@ class RangePayload:
     speakers: list = field(default_factory=list)
     speaker_scope: str = ""
     coverage: dict = field(default_factory=dict)
+    held: dict = field(default_factory=dict)     # sentences of this run that got no caption
 
 
 @dataclass
@@ -64,6 +65,7 @@ class SplicePlan:
     extra_speakers: list = field(default_factory=list)
     coverage: dict = field(default_factory=dict)
     result_key: str = ""
+    held: dict = field(default_factory=dict)
 
 
 def _overlaps(cue, start_ms: int, end_ms: int) -> bool:
@@ -218,6 +220,7 @@ def range_payload(result, start_ms: int, end_ms: int, *, prefix: str, span_proje
             payload.translation_records[cue_map[cue.id]] = copy.deepcopy(record)
     state = result.generation_metadata.get('transcript_acceptance') or {}
     payload.acceptance = copy.deepcopy(state) if state.get('ranges') else {}
+    payload.held = copy.deepcopy(result.generation_metadata.get('held_sentences') or {})
     return payload
 
 
@@ -340,7 +343,8 @@ def splice_range(project, window, payload: RangePayload, *, foreign_speakers: bo
                       receipts, archive, speaker_map, translated, [asdict(c) for c in replaced],
                       copy.deepcopy(payload.acceptance),
                       {cid:copy.deepcopy(row) for cid,row in (project.generation_metadata.get('translation_records') or {}).get('records',{}).items()
-                       if cid in set(removed_ids)}, extras, copy.deepcopy(payload.coverage), result_key=result_key)
+                       if cid in set(removed_ids)}, extras, copy.deepcopy(payload.coverage), result_key=result_key,
+                      held=copy.deepcopy(payload.held))
 
 
 def payload_from_result(result, info: dict) -> RangePayload:
@@ -364,7 +368,8 @@ def payload_from_result(result, info: dict) -> RangePayload:
                         {cid: copy.deepcopy(records[cid]) for cid in chosen if cid in records},
                         copy.deepcopy(result.generation_metadata.get('transcript_acceptance') or {}),
                         copy.deepcopy(result.speakers),
-                        coverage=copy.deepcopy(result.generation_metadata.get('speech_coverage') or {}))
+                        coverage=copy.deepcopy(result.generation_metadata.get('speech_coverage') or {}),
+                        held=copy.deepcopy(result.generation_metadata.get('held_sentences') or {}))
 
 
 def history_entry(plan: SplicePlan, requested=None, **extra) -> dict:
@@ -420,5 +425,7 @@ def apply_plan(project, plan: SplicePlan, entry: dict | None = None) -> None:
         merge_acceptance(project, plan)
     from .speech_recovery_project import merge_project_range
     merge_project_range(project, plan)
+    from .held_sentences import add_runs
+    add_runs(project.generation_metadata, plan.held)
     if entry is not None:
         project.generation_metadata.setdefault(HISTORY_KEY, []).append(copy.deepcopy(entry))

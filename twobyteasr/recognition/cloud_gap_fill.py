@@ -165,6 +165,8 @@ def fill_cloud_gaps(legacy, payload: dict, *, media_path, shared_audio, speech_r
             except Exception as exc:
                 if type(exc).__name__ == 'CancelledError':
                     raise
+                from . import held_sentences
+                held_sentences.deliver(held_sentences.of_failure(exc))
                 error = str(exc)[:300]
                 event.update(reason='fill_failed', error=error,
                              error_category=getattr(exc, 'category', type(exc).__name__))

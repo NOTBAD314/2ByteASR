@@ -42,6 +42,12 @@ class ReplaceRangeCuesCommand(ReplaceCuesCommand):
         self._acceptance_before = copy.deepcopy(project.generation_metadata.get('transcript_acceptance'))
         self._coverage_before = copy.deepcopy(project.generation_metadata.get('speech_coverage'))
         self._coverage_after = None
+        from ..recognition.held_sentences import KEY as HELD, add_runs
+        # Built once: redo gives back the same list, whatever was decided about it in between.
+        self._held = (HELD, {HELD: copy.deepcopy(project.generation_metadata.get(HELD))}, {})
+        if self._held[1][HELD] is not None:
+            self._held[2].update(copy.deepcopy(self._held[1]))
+        add_runs(self._held[2], getattr(plan, 'held', None))
         self._speaker_names_before = copy.deepcopy(project.generation_metadata.get('speaker_names'))
         self._recovery_metadata_before = {key:copy.deepcopy(project.generation_metadata.get(key))
             for key in ('speaker_recovery','asr_cue_states','superseded_asr_evidence','language')}
@@ -105,6 +111,12 @@ class ReplaceRangeCuesCommand(ReplaceCuesCommand):
             self.project.generation_metadata.pop('speech_coverage', None)
         else:
             self.project.generation_metadata['speech_coverage'] = copy.deepcopy(self._coverage_before)
+        held, *states = self._held
+        value = states[1 if forward else 0].get(held)
+        if value is not None:
+            self.project.generation_metadata[held] = copy.deepcopy(value)
+        else:
+            self.project.generation_metadata.pop(held, None)
         from ..projects.range_speakers import (capture_roster, restore_roster,
                                                register_range_speakers, clean_range_speakers)
         if forward:

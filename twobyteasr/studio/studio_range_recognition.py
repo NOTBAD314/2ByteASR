@@ -49,6 +49,8 @@ def add_range_action(page, menu, icon=None):
     add_actions(page, menu)
     from .speech_recovery_ui import add_actions as add_speech_actions
     add_speech_actions(page, menu)
+    from .held_sentences_ui import add_actions as add_held_actions
+    add_held_actions(page, menu)
     problem, _points = range_state(page)
     if problem:
         action = menu.addAction(tr("只重新识别这一段字幕（{reason}）", reason=tr(problem)))
@@ -112,6 +114,34 @@ def _translation_signature(metadata, cue_ids):
             for cue_id in cue_ids}
 
 
+def gave_no_captions(result, snapshot) -> bool:
+    """A run without one caption is delivered as the project it was started from, with a note about this run."""
+    name, before = 'last_empty_recognition', (snapshot.get('project') or {}).get('generation_metadata') or {}
+    return name in result.generation_metadata and result.generation_metadata[name] != before.get(name)
+
+
+def keep_held_sentences(page, project, result) -> str:
+    """What the service did say in a run without captions joins the list; the words for the status line."""
+    from ..recognition.held_sentences import KEY, view
+    from ..timeline.held_sentence_commands import AddHeldSentencesCommand
+    known = {row['id'] for row in view(project)}
+    command = AddHeldSentencesCommand(project, result.generation_metadata.get(KEY), page._changed)
+    if command.after == command.before:
+        return ''
+    page.undo_stack.push(command)
+    kept = sum(row['id'] not in known for row in view(project))
+    return tr('；识别服务返回的 {count} 句话在「没放进字幕的句子」里', count=kept) if kept else ''
+
+
+def _no_captions(page, project, result, snapshot) -> bool:
+    """The stretch gave no caption: everything stays, and what the service did say joins the list."""
+    from ..recognition.speech_recovery_project import failed_range_attempt
+    if failed_range_attempt(project, snapshot.get('range_ms'), 'no_usable_captions'):
+        page._changed()
+    _note(page, tr('这一段没有生成可用字幕，已保留原字幕和人工修改') + keep_held_sentences(page, project, result))
+    return False
+
+
 def apply_range_result(page, result_path, snapshot) -> bool:
     """Splice a finished range run into the open project (one undo step)."""
     from ..projects.studio_project import load_project
@@ -141,6 +171,8 @@ def apply_range_result(page, result_path, snapshot) -> bool:
     if pending_ranges(result.generation_metadata.get('transcript_acceptance')):
         _note(page,tr('替代识别仍有未恢复范围；原工程和正常字幕保持，请检查模型或音轨后明确重试'))
         return False
+    if gave_no_captions(result, snapshot):
+        return _no_captions(page, project, result, snapshot)
     if not info:
         _note(page, tr("这一段的识别结果不完整，没有替换"))
         return False
@@ -158,16 +190,11 @@ def apply_range_result(page, result_path, snapshot) -> bool:
         _note(page, tr('这一段的识别结果与请求的工程、区间或版本不匹配，没有替换'))
         return False
     if not result.cues:
-        from ..recognition.speech_recovery_project import failed_range_attempt
-        if failed_range_attempt(project, snapshot.get('range_ms'), 'no_usable_captions'):
-            page._changed()
-        _note(page, tr('这一段没有生成可用字幕，已保留原字幕和人工修改'))
-        return False
+        return _no_captions(page, project, result, snapshot)
     payload = payload_from_result(result, info)
     plan = splice_range(project, info["window_ms"], payload, foreign_speakers=False)
     if not plan.inserted_ids:
-        _note(page, tr('这一段没有生成可用字幕，已保留原字幕和人工修改'))
-        return False
+        return _no_captions(page, project, result, snapshot)
     if _has_protected_captions(page, project, plan.removed_ids):
         _note(page, tr("这一段有已确认或受保护的字幕，已保留工程"))
         return False

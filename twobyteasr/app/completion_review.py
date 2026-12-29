@@ -37,6 +37,9 @@ def open_current_review(window):
         for row in rows:
             ids = [key for key in row.get('cue_ids', ()) if key in cues]
             text = ' / '.join(cues[key].text for key in ids) or str(row.get('detail') or row.get('text') or '')
+            if row.get('target') == 'held':
+                row = dict(row, category=str(tr(row['category'])), detail=str(tr(row['detail'])))
+                text = f"{row['text']}（{row['detail']}）"
             at = cues[ids[0]].start_ms/1000 if ids else row.get('timestamp')
             whole = row.get('target') == 'task'
             position = (tr('整段任务') if whole else f'{int(at)//60}:{int(at)%60:02d}' if at is not None
@@ -56,7 +59,7 @@ def open_current_review(window):
         if row and row.get('target') == 'task':
             note.setText(tr('这条说的是整段任务里的一步，不在某一条字幕上：{detail}', detail=str(row.get('detail') or '')))
             return
-        if not row or not (row.get('cue_ids') or row.get('target') == 'speakers'):
+        if not row or not (row.get('cue_ids') or row.get('target') in ('speakers', 'held')):
             note.setText(tr('这条属于历史记录，没有对应的当前字幕；未计入待检查。'))
             return
         dialog.accept()
@@ -68,15 +71,19 @@ def open_current_review(window):
 
 
 def open_review_row(window, item, row):
-    """Studio at one current review item: its first caption, or the speaker
-    manager. A row without either opens the full list instead (2026-10-30)."""
-    if not (row.get('cue_ids') or row.get('target') == 'speakers'):
+    """Studio at one current review item: its first caption, the speaker
+    manager or the sentence that is in no caption. A row without any of them
+    opens the full list instead (2026-10-30)."""
+    if not (row.get('cue_ids') or row.get('target') in ('speakers', 'held')):
         open_current_review(window)
         return
 
     def ready(studio):
         if row.get('target') == 'speakers':
             studio._open_speaker_manager()
+        elif row.get('target') == 'held':
+            from ..studio.held_sentences_ui import open_held_sentences
+            open_held_sentences(studio, row['held_ids'][0])
         else:
             cue = next((c for c in studio.project.cues if c.id in row['cue_ids']), None)
             if cue is not None:

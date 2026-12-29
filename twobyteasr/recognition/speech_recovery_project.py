@@ -50,6 +50,29 @@ def _project_to_input(project, state, start, end):
                        (original.timeline_in_ms+(d-original.source_in_ms)*scale-offset)/1000)
 
 
+def input_to_project(project, state, low, high):
+    """(start, end) ms on the timeline as it is cut now for a range of the recognized audio (seconds)."""
+    from ..timeline.studio_edit_sequence import sequence_of
+    offset = state.get('input_offset_ms', 0)
+    for original in _input_segments(project, state):
+        a = max(round(low*1000)+offset, original.timeline_in_ms)
+        b = min(round(high*1000)+offset, original.timeline_out_ms)
+        if b <= a or not original.duration_ms:
+            continue
+        rate = original.source_duration_ms/original.duration_ms
+        source_start = original.source_in_ms+(a-original.timeline_in_ms)*rate
+        source_end = original.source_in_ms+(b-original.timeline_in_ms)*rate
+        for current in sequence_of(project).segments:
+            if os.path.normcase(current.source_path) != os.path.normcase(original.source_path):
+                continue
+            start, end = max(source_start, current.source_in_ms), min(source_end, current.source_out_ms)
+            if end <= start or not current.source_duration_ms:
+                continue
+            scale = current.duration_ms/current.source_duration_ms
+            yield (current.timeline_in_ms + round((start-current.source_in_ms)*scale),
+                   current.timeline_in_ms + round((end-current.source_in_ms)*scale))
+
+
 def overlapping_cues(cues, start, end):
     return sorted((cue for cue in cues if cue.start_ms < end and start < cue.end_ms),
                   key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
@@ -83,12 +106,11 @@ def captioned_text_loss(gap, overlaps, start, end):
 
 
 def project_ranges(project, *, include_timing=False):
-    from ..timeline.studio_edit_sequence import projected_cues, sequence_of
+    from ..timeline.studio_edit_sequence import projected_cues
     if project is None:
         return []
     state = classify_state(project.generation_metadata.get(KEY))
     result = []
-    offset = state.get('input_offset_ms', 0)
     version = audio_version(project, state) if state.get('gaps') else ''
     decisions = state.get('decisions') or {}
     gaps=list(pending(state))
@@ -105,27 +127,11 @@ def project_ranges(project, *, include_timing=False):
                for key, d in decisions.items() if key == gap['id'] or 'start' in d and 'end' in d):
             continue
         for low, high in gap.get('remaining_ranges', [[gap['start'], gap['end']]]):
-            for original in _input_segments(project, state):
-                a = max(round(low*1000)+offset, original.timeline_in_ms)
-                b = min(round(high*1000)+offset, original.timeline_out_ms)
-                if b <= a or not original.duration_ms:
+            for low_ms, high_ms in input_to_project(project, state, low, high):
+                if (gap.get('reason') == 'downstream_text_loss' and captioned_text_loss(
+                        gap, overlapping_cues(visible, low_ms, high_ms), low_ms, high_ms)):
                     continue
-                rate = original.source_duration_ms/original.duration_ms
-                source_start = original.source_in_ms+(a-original.timeline_in_ms)*rate
-                source_end = original.source_in_ms+(b-original.timeline_in_ms)*rate
-                for current in sequence_of(project).segments:
-                    if os.path.normcase(current.source_path) != os.path.normcase(original.source_path):
-                        continue
-                    start, end = max(source_start, current.source_in_ms), min(source_end, current.source_out_ms)
-                    if end <= start or not current.source_duration_ms:
-                        continue
-                    scale = current.duration_ms/current.source_duration_ms
-                    low_ms = current.timeline_in_ms + round((start-current.source_in_ms)*scale)
-                    high_ms = current.timeline_in_ms + round((end-current.source_in_ms)*scale)
-                    if (gap.get('reason') == 'downstream_text_loss' and captioned_text_loss(
-                            gap, overlapping_cues(visible, low_ms, high_ms), low_ms, high_ms)):
-                        continue
-                    result.append(dict(gap, timeline_start_ms=low_ms, timeline_end_ms=high_ms))
+                result.append(dict(gap, timeline_start_ms=low_ms, timeline_end_ms=high_ms))
     return result
 
 

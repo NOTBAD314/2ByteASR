@@ -487,7 +487,8 @@ def _write_report(report):
             *([f"工程：{result['outputs']['project']}"] if result.get("outputs", {}).get("project") else []),
         ])
     else:
-        lines.extend(["", f"错误：{result.get('error', '')}"])
+        from .held_sentences import report_lines
+        lines.extend(["", f"错误：{result.get('error', '')}", *report_lines(report.get("review_items"))])
     Path(text_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return str(json_path), text_path
 

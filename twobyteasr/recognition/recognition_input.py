@@ -413,6 +413,7 @@ def _file_sha256(path):
 
 def attach_timeline_result(result, snapshot):
     """Return an independent result project without changing source data."""
+    from . import held_sentences
     from ..projects.studio_project import SubtitleProject
     captured = SubtitleProject.from_dict(copy.deepcopy(snapshot["project"]))
     original = captured.to_dict()
@@ -422,6 +423,8 @@ def attach_timeline_result(result, snapshot):
         captured.generation_metadata['last_empty_recognition'] = copy.deepcopy(result.generation_metadata)
         if result.generation_metadata.get('transcript_acceptance'):
             captured.generation_metadata['transcript_acceptance'] = copy.deepcopy(result.generation_metadata['transcript_acceptance'])
+        # What was heard and could not become a caption stays readable beside the captions that were kept.
+        held_sentences.add_runs(captured.generation_metadata, result.generation_metadata.get(held_sentences.KEY))
         return captured
     captured.project_id = uuid.uuid4().hex
     captured.studio_state["project_name"] = f"{Path(snapshot.get('project_path') or '时间轴').stem} · 识别结果"
@@ -471,6 +474,7 @@ def attach_timeline_result(result, snapshot):
             "caption_metadata_keys": list(_FULL_RESULT_CAPTION_METADATA),
             "original_caption_metadata": original_caption_metadata,
             "original_asr_evidence": copy.deepcopy(original.get("asr_evidence",{}))}}
+    held_sentences.keep_decisions(captured.generation_metadata, original_caption_metadata)
     from ..timeline.caption_source_receipts import initialize_recognition_receipts
     prior_domain = captured.render_settings.get('_cue_domain')
     initialize_recognition_receipts(captured, result)
@@ -577,7 +581,7 @@ def adopt_timeline_result(result_path, snapshot, *, merge_saved=None):
 # describe its own anonymous result, so the captured project keeps its own.
 _RANGE_KEPT_METADATA = ("translations", "translation_records", "speaker_names", "asr_cue_states",
                         "asr_replacement_mapping", "cue_forced_alignment", "speaker_recovery",
-                        "speaker_recovery_error", "transcript_acceptance", "speech_coverage")
+                        "speaker_recovery_error", "transcript_acceptance", "speech_coverage", "held_sentences")
 
 
 _FULL_RESULT_CAPTION_METADATA=(*_RANGE_KEPT_METADATA,"language","subtitle_output",
