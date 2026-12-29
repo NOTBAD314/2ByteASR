@@ -245,13 +245,11 @@ def _retranslate_single_cue(page, cue_id: str, *, provider=None, sync: bool = Fa
     def finish(_kind, result) -> None:
         relays.remove(relay)
         _apply_single_retranslation(page, project, session_generation, canonical, result)
-        for other in list(relays):      # lines that came back together are shown together
-            other.poll()
 
-    # 2026-12-29: the thread calls nothing of Qt. It used to send a signal of a child of the page; when
-    # the page was deleted during that call, the whole program crashed.
+    # 2026-12-29: the thread calls nothing of the page. It used to send a signal of a child of it; when the
+    # page was deleted during that call, the whole program crashed.
     relay = BackgroundJob(page if isinstance(page, QObject) else None, lambda _cancelled, _report: run_translation(),
-                          finish, name=f'retranslate-{canonical}')
+                          finish, name=f'retranslate-{canonical}', at_once=True)
     relays.append(relay)
     return True
 

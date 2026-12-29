@@ -123,13 +123,6 @@ _SIGNATURE_IGNORED = frozenset({"status", "summary_version", "last_opened", "mod
                                 "cover_mtime_ns", "cover_size"})
 
 
-# 2026-12-29: the library's threads (scan, presence, names, covers) call nothing of Qt that belongs to the
-# page. They used to send the page's own signals; when the page was deleted during that call, the whole
-# program crashed. Now they leave what they found with a BackgroundJob, and the GUI thread, which looks
-# this often while one of them works, sends the signals.
-_LIBRARY_NEWS_MS = 30
-
-
 class StudioHubMixin:
     def _initialize_library_state(self):
         self._hub_ui_ready = False
@@ -262,17 +255,16 @@ class StudioHubMixin:
                                 duration_ms=round((perf_counter()-now)*1000,3))
             return records
 
-        def found(news):
-            # After what already waits for the GUI thread: the library's first paint, with the recent
-            # projects, does not wait for the whole library to be laid out.
-            QTimer.singleShot(0, self, lambda: self.library_records_ready_signal.emit(*news))
-
         def over(kind, records):
             if kind == 'done':
-                found((records, scan_generation))
+                self.library_records_ready_signal.emit(records, scan_generation)
 
-        self._hub_scan_job = BackgroundJob(self, scan, over, on_progress=found,
-                                           name="studio-library-scan", interval=_LIBRARY_NEWS_MS)
+        # 2026-12-29: the library's threads (scan, presence, names, covers) call nothing of the page. They used
+        # to send its signals; when the page was deleted during that call, the whole program crashed. Now they
+        # leave what they found with a BackgroundJob, and the GUI thread sends the signals.
+        self._hub_scan_job = BackgroundJob(
+            self, scan, over, on_progress=lambda found: self.library_records_ready_signal.emit(*found),
+            name="studio-library-scan", at_once=True)
 
     def _offer_library_names(self, records, scan_generation: int) -> None:
         """The names alone, before the files are read: on the scan's thread, or on the GUI thread."""
@@ -399,7 +391,7 @@ class StudioHubMixin:
         def over(kind, values):
             if kind == 'done' and values is not None:self.library_presence_ready_signal.emit(values, token)
         job = self._library_presence_job = BackgroundJob(self, probe, over, name='studio-library-presence',
-                                                         interval=_LIBRARY_NEWS_MS)
+                                                         at_once=True)
         self._library_presence_thread = job.thread
         def expired():
             if token != self._library_presence_generation:return
@@ -674,7 +666,7 @@ class StudioHubMixin:
 
         self._hub_name_job = BackgroundJob(
             self, read_names, over, on_progress=lambda found: self._display_name_ready(*found),
-            name="library-names", interval=_LIBRARY_NEWS_MS)
+            name="library-names", at_once=True)
 
     def _display_name_ready(self, path: str, value: str) -> None:
         from shiboken6 import isValid
@@ -833,7 +825,7 @@ class StudioHubMixin:
 
         self._library_cover_job = BackgroundJob(
             self, worker, over, on_progress=lambda found: self.library_cover_ready_signal.emit(*found),
-            name="studio-library-covers", interval=_LIBRARY_NEWS_MS)
+            name="studio-library-covers", at_once=True)
 
     def _on_library_cover_ready(self, path: str, width: int, height: int, image) -> None:
         from PySide6.QtGui import QImage, QPixmap

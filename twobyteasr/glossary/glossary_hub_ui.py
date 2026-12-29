@@ -13,8 +13,8 @@
 
 The preview and submit sheets are dimmed overlays hosted by the dialog.
 
-Network work runs on a daemon thread, which leaves its result for a timer of
-the GUI thread.  See glossary_hub.py for the data rules.
+Network work runs on a daemon thread, which leaves its result for the GUI
+thread.  See glossary_hub.py for the data rules.
 """
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ _ROW_NOTES = {
 def _run_async(owner, job, callback) -> None:
     """``job()`` on a thread, then ``callback(result, error)`` on the GUI thread.
 
-    2026-12-29: the thread calls nothing of Qt. It used to send a signal of a child of ``owner``; when
+    2026-12-29: the thread calls nothing of ``owner``. It used to send a signal of a child of ``owner``; when
     ``owner`` was deleted during that call, the whole program crashed."""
     from ..studio.background_job import BackgroundJob
     jobs = owner.__dict__.setdefault("_hub_jobs", [])     # a job nobody keeps is never answered
@@ -76,7 +76,7 @@ def _run_async(owner, job, callback) -> None:
         jobs.remove(work)
         callback(*((value, None) if kind == "done" else (None, value)))
 
-    work = BackgroundJob(owner, lambda _cancelled, _report: job(), over, name="glossary-hub-ui")
+    work = BackgroundJob(owner, lambda _cancelled, _report: job(), over, name="glossary-hub-ui", at_once=True)
     jobs.append(work)
 
 

@@ -6,22 +6,25 @@ check, names and covers. PySide first looks whether the object still exists, the
 and only then calls Qt. When the GUI thread deleted the page in between, the call reached freed memory and
 the whole program ended with a segmentation fault, which no ``except`` catches.
 """
+import gc
 import os
 import shutil
 import subprocess
 import sys
 import threading
 import time
+import weakref
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QLabel, QWidget
 from shiboken6 import delete, isValid
 
 from tests.test_page_open_library import _until, library  # noqa: F401 - the fixture
+from twobyteasr.studio import background_job
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -191,10 +194,12 @@ def test_the_page_is_deleted_at_the_moment_its_thread_answers(place):
 
 
 class Watch:
-    """The Qt functions that the threads with these names call."""
+    """The Qt functions that the threads with these names call, but for the one signal they may send: that
+    of an object of the whole program, which no page takes along."""
 
     def __init__(self, *names):
         self.names, self.seen, self.qt = names, set(), []
+        self.bell = background_job._Bell.instance().rang
 
     def __enter__(self):
         threading.setprofile(self._note)
@@ -210,7 +215,9 @@ class Watch:
         self.seen.add(name)
         owner = getattr(function, "__self__", None)
         # A picture belongs to the thread that reads it; everything else of Qt here belongs to the page.
-        if type(owner).__module__.startswith(("PySide6", "shiboken6", "Shiboken")) and not isinstance(owner, QImage):
+        if owner is self.bell or isinstance(owner, QImage):
+            return
+        if type(owner).__module__.startswith(("PySide6", "shiboken6", "Shiboken")):
             self.qt.append((name, getattr(function, "__qualname__", repr(function))))
 
     def over(self):
@@ -331,3 +338,57 @@ def test_names_and_covers_asked_for_later_are_read_too(library, monkeypatch):  #
                                for thread in threading.enumerate()), 0.3)
     assert named == [path.stem for path in paths[:3]] and shown == ["0", "1", "2"]
     page.deleteLater()
+
+
+def test_news_at_once_keeps_its_turn_among_what_waits_for_the_gui_thread():
+    """Between two pieces of news the page may be painted: a small library's files, read within milliseconds,
+    must not come together with the names that are shown first."""
+    class Other(QObject):
+        called = Signal()
+
+    app = QApplication.instance() or QApplication([])
+    owner, other, order = QWidget(), Other(), []
+    other.called.connect(lambda: order.append("other"), Qt.ConnectionType.QueuedConnection)
+    reported, go_on = threading.Event(), threading.Event()
+
+    def work(_cancelled, report):
+        report("names")
+        reported.set()
+        assert go_on.wait(10)
+        return "files"
+
+    job = background_job.BackgroundJob(owner, work, lambda kind, value: order.append((kind, value)),
+                                       on_progress=order.append, at_once=True)
+    assert reported.wait(10)
+    other.called.emit()
+    go_on.set()
+    job.thread.join(10)
+    app.processEvents()
+    assert order == ["names", "other", ("done", "files")]
+    owner.deleteLater()
+
+
+def test_a_job_that_is_over_lets_go_of_the_page():
+    """A page that waits for Python's collection is taken apart with its undo steps in one go there, and
+    PySide then deletes those twice."""
+    class Page:
+        pass
+
+    QApplication.instance() or QApplication([])
+    owner, page, answers = QWidget(), Page(), []
+    gone = weakref.ref(page)
+
+    def over(kind, value, page=page):
+        page.job = None
+        answers.append((kind, value, job is not None))
+
+    page.job = job = background_job.BackgroundJob(owner, lambda _cancelled, _report: 1, over, at_once=True)
+    gc.disable()
+    try:
+        assert _until(lambda: answers == [("done", 1, True)])
+        job.thread.join(10)
+        del page, over
+        assert gone() is None
+    finally:
+        gc.enable()
+    owner.deleteLater()
