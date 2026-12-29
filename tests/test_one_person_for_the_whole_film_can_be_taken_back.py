@@ -111,8 +111,6 @@ def test_nobody_has_to_be_confirmed_afterwards(tmp_path, window):
     assert [cue.speaker_id for cue in page.project.cues] == TALK
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "确认全片只有一人之後按「拆开」：畫面說可以復原、顯示成功，但一句字幕都沒有回到那個人名下，而且「拆开」選項從此消失"))
 @pytest.mark.parametrize("who", ["GUEST", "PASSER"])
 def test_splitting_someone_off_again_gives_back_their_lines(tmp_path, window, who):
     page, dialog = window(save_project(film(), tmp_path / "people.2byteproj"))
