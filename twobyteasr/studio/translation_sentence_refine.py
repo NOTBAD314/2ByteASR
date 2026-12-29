@@ -89,6 +89,7 @@ def start(page, *, whole_project=False, retry_ids=None):
                 except Exception as exc:row.update(status='failed',phase='保留译文',error=str(exc))
             task.update(row)
         if values:page.undo_stack.push(TranslationLayoutCommand(project,values))
+        worker.answers.used([key for key,row in task.rows.items() if row.get('status') in {'applied','unchanged'}])
         task.finish(cancelled=task.cancelled);page.save_state.setText(task.summary()+skipped_note(task))
     connect_result(page, worker, worker.finished_ok, done)
     connect_result(page, worker, worker.failed, lambda message:page._sentence_refine_failed(message,task=task))

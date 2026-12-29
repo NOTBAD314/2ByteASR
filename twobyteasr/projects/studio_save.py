@@ -128,8 +128,9 @@ def queue_navigation_after_save(page, callback):
 def _conflict_choice(page, path):
     from PySide6.QtWidgets import QPushButton
     from ..design.soft_message import SoftMessage, soft_question
-    box = SoftMessage(page, tr("工程文件已更改"),
-                      tr("当前修改仍在工作台。可以另存副本，或重新加载磁盘上已保存的工程。"),
+    unlocked = getattr(page, '_save_lock_problem', '')
+    box = SoftMessage(page, tr("暂时不能安全保存") if unlocked else tr("工程文件已更改"),
+                      unlocked or tr("当前修改仍在工作台。可以另存副本，或重新加载磁盘上已保存的工程。"),
                       tone="warning", accept_text=tr("另存副本"), reject_text=tr("取消"))
     box.setObjectName("studioSaveConflict")
     reload_button = QPushButton(tr("重新加载磁盘版本"))
@@ -301,10 +302,12 @@ def request_formal_save(controller, *, save_project_fn, message_box_fn, on_finis
                 page._navigation_after_manual_save = None
                 page._schedule_autosave()
                 from .persistence_queue import SaveConflictError
+                from .save_lock import SaveLockUnavailable
+                page._save_lock_problem = str(error) if isinstance(error, SaveLockUnavailable) else ''
                 if isinstance(error, SaveConflictError):
                     page._save_conflict = (id(project), session_generation)
                     bind_text(page.save_state, '保存冲突 Ctrl+S')
-                    page.save_state.setToolTip(tr('磁盘文件已更改，按 Ctrl+S 另存副本或重新加载'))
+                    page.save_state.setToolTip(page._save_lock_problem or tr('磁盘文件已更改，按 Ctrl+S 另存副本或重新加载'))
                 else:
                     bind_text(page.save_state, '保存失败，修改仍在内存中，可按 Ctrl+S 重试')
                     page.save_state.setToolTip(str(error))

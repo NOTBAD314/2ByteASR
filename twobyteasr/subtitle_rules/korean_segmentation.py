@@ -359,7 +359,7 @@ def build_ai_messages(batch: list[tuple[str, list[str]]], problems=None) -> list
             {"role": "user", "content": json.dumps({"utterances": payload}, ensure_ascii=False)}]
 
 
-def ai_breaks(segments, provider_snapshot, *, complete=None) -> dict:
+def ai_breaks(segments, provider_snapshot, *, complete=None, kept=None) -> dict:
     """Break indexes per long utterance from the grouping AI (one request per ~40 utterances)."""
     from .english_segmentation import parse_ai_breaks
     if complete is None:
@@ -372,6 +372,8 @@ def ai_breaks(segments, provider_snapshot, *, complete=None) -> dict:
                                      temperature=0.0, timeout=provider_snapshot.timeout_policy.total,
                                      _timeout_policy=provider_snapshot.timeout_policy, enable_thinking=provider_snapshot.enable_thinking, thinking_protocol=provider_snapshot.thinking_protocol,
                                      response_format={"type": "json_object"})
+    if kept is not None:
+        complete = kept.asking(complete)
     long = [(str(segment.segment_id), split_words(segment.text)) for segment in segments
             if display_length(segment.text) > RULES.cue_max_chars and len(split_words(segment.text))>1
             and any(s>FORBIDDEN_BREAK for s in break_scores(split_words(segment.text)))]
@@ -434,8 +436,8 @@ def ai_breaks(segments, provider_snapshot, *, complete=None) -> dict:
     return found
 
 
-def group_korean_with_ai(segments, firered_tokens=(), provider_snapshot=None, *, complete=None) -> list[SubtitleCue]:
-    answers = ai_breaks(segments, provider_snapshot, complete=complete) if (provider_snapshot or complete) else {}
+def group_korean_with_ai(segments, firered_tokens=(), provider_snapshot=None, *, complete=None, kept=None) -> list[SubtitleCue]:
+    answers = ai_breaks(segments, provider_snapshot, complete=complete, kept=kept) if (provider_snapshot or complete) else {}
     return group_korean(segments, firered_tokens,
                         breaks_for=lambda segment, _tokens: answers.get(str(segment.segment_id)), ai_only=True)
 

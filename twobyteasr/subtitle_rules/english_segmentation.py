@@ -824,7 +824,7 @@ def parse_ai_breaks(content: str) -> dict[str, list[int]]:
     return result
 
 
-def ai_breaks(segments, provider_snapshot, *, complete=None, lexicon=None, timing_evidence=None) -> dict:
+def ai_breaks(segments, provider_snapshot, *, complete=None, lexicon=None, timing_evidence=None, kept=None) -> dict:
     """Break indexes per long utterance from the grouping AI (one request per ~40 utterances).
 
     ``complete(messages) -> str`` sends one request; by default the task's
@@ -840,6 +840,8 @@ def ai_breaks(segments, provider_snapshot, *, complete=None, lexicon=None, timin
                                      temperature=0.0, timeout=provider_snapshot.timeout_policy.total,
                                      _timeout_policy=provider_snapshot.timeout_policy, enable_thinking=provider_snapshot.enable_thinking, thinking_protocol=provider_snapshot.thinking_protocol,
                                      response_format={"type": "json_object"})
+    if kept is not None:
+        complete = kept.asking(complete)
     lex = lexicon or ENGLISH
     _core, length_of, split_of, _join = _tools(lex)
     if timing_evidence is not None:
@@ -1001,7 +1003,7 @@ def _request_measured_breaks(batch, complete, lex, evidence, batch_index):
 
 
 def group_english_with_ai(segments, firered_tokens=(), provider_snapshot=None, *, complete=None,
-                          lexicon=None, speech_regions=()) -> list[SubtitleCue]:
+                          lexicon=None, speech_regions=(), kept=None) -> list[SubtitleCue]:
     segments = list(segments)
     firered_tokens = list(firered_tokens)
     vad_execution = getattr(speech_regions, "execution", {})
@@ -1009,7 +1011,7 @@ def group_english_with_ai(segments, firered_tokens=(), provider_snapshot=None, *
                if vad_execution.get("actual_backend") == "firered_vad" and not vad_execution.get("degraded") else [])
     evidence = ({str(segment.segment_id): _english_request(segment, firered_tokens, regions) for segment in segments}
                 if (lexicon or ENGLISH).code == 'en' else None)
-    answers = (ai_breaks(segments, provider_snapshot, complete=complete, lexicon=lexicon, timing_evidence=evidence)
+    answers = (ai_breaks(segments, provider_snapshot, complete=complete, lexicon=lexicon, timing_evidence=evidence, kept=kept)
                if (provider_snapshot or complete) else {})
     return group_english(segments, firered_tokens, lexicon=lexicon,
                          breaks_for=lambda segment, _tokens: answers.get(str(segment.segment_id)), ai_only=True,

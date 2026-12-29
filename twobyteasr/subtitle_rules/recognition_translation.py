@@ -10,6 +10,7 @@ Only subtitle text goes to the configured text AI service.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -44,9 +45,46 @@ def save_cache(cache: dict) -> None:
             if attempt==7:raise OSError('Translation cache is busy; task checkpoints remain available')
             time.sleep(.02*(attempt+1))
     try:
-        merged=load_cache();merged.update(cache)
+        # Only a missing or broken file counts as empty: one that cannot be read right now
+        # (held by a scanner) still has every paid answer in it and is left as it is.
+        try:merged=json.loads(path.read_text(encoding='utf-8'))
+        except (FileNotFoundError,ValueError):merged={}
+        merged=merged if isinstance(merged,dict) else {}
+        merged.update(cache)
         _save_cache_locked(merged,path,write_text_atomic)
     finally:lease.close()
+
+
+@contextmanager
+def one_payer(project_id, stopped, waiting=None):
+    """One program at a time asks the text service for a project's lines (a copy of it has the same id).
+
+    The other one waits and then finds the answers in the cache; read the cache inside this block.
+    ``stopped()`` ends the wait, and the caller's own check then ends the work."""
+    from ..recognition.task_journal import digest,wait_for_lease
+    try:lease=wait_for_lease(cache_path().parent/'text-ai'/(digest(str(project_id))+'.lock'),stopped=stopped,waiting=waiting,
+                             seconds=float('inf'))
+    except OSError:lease=None
+    try:yield
+    finally:
+        if lease is not None:lease.close()
+
+
+def saving_progress(cache, progress=None):
+    """``progress`` for ``translate`` that also puts each batch's new answers on disk at once.
+
+    They are paid for when they arrive. Stopping, closing the window, a crash or a project that
+    cannot be saved then never sends them again. A failed write is tried again with the next batch.
+    """
+    saved=set(cache)
+
+    def report(done,total,message=''):
+        added=cache.keys()-saved
+        if added:
+            try:save_cache({key:cache[key] for key in added});saved.update(added)
+            except OSError:pass
+        if progress is not None:progress(done,total,message)
+    return report
 
 
 def _save_cache_locked(cache,path,writer):

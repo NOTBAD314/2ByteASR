@@ -788,7 +788,8 @@ def _fix_boundary(runner, category, result):
     runner.emit('boundary', 0, len(rows), '请 AI 重挑断点')
     runner.check()
     outcome = runner.refine(cues, project, runner.cancelled)
-    runner.requests += len(outcome.requests or ()) or 1
+    runner.requests += len(outcome.requests or ()) or (0 if getattr(outcome, 'recovered', None) else 1)
+    runner.line_breaks = outcome
     runner.check()
     actions = {action.cue_id: action for action in outcome.actions}
     positions = {cue.id: index for index, cue in enumerate(project.cues)}
@@ -1230,9 +1231,10 @@ def _default_transcribe(clip, regions, backend):
 
 
 def _default_refine(cues, project, cancelled):
+    from ..subtitle_rules.line_break_answers import LineBreakAnswers
     from ..subtitle_rules.sentence_refine import refine_cues_with_llm
     return refine_cues_with_llm(cues, project=project, runtime_settings=_settings(), cancel_check=cancelled,
-                                boundary_only=True, batch_size=40, max_attempts=2)
+                                boundary_only=True, batch_size=40, max_attempts=2, answers=LineBreakAnswers(project.project_id))
 
 
 def _default_stage_execute(project, report, unit, cancelled):
@@ -1306,6 +1308,9 @@ def run_repair(plan, selected, *, cancelled=lambda: False, progress=None, ask=No
     runner.check()
     for cue in project.cues:
         cue.validate()
+    answers = getattr(getattr(runner, 'line_breaks', None), 'answers', None)
+    if answers is not None:
+        answers.used(list(answers.questions))
     return RepairResult(project, results, set(filter(None, runner.resolved)), runner.requests,
                         started, time.monotonic() - clock, runner.models)
 
@@ -1345,8 +1350,11 @@ def text_change_ids(result):
 def commit_repair(plan, result, *, approved_text_ids=()):
     """Back up the original bytes, then save the repaired copy. Returns the record."""
     from ..projects import before_upgrade
+    from ..projects.project_disk import write_lock
+    from ..projects.save_lock import only_writer
     from ..projects.recognition_evidence_store import publish_staged
     from ..projects.studio_project import PROJECT_SUFFIX, save_project
+    from ..storage.atomic_files import checked_before_each_try, replace_atomic
     required = text_change_ids(result)
     if required != set(approved_text_ids):
         raise ValueError('請先採用這次列出的文字建議')
@@ -1381,7 +1389,12 @@ def commit_repair(plan, result, *, approved_text_ids=()):
             raise ValueError('兔白保存前工程被改过，结果没有写入')
         publish_staged(staging, path)     # first: the project refers to these files
         before_upgrade.keep(path)
-        os.replace(staged, path)
+
+        def unchanged():                  # both steps above take time, and so does waiting for a held file
+            if file_identity(path) != plan.file_identity:
+                raise ValueError('兔白保存前工程被改过，结果没有写入')
+        with write_lock(path), only_writer(path), checked_before_each_try(unchanged):
+            replace_atomic(staged, path)
     _log('completion.ai_repair.saved', project, record)
     return record
 

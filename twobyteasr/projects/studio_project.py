@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from ..storage.half_characters import AS_JSON, whole
-from ..storage.atomic_files import replace_atomic
+from ..storage.atomic_files import checked_before_each_try, replace_atomic
 from .field_flags import flag
 from .project_snapshot import copy_json_value
 
@@ -2260,9 +2260,11 @@ _formal_target = ContextVar('formal_project_target', default=None)
 @contextmanager
 def _saving_formal(target):
     from .project_disk import SaveConflictError
+    from .save_lock import only_writer
     token = _formal_target.set(target)
     try:
-        yield
+        with only_writer(target):
+            yield
     except SaveConflictError:
         # This file belongs to the other writer, not our recovery chain.
         raise
@@ -2301,9 +2303,8 @@ def _publish_json(temporary, target):
         from . import before_upgrade
         before_upgrade.written(temporary)       # its size and time stay as they are when it is renamed
     if _formal_target.get() != target or not target.is_file():
-        if _formal_target.get() == target:
-            before_replace(temporary, target)
-        replace_atomic(temporary, target)
+        with checked_before_each_try(lambda: _formal_target.get() == target and before_replace(temporary, target)):
+            replace_atomic(temporary, target)
         return 0.0
     started = time.perf_counter()
     _finish_previous(target)
@@ -2323,8 +2324,8 @@ def _publish_json(temporary, target):
                     dst.flush()
                     os.fsync(dst.fileno())
         elapsed = time.perf_counter() - started
-        before_replace(temporary, target)
-        replace_atomic(temporary, target)
+        with checked_before_each_try(lambda: before_replace(temporary, target)):
+            replace_atomic(temporary, target)
     except BaseException:
         if staged and temporary.exists():
             pending.unlink(missing_ok=True)

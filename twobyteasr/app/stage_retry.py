@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import difflib
 from dataclasses import asdict
+import json
 
 from ..recognition.processing_recovery import recover_units,TERMINAL,input_matches
 
@@ -52,7 +53,47 @@ def _settings(project,report,options,stage):
     return configured,settings,snapshot
 
 
+ANSWER=('status','reason','details','proposals','pending_projection','proposed_text','replacements','failed_cue_ids','requests')
+KEPT_ANSWERS=200
+
+
+class PaidAnswer:
+    """A proofreading or line-breaking answer for exactly this input, kept until it is in a project.
+
+    It is paid for when it arrives; a project that cannot be saved, a window closed at that moment or a
+    copy of the project then use it instead of asking again. (Translations have their own cache.)"""
+    def __init__(self,project,unit,provider):
+        from ..recognition.processing_recovery import digest
+        from ..runtime_paths import user_data_root
+        self.existing={c.id for c in project.cues}-set(unit.get('cue_ids') or ())
+        self.path=user_data_root()/'cache'/'text-ai'/(digest({'stage':unit['stage'],'input':unit['input'],
+            'provider':provider.public_identity()})+'.json')
+
+    def read(self):
+        try:answer=json.loads(self.path.read_text(encoding='utf-8'))
+        except (OSError,ValueError):return None
+        if not isinstance(answer,dict) or not answer.get('status'):return None
+        made={row['id'] for rows in (answer.get('replacements') or {}).values() for row in rows}
+        return None if made&self.existing else answer
+
+    def keep(self,result):
+        done=set(result.get('cue_ids') or ())-set(result.get('failed_cue_ids') or ())
+        if result.get('status') not in TERMINAL and not (result['stage']=='grouping' and done):return
+        from ..storage.atomic_files import write_text_atomic
+        try:
+            write_text_atomic(self.path,json.dumps({key:result[key] for key in ANSWER if key in result},ensure_ascii=False))
+            for old in sorted(self.path.parent.glob('*.json'),key=lambda p:p.stat().st_mtime)[:-KEPT_ANSWERS]:old.unlink(missing_ok=True)
+        except (OSError,TypeError,ValueError):pass
+
+
 def execute_unit(project,report,options,unit,token):
+    from ..subtitle_rules.recognition_translation import one_payer
+    with one_payer(project.project_id,lambda:token.is_cancelled):
+        token.raise_if_cancelled()
+        return _execute_unit(project,report,options,unit,token)
+
+
+def _execute_unit(project,report,options,unit,token):
     from ..recognition.processing_recovery import digest
     result=copy.deepcopy(unit);stage=unit['stage'];token.raise_if_cancelled()
     from ..studio.studio_text_tools import cue_locked,locked_caption_ids,locked_tracks
@@ -63,7 +104,12 @@ def execute_unit(project,report,options,unit,token):
     if not input_matches(project,unit['input']):raise ValueError('重试输入已改变')
     configured,settings,provider=_settings(project,report,options,stage)
     result.update(status='running',provider=provider.public_identity(),attempts=int(unit.get('attempts',0))+1)
-    if stage=='polish':
+    paid=PaidAnswer(project,unit,provider) if stage in {'polish','grouping'} else None
+    kept=paid and paid.read()
+    if kept:result.update(kept)
+    unfinished=(kept or {}).get('failed_cue_ids') or ()    # line breaking that was stopped after some of its requests
+    if kept and not unfinished:pass
+    elif stage=='polish':
         import subtitle_core as core
         from ..recognition.transcript_data import SpeechSegment
         from ..recognition.run_context import activate_runtime_context
@@ -90,11 +136,13 @@ def execute_unit(project,report,options,unit,token):
                 proposals=[asdict(h) for h in hits],pending_projection=pending,proposed_text=after,
                 reason='文字校对已完成；有修改建议待确认' if hits or pending else '文字校对已完成，无需修改当前文字')
     elif stage=='grouping':
+        from ..subtitle_rules.line_break_answers import LineBreakAnswers
         from ..subtitle_rules.sentence_refine import refine_cues_with_llm,build_replacement_cues
-        wanted=set(unit['cue_ids']);cues=[c for c in project.cues if c.id in wanted]
+        wanted=set(unfinished or unit['cue_ids']);cues=[c for c in project.cues if c.id in wanted]
         answer=refine_cues_with_llm(cues,project=project,runtime_settings=settings,
-            cancel_check=lambda:token.is_cancelled,batch_size=20,max_attempts=2)
-        result['requests']=answer.requests;result['replacements']={};used={c.id for c in project.cues}
+            cancel_check=lambda:token.is_cancelled,batch_size=20,max_attempts=2,answers=LineBreakAnswers(project.project_id))
+        result['requests']=answer.requests;result['replacements']=dict((kept or {}).get('replacements') or {})
+        used={c.id for c in project.cues}|{row['id'] for rows in result['replacements'].values() for row in rows}
         failed=set(answer.failed_cue_ids)
         for action in answer.actions:
             cue=next(c for c in cues if c.id==action.cue_id)
@@ -111,12 +159,16 @@ def execute_unit(project,report,options,unit,token):
     elif stage=='translation':
         from ..local_models.local_translation import translation_provider
         from ..subtitle_rules.subtitle_translation import translate,translation_source
+        from ..subtitle_rules.recognition_translation import load_cache,saving_progress
         client=translation_provider(provider.execution_settings())
+        # An answer is paid for when it arrives: it is kept even if this run is stopped or its save fails.
+        cache=load_cache()
         answer=translate(translation_source(project),unit['cue_ids'],client,target=unit['target'],
-            cancel_check=lambda:token.is_cancelled,workers=1)
+            cancel_check=lambda:token.is_cancelled,workers=1,cache=cache,progress=saving_progress(cache))
         result.update(status='failed' if answer.failed or answer.cancelled else 'completed',
             translation_result=answer,reason='; '.join(answer.failed.values()) or '失败译文已重新生成')
     else:raise ValueError('未知失败阶段：'+str(stage))
+    if paid and (unfinished or not kept):paid.keep(result)
     token.raise_if_cancelled()
     result['result_digest']=digest({k:v for k,v in result.items() if k!='translation_result'})
     return result

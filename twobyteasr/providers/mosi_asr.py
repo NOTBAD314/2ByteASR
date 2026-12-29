@@ -245,6 +245,12 @@ def _save(path: Path, payload) -> None:
     save(path, payload)
 
 
+def _keep(path: Path, payload) -> bool:
+    """Save what MOSI has already answered; a full disk does not throw a paid answer away."""
+    from .cloud_asr_jobs import keep
+    return keep(path, payload)
+
+
 def validate_result(payload) -> None:
     """The result's shape. Times are checked per segment by ``usable_segments``."""
     if not isinstance(payload, dict):
@@ -562,9 +568,11 @@ def submit(audio, endpoint, *, client, state_path: Path, state: dict, check=lamb
     state.update(task_id=task_id, status=str(body.get('status') or 'PENDING'),
                  retry_after=int(retry_after) if isinstance(retry_after, (int, float)) else None,
                  submitted_at=time.time())
-    _save(state_path, state)
-    _record_event('remote_task_accepted', request_key=state_path.parent.name,state_path=str(state_path),
-        client_request_id=state['client_request_id'],task_id=task_id,status=state['status'])
+    try:
+        _save(state_path, state)
+    finally:       # MOSI has it, whether or not this disk could note it
+        _record_event('remote_task_accepted', request_key=state_path.parent.name,state_path=str(state_path),
+            client_request_id=state['client_request_id'],task_id=task_id,status=state['status'])
     return state
 
 
@@ -597,7 +605,7 @@ def poll(endpoint, *, client, state_path: Path, state: dict, duration: float, ch
             # ask the same task again with backoff, never submit again.
             network_failures += 1
             state.update(last_poll_error=type(exc).__name__, last_poll_at=time.time())
-            _save(state_path, state)
+            _keep(state_path, state)
             if network_failures > POLL_NETWORK_RETRIES or time.monotonic() >= deadline:
                 category = 'tls_certificate' if isinstance(exc, requests.exceptions.SSLError) else 'network'
                 raise ASRProtocolError(('HTTPS 证书校验失败' if category == 'tls_certificate' else '网络连接中断')
@@ -622,7 +630,7 @@ def poll(endpoint, *, client, state_path: Path, state: dict, duration: float, ch
         body = _json(response)
         if response.status_code == 404:
             state.update(status='UNKNOWN', last_poll_at=time.time())
-            _save(state_path, state)
+            _keep(state_path, state)
             raise _remote_error('MOSI 查不到这个任务（task_not_found）；未自动重新提交。', 'remote_unknown', state, segment)
         if response.status_code != 200:
             category, message = classify_http_error(response.status_code, body)
@@ -639,7 +647,7 @@ def poll(endpoint, *, client, state_path: Path, state: dict, duration: float, ch
             state['remote_error'] = redact_diagnostics(json.dumps({} if error is None else error, ensure_ascii=False))[:500]
             state['remote_reason'] = details['remote_reason'] = remote_reason(body)
             state['remote_blocked'] = guardrail_blocked(error)
-        _save(state_path, state)
+        _keep(state_path, state)
         progress(status, 0, 1, details)
         if status == 'FAILED':
             detail = failure_detail(state, segment)
@@ -729,6 +737,14 @@ def _submit_request(audio, endpoint, root: Path, state: dict, *, client, check, 
             if exc.category != 'rate_limited' or time.monotonic() >= deadline:
                 raise
             if on_rate_limit is not None:on_rate_limit()
+        except OSError as exc:
+            if not state.get('task_id'):
+                raise
+            # Accepted and paid; only its number could not be written. Wait for the answer now: a later
+            # start would know nothing but 「sent, answer unknown」.
+            import logging
+            logging.getLogger(__name__).warning('MOSI 任务编号未保存，继续等待本次结果：%s', exc)
+            return state
         finally:
             if timings is not None:
                 timings['encode_upload_submit_seconds'] += _phase_clock() - began
@@ -757,13 +773,13 @@ def _wait_request(audio, endpoint, root: Path, state: dict, *, client, check, pr
             # remote task, which may still finish and be billed.
             state['local_cancel_requested'] = True
             state['remote_cancel_supported'] = False
-            _save(state_path, state)
+            _keep(state_path, state)
             progress('local_cancel_remote_continues', 0, 1)
         raise
     finally:
         if timings is not None:
             timings['remote_wait_and_result_seconds'] = _phase_clock() - began
-    _save(raw_path, payload)
+    _keep(raw_path, payload)
     from .api_usage import record_api_call
     record_api_call(stage='asr', provider=endpoint.get('provider', ''), model=MODEL, request_mode='mosi_async',
                     usage=payload.get('usage') if isinstance(payload, dict) else None)
@@ -903,6 +919,16 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
                sleep=time.sleep, max_wait=7200.0, restart_terminal=False, on_rows=None,
                parallel=PARALLEL_REQUESTS, resplit_blocked=False, on_timing=None,
                upload_parallel=1, adaptive_ceiling=None) -> list:
+    """One process at a time runs a job (``JobLease``); see :func:`_transcribe`."""
+    from .cloud_asr_jobs import JobLease
+    with JobLease(check=check, progress=progress, sleep=sleep, max_wait=max_wait) as lease:
+        return _transcribe(audio, endpoint, cache_root, lease, client=client, check=check, progress=progress, sleep=sleep,
+                           max_wait=max_wait, restart_terminal=restart_terminal, on_rows=on_rows, parallel=parallel,
+                           on_timing=on_timing, upload_parallel=upload_parallel, adaptive_ceiling=adaptive_ceiling)
+
+
+def _transcribe(audio, endpoint, cache_root, lease, *, client, check, progress, sleep, max_wait, restart_terminal, on_rows,
+                parallel, on_timing, upload_parallel, adaptive_ceiling) -> list:
     """Run (or resume) all requests for the task audio; rows on the task clock.
 
     Requests are uploaded in order, one at a time, while at most ``parallel``
@@ -929,7 +955,9 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
     if not prepared and (samples.ndim != 1 or not len(samples) or not np.isfinite(samples).all()):
         raise ASRProtocolError('MOSS Pro 云端输入必须是有效的 16kHz 单声道音频。', 'input_limit')
     endpoint = dict(endpoint, url=normalize_api_base(endpoint.get('url')))
-    root = job_root(audio, endpoint, cache_root, same_request=same_requests(endpoint))
+    root = job_root(audio, endpoint, cache_root, same_request=same_requests(endpoint), lease=lease)
+    # 「重新提交」 was confirmed for the state seen before the wait, not for what the other run left.
+    restart_terminal = restart_terminal and not lease.waited
     prior=[]
     if prepared:
         ranges=samples.ranges
@@ -980,7 +1008,7 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
         if timing_changed(repair):
             # MOSI's own result stays in result.json; what was clipped or
             # left out is kept beside it and reported (2026-10-25).
-            _save(folder / 'timing-repair.json', dict(repair, segment=[index + 1, total],
+            _keep(folder / 'timing-repair.json', dict(repair, segment=[index + 1, total],
                                                       range=[start / 16000, end / 16000]))
             _record_event('cloud_asr_timing_repaired', provider=PROVIDER, segment=[index + 1, total],
                           start=round(start / 16000, 3), end=round(end / 16000, 3),
@@ -1168,7 +1196,7 @@ def transcribe(audio, endpoint, cache_root, *, client=None, check=lambda: None, 
     if errors:
         raise errors[0]
     if total > 1:
-        _save(root / 'speaker-scope.json', dict(requests=total, cross_request_identity='unconfirmed',
+        _keep(root / 'speaker-scope.json', dict(requests=total, cross_request_identity='unconfirmed',
               note='每段请求的说话人编号只在该段内有效；跨段是否同一人需要人工确认。'))
     return [row for rows in converted for row in rows]
 

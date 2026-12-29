@@ -181,6 +181,9 @@ class RefineOutcome:
     alignment_receipts: dict = field(default_factory=dict)
     # 2026-11-16: the one thinking-escalation retry (thinking / ranges / succeeded / failed, or skipped_reason).
     escalation: dict = field(default_factory=dict)
+    # What an earlier run was already answered (same form as ``requests``, nothing sent), and where answers are kept.
+    recovered: list[dict] = field(default_factory=list)
+    answers: Any = None
 
 
 # Format / truncation / unusable-boundary failures that a model thinking harder may answer properly.
@@ -504,8 +507,11 @@ def refine_cues_with_llm(
     on_progress: Callable[[dict], None] | None = None,
     boundary_only: bool = False,
     operation_kind: str | None = None,
+    answers=None,
 ) -> RefineOutcome:
-    """对给定 cue 执行 LLM 断句/节奏优化。失败抛出；拒绝项计入 rejected。"""
+    """对给定 cue 执行 LLM 断句/节奏优化。失败抛出；拒绝项计入 rejected。
+
+    ``answers``（LineBreakAnswers）：每批一答复就记下；中断后再跑，已答复的范围不再请求。"""
     from ..providers.ai_providers import provider_for_stage
 
     settings = dict(runtime_settings or {})
@@ -524,6 +530,10 @@ def refine_cues_with_llm(
         models["group"] = polish
         settings["models"] = models
     provider = provider_for_stage(settings, "group", sender=provider_post)
+    if answers is not None:
+        from ..providers.asr_provider_snapshot import endpoint_identity
+        from ..providers.llm_config import endpoint_from_settings
+        answers.address = endpoint_identity(endpoint_from_settings(settings, "group").get("base_url") or "")
     from .language_rules import language_scope, project_language
     from .japanese_morphology import document_for_texts, phrase_scope
     from .segmentation_profiles import project_language_tag
@@ -537,7 +547,8 @@ def refine_cues_with_llm(
     with language_scope(language or None), phrase_scope(document):
         return _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts, language,
             operation_kind=operation_kind, max_extra_calls=max_extra_calls, max_extra_tokens=max_extra_tokens,
-            max_elapsed_seconds=max_elapsed_seconds, on_progress=on_progress, boundary_only=boundary_only)
+            max_elapsed_seconds=max_elapsed_seconds, on_progress=on_progress, boundary_only=boundary_only,
+            answers=answers)
 
 
 def _cuts_a_formula(action, spans) -> bool:
@@ -547,8 +558,8 @@ def _cuts_a_formula(action, spans) -> bool:
 
 def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts, language,
                  operation_kind=None, *, max_extra_calls=2, max_extra_tokens=12000, max_elapsed_seconds=600,
-                 on_progress=None, boundary_only=False):
-    from .sentence_refine_contract import RefineError, parse_response, decode_boundary_ids
+                 on_progress=None, boundary_only=False, answers=None):
+    from .sentence_refine_contract import PROTOCOL_VERSION, RefineError, parse_response, decode_boundary_ids
     from .sentence_refine_ranges import make_ranges, validate_quality, input_version, refinement_limits
     from .math_text import math_spans, project_enabled
     from ..providers.provider_diagnostics import redact_diagnostics
@@ -556,7 +567,7 @@ def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts
 
     ordered = sorted(cues, key=lambda cue: (cue.start_ms, cue.end_ms))
     ranges = make_ranges(ordered, project, language, combine=boundary_only)
-    outcome = RefineOutcome(ranges=ranges)
+    outcome = RefineOutcome(ranges=ranges, answers=answers)
     started = time.monotonic()
     deadline = started + max(1, float(max_elapsed_seconds))
     extras_left = max(0, int(max_extra_calls))
@@ -597,9 +608,16 @@ def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts
     def cancelled():
         return bool(cancel_check and cancel_check())
 
+    kept = {}
+    if answers is not None:
+        from .grouping_request import custom_grouping_guidance
+        from .segmentation_profiles import profile_for
+        kept = answers.recall(ranges, PROTOCOL_VERSION, getattr(provider, 'provider_id', ''), getattr(provider, 'model', ''),
+            language, boundary_only, profile_for(language or 'zh').fingerprint, custom_grouping_guidance(language or 'zh'))
+
     # Bound both number of ranges and source size. A very long single cue is
     # retained as one owned range, never silently dropped or sliced at N chars.
-    batches = []
+    batches, answered = [], []
     for unit in ranges:
         receipts = ((project.studio_state.get('caption_timeline') or {}).get('instances', {}) if project else {})
         locked = set(project.studio_state.get('locked_speakers', ())) if project else set()
@@ -626,11 +644,13 @@ def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts
                                  reason='indivisible_unit')],
                     stop_reason='indivisible_unit', final=True)
                 continue
-        if (not batches or len(batches[-1]) >= max(1, min(40, batch_size))
-                or sum(len(item.cue.text) for item in batches[-1]) + len(unit.cue.text) > 1800):
-            batches.append([])
-        batches[-1].append(unit)
-    queue = [(batch, 1, None) for batch in batches]
+        pile = answered if unit.cue.id in kept else batches
+        if (not pile or len(pile[-1]) >= max(1, min(40, batch_size))
+                or sum(len(item.cue.text) for item in pile[-1]) + len(unit.cue.text) > 1800):
+            pile.append([])
+        pile[-1].append(unit)
+    # Attempt 0 checks kept answers exactly like new ones, without a request.
+    queue = [(batch, 0, None) for batch in answered] + [(batch, 1, None) for batch in batches]
     for unit in ranges:
         emit(unit)
     # 2026-11-16: once ordinary attempts and repairs are done, ranges that still failed on format or
@@ -751,13 +771,14 @@ def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts
             receipt['thinking_escalation'] = escalation
         diagnostics = {}
         bad = []
+        accepted = {}
         content = ''
         for unit in group:
             emit(unit, phase='用原思考设置再试一次' if escalation else
                  '正在定向修复' if repair else '等待模型返回', status='running', attempts=attempt)
         try:
             remaining = min(180. if escalation else 60., remaining)
-            content = provider.complete([
+            content = json.dumps({'results': [kept[unit.cue.id] for unit in group]}) if not attempt else provider.complete([
                 {'role': 'system', 'content': prompt},
                 {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}],
                 max_tokens=token_budget, temperature=0.1, timeout=(min(10., remaining), remaining),
@@ -842,11 +863,12 @@ def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts
                             action = CueRefineAction(unit.cue.id, 'wrap')
                         # Reject unavailable timing BEFORE calling this result validated.
                         if action.action == 'split': build_range_replacement(unit, action, project, set())
-                    origin = 'ai_first_pass' if attempt == 1 else 'ai_retry'
+                    origin = 'ai_first_pass' if attempt <= 1 else 'ai_retry'
                     record.update(parsed=row, validated_texts=pieces, phase='等待写回校验', status='validated',
                                   decision_origin=origin,
                                   error='', category='')
                     outcome.actions.append(action)
+                    accepted[unit.cue.id] = response_row
                     emit(unit)
                 except RefineError as exc:
                     if getattr(exc,'editable_windows',None) and not record.get('editable_windows'):
@@ -863,6 +885,8 @@ def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts
                     bad.append(unit)
                     emit(unit, status='failed', final=False, phase='校验未通过', category=exc.category, error=str(exc))
             receipt['status'] = 'validated' if not bad else 'partial' if len(bad) < len(group) else 'failed'
+            if answers is not None and attempt:
+                answers.keep(accepted)      # now, before the next request: the program can end at any moment
         except Exception as exc:
             if cancelled() or getattr(exc, 'category', '') == 'cancelled':
                 break
@@ -897,10 +921,22 @@ def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts
                      raw_response=receipt['raw_response'])
             bad = list(group)
         finally:
-            trace = getattr(provider, 'invocation_trace', None)
+            trace = getattr(provider, 'invocation_trace', None) if attempt else None
             receipt['transport'] = redact_diagnostics(trace() if callable(trace) else diagnostics)
             receipt['request_number'] = len(outcome.requests) + 1
-            outcome.requests.append(receipt)
+            (outcome.requests if attempt else outcome.recovered).append(receipt)
+        if bad and not attempt:
+            # The rules or the word times are others now: ask, as if there had been no answer. Only one that still
+            # waits for word times stays as it is; recheck_measured_chinese_decisions uses it.
+            ask = [unit for unit in bad if not (kept[unit.cue.id].get('waits')
+                   and outcome.results[unit.cue.id].get('category') == 'time_mapping_error')]
+            for unit in ask:
+                for key in ('candidate_boundaries', 'editable_windows', 'frozen_boundaries', 'failure_class'):
+                    outcome.results[unit.cue.id].pop(key, None)
+                emit(unit, status='pending', phase='等待处理', category='', error='', issues=[])
+            if ask:
+                queue.insert(0, (ask, 1, None))
+            continue
         if bad:
             categories = {outcome.results[unit.cue.id].get('category') for unit in bad}
             fatal = categories & {'auth_config', 'auth_error', 'authentication_required', 'quota_exceeded',
@@ -946,6 +982,10 @@ def _refine_cues(cues, project, provider, cancel_check, batch_size, max_attempts
                                else 'repair_request_limit')
                 for unit in bad:
                     emit(unit, stop_reason=stop_reason)
+                if answers is not None and answers.waits_for_words:
+                    waiting = {unit.cue.id for unit in bad if outcome.results[unit.cue.id].get('category') == 'time_mapping_error'}
+                    answers.keep({row['cue_id']: row for row in receipt.get('response', ())
+                                  if row.get('cue_id') in waiting and not row.get('_duplicate_fields')}, waits=True)
     if cancelled():
         outcome.llm_status = 'cancelled'
     if escalated_ids:
@@ -988,7 +1028,7 @@ def recheck_measured_chinese_decisions(outcome, project, measured):
             record = outcome.results[unit.cue.id]
             if record.get('category') != 'time_mapping_error' or not set(record['cue_ids']) <= measured.keys():
                 continue
-            for request in reversed(outcome.requests):
+            for request in reversed([*outcome.recovered, *outcome.requests]):
                 if not any(reject.get('cue_id') == unit.cue.id and reject.get('category') == 'time_mapping_error'
                            for reject in request.get('rejections', ())):
                     continue

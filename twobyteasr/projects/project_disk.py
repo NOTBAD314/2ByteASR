@@ -89,7 +89,8 @@ class Publication:
 
 @contextmanager
 def writing(path, base, *, exclusive=False):
-    with write_lock(path):
+    from .save_lock import only_writer
+    with write_lock(path), only_writer(path):
         ticket = Publication(path, base, exclusive=exclusive)
         ticket.check()
         token = _current.set(ticket)
@@ -100,6 +101,8 @@ def writing(path, base, *, exclusive=False):
 
 
 def before_replace(temporary, target):
+    from .save_lock import still_held
+    still_held(target)
     ticket = _current.get()
     if ticket is not None and path_key(target) == ticket.key:
         ticket.incoming = (ticket.key, *identity(temporary)[1:])

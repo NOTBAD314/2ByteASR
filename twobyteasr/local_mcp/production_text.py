@@ -256,10 +256,14 @@ class TextOperations:
         frozen, cues = copy.deepcopy(project), copy.deepcopy(cues)
         settings = _settings('group')
         def work(token, progress):
+            from ..subtitle_rules.line_break_answers import LineBreakAnswers
             from ..subtitle_rules.sentence_refine import refine_cues_with_llm
             return refine_cues_with_llm(cues, project=frozen, runtime_settings=settings,
-                                        cancel_check=lambda: token.is_cancelled, operation_kind='group')
+                                        cancel_check=lambda: token.is_cancelled, operation_kind='group',
+                                        answers=LineBreakAnswers(project_id))
         def complete(outcome, job):
+            if outcome.answers is not None and outcome.llm_status != 'cancelled':
+                outcome.answers.used(list(outcome.answers.questions))
             self.job_payloads[job['job_id']] = {'snapshot': snapshot, 'outcome': outcome, 'applied': False}
             return {'status': outcome.llm_status, 'api_status': outcome.llm_status,
                     'api_completed': outcome.llm_status == 'completed',

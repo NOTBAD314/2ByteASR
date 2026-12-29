@@ -57,7 +57,48 @@ def save(path, payload):
     write_text_atomic(path, json.dumps(public_evidence(payload),ensure_ascii=False,indent=2))
 
 
-def job_root(audio, endpoint, cache_root, *, same_request=()):
+def keep(path, payload):
+    """Save what the provider has already answered. A full disk does not throw away a paid answer:
+    this run goes on from memory, and the next save writes the same record again."""
+    try:
+        save(path, payload)
+        return True
+    except OSError as exc:
+        import logging
+        logging.getLogger(__name__).warning('云端任务记录未保存，继续使用本次结果：%s', exc)
+        return False
+
+
+class JobLease:
+    """One process at a time owns a paid job, from reading its record to its result.
+
+    Two windows (or a second installed version) on the same recording used to read 「nothing sent
+    yet」 at the same moment and both paid. The second one now waits, then finds the first one's
+    task or result. The system frees the lease of a program that has ended."""
+    def __init__(self, *, check, progress, sleep, max_wait):
+        self.check, self.progress, self.sleep, self.max_wait = check, progress, sleep, max_wait
+        self.lease, self.waited = None, False
+
+    def take(self, path):
+        from ..recognition.task_journal import wait_for_lease
+
+        def waiting():
+            self.waited = True
+            self.progress('waiting_for_slot',0,1)
+        self.lease = wait_for_lease(path, stopped=lambda: self.check() and False, waiting=waiting, sleep=self.sleep,
+                                    seconds=self.max_wait)
+        if self.lease is None:
+            raise ASRProtocolError('同一段录音正由另一个窗口识别；没有重复提交，请稍后再继续。','poll_timeout')
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        if self.lease is not None:
+            self.lease.close()
+
+
+def job_root(audio, endpoint, cache_root, *, same_request=(), lease=None):
     """Folder of this paid job. ``same_request``: endpoints whose request to the
     provider would be byte for byte the same; when this endpoint has nothing
     saved yet, the job saved under one of them is continued (2026-12-21)."""
@@ -74,6 +115,8 @@ def job_root(audio, endpoint, cache_root, *, same_request=()):
         return Path(cache_root)/'native-asr-v1'/key,identity
     def started(path):
         return any(path.glob('request-*/task.json')) or any(path.glob('request-*/result.json'))
+    if lease is not None:      # requests that are byte for byte the same share one lease
+        lease.take(folder(same_request[0] if same_request else endpoint)[0].with_suffix('.lock'))
     root,identity=folder(endpoint)
     if same_request and not started(root):
         for item in same_request:
@@ -253,8 +296,8 @@ def transcribe_chunks(audio, endpoint, cache_root, *, check=lambda:None, progres
                         exc = uncertain()
                     return index, None, 'failed', exc
             # Commit completed responses even if cancellation raced their arrival.
-            save(path,payload)
-            marker.unlink(missing_ok=True)
+            if keep(path,payload):
+                marker.unlink(missing_ok=True)
             return index, payload, 'received', None
 
     if not restart_terminal:
@@ -318,8 +361,28 @@ def _upload_audio(storage, payload, progress):
     return storage.upload_audio(payload,'wav',progress=lambda sent,total:progress('upload_bytes',sent,total))
 
 
+def _saved_state(root):
+    """The job's record. One that is lost or broken after its request was prepared counts as sent with an
+    unknown answer: never sent again by itself, and a finished result beside it can still be read."""
+    try:
+        state = json.loads((root/'task.json').read_text('utf8'))
+    except (FileNotFoundError, ValueError):
+        state = None
+    if isinstance(state, dict):
+        return state
+    prepared = any((root/name).is_file() for name in ('task.json', 'submission-parameters.json'))
+    return {'status':'SUBMITTING'} if prepared else {}
+
+
 def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progress=lambda *a:None,
               client=None, max_wait=7200, sleep=time.sleep, auto_delete=True, restart_terminal=False):
+    with JobLease(check=check, progress=progress, sleep=sleep, max_wait=max_wait) as lease:
+        return _filetrans(audio, endpoint, cache_root, storage, lease, check=check, progress=progress, client=client,
+                          max_wait=max_wait, sleep=sleep, auto_delete=auto_delete, restart_terminal=restart_terminal)
+
+
+def _filetrans(audio, endpoint, cache_root, storage, lease, *, check, progress, client, max_wait, sleep, auto_delete,
+               restart_terminal):
     from . import network_policy
     from ..recognition.asr import _pcm16_wav_bytes, _filetrans_task_url, _filetrans_task_rows, _api_transcription_rows
     from ..recognition.speaker_evidence import scope_request_speakers
@@ -373,12 +436,15 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
         pieces=message['content']
         if any(not isinstance(p,dict) or p.get('type')!='input_text' or not isinstance(p.get('text'),str) for p in pieces) or sum(len(p['text']) for p in pieces)>400:
             raise ASRProtocolError('Filetrans每轮上下文不得超过400字符，已阻止尾部静默截断。', 'input_limit')
-    root=job_root(audio,endpoint,cache_root)
+    root=job_root(audio,endpoint,cache_root,lease=lease)
+    # 「重新提交」 was confirmed for the state seen before the wait, not for what the other run left.
+    restart_terminal=restart_terminal and not lease.waited
     state_path=root/'task.json';raw_path=root/'result.json'
-    state=json.loads(state_path.read_text('utf8')) if state_path.is_file() else {}
+    state=_saved_state(root)
     headers={'Authorization':'Bearer '+endpoint['api_key']}
     check()
     repairs = None
+    durable = True
     if raw_path.is_file():
         try:
             payload = json.loads(raw_path.read_text('utf8'))
@@ -458,7 +524,7 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
             if not output.get('task_id'):
                 raise ASRProtocolError('Filetrans提交响应缺少task_id；禁止自动重提','submission_uncertain')
             state.update(task_id=str(output['task_id']),status=str(output.get('task_status') or 'PENDING'))
-            save(state_path,state)
+            keep(state_path,state)
         from . import poll_backoff
         import requests
         retries = 0
@@ -492,13 +558,13 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
                 if status=='UNKNOWN':
                     # Official meaning: the task does not exist or has expired
                     # (task records and results are kept 24 hours).
-                    state.update(status='UNKNOWN',last_poll_at=time.time());save(state_path,state)
+                    state.update(status='UNKNOWN',last_poll_at=time.time());keep(state_path,state)
                     raise ASRProtocolError('百炼查不到这个任务（不存在或已超过官方保留的24小时）；未自动重新提交。','remote_unknown')
                 if status not in {'PENDING','RUNNING','SUCCEEDED','FAILED','CANCELED'}:
                     raise ASRProtocolError('Filetrans未知任务状态','invalid_response')
-                state.update(status=status,last_poll_at=time.time());save(state_path,state)
+                state.update(status=status,last_poll_at=time.time());keep(state_path,state)
                 from .provider_diagnostics import redact_diagnostics
-                save(root/'last-poll.json',dict(task_id=state['task_id'],status=status,
+                keep(root/'last-poll.json',dict(task_id=state['task_id'],status=status,
                      code=output.get('code'),message=redact_diagnostics(str(output.get('message') or '')),
                      subtask_statuses=[{'status':r.get('subtask_status'),'code':r.get('code'),
                                        'message':redact_diagnostics(str(r.get('message') or ''))}
@@ -524,7 +590,7 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
                     if result.status_code!=200:
                         raise ASRProtocolError(f'结果获取HTTP {result.status_code}；保留原task_id','result_fetch_failed')
                     payload=whole(result.json())
-                    save(raw_path,payload)
+                    durable=keep(raw_path,payload)
                     # The finished task reports its billed usage (audio duration).
                     from .api_usage import record_api_call
                     record_api_call(stage='asr',provider=endpoint.get('provider',''),model=model,
@@ -538,7 +604,7 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
             try:
                 check()
             except BaseException:
-                state['local_cancel_requested']=True;save(state_path,state)
+                state['local_cancel_requested']=True;keep(state_path,state)
                 if state.get('status')=='PENDING':
                     try:
                         result=client.post(_filetrans_task_url(endpoint,state['task_id'])+'/cancel',
@@ -560,7 +626,7 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
         repairs = validate_filetrans_result(payload, duration)
     if any(repairs.values()):
         state['word_timing_repair'] = repairs
-        save(state_path, state)
+        keep(state_path, state)
         from ..recognition.cache import record_run_event
         record_run_event('filetrans_word_timing_repair', **repairs)
     converted=_filetrans_task_rows(payload,duration)
@@ -570,9 +636,10 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
         rows=scope_request_speakers(rows,0,1)
     # Cleanup only after result is durable and parsed; failed polling never
     # deletes an upload the accepted task may still need to read.
-    if auto_delete and state.get('object_key') and not state.get('object_deleted'):
+    if auto_delete and state.get('object_key') and not state.get('object_deleted') and durable:
         try:
-            storage.delete_object(state['object_key'],strict=True);state['object_deleted']=True;save(state_path,state)
+            storage.delete_object(state['object_key'],strict=True);state['object_deleted']=True
         except Exception:
-            state['cleanup_pending']=True;save(state_path,state)
+            state['cleanup_pending']=True
+        keep(state_path,state)
     return rows

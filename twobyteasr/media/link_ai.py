@@ -62,6 +62,7 @@ def _caption(cue, originals):
 
 def refine_downloaded(parsed, language, settings, *, cancel=None, on_progress=None):
     from ..providers.llm_config import text_ai_key_missing
+    from ..subtitle_rules.line_break_answers import LineBreakAnswers
     from ..subtitle_rules.sentence_refine_contract import RefineError
     from ..subtitle_rules.sentence_refine import refine_cues_with_llm
     from ..subtitle_rules.sentence_refine_ranges import build_range_replacement
@@ -70,15 +71,17 @@ def refine_downloaded(parsed, language, settings, *, cancel=None, on_progress=No
     if text_ai_key_missing(settings, "group"):
         return parsed, dict(status="missing_settings", applied=0, fallback=len(parsed.captions))
     project, source = _project(parsed, language)
+    answers = LineBreakAnswers('online captions')       # the project is made anew for every download
     try:
         outcome = refine_cues_with_llm(project.cues, project=project, runtime_settings=settings,
             boundary_only=True, cancel_check=cancel, max_attempts=3, on_progress=on_progress,
             max_extra_calls=min(32, max(4, len(source) // 20 + 2)),
-            max_extra_tokens=min(100000, max(14000, 160 * len(source))))
+            max_extra_tokens=min(100000, max(14000, 160 * len(source))), answers=answers)
     except (RefineError, OSError, RuntimeError, ValueError):
         check_cancel(cancel)
         return parsed, dict(status="failed", applied=0, fallback=len(source))
     check_cancel(cancel)
+    answers.used(list(answers.questions))
     actions = {action.cue_id: action for action in outcome.actions}
     replacements = {}
     used = set(source)
