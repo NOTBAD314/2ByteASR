@@ -173,12 +173,10 @@ class TextOperations:
                 elif action.action != 'keep':
                     skipped.append(cue.id)
             if replacements:
-                page.undo_stack.beginMacro('AI 断句优化')
-                try:
+                from ..timeline.history_steps import one_step
+                with one_step(page.undo_stack, 'AI 断句优化'):
                     for i, replacement in reversed(replacements):
                         page.undo_stack.push(SpliceCuesCommand(project, i, 1, replacement, 'AI 断句', page._changed))
-                finally:
-                    page.undo_stack.endMacro()
             result = {'changed_cues': len(replacements), 'skipped_cue_ids': skipped,
                       'failed_cue_ids': list(outcome.failed_cue_ids)}
         else:

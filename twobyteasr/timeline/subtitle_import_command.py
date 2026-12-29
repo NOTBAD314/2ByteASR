@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 from PySide6.QtGui import QUndoCommand
 
+from ..projects.speaker_names import reserve_names, withdraw_names
 from ..projects.subtitle_import import IMPORT_KEY
 from ..projects.studio_runtime_state import DirtyDomain as D, state_for, notify_legacy_if_unbound
 from .studio_caption_timeline import CLOCK, KEY as RECEIPTS, independent_captions
@@ -66,6 +67,7 @@ class ImportSubtitlesCommand(QUndoCommand):
                     project.cues = [cue for cue in project.cues if not (
                         plan.replace_track_id and cue.speaker_id == plan.replace_track_id)] + copy.deepcopy(plan.cues)
                     project.speakers = project.speakers + copy.deepcopy(plan.speakers)
+                    reserve_names(project, plan.speakers)
                     if plan.replace_track_id:
                         project.speakers = [copy.deepcopy(s) if s.id == plan.replace_track_id else s for s in project.speakers]
                         next(s for s in project.speakers if s.id == plan.replace_track_id).name = plan.replacement_name
@@ -82,6 +84,7 @@ class ImportSubtitlesCommand(QUndoCommand):
                     for index, cue in self.removed:
                         project.cues.insert(min(index, len(project.cues)), copy.deepcopy(cue))
                     project.speakers = [s for s in project.speakers if s.id not in self.track_ids]
+                    withdraw_names(project, plan.speakers)
                     if plan.replace_track_id:
                         project.speakers = [copy.deepcopy(s) if s.id == plan.replace_track_id else s for s in project.speakers]
                         next(s for s in project.speakers if s.id == plan.replace_track_id).name = self.before_name

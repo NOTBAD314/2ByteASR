@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, Q
 from ..playback.video_effects_catalog import CATALOG, Parameter
 from ..timeline.video_keyframes import FIELDS, FX, MOTION, sample, sampled_effects, sampled_transform
 from ..timeline.clip_effect_command import property_command
+from ..timeline.history_steps import in_turn
 from ..timeline.clip_time_mapper import project_to_source, source_to_project
 # 2026-12-04 merge: sampling lives in timeline.video_keyframes (Codex export work); the
 # keyframe tools' easing (bezier / hold) and modifiers (bounce / spring) are sampled there too.
@@ -172,12 +173,10 @@ def batch_command(parts, label):
             return [record for part in parts for record in part.journal_delta(project, changes)]
 
         def redo(self):
-            for part in parts:
-                part.redo()
+            in_turn(parts, 'redo')
 
         def undo(self):
-            for part in reversed(parts):
-                part.undo()
+            in_turn(parts[::-1], 'undo')
 
     return Batch(label)
 

@@ -451,7 +451,9 @@ def lexical_boundary_terms():
         for library in runtime_snapshot().libraries:
             for entry in library.terms:
                 terms.update(content_exact(x) for x in (entry.canonical, *entry.aliases) if content_exact(x))
-    return sorted((term for term in terms if len(term) >= 2), key=len, reverse=True)
+    # Terms of one length by their text: a set has another order at each start, and these terms are
+    # part of the request, so a batch that was sent again was another question.
+    return sorted((term for term in terms if len(term) >= 2), key=lambda term: (-len(term), term))
 
 
 def lexical_forbidden_boundary_offsets(text):
@@ -862,7 +864,8 @@ def repair_lexical_boundary_offsets(
     terms = lexical_boundary_terms()
     # Reduplicated spoken tokens remain intact even when their entity spelling
     # is absent from the selected glossary; this never guesses a canonical.
-    terms = sorted(set(terms) | {m.group() for m in re.finditer(r'([\u4e00-\u9fff])\1+', source)}, key=len, reverse=True)
+    terms = sorted(set(terms) | {m.group() for m in re.finditer(r'([\u4e00-\u9fff])\1+', source)},
+                   key=lambda term: (-len(term), term))
     repaired = list(offsets)
     extra_boundaries = set()
     for index in range(len(repaired) - 1):

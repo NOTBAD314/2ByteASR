@@ -499,14 +499,6 @@ class _Run:
         return dict(track_id=track.id, clip_id=clip.id, grade=spec)
 
 
-def _discard_last(stack):
-    """Undo the macro just closed and drop it, so a failure leaves no redo entry."""
-    command = stack.command(stack.index() - 1)
-    if command is not None:
-        command.setObsolete(True)
-        stack.undo()
-
-
 def _refresh(page, playhead_ms, lanes):
     if lanes and hasattr(page, "_ensure_timeline_lane_space"):
         page._ensure_timeline_lane_space()
@@ -563,6 +555,7 @@ class LayerOperations:
 
     def _layer_steps(self, page, project, label, plan, numbered=False):
         from ..i18n import tr
+        from ..timeline.history_steps import one_step
         playhead = int(getattr(getattr(page, "timeline", None), "playhead_ms", 0) or 0)
         captions = any("cue_ids" in args for _tool, args in plan)
         trial = _Run(_detached(project, captions), lambda command: command.redo(), playhead)
@@ -575,15 +568,9 @@ class LayerOperations:
                 raise BridgeError("plan_failed", f"第 {number} 步（{tool}）没有通过：{error}。整个计划都没有应用。") from None
         stack = page.undo_stack
         run = _Run(project, stack.push, playhead, getattr(page, "_changed", None))
-        stack.beginMacro(tr(label))
-        try:
+        with one_step(stack, tr(label)):
             for tool, args in plan:
                 run.step(tool, copy.deepcopy(args))
-        except BaseException:
-            stack.endMacro()
-            _discard_last(stack)
-            raise
-        stack.endMacro()
         _refresh(page, playhead, any(tool == "create_adjustment_layer" for tool, _args in plan))
         return run.done
 

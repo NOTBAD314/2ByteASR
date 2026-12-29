@@ -1422,7 +1422,8 @@ def commit_repair(plan, result, *, approved_text_ids=()):
     from ..projects.project_disk import write_lock
     from ..projects.save_lock import only_writer
     from ..projects.recognition_evidence_store import publish_staged
-    from ..projects.studio_project import PROJECT_SUFFIX, save_project
+    from ..projects.studio_project import PROJECT_SUFFIX, load_project, save_project
+    from ..projects.outside_step import OutsideStep
     from ..storage.atomic_files import checked_before_each_try, replace_atomic
     required = text_change_ids(result)
     if required != set(approved_text_ids):
@@ -1433,6 +1434,7 @@ def commit_repair(plan, result, *, approved_text_ids=()):
         raise ValueError('兔白处理期间工程被改过，结果没有写入；可以再交给兔白一次')
     project = result.project
     _resolve_decisions(project, plan.report, result.resolved_issue_ids)
+    OutsideStep(load_project(path)).add(project, '交给兔白处理')
     stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
     folder = backup_root() / str(project.project_id) / (stamp + '-' + uuid.uuid4().hex)
     folder.mkdir(parents=True)
@@ -1541,6 +1543,7 @@ def _swap(project, remove, insert):
 
 def set_change_undone(record, change_id, undone):
     """撤回这条 / 改回兔白的 for one change; False when the captions were edited since."""
+    from ..projects.outside_step import OutsideStep
     from ..projects.studio_project import load_project, save_project
     change = next((row for row in record['changes'] if row['change_id'] == change_id), None)
     if change is None or bool(change.get('undone')) == bool(undone):
@@ -1548,6 +1551,7 @@ def set_change_undone(record, change_id, undone):
     path = record['project_path']
     before_save = file_identity(path)
     project = load_project(path)
+    step = OutsideStep(project)
     remove, insert = (change['after'], change['before']) if undone else (change['before'], change['after'])
     if (remove or insert) and not _swap(project, remove, insert):
         return False
@@ -1556,6 +1560,7 @@ def set_change_undone(record, change_id, undone):
     if file_identity(path) != before_save:
         return False
     later_edits = record.get('later_edits', False) or before_save['sha256'] != record.get('saved_sha256')
+    step.add(project, '撤回兔白的修改' if undone else '改回兔白的修改')
     save_project(project, path)
     change['undone'] = bool(undone)
     record['later_edits'] = later_edits

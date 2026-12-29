@@ -483,26 +483,19 @@ def apply_on_stack(project, raw_sheet, project_path, stack, label='AI 剪辑') -
         previous = json.loads(before.decode('utf-8')) if before else None
     except (OSError, ValueError):
         before = previous = None
-    stack.beginMacro(label)
+    from .history_steps import one_step
     try:
-        report = compile_with(project, raw_sheet, stack.push, base_dir=sidecar.parent,
-                              generated_dir=Path(project_path).parent / 'generated-media', previous=previous)
-        write_sidecar(sidecar, raw_sheet, report)
-        stack.push(_sidecar_command(sidecar, before, sidecar.read_bytes()))
+        with one_step(stack, label):
+            report = compile_with(project, raw_sheet, stack.push, base_dir=sidecar.parent,
+                                  generated_dir=Path(project_path).parent / 'generated-media', previous=previous)
+            write_sidecar(sidecar, raw_sheet, report)
+            stack.push(_sidecar_command(sidecar, before, sidecar.read_bytes()))
     except BaseException:
-        stack.endMacro()
-        # Undo first: QUndoStack skips the undo of a command already marked obsolete and only drops it.
-        stack.undo()
-        command = stack.command(stack.index())
-        if command is not None:
-            command.setObsolete(True)
-            stack.redo()                # an obsolete command is dropped instead of redone
         if before is None:
             sidecar.unlink(missing_ok=True)
         elif sidecar.is_file() and sidecar.read_bytes() != before:
             sidecar.write_bytes(before)
         raise
-    stack.endMacro()
     return report
 
 

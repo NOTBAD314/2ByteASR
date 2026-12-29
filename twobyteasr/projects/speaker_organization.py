@@ -181,19 +181,21 @@ def apply_new_project_policy(project):
 
 def organization_command(project, selected, action, target=None, changed=None, threshold=None):
     from PySide6.QtGui import QUndoCommand
+    from ..timeline.history_steps import OwnKeys
     from .studio_runtime_state import state_for,DirtyDomain
     after=organize(project,selected,action,target)
     if threshold is not None:after.generation_metadata['speaker_organization']['threshold']=int(threshold)
-    fields=('speakers','cues','generation_metadata','studio_state')
-    before={k:copy.deepcopy(getattr(project,k)) for k in fields}
-    desired={k:copy.deepcopy(getattr(after,k)) for k in fields}
+    before,desired=({k:copy.deepcopy(getattr(side,k)) for k in ('speakers','cues')} for side in (project,after))
+    own={k:OwnKeys(getattr(project,k),getattr(after,k)) for k in ('generation_metadata','studio_state')}
     class Command(QUndoCommand):
         def __init__(self):super().__init__('批量整理说话人')
         def apply(self,data):
+            forward=data is desired
             with state_for(project).transaction(project,action_id='speaker_organization',
                     dirty=DirtyDomain.CUE_MODEL|DirtyDomain.CUE_STYLE|DirtyDomain.NATIVE_SUBTITLE
                           |DirtyDomain.ADVANCED_PREVIEW|DirtyDomain.PROJECT_METADATA|DirtyDomain.AUTOSAVE):
                 for k,v in data.items():setattr(project,k,copy.deepcopy(v))
+                for k,keys in own.items():setattr(project,k,keys.put(getattr(project,k),forward))
             if changed:changed()
         def redo(self):self.apply(desired)
         def undo(self):self.apply(before)

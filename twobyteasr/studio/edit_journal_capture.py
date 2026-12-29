@@ -66,6 +66,7 @@ def scope(command):
             for key in command.recipes: paths.add(('style_recipes',key))
             for key in ('styles','speakers'):
                 if getattr(command,key): paths.add((key,))
+            if command.speakers: paths.add((meta,'speaker_names'))
             for key in command.tracks: paths.add((meta,'subtitle_imports','tracks',key))
             for key in command.sources: paths.add((meta,'subtitle_imports','cues',key))
         for key in ids:

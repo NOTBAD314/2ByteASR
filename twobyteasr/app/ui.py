@@ -267,7 +267,7 @@ from twobyteasr.glossary.glossary_binding import GlossaryBindingResolver
 # under the old names so ``ui.X`` keeps working; tests that fake a name used
 # inside one of these classes must patch the module that now holds the class.
 from .completion_dialog import CompletionDialog
-from .guided_setup_dialog import _CudaProbeRelay, GuidedSetupDialog
+from .guided_setup_dialog import GuidedSetupDialog
 from .home_widgets import (
     CollapsibleFrame, DropOverlay, FlowStage, MediaPickCard, WorkflowStrip,
 )

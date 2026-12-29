@@ -664,7 +664,8 @@ class BoundaryQuality:
             a < edge < b for a,b,_ in self.syntax_spans for edge in (start,end)
             if edge not in self.required and edge not in self.pause_edges))
 
-    def inspect(self, boundaries):
+    def inspect(self, boundaries, around=None):
+        """Every issue of these cuts; of ``around`` only the cues that touch this range and the next ones."""
         from .grouping_contract import validate_boundary_offsets
         validate_boundary_offsets(list(boundaries), self.total)
         issues = []
@@ -675,12 +676,14 @@ class BoundaryQuality:
         for cut in sorted(self.protected_conflicts):
             issues.append(dict(kind="pause_or_source_word_conflict",start=cut,end=cut))
         edges = [0, *boundaries]
+        if around is not None:
+            from bisect import bisect_left, bisect_right
+            edges = edges[max(0, bisect_left(edges, around[0])-1):bisect_right(edges, around[1])+1]
         for start, cut, end in zip(edges, edges[1:], edges[2:]):
             if self.can_join(start, cut, end):
                 issues.append(dict(kind='unnecessary_boundary', start=cut, end=cut,
                                    reason='complete_expression_within_limit'))
-        start = 0
-        for end in boundaries:
+        for start, end in zip(edges, edges[1:]):
             if end in self.forbidden:
                 issue = dict(kind="semantic_boundary", start=end, end=end)
                 if end in self.syntax_reasons:
@@ -707,7 +710,6 @@ class BoundaryQuality:
                 issues.append(dict(kind='dependent_fragment',start=start,end=end))
             if end in self.estimated_split_offsets:
                 issues.append(dict(kind="estimated_source_split", start=end, end=end))
-            start = end
         return issues
 
     def independent_short(self, start, end):
@@ -874,7 +876,22 @@ class BoundaryQuality:
         unstable.difference_update(edge for span in self.confirmed_expressions for edge in span)
         self.stable_boundaries = set(original)-unstable
         result = set(original)
-        for left, right in self.windows(original, issues):
+
+        def judged(candidate):
+            # Only the cues of this window and its two neighbours can differ.
+            now, proposed = sorted(result), sorted((result-set(before)) | set(candidate))
+            accepted, rejection = self.accept_change(now, proposed, around=(left, right))
+            if accepted and proposed != now and not self.improves(now, proposed, (left, right)):
+                accepted, rejection = False, "no_quality_improvement_retained"
+            return accepted, rejection, proposed
+
+        # Neighbouring long lines form one window, up to a whole recording. One line without a
+        # good cut must not take the line breaks of the others with it: a window that is refused
+        # is tried again in halves, parted at a boundary that every answer keeps.
+        kept = self.stable_boundaries | self.required | self.semantic_required | self.independent_edges
+        windows = self.windows(original, issues)[::-1]
+        while windows:
+            left, right = windows.pop()
             before = sorted(x for x in result if left < x <= right)
             candidate = self._solve(left, right, set(before),fixed=self.stable_boundaries)
             reason = "length_semantics_time_passed"
@@ -887,11 +904,19 @@ class BoundaryQuality:
             if candidate is None:
                 candidate = before
                 reason = "no_safe_path_retained_review"
-            accepted, rejection = self.accept_change(sorted(result),
-                sorted((result-set(before)) | set(candidate)))
-            proposed = sorted((result-set(before)) | set(candidate))
-            if accepted and proposed != sorted(result) and not self.improves(sorted(result),proposed):
-                accepted, rejection = False, "no_quality_improvement_retained"
+            accepted, rejection, proposed = judged(candidate)
+            inside = sorted(edge for edge in kept if left < edge < right)
+            if inside and (not accepted or reason == "no_safe_path_retained_review"):
+                middle = inside[len(inside) // 2]
+                windows += [(middle, right), (left, middle)]
+                continue
+            if not accepted:
+                # One line with a long number, refused for a stranded short piece: a caption
+                # that runs over is better than the whole line in one.
+                longer = self._solve(left, right, set(before), fixed=self.stable_boundaries, relax_length=True)
+                if longer and longer != before and judged(longer)[0]:
+                    candidate, reason = longer, "indivisible_term_length_conflict_review"
+                    accepted, rejection, proposed = judged(longer)
             if record and candidate != before:
                 old_edges, new_edges = set(before), set(candidate)
                 record("grouping_boundary_move", rule=rule, accepted=accepted,
@@ -900,10 +925,11 @@ class BoundaryQuality:
                     removed_positions=sorted(old_edges-new_edges), added_positions=sorted(new_edges-old_edges),
                     removed_reasons={str(edge): 'complete_expression_within_limit' for edge in old_edges-new_edges
                                      if any(i['kind']=='unnecessary_boundary' and i['start']==edge for i in issues)},
-                    protected_reasons=self.boundary_reasons,
+                    protected_reasons={edge: why for edge, why in self.boundary_reasons.items() if left <= edge <= right},
                     removed_evidence=[self.explain_boundary(edge) for edge in sorted(old_edges-new_edges)],
                     added_evidence=[self.explain_boundary(edge) for edge in sorted(new_edges-old_edges)],
-                    quality_before=self.inspect(sorted(result)), quality_after=self.inspect(proposed),
+                    quality_before=self.inspect(sorted(result), (left, right)),
+                    quality_after=self.inspect(proposed, (left, right)),
                     before=self.index.pieces([left, *before])[1:] if left else self.index.pieces(before),
                     after=[self.index.slice(a,b) for a,b in zip([left,*candidate],candidate)])
             if accepted:
@@ -912,8 +938,8 @@ class BoundaryQuality:
         final = sorted(result)
         return final, self.inspect(final)
 
-    def improves(self, before, after):
-        old, new = self.inspect(before), self.inspect(after)
+    def improves(self, before, after, around=None):
+        old, new = self.inspect(before, around), self.inspect(after, around)
         # Semantic damage is never compensated by fewer/longer subtitles.
         severe = {"semantic_boundary","semantic_cohesion","protected_boundary_missing",
                   "connective_ownership","estimated_source_split","dependent_fragment"}
@@ -926,7 +952,7 @@ class BoundaryQuality:
                         for i in issues if i['kind'] in {'length','duration'}), len(issues))
         return score(new) < score(old)
 
-    def accept_change(self, before, after, *, preserve_stable=True):
+    def accept_change(self, before, after, *, preserve_stable=True, around=None):
         if (self.required-set(after)) - set(self.required-set(before)):
             return False, "protected_boundary_missing"
         if preserve_stable and not self.stable_boundaries.issubset(after):
@@ -943,7 +969,7 @@ class BoundaryQuality:
             return False, 'complete_expression_regression'
         # A lone POS-based subject/predicate preference is a cost in the
         # solver, not an absolute ban on otherwise understandable clauses.
-        old_issues, new_issues = self.inspect(before), self.inspect(after)
+        old_issues, new_issues = self.inspect(before, around), self.inspect(after, around)
         for kind in ("length","duration","short_tail","estimated_source_split","dependent_fragment"):
             if sum(i['kind']==kind for i in new_issues)>sum(i['kind']==kind for i in old_issues):
                 return False, "new_"+kind+"_conflict"

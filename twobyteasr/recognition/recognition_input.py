@@ -19,6 +19,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
+from ..projects.document_read import EDIT_JOURNAL_KEY
+
 
 def _digest(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
@@ -427,6 +429,8 @@ def attach_timeline_result(result, snapshot):
         held_sentences.add_runs(captured.generation_metadata, result.generation_metadata.get(held_sentences.KEY))
         return captured
     captured.project_id = uuid.uuid4().hex
+    # The steps of the source project name its captions by their place. They stay with it.
+    captured.studio_state.pop(EDIT_JOURNAL_KEY, None)
     captured.studio_state["project_name"] = f"{Path(snapshot.get('project_path') or '时间轴').stem} · 识别结果"
     captured.studio_state["project_name_automatic"] = True
     captured.studio_state["project_name_origin"] = {"kind": "recognition_result", "parent": Path(snapshot.get("project_path") or "").stem}
@@ -524,6 +528,7 @@ def adopt_timeline_result(result_path, snapshot, *, merge_saved=None):
     cannot be adopted; the independent result then stays as delivered.
     """
     import shutil
+    from ..projects.outside_step import OutsideStep
     from ..projects.studio_project import adopt_recent_project_result, load_project, save_project
     from .recognition_result import committed_result_reference, stamp_result
     if not adoptable_result_path(result_path, snapshot):
@@ -539,10 +544,16 @@ def adopt_timeline_result(result_path, snapshot, *, merge_saved=None):
         raise ResultAdoptionRefused("识别结果缺少交付记录")
     # Bring externally stored evidence into memory before its folder goes away.
     project.asr_evidence  # noqa: B018 - the property reads the side file once
-    if merge_saved is not None:
+    if merge_saved is None:
+        try:
+            step = OutsideStep(load_project(original_path))
+        except (OSError, ValueError, TypeError):
+            step = None         # the file being replaced cannot be read: its steps go with it, as its captions do
+    else:
         saved = load_project(original_path)
         if saved.project_id != snapshot["project_id"]:
             raise ResultAdoptionRefused("磁盘工程已更换")
+        step = OutsideStep(saved)
         merge_saved(saved, project)
         project = saved
     source = snapshot.get("project") or {}
@@ -564,6 +575,8 @@ def adopt_timeline_result(result_path, snapshot, *, merge_saved=None):
             if delivered.is_file():
                 (original_path.parent / folder).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(delivered, original_path.parent / folder / name)
+    if step is not None:
+        step.add(project, '重新识别')
     save_project(project, original_path, compact=True, owned=True, cooperative=False)
     reference = committed_result_reference(project, original_path)
     adopt_recent_project_result(original_path, result_path, cue_count=len(project.cues))

@@ -31,6 +31,7 @@ import hmac
 import json
 import time
 import uuid
+import weakref
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -94,6 +95,7 @@ class McpBridge(QObject):
         self.plans: dict[str, Plan] = {}
         self.revision = 0
         self._stack = None
+        self._seen = None   # weak reference to the project of the last call
         self._dialogs: dict[str, object] = {}
         self._waiting: dict[str, list] = {}
         self.stats = dict(requests=0, refused=0, last_method="", last_at=0.0, connections=0,
@@ -256,6 +258,13 @@ class McpBridge(QObject):
                     pass
             self._stack = page.undo_stack
             self._stack.indexChanged.connect(self._bump)
+        project = getattr(page, "project", None)
+        if project is not None and (self._seen is None or self._seen() is not project):
+            # A copied project keeps its id, and clearing an empty undo history emits nothing: another
+            # project, or this one opened again, is a new revision by itself.
+            if self._seen is not None:
+                self._bump()
+            self._seen = weakref.ref(project)
         return page
 
     def _bump(self, *_args) -> None:
@@ -737,14 +746,14 @@ class McpBridge(QObject):
         self._answer_waiting(plan_id)
 
     def _apply(self, plan: Plan, page) -> None:
+        from ..timeline.history_steps import one_step
         from ..timeline.studio_commands import MutationOrigin
         plan.label = tr("外部 AI：{summary}", summary=plan.summary)[:80]
         if plan.kind == "huazi":
             self._production.apply_huazi(plan, page)
             return
         stack = page.undo_stack
-        stack.beginMacro(plan.label)
-        try:
+        with one_step(stack, plan.label):
             if plan.kind == "text":
                 for change in plan.changes:
                     if "text" in change:
@@ -775,8 +784,6 @@ class McpBridge(QObject):
             elif plan.kind == "punctuation":
                 from ..studio.studio_punctuation import SetPunctuationStyleCommand
                 stack.push(SetPunctuationStyleCommand(page.project, plan.changes[0]["after"], None))
-        finally:
-            stack.endMacro()
         page.timeline.reindex_project()
         if plan.kind == "punctuation":
             from ..studio.studio_punctuation import sync_controls

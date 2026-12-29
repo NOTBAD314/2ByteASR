@@ -14,6 +14,7 @@ from ..design.tool_menu import set_click_menu
 import copy
 import hashlib
 from collections.abc import Mapping
+from contextlib import nullcontext
 import os
 import queue
 import threading
@@ -51,6 +52,7 @@ from ..design.studio_theme import (
 from ..i18n import bind_text, join_text, tr
 from ..projects.speaker_names import display_speaker_name
 from ..projects.studio_project import StudioSpeaker
+from ..timeline.history_steps import one_step
 from ..timeline.studio_commands import (
     AssignSpeakerCommand,
     RecoverSpeakersCommand,
@@ -1597,43 +1599,42 @@ class SpeakerManagerDialog(QDialog):
             roles = []
             timeline = {key: value for key, value in (timeline or {}).items() if self._speaker(key) is not None}
         steps = []
+
+        def push(command):
+            self._push(command)
+            if getattr(command, 'error', ''):           # it kept the project as it was and only says so
+                raise RuntimeError(command.error)
         if roles:
             def apply_roles():
                 result = apply_candidate_roles(project, self._snapshot, roles)
                 if result is not None:
                     command = SetCandidateRoleCommand(project, result, self.page._speaker_structure_changed)
                     command.setText(label)
-                    self._push(command)
-                    if command.error:
-                        raise RuntimeError(command.error)
+                    push(command)
                     self._load_snapshot()
             steps.append(apply_roles)
         if batch and batch[1]:
             action, ids, target = batch
-            steps.append(lambda: self._push(organization_command(project, set(ids), action, target,
-                                                                 self.page._speaker_structure_changed)))
+            steps.append(lambda: push(organization_command(project, set(ids), action, target,
+                                                           self.page._speaker_structure_changed)))
         if timeline:
             steps.append(lambda: self._push_roles(self._roles_state(
                 {key: value for key, value in timeline.items() if self._speaker(key) is not None}), label))
         if rename:
             target, name = rename
-            steps.append(lambda: self._push(SetSpeakerCommand(project, target, {"name": name}, text=tr("修改说话人名称"),
-                                                              changed=self.page._speaker_structure_changed)))
-        macro = len(steps) > 1
+            steps.append(lambda: push(SetSpeakerCommand(project, target, {"name": name}, text=tr("修改说话人名称"),
+                                                        changed=self.page._speaker_structure_changed)))
         self._applying = True
         try:
-            if macro:
-                stack.beginMacro(label)
-            for step in steps:
-                step()
+            with one_step(stack, label) if len(steps) > 1 else nullcontext():
+                for step in steps:
+                    step()
         except (ValueError, KeyError, TypeError, RuntimeError) as exc:
             self._set_status(tr("操作失败，当前工程已保留原状态：{error}", error=str(exc)))
         else:
             if steps or not self._snapshot_in_project:
                 self._set_status(tr("{label}。可按 Ctrl+Z 撤销。", label=label))
         finally:
-            if macro:
-                stack.endMacro()
             self._applying = False
         if self._snapshot_in_project:
             self._load_snapshot()

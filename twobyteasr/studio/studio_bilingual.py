@@ -507,7 +507,9 @@ class ManualTranslationCommand(QUndoCommand):
             history.append(self.history)
         header['history'] = history[-st.MAX_HISTORY:]
         text = str(record.get('text') or '') if record is not None else self.before_render
-        patch = marshal.dumps(({self.cue_id: text or None}, {self.cue_id: record}, header), 4)
+        # An empty text that was there before the edit comes back with undo; None takes the entry out.
+        shown = text or (None if redo else self.before_render)
+        patch = marshal.dumps(({self.cue_id: shown}, {self.cue_id: record}, header), 4)
         if not redo and not self.had_container:
             # Undo of the very first translation leaves no container behind.
             base = root
@@ -551,7 +553,7 @@ class ManualTranslationCommand(QUndoCommand):
             container['history'] = history[-st.MAX_HISTORY:]
             view = dict(meta.get(st.RENDER_KEY, {}))
             value = str(record.get('text') or '') if record is not None else self.before_render
-            if value:view[self.cue_id] = value
+            if value or not redo and self.before_render == '':view[self.cue_id] = value
             else:view.pop(self.cue_id, None)
             if view or self.had_render or redo:meta[st.RENDER_KEY] = view
             else:meta.pop(st.RENDER_KEY, None)
