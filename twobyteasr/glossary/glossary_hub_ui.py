@@ -51,7 +51,6 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QColor
 
 from ..i18n import bind_text, tr, user_text
-from ..studio.background_job import BackgroundJob
 from . import glossary_hub as hub
 from .glossary_lint import BLOCK, WARN, blocking, findings_by_row, lint_rows
 from .glossary_plates import CARD_RADIUS, PageDim, Plate, SearchField
@@ -70,6 +69,7 @@ def _run_async(owner, job, callback) -> None:
 
     2026-12-29: the thread calls nothing of Qt. It used to send a signal of a child of ``owner``; when
     ``owner`` was deleted during that call, the whole program crashed."""
+    from ..studio.background_job import BackgroundJob
     jobs = owner.__dict__.setdefault("_hub_jobs", [])     # a job nobody keeps is never answered
 
     def over(kind, value):
