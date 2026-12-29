@@ -334,6 +334,12 @@ class BoundaryQuality:
                     if pattern.startswith(("[上下前后]", "[这那哪每本此该]", "(?:总体")):
                         strong_edges.update(match.span())
                         self.restarts.add(start+match.start())
+            from .language_rules import is_japanese
+            if not is_japanese():
+                # The Chinese tokenizer knows no kana: ありがとう and ラーメン are one word each. A longer run may be a sentence.
+                for match in re.finditer(r"[ぁ-ゖー]+|[ァ-ヺー]+", content):
+                    if len(match[0]) <= 8:
+                        local.update(range(match.start() + 1, match.end()))
             # A lecture can concatenate several complete values (十八十九二十).
             # The generic noun regex sees one long numeral string. The numeric
             # fidelity parser knows which edges preserve the actual values.
