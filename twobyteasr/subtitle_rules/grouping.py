@@ -117,8 +117,12 @@ def _texts_at(text, boundaries):
     return SourceIndex.build(text).pieces(boundaries)
 
 
-def _retain_grouping_range(rows, error, batch_id=None, *, split=True):
-    """A data rejection preserves exactly this range at source boundaries."""
+def _retain_grouping_range(rows, error, batch_id=None, *, split=True, tokens=()):
+    """A data rejection preserves exactly this range at source boundaries.
+
+    ``tokens``: the timed words of these rows. A long row is still cut to a
+    readable length, and only a measured word says when that cut is heard.
+    """
     from .grouping_contract import attach_grouping_spans, GroupingContractError
     from ..providers.asr_provider_snapshot import GroupedBatchResult
     message = redact_runtime_secrets(error)
@@ -135,7 +139,7 @@ def _retain_grouping_range(rows, error, batch_id=None, *, split=True):
     candidate = None
     try:
         if split:
-            candidate = _locally_split_retained(rows, cues)
+            candidate = _locally_split_retained(rows, cues, **({'tokens': tokens} if tokens else {}))
         cues = attach_grouping_spans(rows, candidate if candidate is not None else cues)
     except (GroupingContractError, ValueError) as split_error:
         # 2026-11-26: the fallback itself must not fail the task. When the
@@ -247,10 +251,10 @@ def _reconcile_grouping_playback(results, batches, position=None):
             retained.add((batch_id, source_id))
 
 
-def _locally_split_retained(rows, cues):
+def _locally_split_retained(rows, cues, tokens=()):
     from .language_rules import active_task_language
     if (active_task_language() or "").split("-")[0] != "zh":
-        return _locally_split_retained_japanese(rows, cues)
+        return _locally_split_retained_japanese(rows, cues, **({'tokens': tokens} if tokens else {}))
     profile = _current_language_profile()
     result = []
     for row, cue in zip(rows, cues):
@@ -258,16 +262,18 @@ def _locally_split_retained(rows, cues):
                 and row.end - row.start <= profile.max_seconds):
             result.append(cue)
             continue
-        quality = quality_for_segments([row])
+        # 2026-12-28: without the timed words a failed batch cut its rows by
+        # character count; one cut in a mixed-language line came 1.24 s late.
+        quality = quality_for_segments([row], tokens)
         if not quality.total:
             result.append(cue)
             continue
-        split, _, _ = cues_from_quality([row], [quality.total], quality=quality)
+        split, _, _ = cues_from_quality([row], [quality.total], tokens, quality=quality)
         result.extend(split)
     return result
 
 
-def _locally_split_retained_japanese(rows, cues):
+def _locally_split_retained_japanese(rows, cues, tokens=()):
     """Japanese retained range: over-long source lines are split on legal phrase edges.
 
     2026-11-25 (Ninja Spy, 785 of 794 lines retained): a retained 30-character
@@ -294,7 +300,7 @@ def _locally_split_retained_japanese(rows, cues):
                                               hard_max=int(profile.hard_max))
                 if candidates is None:
                     return None
-                pieces, _receipt = local_only(run, candidates, hard_max=int(profile.hard_max),
+                pieces, _receipt = local_only(run, candidates, firered_tokens=tokens, hard_max=int(profile.hard_max),
                                               preferred=int(profile.preferred), max_seconds=float(profile.max_seconds))
                 result.extend(pieces)
                 run = []
@@ -873,7 +879,7 @@ def fallback_group(segment_batch, firered_tokens=(), speech_regions=()):
 @_source_bound_candidate
 def conservative_ai_fallback(segment_batch, firered_tokens=(), speech_regions=()):
     return _retain_grouping_range(segment_batch, 'AI 断句未完成，保留来源字幕。',
-                                  getattr(_batch_trace, 'batch_id', None))
+                                  getattr(_batch_trace, 'batch_id', None), tokens=firered_tokens)
 
 
 @_source_bound_candidate
@@ -1188,7 +1194,8 @@ def call_grouping_api(
             if conflicts == [(0, total_length)] and not _messages_only:
                 if batch_diagnostics is not None:
                     batch_diagnostics['fallback_reason'] = 'indivisible_unit'
-                return _retain_grouping_range(segment_batch, '不可拆单元超过断句上限，需核对识别证据。', batch_index)
+                return _retain_grouping_range(segment_batch, '不可拆单元超过断句上限，需核对识别证据。', batch_index,
+                                              tokens=firered_tokens)
         request_body['source_timing'] = [dict(source_id=s.segment_id,
             basis=s.caption_arbitration.get('word_timing',{}).get('basis','source_segment'),
             reliable_internal_timing=s.caption_arbitration.get('word_timing',{}).get('basis')
@@ -1294,7 +1301,7 @@ def call_grouping_api(
             except GroupingContractError as error:
                 if error.category in {'stale_source', 'source_identity'}:
                     raise
-                result = _retain_grouping_range(child, error, child_id)
+                result = _retain_grouping_range(child, error, child_id, tokens=firered_tokens)
         check_cancelled()
         extend_review_items(reviews)
         if checkpoint and _grouping_range_is_complete(result, True):
@@ -1343,7 +1350,7 @@ def call_grouping_api(
             for item in segment_batch:
                 if item.segment_id in rejected_ids:
                     combined.extend(_retain_grouping_range([item],
-                        '来源字幕超出模型请求预算，保留原文与时间。', batch_index))
+                        '来源字幕超出模型请求预算，保留原文与时间。', batch_index, tokens=firered_tokens))
                     all_validated = False
                 elif item.segment_id in by_first:
                     child_count+=1
@@ -2196,7 +2203,7 @@ def group_subtitles(
             except GroupingContractError as error:
                 if error.category in {'stale_source', 'source_identity'}:
                     raise
-                batch_cues = _retain_grouping_range(batch, error, index)
+                batch_cues = _retain_grouping_range(batch, error, index, tokens=batch_tokens)
         require_active()
         elapsed_seconds = time.perf_counter() - started_at
         record_run_event(
@@ -2377,7 +2384,7 @@ def group_subtitles(
     if postprocess_fallback:
         record_run_event("grouping_postprocess_rejected", reason="source_contract_failed")
         if use_ai:
-            cues = _retain_grouping_range(ordered_segments, '最终来源校验未通过，保留来源字幕。')
+            cues = _retain_grouping_range(ordered_segments, '最终来源校验未通过，保留来源字幕。', tokens=firered_tokens)
         else:
             cues = fallback_group(ordered_segments, firered_tokens, speech_regions)
         add_review_item(ordered_segments[0].start, "断句回退",
