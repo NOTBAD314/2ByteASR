@@ -19,7 +19,7 @@ class BackgroundJob:
         self._on_finished, self._on_progress = on_finished, on_progress
         self._timer = QTimer(owner)
         self._timer.setInterval(interval)
-        self._timer.timeout.connect(self._poll)
+        self._timer.timeout.connect(self.poll)
         cancel, mailbox = self._cancel, self._mailbox
 
         def run():
@@ -39,7 +39,8 @@ class BackgroundJob:
     def cancelled(self) -> bool:
         return self._cancel.is_set()
 
-    def _poll(self):
+    def poll(self):
+        """Look for news now (GUI thread); nothing happens when there is none or the work was over before."""
         while True:
             try:
                 kind, value = self._mailbox.get_nowait()
