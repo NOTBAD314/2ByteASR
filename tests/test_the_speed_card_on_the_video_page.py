@@ -85,6 +85,22 @@ def lock_row(page, action, kind, key):
     settle()
 
 
+def where_a_save_is(page, request, finished, failed):
+    """存檔沒有回報時，說清楚停在哪一步。"""
+    import sys
+    import traceback
+    from twobyteasr.projects.persistence_queue import queue_for
+    queue = queue_for(page)
+    writer = queue.worker_thread
+    stack = sys._current_frames().get(writer.ident) if writer is not None and writer.is_alive() else None
+    return dict(request=request, finished=finished, state=page.save_state.text(), why=page.save_state.toolTip(),
+                clean=page.undo_stack.isClean(), jobs=queue.jobs_started, failed=failed,
+                active=getattr(queue.active, "kind", None), pending=getattr(queue.pending, "kind", None),
+                editors=[name for name in ("_canvas_editor", "_list_inline_editor", "_save_conflict", "_style_application_busy")
+                         if getattr(page, name, None)],
+                writer=traceback.format_stack(stack) if stack is not None else None)
+
+
 def said(page):
     """卡片現在說的話。"""
     return {name: line.text() for name, line in page.speed_card.lines.items() if not line.isHidden()}
@@ -140,6 +156,15 @@ def test_the_playhead_stays_on_the_same_picture(page):
         type_in(card.speed, "2", enter=True)
         assert spans(page.project)[0] == (0, 3_000) and page.timeline.playhead_ms == then
         undo(page)
+
+
+def test_coming_back_to_the_window_leaves_the_playhead_where_it_is(page):
+    """沒有播放器時，播放器的時間一直是 0：視窗回到前面（或頁面動畫結束）不可以把播放頭拉回片頭。"""
+    assert not page.video.controller
+    page.timeline.set_playhead(4_000)
+    page._queue_foreground_transport_restore()
+    settle()
+    assert page.timeline.playhead_ms == 4_000
 
 
 def test_a_typed_length_and_the_button_and_back_to_the_first_speed(page):
@@ -359,6 +384,7 @@ def test_nothing_chosen_says_what_to_do(page):
 
 def test_cut_trimmed_saved_reopened_and_taken_back(tmp_path, monkeypatch):
     from tests.test_w2e_object_mask_and_tracking import await_gui
+    from twobyteasr.diagnostics import event_log
     from twobyteasr.projects.studio_project import load_project
     with speed_page(tmp_path, monkeypatch) as page:
         unfold(page)
@@ -382,9 +408,12 @@ def test_cut_trimmed_saved_reopened_and_taken_back(tmp_path, monkeypatch):
         type_in(card.length, "6", enter=True)                           # 剪開的後半段再變速
         step()
         assert spans(page.project)[2:] == [(8_000, 14_000), (14_000, 21_000)]
-        finished = []
-        page.save(on_finished=lambda *result: finished.append(result))
-        await_gui(lambda: finished and page.undo_stack.isClean(), seconds=20)
+        finished, failed, emit = [], [], event_log.emit
+        monkeypatch.setattr(event_log, "emit", lambda name, **fields: (
+            failed.append((name, fields.get("error"))) if "failed" in name else None, emit(name, **fields))[1])
+        request = page.save(on_finished=lambda *result: finished.append(result))
+        await_gui(lambda: finished and page.undo_stack.isClean(),
+                  lambda: where_a_save_is(page, request, finished, failed), seconds=20)
         assert spans(load_project(path)) == states[-1][0] and word_times(load_project(path)) == states[-1][1]
         press(card.restore)
         step()

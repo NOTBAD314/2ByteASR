@@ -131,7 +131,8 @@ def test_a_copy_is_complete_and_separate(pair):
     quick, plain = pair
     for name in HEAVY:
         whole = copy.deepcopy(getattr(quick, name))
-        assert whole == getattr(plain, name) and type(whole) is dict
+        assert isinstance(whole, dict)                        # studio_state stays a StudioState, its history packed
+        assert whole == getattr(plain, name)
     whole = copy.deepcopy(quick)
     whole.studio_state["notes"]["a"].append("只改這份")
     whole.cues[0].text = "只改這份"

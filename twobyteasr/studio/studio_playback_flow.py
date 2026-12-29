@@ -97,9 +97,11 @@ class StudioPlaybackFlowMixin:
         if not video._navigation_visible:return
         if not video._sync_timer.isActive():video._sync_timer.start()
         if not video._timer.isActive():video._timer.start()
-        video._reconcile_position()
-        self._playhead_ui_pending=None
-        self._position_changed(video.visual_position(), _bypass_throttle=True)
+        # Without a player no seek ever moved this clock: its 0 is not where the playhead is.
+        if video.controller:
+            video._reconcile_position()
+            self._playhead_ui_pending=None
+            self._position_changed(video.visual_position(), _bypass_throttle=True)
         self.timeline.restore_transport_paint()
         self._studio_trace('FOREGROUND_TRANSPORT_RESTORED',
             generation=video._playback_clock.generation, paused=video._paused,
