@@ -15,7 +15,7 @@ from fractions import Fraction
 
 from PySide6.QtGui import QUndoCommand
 
-from . import grade_cut, nest_sound
+from . import further_sounds, grade_cut, nest_sound
 from ..playback.chapter_progress_bar import follow_film
 from .studio_edit_sequence import EditSequenceRuntime, VideoSegment, sequence_of, replace_runtime_sequence
 from .studio_media_pool import primary_video_track_id, track_by_id, asset_by_id
@@ -113,6 +113,8 @@ def _working_copy(project, *, independent=True, preserve_captions=False, ripple_
     # during preflight must also be scoped to the draft.
     if hasattr(working, "_studio_state_runtime"):
         del working._studio_state_runtime
+    # A draft may only be a look at a drag: what it notes on the sources stays with it until it is committed.
+    working.media_pool = [further_sounds.own_notes(asset) for asset in project.media_pool]
     # studio_state/render_settings are JSON-shaped; the marshal round trip is
     # ~4x faster than deepcopy for thousands of caption receipts.
     from .studio_caption_timeline import KEY
@@ -605,6 +607,7 @@ def reassign_clips_command(project, source_track_id, target_track_id, clip_ids, 
             for clip in audio_clips:
                 clip.link_group_id = target_group.id
             target_audio.clips.extend(audio_clips)
+        further_sounds.take_along(working, source_track_id, target_track_id, ids)
     return _finalize_edit(project, working, '移到 V1 并接在末尾' if append else
                           '移到新建的视频轨' if new_track_index is not None else '视频片段换轨',
                           page=page, locked_speakers=locked_speakers)
@@ -1006,6 +1009,7 @@ class ClipEditCommand(QUndoCommand):
         snapshot_keys=self.state_keys-{KEY} if self.receipt_patch is not None else self.state_keys
         self.before_state = {key: encode_snapshot(project.studio_state[key]) for key in snapshot_keys if key in project.studio_state}
         self.after_state = {key: encode_snapshot(after.studio_state[key]) for key in snapshot_keys if key in after.studio_state}
+        self.sound_notes = further_sounds.changed_notes(project, after)
         self.skipped_caption_speakers = frozenset()
         self.handed = frozenset()       # clips that are gone while pieces of them play on (parenting.Handover)
         self.selection = {name: copy.deepcopy(getattr(page.timeline, name)) for name in (
@@ -1169,6 +1173,8 @@ class ClipEditCommand(QUndoCommand):
                     # These two records are also held by the inverse operation.
                     groups, sequence = copy.deepcopy(draft.av_track_groups), copy.deepcopy(sequence_of(draft))
                 project.video_tracks, project.audio_tracks, project.av_track_groups = videos, audios, groups
+                if self.sound_notes:
+                    further_sounds.put_notes(project, self.sound_notes, snapshot is self._after)
                 if switch:
                     switch[1].install(project, previous=switch[0])
                 elif cues is not None and draft is not None:
