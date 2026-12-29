@@ -440,7 +440,8 @@ def apply_occurrences(
         end_marks=end_marks,
         locked_too=locked_too,
     )
-    return len([hit for hit in hits if hit.target_key in result.changed]), len(result.changed)
+    changed = result.changed        # made anew at every access: once, not once for every place
+    return sum(hit.target_key in changed for hit in hits), len(changed)
 
 
 
