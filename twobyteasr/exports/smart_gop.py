@@ -110,7 +110,7 @@ def remember_output(staged, ffmpeg, job, cancelled):
         pass  # The optional receipt must not block a verified export.
 
 
-def _packet_idr(packet, length_size):
+def _packet_idr(packet, length_size, codec='h264'):
     data = bytes(packet)
     offset = 0
     while offset < len(data):
@@ -120,7 +120,7 @@ def _packet_idr(packet, length_size):
         offset += length_size
         if size < 1 or offset + size > len(data):
             return False
-        if data[offset] & 31 == 5:
+        if data[offset] & 31 == 5 if codec == 'h264' else data[offset] >> 1 & 63 in (19, 20):
             return True
         offset += size
     return False
@@ -131,9 +131,10 @@ def _video(mux, rate, settings=None):
     codec = stream.codec_context
     config = codec.extradata
     if (
-        codec.name != 'h264'
+        codec.name not in ('h264', 'hevc')
+        or (settings and codec.name != 'h264')
         or not config
-        or len(config) < 7
+        or len(config) < (7 if codec.name == 'h264' else 23)
         or config[0] != 1
         or not stream.time_base
         or not stream.duration
@@ -151,7 +152,7 @@ def _video(mux, rate, settings=None):
         )
     ):
         raise GopUnavailable('container or codec clock is not the exact requested CFR H.264 stream')
-    return stream, (config[4] & 3) + 1, int(1 / stream.time_base / rate)
+    return stream, (config[4 if codec.name == 'h264' else 21] & 3) + 1, int(1 / stream.time_base / rate)
 
 
 def index_gops(mux, rate, settings, cancelled):
@@ -224,7 +225,7 @@ def copy_run(path, target, index, count, rate, cancelled):
                 if packet.is_keyframe and packet.pts == hi:
                     break
                 if not start:
-                    if not (packet.is_keyframe and packet.pts == lo and _packet_idr(packet, length)):
+                    if not (packet.is_keyframe and packet.pts == lo and _packet_idr(packet, length, stream.codec_context.name)):
                         continue
                     start = True
                 if not lo <= packet.pts < hi or packet.pts in seen:

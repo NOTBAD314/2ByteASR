@@ -407,6 +407,13 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
         poster = pool.submit(make_poster) if preview_path else None
         decoded = decode_indexed_anchors(sample_mux,sample_keys,windows,pool,cancelled) if sample_keys else None
         anchored = decoded is not None
+        whole = None
+        if mode == 'full':
+            from .full_decode import decode_everything
+            whole = decode_everything(path, cancelled=cancelled, timeout=max(30, video_duration*2))
+        if whole is not None:
+            decoded = [dict(start_seconds=0., end_seconds=video_duration, decoded_video_frames=whole['frames'],
+                            sections=whole['sections'])]
         if decoded is None and reuse_decoders and in_process and len(windows)>workers:
             from .av_validation import decode_sample_batch
             batches = [windows[i::workers] for i in range(workers)]
@@ -419,6 +426,15 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
         decode_seconds = time.perf_counter() - decode_started
         if poster is not None:
             poster.result()
+    if mode == 'full':
+        # The container's own count can be right while pictures are missing, or not be there at all (Matroska).
+        seen = decoded[0]['decoded_video_frames']
+        # VP8 and VP9 keep pictures that are never shown in packets of their own.
+        packets = measured.get('packet_count') if video.get('codec_name') not in {'vp8', 'vp9'} else None
+        if packets and seen != packets:
+            raise RuntimeError(f'导出验证失败：文件有 {packets} 个视频数据包，只解出 {seen} 帧')
+        if duration and fps and abs(seen-round(duration*fps)) > 1:
+            raise RuntimeError(f'导出验证失败：解出 {seen} 帧，与范围 {round(duration*fps)} 帧不一致')
     interval_count = len(decoded)
     if requested_windows is not windows:
         compact = []
@@ -428,7 +444,7 @@ def _validate_output(ffmpeg,path,duration,fps,cancelled,preview_path,mode,expect
                                 decoded_video_frames=sum(row['decoded_video_frames'] for row in samples)))
         decoded = compact
     preview_seconds = preview_timing.get('seconds', 0.)
-    data['validation'] = dict(mode=mode, backend='pyav' if in_process else 'ffmpeg', full_decode=mode == 'full',
+    data['validation'] = dict(mode=mode, backend='pyav' if in_process or whole else 'ffmpeg', full_decode=mode == 'full',
         coverage='complete_video_and_audio_decode' if mode == 'full' else 'metadata_and_bounded_samples',
         sample_method='covering_keyframe_and_successor' if anchored else 'interval_decode',
         windows=decoded, sample_intervals=interval_count, decode_seconds=decode_seconds, preview_seconds=preview_seconds,

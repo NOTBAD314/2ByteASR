@@ -96,7 +96,8 @@ def continuous_audio_command(ffmpeg, job, folder):
         if job.settings.audio_sample_rate: command += ['-ar', str(job.settings.audio_sample_rate)]
         if job.settings.audio_channels: command += ['-ac', str(job.settings.audio_channels)]
     command += ['-t', f'{job.duration_seconds:.9f}', '-progress', 'pipe:1', '-nostats', str(path)]
-    return dict(path=path, command=command, codec=actual_codec,
+    from .export_filtergraph import script_long_filtergraph
+    return dict(path=path, command=script_long_filtergraph(command), codec=actual_codec,
                 mode='source_stream_copy' if copy or codec == 'copy' else 'continuous_encode',
                 reason='unchanged compatible packet-aligned source' if copy else 'preserve continuous timeline mix and requested audio settings')
 

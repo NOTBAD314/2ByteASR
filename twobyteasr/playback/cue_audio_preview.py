@@ -235,10 +235,11 @@ def preview_command(plan, ffmpeg, *, cancelled=None):
     inputs, filters, label = compile_audio_mix(str(ffmpeg), job, layers)
     if not label:
         raise PreviewUnavailable("这段素材没有可用的音轨")
-    return [str(ffmpeg), "-hide_banner", "-nostdin", "-v", "error",
+    from ..exports.export_filtergraph import script_long_filtergraph
+    return script_long_filtergraph([str(ffmpeg), "-hide_banner", "-nostdin", "-v", "error",
             "-f", "lavfi", "-i", f"anullsrc=r={SAMPLE_RATE}:cl=stereo:d={duration:.6f}",
             *inputs, "-filter_complex_threads", "1", "-filter_complex", ";".join(filters), "-map", label,
-            "-t", f"{duration:.6f}", "-ac", str(CHANNELS), "-ar", str(SAMPLE_RATE), "-f", "s16le", "-"], receipts
+            "-t", f"{duration:.6f}", "-ac", str(CHANNELS), "-ar", str(SAMPLE_RATE), "-f", "s16le", "-"]), receipts
 
 
 def preview_cache_key(plan):

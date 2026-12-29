@@ -1105,10 +1105,12 @@ def _encode_to_partial(ffmpeg_path, job, output, temporary, progress, cancelled,
             STAGE_PREPARE_SUBTITLES,
             message="正在准备 Native ASS 字幕烧录…",
         ))
-    command = build_render_command(
+    from .export_filtergraph import script_long_filtergraph
+    # The graphics card's routes write their graph into the command; from here on nobody reads it there.
+    command = script_long_filtergraph(build_render_command(
         ffmpeg_path,
         replace(job, output_path=str(temporary)),
-    )
+    ))
     if trace:
         trace("command_created", command)
     from ..rendering.advanced_renderer import _run_streaming_process
@@ -1151,8 +1153,9 @@ def _encode_to_partial(ffmpeg_path, job, output, temporary, progress, cancelled,
             pass
         raise
     finally:
-        if '-/filter_complex' in command:
-            Path(command[command.index('-/filter_complex')+1]).unlink(missing_ok=True)
+        for option, script in zip(command, command[1:]):
+            if option == '-/filter_complex':
+                Path(script).unlink(missing_ok=True)
     if not temporary.is_file() or temporary.stat().st_size <= 0:
         raise RuntimeError("FFmpeg completed without a playable output file")
     if progress:
@@ -1179,6 +1182,8 @@ def _encode_to_partial(ffmpeg_path, job, output, temporary, progress, cancelled,
         from .smart_gop import remember_output
         remember_output(temporary, ffmpeg_path, job, cancelled)
         publish_output(temporary, output, job, metadata, cancelled=cancelled)
+        from .reuse_last_film import remember
+        remember(output, ffmpeg_path, job)
     finally:
         temporary.unlink(missing_ok=True)
     if progress:
@@ -1206,6 +1211,8 @@ def run_render_job(
         from .audio_delivery import run_audio_job
         return run_audio_job(ffmpeg_path, job, progress=progress, cancelled=cancelled, trace=trace)
     if job.video_graph:
+        from .reuse_last_film import begin
+        job = begin(job)
         from .timeline_media import resolve_video_graph, export_range_graph
         graph = job.video_graph if job.export_context.get('effects_prepared') else export_range_graph(job.video_graph, job.start_seconds, job.duration_seconds)
         from .native_frame_windows import candidate, prepare, NativeRouteUnavailable
@@ -1409,6 +1416,11 @@ def run_render_job(
     if current.settings.encoder == 'auto':
         current = replace(current, settings=replace(current.settings,
             encoder=select_encoder(ffmpeg_path, current.settings)))
+    from .reuse_last_film import attempt as continue_last_film, prepare as before_encoding
+    current = before_encoding(ffmpeg_path, current)
+    result = continue_last_film(ffmpeg_path, current, progress=progress, cancelled=cancelled, trace=trace)
+    if result is not None:
+        return result
     from .smart_gop import has_receipts
     if current.export_context.get('smart_gop_receipt') or has_receipts():
         from .smart_gop import attempt as try_smart_gop

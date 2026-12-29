@@ -135,6 +135,8 @@ def analyze_baseline(ffmpeg, baseline, *, cancelled=None, progress=None):
     command = [str(ffmpeg), '-hide_banner', '-nostdin', '-xerror', '-loglevel', 'info',
         '-stats_period', '0.2', *inputs, '-filter_complex_threads', '1', '-filter_complex', ';'.join(filters),
         '-map', '[meter]', '-vn', '-sn', '-dn', '-progress', 'pipe:1', '-f', 'null', '-']
+    from ..exports.export_filtergraph import script_long_filtergraph
+    command = script_long_filtergraph(command)
     if cancelled and cancelled():
         raise InterruptedError('已取消响度分析')
     process = popen_hidden_subprocess(command, purpose='project BS.1770 loudness analysis',

@@ -1622,12 +1622,12 @@ class AdvancedRendererBackend:
                 composite.extend(["-t", f"{duration:.9f}", "-filter_complex", filter_graph, "-map", f"[{prev_label}]"])
                 if audio_map:
                     composite.extend(["-map", audio_map])
-            graph_at = composite.index("-filter_complex")
-            if len(composite[graph_at + 1]) > 12000:
-                # A very long graph (many caption layers): keep the command line short.
-                graph_file = temp / "composite.ffgraph"
-                graph_file.write_text(composite[graph_at + 1], encoding="utf-8")
-                composite[graph_at:graph_at + 2] = ["-/filter_complex", str(graph_file)]
+            for graph_at in [i for i, option in enumerate(composite) if option == "-filter_complex"]:
+                if len(composite[graph_at + 1]) > 12000:
+                    # A very long graph (many caption layers, many cuts): keep the command line short.
+                    graph_file = temp / f"composite{graph_at}.ffgraph"
+                    graph_file.write_text(composite[graph_at + 1], encoding="utf-8")
+                    composite[graph_at:graph_at + 2] = ["-/filter_complex", str(graph_file)]
             composite.extend(["-c:v", encoder, *quality, "-pix_fmt", pix])
             preset = encoder_preset(encoder, job.settings.preset)
             if preset:

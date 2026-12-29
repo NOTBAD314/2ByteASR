@@ -1934,7 +1934,7 @@ class StudioExportWorkspace(QWidget):
                 parallel_segments=int(self.parallel_segments.currentData() or 0),
                 caption_canvas=getattr(self._export_project, '_output_canvas', {}),
                 project_path=str(self.project_path or ''), requested_encoder=str(self.encoder.currentData() or 'auto'),
-                requested_settings=asdict(settings)),
+                requested_settings=asdict(settings), reuse_last_film=True),
             completion_preview_path=str(cover_dir/(uuid.uuid4().hex+'.jpg')),
             preview_callback=self._receive_export_preview,
         )

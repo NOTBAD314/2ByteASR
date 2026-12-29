@@ -473,7 +473,11 @@ def section_stream(part,first,last,cancelled):
         return
     original=_STREAMS[info['token']]
     token=uuid4().hex
-    ctx['effect_stream']=dict(info,token=token,spans=[(a-first,b-first) for a,b in spans])
+    # A part that continues a film of clips, and is itself painted from end to end, draws its captions on the same
+    # kind of picture as the film did.
+    among_clips = (bool((ctx.get('smart_gop') or {}).get('last_film'))
+                   and sum(b-a for a,b in info['spans']) < ctx['_parallel_timeline'][2])
+    ctx['effect_stream']=dict(info,token=token,spans=[(a-first,b-first) for a,b in spans],among_clips=among_clips)
     _STREAMS[token]=lambda stdin:original(stdin,section=(first,last),stop=cancelled,metadata=part.completion_metadata,
                                            sharing=max(1,int(ctx.get('_workers') or 1)))
     try:
@@ -499,7 +503,7 @@ def attach_stream(inputs, filters, timeline, job, fps, width, height):
     timing = f"settb=1/({fps}),setpts='N+{'+'.join(shifts)}',settb=AVTB"
     filters.append(f'[{index}:v]{timing}' + (',split[effectrgb][effectalpha]' if info['shield'] else '[effectrgb]'))
     from .native_frame_windows import painter_yuv
-    filters.append('[effectrgb]'+painter_yuv(job)+'format=yuv444p[opaqueeffect]')
+    filters.append('[effectrgb]'+painter_yuv(job)+'format=yuv444p'+(',format=yuv420p,setsar=1' if info.get('among_clips') else '')+'[opaqueeffect]')
     overlay = f"overlay=eof_action=pass:format=auto:enable='{gate}'"
     if timeline is None:
         if not info['shield']:

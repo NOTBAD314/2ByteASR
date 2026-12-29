@@ -188,7 +188,8 @@ def build_audio_command(ffmpeg, job, *, cancelled=None):
         '-filter_complex', ';'.join(filters), '-map', label, '-vn', '-sn', '-dn',
         '-ar', str(rate), '-ac', str(channels), *encoding_arguments(settings),
         '-progress', 'pipe:1', str(job.output_path)]
-    return command, rate, channels
+    from .export_filtergraph import script_long_filtergraph
+    return script_long_filtergraph(command), rate, channels
 
 
 def run_audio_process(command, *, cancelled=None, progress=None, duration=0, stage='encode'):
