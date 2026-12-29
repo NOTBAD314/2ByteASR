@@ -15,7 +15,7 @@ from ..design.studio_theme import apply_secondary_surface_theme
 from ..i18n import bind_text
 from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_records_only, read_value
 from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
-                                     joined, named_captions, plain_graph, same_graph)
+                                     joined, last_written, named_captions, plain_graph, same_graph)
 from ..projects.edit_journal_replay import CaptionPlaces, replay, replay_step
 from ..projects.edit_journal_rows import named_rows, part as _part
 from ..projects.save_ownership import access
@@ -171,7 +171,7 @@ def _prepare(project, graph, source, target):
     route = [(node, True) for node in backward[:backward.index(common)]]
     route.extend((node, False) for node in reversed(forward[:forward.index(common)]))
     data, places = {}, CaptionPlaces()
-    for node, reverse in route:
+    for step, (node, reverse) in enumerate(route):
         changes = list(graph['nodes'][node]['delta'])
         for change in changes:
             _check(change)
@@ -179,7 +179,9 @@ def _prepare(project, graph, source, target):
             if field not in data:
                 data[field] = _plain(project, field)
         replay_step(data, changes, reverse, lambda known: _find_words(project, known),
-                    graph['nodes'][node].get('captions'), places, graph['nodes'][node].get('rows'))
+                    graph['nodes'][node].get('captions'), places, graph['nodes'][node].get('rows'),
+                    # Asked on the way back only, where the route follows ``backward``.
+                    lambda path: last_written((graph['nodes'][older]['delta'] for older in backward[step+1:-1]), path))
     if not data:
         return {}
     payload = {'schema_version': project.schema_version, 'project_id': project.project_id, 'media': _plain(project, 'media'), **data}
