@@ -116,7 +116,8 @@ def _import_plan(project, request, rows):
     track = "lyrics-" + uuid4().hex
     instance = uuid4().hex
     names = {speaker.name for speaker in project.speakers}
-    prefix = tr("对齐歌词")
+    # Kept in the project, so plain text: with the object that ``tr`` returns, no undo could take the track away.
+    prefix = str(tr("对齐歌词"))
     label, suffix = prefix, 2
     while label in names:
         label, suffix = f"{prefix} {suffix}", suffix + 1

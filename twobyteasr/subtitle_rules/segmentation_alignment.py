@@ -5,6 +5,7 @@ import re
 from difflib import SequenceMatcher
 
 from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.subtitle_rules.repeated_speech import timed_matcher
 from twobyteasr.subtitle_rules.text_similarity import phonetic_text
 from twobyteasr.subtitle_rules.language_rules import CONTENT_CHAR_CLASS
 from twobyteasr.subtitle_rules.segmentation import (
@@ -146,12 +147,8 @@ def segment_content_timeline(segment, firered_tokens=()):
         target_keys = [alignment_key(char) for char in target]
         candidate_keys = [alignment_key(unit.text) for unit in candidate_timeline]
         if candidate_keys:
-            evidence = SequenceMatcher(
-                None,
-                candidate_keys,
-                target_keys,
-                autojunk=False,
-            )
+            evidence = timed_matcher(candidate_keys, [(unit.start, unit.end) for unit in candidate_timeline],
+                                     target_keys, segment.start, segment.end)
             matched_blocks = [
                 block for block in evidence.get_matching_blocks() if block.size
             ]
@@ -228,7 +225,8 @@ def segment_content_timeline(segment, firered_tokens=()):
         ], segment)
 
     result = [None] * len(target)
-    matcher = SequenceMatcher(None, raw_keys, target_keys, autojunk=False)
+    matcher = timed_matcher(raw_keys, [(unit.start, unit.end) for unit in raw_timeline],
+                            target_keys, segment.start, segment.end)
     for tag, raw_start, raw_end, target_start, target_end in matcher.get_opcodes():
         if tag == "equal":
             for offset in range(target_end - target_start):

@@ -334,8 +334,42 @@ def recorded_revisions(project):
             if isinstance(row, dict) and row.get("id")}
 
 
+NAME_OPENERS = "可如光"  # ordinary words that also open names: 可莉, 如懿, 光启
+
+
+def _name_around(text, a, b):
+    """``text[a:b]`` with the characters around it that can belong to the same unknown name.
+
+    Word segmentation knows no word in 看芙宁那来, only single characters, so 那 alone would
+    stand for 芙宁那 and change 那边 as well. The span takes the single characters and proper
+    names on both sides, up to a particle, pronoun, number or common verb."""
+    from .glossary_learning import MAX_TERM_LENGTH, _proper_word, _stop_char
+    from ..subtitle_rules.stutter_cleanup import HANZI, _tokens, word_tag
+    tokens = _tokens(text)
+    if any(y - x > 1 for _word, x, y in tokens if x < b and a < y) or not HANZI.search(text[a:b]):
+        return a, b
+    ending, starting = {y: (word, x) for word, x, y in tokens}, {x: (word, y) for word, x, y in tokens}
+
+    def belongs(word):
+        tag = word_tag(word)
+        return _proper_word(word, tag) if len(word) > 1 else bool(HANZI.fullmatch(word)) and not _stop_char(word, tag)
+    while b - a < MAX_TERM_LENGTH and a in ending and belongs(ending[a][0]):
+        a = ending[a][1]
+    while b - a < MAX_TERM_LENGTH and b in starting and belongs(starting[b][0]):
+        b = starting[b][1]
+    if b - a == 1:
+        if a in ending and ending[a][0] in NAME_OPENERS:
+            a -= 1
+        elif b in starting and starting[b][0] in NAME_OPENERS:
+            b += 1
+    return a, b
+
+
 def single_replacement(before, after):
-    """(old, new) when ``after`` changes exactly one contiguous span, else None."""
+    """(old, new) when ``after`` changes exactly one contiguous span, else None.
+
+    The pair is replaced in the whole project and remembered for later recognition, so it is
+    a whole word or name. A single character is in too many other words: None."""
     if before == after:
         return None
     changes = [op for op in SequenceMatcher(None, before, after, autojunk=False).get_opcodes() if op[0] != "equal"]
@@ -354,8 +388,12 @@ def single_replacement(before, after):
         if (a - left, b + right) == (a, b):
             break
         a, b, c, d = a - left, b + right, c - left, d + right
+    from ..subtitle_rules.pronouns import is_pronoun_swap
+    if not is_pronoun_swap(before[a:b], after[c:d]):
+        wa, wb = _name_around(before, a, b)
+        c, d, a, b = c - (a - wa), d + (wb - b), wa, wb  # the text around the change is the same on both sides
     old, new = before[a:b].strip(), after[c:d].strip()
-    if not old or not new or len(old) > 16 or len(new) > 24:
+    if len(old) < 2 or not new or len(old) > 16 or len(new) > 24:
         return None
     if changes[0][0] == "delete" and re.fullmatch(r"[一-鿿 ]+", old):
         return None  # removing a repeat (这这次 → 这次) is not a spelling to remember
@@ -1676,7 +1714,8 @@ def issue_pair(row, issue):
 
     Used for the batch replace offered on right click and for the proposal
     line: whole words (like 记住), never a lone character that would replace
-    every 古 in the project. None for deletions."""
+    every 古 in the project. None for deletions, and for a lone character no
+    name can be found around."""
     if not issue["replacement"]:
         return None
     key = (row["base"], issue["checked"], issue["span"])
@@ -1687,7 +1726,9 @@ def issue_pair(row, issue):
     before, after = ((adopt_text(text, [issue], adopt=False), text) if issue["checked"]
                      else (text, adopt_text(text, [issue], adopt=True)))
     pair = single_replacement(before, after) if before != after else None
-    pair = pair or (issue["original"], issue["replacement"])
+    own = issue["original"], issue["replacement"]
+    if pair is None or issue["kind"] in ("term", "near") and pair[0] in own[0]:
+        pair = own if len(own[0]) > 1 else None  # what the glossary found is the whole name already
     issue["_pair"] = (key, pair)
     return pair
 
@@ -4152,7 +4193,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         from ..diagnostics.event_log import emit
         emit('text_edit.views', module=__name__, operation_id=result.operation_id,
              project_id=project.project_id, changed_count=len(changed),
-             row_text_matches=all(self._by_id[key]['base'] == values[key] for key in changed),
+             # A caption that became empty has no row any more.
+             row_text_matches=all(self._by_id.get(key, {'base': ''})['base'] == values[key] for key in changed),
              counts=dict(self._proposal_totals), search_hits=len(getattr(self, '_find_hits', ())))
         return len(changed)
 

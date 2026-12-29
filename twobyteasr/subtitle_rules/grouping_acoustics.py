@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from difflib import SequenceMatcher
 from math import isfinite
 
+from .repeated_speech import text_blocks
 from .text_similarity import phonetic_text
 
 
@@ -29,9 +29,9 @@ def _mapped_firered(segment, tokens, centers):
               for char, _ in boundary_alignment_units(row["text"])]
     if not source:
         return []
-    match = SequenceMatcher(None, [_key(c) for c, _ in spoken],
-                            [_key(c) for c, _ in source], autojunk=False)
-    blocks = [block for block in match.get_matching_blocks() if block.size]
+    blocks = [block for block in text_blocks(
+        [_key(c) for c, _ in spoken], [_key(c) for c, _ in source],
+        [(nearby[i]["start"], nearby[i]["end"]) for _, i in source], segment.start, segment.end) if block.size]
     if (sum(b.size for b in blocks) * 2 < len(spoken)
             or max((b.size for b in blocks), default=0) < min(2, len(spoken))):
         return []

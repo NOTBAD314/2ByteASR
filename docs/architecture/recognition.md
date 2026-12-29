@@ -11,3 +11,19 @@
 布局与工程写盘共同进入保存异常边界；失败保留旧工程、恢复副本和delivery检查点，交付状态为needs_recovery。没有成功提交的工程不得成为成功引用。
 
 [执行与验收](../exec-plans/completed/2026-11-06-github-issues-11-15.md)
+
+## 长录播的分段接合（2026-12-28）
+
+MOSS 的相邻分段共用 20 秒，FireRed 共用 2 秒。以前按一行（或一个字）的时间中点决定归哪一段：两段断句不同或时间差几百分之一秒时，同一句会两边都不要，或两边都留，而且没有提示。
+
+`recognition/window_seams.py` 先按说话人、顺序和时间把两段写的字配对，再在重叠的中间附近选一个切点，左段用切点之前、右段用切点之后。`join_windows` 用于整行（MOSS），切点只落在其中一段量到的行边界；`word_cut` 用于有自己时间的字（FireRed，worker 与进程内路径共用 `asr_schema._word_owner`）。两段没有共同的字时仍按中点。原始分段不改；MOSS 结果的 `metadata.window_seams` 记录每个接缝的切点、疑点和每一行用了哪些字。
+
+不确定的地方进入「分段接合待复核」：只有一段听到（`one_window`）、贴着分段边缘可能被切断（`cut_off`）、分段结尾自己重复（`repeated`，不采用）、两段写得不同（`differs`）、切点或时间不确定（`cut`、`time`）。时间只取量到的边界，不按字数平均。
+
+同一轮修正的另外几处：
+
+- `_strip_partial_duplicate_covers`：两行叠住的时间说不完那些字，就是又说了一遍，不当作副本删掉。
+- `subtitle_rules/repeated_speech.py`：一行里连说几次同一句而有字没有时间时，按量到的空档配对，不会整串错开一次；两个人同时说相近的话时，也不会拿到对方的字级时间。
+- `_retain_grouping_range`：断句批次失败而保留来源时，长行用字级时间切开，不再按字数估算。
+
+合成资料由 `tests/long_seam_corpus.py` 用固定种子生成，`tests/long_seam_lab.py` 扮演识别器，案例在 `tests/test_long_recording_seams.py`。

@@ -42,7 +42,6 @@ same breaker with their own word lists (european_text.Lexicon, passed as
 """
 from __future__ import annotations
 
-import difflib
 import json
 import math
 import time
@@ -55,6 +54,7 @@ from .european_text import Lexicon
 from .grouping_request import (
     ENGLISH_GROUPING_PROMPT_VERSION, compose_grouping_prompt, english_grouping_system_prompt, grouping_prompt_key,
 )
+from .repeated_speech import text_blocks
 from ..recognition.transcript_data import SubtitleCue
 
 SENTENCE_END = re.compile(r"[.!?…]+[\"'”’)\]]*$")
@@ -242,8 +242,7 @@ def _word_times(segment, tokens: list[str], aligned: list[dict], core=word_core,
     right = [core(row.get("text", "")) for row in pool]
     times: list[tuple[float, float] | None] = [None] * len(tokens)
     first, last = float(segment.start), float(segment.end)
-    matcher = difflib.SequenceMatcher(a=left, b=right, autojunk=False)
-    for block in matcher.get_matching_blocks():
+    for block in text_blocks(left, right, [(float(row["start"]), float(row["end"])) for row in pool], first, last):
         for offset in range(block.size):
             row = pool[block.b + offset]
             start, end = float(row["start"]), float(row["end"])

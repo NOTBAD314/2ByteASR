@@ -873,6 +873,28 @@ def test_a_copy_that_is_undone_is_not_the_selected_caption_any_more(studio):
 
 @sizes
 @pytest.mark.parametrize('way', ['undo', 'jump'])
+def test_aligned_lyrics_can_be_taken_away_and_put_back(studio, way):
+    """The new track got its name as the object that ``tr`` returns. The history kept it, no snapshot of the project
+    could be made after that, and the undo left the lyrics where they were."""
+    from types import SimpleNamespace
+    from twobyteasr.studio import studio_lyrics_alignment as lyrics
+    from twobyteasr.timeline.subtitle_import_command import ImportSubtitlesCommand
+    project, stack = studio.project, studio.undo_stack
+    before, texts = hl.history.journal(project)['head'], [cue.text for cue in project.cues]
+    sung = [dict(text='唱一句', start_ms=0, end_ms=900, words=[dict(start_ms=0, end_ms=900, posterior=.9)])]
+    stack.push(ImportSubtitlesCommand(project, lyrics._import_plan(
+        project, SimpleNamespace(points=(100, 1100), lines=('唱一句',), enhance_voice=False), sung)))
+    hl.APP.processEvents()
+    after = hl.history.journal(project)['head']
+    assert sorted(cue.text for cue in project.cues) == sorted([*texts, '唱一句'])
+    stack.undo() if way == 'undo' else stack.checkout(before)
+    assert [cue.text for cue in project.cues] == texts and hl.history.journal(project)['head'] == before
+    stack.redo() if way == 'undo' else stack.checkout(after)
+    assert sorted(cue.text for cue in project.cues) == sorted([*texts, '唱一句'])
+
+
+@sizes
+@pytest.mark.parametrize('way', ['undo', 'jump'])
 def test_the_panels_follow_the_selection(studio, way):
     """An undo or a jump takes the selected caption away: the panels kept its words and times, for another caption."""
     stack, project = studio.undo_stack, studio.project

@@ -24,6 +24,7 @@ def submit_text_changes(page, values, expected, *, label, operation='replace', o
                         locked_too=False, **command_options):
     from .subtitle_text_targets import entry_lookup
     from .studio_text_tools import locked_reason, split_locked
+    from ..subtitle_rules.subtitle_translation import clean_translation
     from ..timeline.studio_commands import BatchReplaceTextCommand
     project = page.session.project
     result = TextEditResult(operation_id=operation_id or uuid4().hex)
@@ -40,6 +41,8 @@ def submit_text_changes(page, values, expected, *, label, operation='replace', o
         translation=storage == 'translation')[1]}
     for key, value in values.items():
         before, now = expected.get(key), live.get(key)
+        if now is not None and now.target.storage == 'translation' and value != now.text:
+            value = clean_translation(value)            # as it is stored
         if before is None or now is None or before.target != now.target:
             result.states[key] = 'missing'
         elif (now.target.storage, now.target.cue_id) in locked:
@@ -83,12 +86,12 @@ def submit_text_changes(page, values, expected, *, label, operation='replace', o
             spec = scope(command)
             command._journal_before = (spec, capture(project, spec))
             command._apply(command.after)
-            actual = entry_lookup(project, targets=[live[key].target for key in accepted])
+            # It is in the project now: it can be undone whatever the check below finds.
+            command._initial_applied = True
+            page.session.undo_stack.push(command)
+            actual = entry_lookup(project, targets=[live[key].target for key in accepted], include_empty=True)
             for key, value in accepted.items():
                 result.states[key] = 'changed' if key in actual and actual[key].text == value else 'failed'
-            if result.changed:
-                command._initial_applied = True
-                page.session.undo_stack.push(command)
         except Exception as exc:
             result.error = str(exc)
             result.states.update({key: 'failed' for key in accepted})

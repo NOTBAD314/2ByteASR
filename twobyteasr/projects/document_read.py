@@ -285,6 +285,7 @@ class FieldDirectory(dict):
                     value=dict(self._timeline_header[1])
                     value['instances']=IndexedDictionary(lambda k:root.row_state(k)[0],lambda:whole().get('instances',{}))
                     value['instances'].may_have_parents = root.may_have_parents
+                    value['instances'].stored_parents = root.stored_parents
                 elif key=='term_word_overrides':
                     value=IndexedDictionary(lambda k:root.row_state(k)[1],whole)
                 else:

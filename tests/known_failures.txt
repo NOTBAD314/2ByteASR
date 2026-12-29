@@ -4,10 +4,12 @@
 #   fails <file>::<test>     the test fails
 #   crashes <file>           the file ends with a crash, but its tests have results
 #   no-results <file>        the file crashes or hangs before its tests have results, so none of them is checked
+#   hangs <file>             the same for a file that always hangs: CI stops it after 60 s instead of 600 s, so once it is
+#                            repaired take the line out, also when the report does not name it because it needs longer
 #   unstable <file>[::<test>]  the result changes from run to run: it counts neither when it fails nor when it passes
 #
 # The list goes by name only. A test on it that starts to fail for another reason is not noticed.
-# No test is changed or skipped because of this list. It comes from the full runs of 2026-12-26 and 2026-12-27.
+# No test is changed or skipped because of this list. It comes from the full runs of 2026-12-26 to 2026-12-28.
 
 # The test already failed at the release that last changed it.
 fails tests/test_abstract_caption_generation.py::test_default_only_one_implementation_and_no_implicit_paid_review
@@ -589,7 +591,6 @@ fails tests/test_waveform_result_clock.py::test_other_asset_waveform_never_chang
 fails tests/test_waveform_result_clock.py::test_waveform_can_fill_an_unknown_legacy_duration
 fails tests/test_web_caption_pixels.py::test_live_and_remotion_keep_authored_face_size_and_single_line[\u5b57\u5e55\u6d4b\u8bd5 Aa123\uff0cHello\uff01]
 fails tests/test_whitespace_proofread.py::test_root_cause_the_safety_adjudicator_returns_normalized_text_without_edits
-fails tests/test_whitespace_recognition.py::test_restore_source_text_gives_the_boundary_space_to_neither_cue
 fails tests/test_whitespace_split.py::test_ai_sentence_split_on_a_space_keeps_word_timing[4]
 fails tests/test_whitespace_split.py::test_ai_sentence_split_on_a_space_keeps_word_timing[5]
 fails tests/test_widget_teardown.py::test_dialog_whose_items_are_cleared_first_survives_the_collector
@@ -617,8 +618,6 @@ fails tests/test_batch_replace_dialog.py::test_cleanup_beside_proofread_script_i
 fails tests/test_bunny_harness_p2.py::test_every_move_change_and_spend_goes_to_her_action_log
 fails tests/test_cancel_and_qwen_gate.py::test_parallel_stage_failure_still_waits_for_sibling
 fails tests/test_candy_prompts.py::test_dont_save_takes_the_recovery_point_with_it[DISCARD-False]
-fails tests/test_caption_caret_split.py::test_latest_text_conserved_cancel_and_one_project_undo[Hello world.  See you!\nNext line.-14]
-fails tests/test_caption_caret_split.py::test_latest_text_conserved_cancel_and_one_project_undo[\u4f60\u597d\uff0c \u4e16\u754c\u3002\n\u660e\u5929\u89c1\uff01-8]
 fails tests/test_caption_hidden_bulk_panel.py::test_hidden_bulk_refresh_defers_geometry_until_video_tab_is_shown
 fails tests/test_caption_marks_integration.py::test_visual_glossary_uses_project_choice_in_frozen_preview
 fails tests/test_caption_preview_window.py::test_window_index_and_retirement_share_one_gate
@@ -667,7 +666,6 @@ fails tests/test_keyframe_motion_phase2.py::test_clone_and_reverse_clone_at_the_
 fails tests/test_language_timeline_preflight.py::test_english_gate_checks_aligner_not_firered
 fails tests/test_layer_motion_blur.py::test_the_layers_own_way_is_the_mean_of_its_places[turning]
 fails tests/test_long_still_media.py::test_a_film_cut_at_its_end_still_has_no_handle
-fails tests/test_mask_frame_editing.py::test_video_context_and_pen_interaction
 fails tests/test_math_ai_protection.py::test_review_never_sends_a_formula_and_keeps_it
 fails tests/test_mfa_aligner.py::test_selected_mfa_takes_chinese_and_japanese_jobs_only
 fails tests/test_mfa_modelscope_copy.py::test_mirror_script_dry_run_needs_no_token_and_uploads_nothing
@@ -684,7 +682,6 @@ fails tests/test_motion_timeline.py::test_timeline_segments_follow_durations_and
 fails tests/test_no_key_local_and_picture_tutorial.py::test_the_task_snapshot_turns_off_only_the_steps_without_a_key_and_leaves_the_saved_switches
 fails tests/test_object_mask_panel_20261204.py::test_download_offer_stays_above_the_cards_after_selection
 fails tests/test_object_mask_selection_20261204.py::test_selection_shows_in_translucent_colour_and_nothing_is_applied_until_a_use_is_picked
-fails tests/test_object_mask_selection_20261204.py::test_studio_tracks_every_frame_without_seeking_on_each_one
 fails tests/test_p0_theme_retry_ui.py::test_phase_timeout_retains_candidates_and_button_retries_only_code
 fails tests/test_p18_capabilities_and_downloads.py::test_every_workshop_download_has_a_modelscope_route
 fails tests/test_p64_studio_runtime_style.py::test_required_services_protocols_and_endpoint_theme_contract
@@ -749,7 +746,6 @@ fails tests/test_studio_editing_20261217.py::test_clips_panel_request_uses_analy
 fails tests/test_studio_glossary_current_review.py::test_automatic_gate_rejection_is_visible_without_automatic_authority
 fails tests/test_studio_glossary_current_review.py::test_model_diff_back_to_asr_remains_visible_unselected
 fails tests/test_studio_interaction_exit.py::test_buttons_focus_keys_and_shift_p_do_not_steal_literal_text
-fails tests/test_studio_lyrics_alignment.py::test_measured_lyrics_use_project_time_and_one_additive_undo
 fails tests/test_studio_polish_feedback.py::test_menu_created_before_theme_change_refreshes_on_open
 fails tests/test_studio_qc.py::test_qc_covers_timing_readability_text_model_and_terminology_without_normal_noise
 fails tests/test_studio_qc.py::test_qc_flags_repeated_characters_numbers_lines_and_speaker_only_as_suggestions
@@ -763,7 +759,6 @@ fails tests/test_theme_persistence.py::test_persistent_lock_retains_last_good_re
 fails tests/test_theme_persistence.py::test_transient_reader_lock_keeps_previous_file_until_replace
 fails tests/test_translation_bounded_parallel.py::test_parallel_http_usage_belongs_to_the_matching_batch
 fails tests/test_translation_bounded_parallel.py::test_rate_limit_retry_recovers_without_poisoning_sibling_batches
-fails tests/test_translation_name_contract.py::test_context_notes_cannot_silently_waive_name_validation
 fails tests/test_ultra_preflight_lock_key.py::test_preflight_lock_entry_matches_resolved_directory[models0-expected0]
 fails tests/test_ultra_preflight_lock_key.py::test_preflight_lock_entry_matches_resolved_directory[models1-expected1]
 fails tests/test_ultra_preflight_lock_key.py::test_preflight_lock_entry_matches_resolved_directory[models2-expected2]
@@ -771,7 +766,6 @@ fails tests/test_ultra_preflight_lock_key.py::test_preflight_lock_entry_matches_
 fails tests/test_universal_clip_preview.py::test_exact_user_mapping_edit_and_reopen
 fails tests/test_universal_clip_preview.py::test_invalid_drop_and_escape_are_atomic[collision]
 fails tests/test_video_native_presentation.py::test_scene_publishes_latest_pixels_and_clears_hidden_or_stale_frames
-fails tests/test_w2e_object_mask_and_tracking.py::test_pause_correct_and_resume_as_two_undoable_batches
 fails tests/test_window_drag_ownership.py::test_top_level_dialog_keeps_full_screen_bounds_even_without_a_parent
 fails tests/test_workshop_list_layout.py::test_narrow_list_keeps_six_languages_and_moves_tools_below
 fails tests/test_workshop_task_semantics.py::test_asr_review_role_remains_transcription_and_aligner_requires_text
@@ -1160,8 +1154,6 @@ fails tests/test_timeline_puppet_rows_engine.py::test_the_line_is_the_chains_own
 # A Python module is not in the repository, or not installed in CI.
 fails tests/test_ctc_alignment.py::tests.test_ctc_alignment
 fails tests/test_ctc_workshop_entry.py::tests.test_ctc_workshop_entry
-fails tests/test_docker_container.py::test_existing_settings_are_preserved_byte_for_byte
-fails tests/test_docker_container.py::test_first_launch_recommends_cloud_and_local_word_alignment
 fails tests/test_docker_container.py::test_x11_embedding_is_container_only
 fails tests/test_mask_soft_selection.py::test_single_click_multimask_returns_highest_iou
 fails tests/test_open_followup_timing.py::tests.test_open_followup_timing
@@ -1247,13 +1239,10 @@ fails tests/test_text_canvas_editor.py::test_a_new_text_layer_is_ready_to_be_typ
 fails tests/test_text_canvas_editor.py::test_keys_go_to_the_title_and_not_to_the_shortcuts
 fails tests/test_view_held_after_edit_20261210.py::test_a_ripple_delete_after_the_playhead_and_its_undo_keep_the_view_too
 fails tests/test_view_held_after_edit_20261210.py::test_a_view_starting_at_0_does_not_jump_to_minus_14_s_after_an_edit_and_its_undo
-fails tests/test_view_held_after_edit_20261210.py::test_an_edit_and_its_undo_keep_the_view_the_user_scrolled_to
 
 # Fails on Windows and was skipped on Linux. The cause is not known.
 fails tests/test_advanced_export_cancellation.py::test_cancel_after_root_exit_stops_descendant_holding_stdout
-fails tests/test_advanced_export_cancellation.py::test_cancel_callback_error_still_cleans_owned_job
 fails tests/test_advanced_export_cancellation.py::test_cleanup_failure_is_propagated_once_without_readline_hang[OSError]
-fails tests/test_advanced_export_cancellation.py::test_cleanup_failure_is_propagated_once_without_readline_hang[TimeoutError]
 fails tests/test_ass_font_units.py::test_real_libass_matches_actual_face_em_width_without_mutation[\u5b57\u5e55\u6d4b\u8bd5 Aa123\uff0cHello\uff01]
 fails tests/test_deployment_process_ownership.py::test_bridge_cleanup_failure_retains_ownership_until_explicit_retry
 fails tests/test_deployment_process_ownership.py::test_runner_diagnostic_failure_or_interrupt_still_reaps[KeyboardInterrupt]
@@ -1315,20 +1304,24 @@ crashes tests/test_studio_project_controller.py
 crashes tests/test_studio_timeline_tool_interaction.py
 crashes tests/test_subtitle_layout_controls.py
 
-# The file crashes or hangs before it writes its results. Six of the seven that hang wait for a message box to be closed.
+# The file crashes before it writes its results.
 no-results tests/test_first_media_plan_hex_round.py
-no-results tests/test_home_acceptance_feedback.py
 no-results tests/test_loading_raster_budget.py
-no-results tests/test_p3_model_selection.py
-no-results tests/test_p8c_r5_closure.py
-no-results tests/test_round42_studio_recognition.py
-no-results tests/test_run_reentry_guard.py
 no-results tests/test_studio_ui.py
-no-results tests/test_subtitle_consistency_loading.py
-no-results tests/test_timeline_local_only.py
+
+# The file hangs before it writes its results. Six of the seven wait for a message box to be closed.
+hangs tests/test_home_acceptance_feedback.py
+hangs tests/test_p3_model_selection.py
+hangs tests/test_p8c_r5_closure.py
+hangs tests/test_round42_studio_recognition.py
+hangs tests/test_run_reentry_guard.py
+hangs tests/test_subtitle_consistency_loading.py
+hangs tests/test_timeline_local_only.py
 
 # Unstable: the test failed in some of the full runs and passed in others, or the file crashed or hung in some.
 unstable tests/test_add_mode_end_mark.py::test_batch_replace_finds_and_removes_the_automatic_final_marks
+unstable tests/test_advanced_export_cancellation.py::test_cancel_callback_error_still_cleans_owned_job
+unstable tests/test_advanced_export_cancellation.py::test_cleanup_failure_is_propagated_once_without_readline_hang[TimeoutError]
 unstable tests/test_advanced_export_cancellation.py::test_normal_completion_reaps_descendants_after_root_exit[False]
 unstable tests/test_ai_feature_gate.py
 unstable tests/test_bunny_alive_20261208.py::test_her_size_eases_about_her_feet_without_a_spin_or_a_jump[editor-home]
@@ -1360,9 +1353,13 @@ unstable tests/test_studio_popup_opening.py
 unstable tests/test_studio_popup_opening.py::test_large_project_first_paint_precedes_dialog_work
 unstable tests/test_studio_state_freeze_sharing.py
 unstable tests/test_user_feedback_editor.py::test_alt_drag_copies_multiple_cues_and_cancellation_creates_nothing
+unstable tests/test_view_held_after_edit_20261210.py::test_an_edit_and_its_undo_keep_the_view_the_user_scrolled_to
 unstable tests/test_w2a_source_monitor_rulers_meter.py::test_source_desk_three_clicks_and_drag_selected_range
 unstable tests/test_w3d_playback_seek_glossary_fluidity.py::test_adopt_500_via_button_one_undo
 unstable tests/test_w3d_playback_seek_glossary_fluidity.py::test_term_scroll_5000_current_viewport_paint
 
 # Fails between midnight and 5 am on the runner's clock (UTC), when the app says "so late" instead of what the test expects.
 unstable tests/test_bunny_resident.py::test_a_closed_error_box_is_offered_for_explaining
+
+# The file can crash after its tests. Its failed test above holds a QUndoStack and an older command of that stack until Python cleans up, and PySide6 then deletes the command twice.
+unstable tests/test_compact_overlap_handoffs.py
