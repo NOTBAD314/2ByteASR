@@ -969,6 +969,9 @@ class StudioPlaybackFlowMixin:
             cut_preview.abandon()
         transport_of(self).cancel_cut()
         target_ms = self.timeline._bounded_time_ms(round(seconds * 1000))
+        playing = getattr(self, '_edit_continuity', None)
+        if playing is not None:
+            target_ms = playing.seek_target(target_ms)
         seconds = target_ms / 1000.0
         if not cut_jump and accurate and getattr(self, '_loop_enabled', False):
             self._cue_loop_entered = False
@@ -1072,8 +1075,12 @@ class StudioPlaybackFlowMixin:
             short_preview = prepared and getattr(getattr(self, '_cut_preview', None), 'automatic', False)
             previous_dispatch = getattr(self, '_dispatching_project_seek', False)
             self._dispatching_project_seek = True
+            playing = getattr(self, '_edit_continuity', None)
             try:
-                self.video.seek(source_seconds, accurate=accurate or short_preview, project_ms=timeline_ms)
+                if playing is None or not playing.take_rebound(timeline_ms):
+                    self.video.seek(source_seconds, accurate=accurate or short_preview, project_ms=timeline_ms)
+                if playing is not None:
+                    playing.sought()
             finally:
                 self._dispatching_project_seek = previous_dispatch
             pending_end = getattr(self,'_next_decoder_cut_stop',None)
@@ -1460,6 +1467,9 @@ class StudioPlaybackFlowMixin:
                 and self._playback_buffers_ready(include_overlays=False))
 
     def _playback_buffers_ready(self, *, include_seek=True, include_audio=True, include_overlays=True) -> bool:
+        playing=getattr(self,'_edit_continuity',None)
+        if playing is not None and playing.active and not playing.checking and include_seek and include_audio:
+            return playing.ready(lambda: self._playback_buffers_ready(include_overlays=include_overlays))
         seek=getattr(self,'_caption_seek_preparation',None)
         if include_seek and seek is not None and seek.pending is not None:return False
         if include_seek and getattr(self, '_playback_mode', '') == 'cut_preview':

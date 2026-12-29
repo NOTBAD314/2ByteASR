@@ -1,6 +1,7 @@
 """Sample-aligned edits into a single bounded Studio PCM ring, on its existing feeder."""
 from __future__ import annotations
 
+from collections import deque
 import json
 from pathlib import Path
 
@@ -9,8 +10,13 @@ import numpy as np
 from .av_audio_decoder import AvLane
 
 
+#: With more tracks than this the mix stays one lane.
+MAX_LANES = 12
+
+
 class ProjectPcm:
-    def __init__(self, path, cache, spec, start_ms, stop_ms):
+    """``by_track`` keeps the tracks apart: read() then gives (frames, tracks x channels)."""
+    def __init__(self, path, cache, spec, start_ms, stop_ms, *, by_track=False):
         self.cache = cache
         self.rate = spec.sample_rate
         self.channels = spec.channels
@@ -18,6 +24,8 @@ class ProjectPcm:
         self.position = min(self.stop, self.samples(start_ms))
         self.active = []
         rows = json.loads(Path(path).with_suffix('.pcm.json').read_text(encoding='utf8'))
+        names = tuple(dict.fromkeys(row[3] for row in rows)) if by_track else ()
+        self.tracks = names if 1 < len(names) <= MAX_LANES else ('',)
         # Filter relative to the seek, never the advancing end of a read:
         # a short overlapping lane may fall entirely inside a single block.
         first = self.position
@@ -36,7 +44,7 @@ class ProjectPcm:
         """The producer runs ahead of the endpoint. One block may span several cuts."""
         start = self.position
         end = self.position = min(self.stop, start + count)
-        result = np.zeros((end-start, self.channels), dtype='<f4')
+        result = np.zeros((end-start, len(self.tracks), self.channels), dtype='<f4')
         while self.next and self.samples(self.next[0]) < end:
             row = self.next
             self.next = next(self.rows, None)
@@ -87,80 +95,134 @@ class ProjectPcm:
                         if e['role'] == 'out':
                             u = 1. - u
                         gain = gain * (np.sin(np.pi/2*u) if e['curve'] == 'equal_power' else u)[:, None]
-                result[a-start:a-start+len(block)] += block * gain
+                place = self.tracks.index(row[3]) if len(self.tracks) > 1 else 0
+                result[a-start:a-start+len(block), place] += block * gain
             if self.samples(stop) <= end:
                 self.active.remove((row, lane, first))
                 self.cache.release(lane.source)
-        return result
+        return result.reshape(end-start, len(self.tracks)*self.channels)
 
 
-class TempoPcm:
-    """One pitch-preserving filter graph for the entire project playback epoch.
+class LiveTempo:
+    """The film's own rate in, another speed out: one pitch-preserving filter for a whole stream.
 
-    Crossfades and stream delays are mixed at source rate before the graph.
-    Only a user rate change or a seek replaces the filter's overlap history.
+    The endpoint keeps it behind its ring. An edit then exchanges the *input* at one sample,
+    as at 1x, and what both plans share sounds on with the filter's overlap history. Behind
+    the decoder instead, every edit began a new filter and a new silence.
     """
-    def __init__(self, source, speed):
+
+    def __init__(self, rate, channels, speed):
         import av
         from fractions import Fraction
         from .audio_engine import _atempo_chain
         from .av_audio_decoder import output_layout
 
-        self.source = source
-        self.layout = output_layout(source.channels)
-        self.remaining = round((source.stop-source.position) / speed)
-        self.time_base = Fraction(1, source.rate)
-        self.pts = 0
-        self.flushed = False
-        # atempo needs overlap past the last input sample, especially at
-        # 8x. Feed bounded right padding, then trim at the exact output count.
-        self.padding = round(source.rate * .75)
-        self.pending = np.empty((0, source.channels), dtype='<f4')
+        self.rate, self.channels, self.speed = int(rate), int(channels), float(speed)
+        self.layout = output_layout(channels)
+        self.time_base = Fraction(1, self.rate)
+        self.fed = self.given = self.ready = 0      # frames in, taken out, waiting
+        self.limit = None                           # frames in all, once the input has ended
+        self._waiting = deque()
+        window = 1 << (self.rate//24 - 1).bit_length()
+        #: Half a window. (Below 1x shorter blocks change the samples a little.)
+        self.block = window//2
         graph = self.graph = av.filter.Graph()
         graph.threads = 1
-        head = graph.add_abuffer(sample_rate=source.rate, format='flt', layout=self.layout,
-                                 time_base=self.time_base)
-        filters = [graph.add(*item.split('=', 1)) for item in _atempo_chain(speed).split(',')]
-        graph.link_nodes(head, *filters, graph.add('abuffersink'))
+        head = graph.add_abuffer(sample_rate=self.rate, format='flt', layout=self.layout, time_base=self.time_base)
+        chain = [item.split('=', 1) for item in _atempo_chain(speed).split(',')]
+        graph.link_nodes(head, *(graph.add(*item) for item in chain), graph.add('abuffersink'))
         graph.configure()
+        # What the filter can hold back at most, as frames out: the window it compares, half of
+        # one it joins and a block that is not full yet, for every filter of the chain.
+        self.lag, step = 0., float(self.block)
+        for _, value in chain:
+            step /= float(value)
+            self.lag = self.lag/float(value) + window/float(value) + window/2 + step + 1
+
+    def _push(self, block):
+        import av
+        frame = av.AudioFrame.from_ndarray(np.ascontiguousarray(block, dtype='<f4').reshape(1, -1), format='flt', layout=self.layout)
+        frame.sample_rate = self.rate
+        frame.pts, frame.time_base = self.fed, self.time_base
+        self.graph.push(frame)
+        self.fed += len(block)
+
+    def _collect(self):
+        import av
+        while True:
+            try:
+                block = self.graph.pull().to_ndarray().reshape(-1, self.channels)
+            except (av.error.BlockingIOError, av.error.EOFError):
+                return
+            self._waiting.append(block)
+            self.ready += len(block)
+
+    def push(self, block):
+        if len(block):
+            self._push(block)
+            self._collect()
+
+    def finish(self):
+        """No more input. The end is exact: never a rounding error of the last window."""
+        if self.limit is not None:
+            return
+        limit = round(self.fed / self.speed)
+        # The filter needs overlap past the last sample, especially at 8x.
+        for start in range(0, round(self.rate * .75), 4096):
+            self._push(np.zeros((min(4096, round(self.rate * .75)-start), self.channels), dtype='<f4'))
+        self.graph.push(None)
+        self._collect()
+        self.limit = limit
+        spare = self.given + self.ready - limit
+        if spare < 0:
+            self._waiting.append(np.zeros((-spare, self.channels), dtype='<f4'))
+        while spare > 0:
+            last = self._waiting.pop()
+            if len(last) > spare:
+                self._waiting.append(last[:-spare])
+            spare -= min(spare, len(last))
+        self.ready = limit - self.given
+
+    def sure(self, more=0, *, ends=False):
+        """Frames that can certainly be taken after ``more`` further frames in; exact when these are the last.
+
+        (For input in blocks of ``block``: the filter gives its output in pieces as long as those it got.)
+        """
+        if self.limit is None:
+            whole = (self.fed + more) / self.speed
+            return max(self.ready, round(whole) - self.given if ends else int(whole - self.lag) - self.given)
+        return self.ready
+
+    def take(self, count):
+        out = []
+        count = min(count, self.ready)
+        self.ready -= count
+        self.given += count
+        while count:
+            block = self._waiting.popleft()
+            if len(block) > count:
+                self._waiting.appendleft(block[count:])
+                block = block[:count]
+            out.append(block)
+            count -= len(block)
+        return np.concatenate(out) if out else np.empty((0, self.channels), dtype='<f4')
+
+
+class TempoPcm:
+    """The entire project playback epoch at another speed, read like its source.
+
+    Crossfades and stream delays are mixed at source rate before the filter.
+    Only a user rate change or a seek replaces the filter's overlap history.
+    """
+    def __init__(self, source, speed):
+        self.source = source
+        self.tempo = LiveTempo(source.rate, source.channels, speed)
 
     def read(self, count):
-        import av
-        size = min(count, self.remaining)
-        data = np.empty((size, self.source.channels), dtype='<f4')
-        offset = 0
-        while offset < size:
-            if len(self.pending):
-                take = min(size-offset, len(self.pending))
-                data[offset:offset+take] = self.pending[:take]
-                self.pending = self.pending[take:]
-                offset += take
-                continue
-            try:
-                frame = self.graph.pull()
-            except av.error.BlockingIOError:
-                block = self.source.read(4096)
-                if not len(block) and self.padding:
-                    n = min(4096, self.padding)
-                    self.padding -= n
-                    block = np.zeros((n, self.source.channels), dtype='<f4')
-                if not len(block):
-                    if self.flushed:
-                        raise RuntimeError('tempo graph requested input after flush')
-                    self.flushed = True
-                    self.graph.push(None)
-                    continue
-                frame = av.AudioFrame.from_ndarray(block.reshape(1,-1), format='flt', layout=self.layout)
-                frame.sample_rate = self.source.rate
-                frame.pts, frame.time_base = self.pts, self.time_base
-                self.pts += len(block)
-                self.graph.push(frame)
-            except av.error.EOFError:
-                # atempo rounds the last overlap window. Only pad the tail,
-                # never accumulate rounding error at the individual edits.
-                data[offset:] = 0
-                break
+        while self.tempo.ready < count and self.tempo.limit is None:
+            block = self.source.read(4096)
+            if len(block):
+                self.tempo.push(block)
             else:
-                self.pending = frame.to_ndarray().reshape(-1, self.source.channels)
-        self.remaining -= size
-        return data
+                self.tempo.finish()
+        return self.tempo.take(count)

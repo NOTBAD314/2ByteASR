@@ -587,7 +587,11 @@ class SubtitleStudioPage(
                 # transaction. Resolving a preview here would bind the new
                 # graph at the old position before that final update.
                 if not getattr(self, '_defer_clip_edit_seek', False):
-                    self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+                    from .edit_continuity import continuity_of
+                    playing = continuity_of(self)
+                    if playing is None or not playing.tracks_changed(not delta.touches(
+                            DirtyDomain.MEDIA_TIMING | DirtyDomain.SEQUENCE_STRUCTURE | DirtyDomain.MEDIA_POOL)):
+                        self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
             self._refresh_video_transform_panel()
         if resume_rolling:
             if getattr(self, '_defer_clip_edit_seek', False):

@@ -320,6 +320,16 @@ class AudioProcessBridge(QObject):
                                  'retry_after_seconds':max(0.,self._recovery.next_attempt_at-time.monotonic())})
             self.synchronize_complete.emit()
 
+    @Slot(object)
+    def gate(self, payload):
+        """Overtakes the coalesced requests: it only silences lanes of the stream that runs."""
+        if self._closed or self._broken or self.connection is None:
+            return
+        try:
+            _send(self.connection, {'kind':'gate','payload':payload})
+        except OSError:
+            pass  # the receiver reports the lost endpoint
+
     @Slot()
     def retry(self):
         if self._closed:return
@@ -460,6 +470,7 @@ def main(args=None):
         def dispatch(self, message):
             kind = message.get('kind')
             if kind == 'sync': worker.synchronize(message['payload'])
+            elif kind == 'gate': worker.gate(message['payload'])
             elif kind == 'capture':
                 if self.recorder is None:
                     from ..acceptance.audio_pcm_audit import EndpointRecorder

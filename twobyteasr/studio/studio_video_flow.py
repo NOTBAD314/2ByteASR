@@ -134,7 +134,15 @@ class StudioVideoFlowMixin:
         return True
 
     def _ripple_video_to_playhead(self, edge):
+        from .edit_continuity import continuity_of, linked_audio_tracks
+        playing = continuity_of(self)
+        # W makes the sound of this clip wrong from here on, an independent BGM stays right.
+        at = int(self.timeline.playhead_ms)
+        held = playing is not None and self.project is not None and playing.begin(
+            linked_audio_tracks(self.project, at) if edge != 'start' else (), at)
         self._commit_playhead_edit('ripple_start' if edge == 'start' else 'ripple_end')
+        if held:
+            playing.finish_edit()
 
     def _delete_timeline_gap(self):
         gap = self.timeline.selected_gap

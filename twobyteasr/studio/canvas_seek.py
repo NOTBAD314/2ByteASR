@@ -328,6 +328,9 @@ class CanvasSeekMixin:
         if not self.seek_hold.active:
             return
         held_ms = self.seek_hold.end()
+        playing = getattr(self._studio_page(), '_edit_continuity', None)
+        if playing is not None:
+            playing.hold_ended(resumed)
         fields = {}
         if not resumed:
             fields["caller"] = [str(frame) for frame in caller_frames(7, skip=2)]

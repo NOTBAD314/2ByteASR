@@ -123,7 +123,9 @@ class QtAudioOutput:
             def isSequential(inner):
                 return True
             def bytesAvailable(inner):
-                return queue.available()*self.frame_bytes+super().bytesAvailable()
+                # Qt 6.9 plays old native buffer contents for every announced
+                # byte that readData then does not deliver (see audio_engine).
+                return queue.available()*self.frame_bytes+super().bytesAvailable() if queue.playing else 0
         self.device = Device(parent)
         self.device.open(QIODevice.OpenModeFlag.ReadOnly|QIODevice.OpenModeFlag.Unbuffered)
         self.sink = QAudioSink(output, fmt, parent)

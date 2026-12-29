@@ -1142,6 +1142,12 @@ class ClipEditCommand(QUndoCommand):
         if cues is None and (self.state_keys or self.before_settings != self.after_settings):
             dirty |= D.PROJECT_METADATA
         page = self.page
+        playing = None
+        if page is not None and self.text() != '拆分视频片段':
+            from ..studio.edit_continuity import continuity_of
+            playing = continuity_of(page)
+            if playing is not None and not playing.begin():
+                playing = None
         # Only looked at when this edit changes them: reading lends the list and marks it as possibly edited.
         speakers, committed = project.speakers if self.speakers else None, False
         if page:
@@ -1247,6 +1253,9 @@ class ClipEditCommand(QUndoCommand):
                 page.timeline.refresh_media_graph()
             target = min(max(0, int(page.timeline.playhead_ms if playhead is None else playhead)), timeline_duration_ms(project))
             moved = target != int(page.timeline.playhead_ms)
+            if playing is not None:
+                was = self.playhead_before if snapshot is self._after else self.playhead_after
+                playing.edited(target, None if playhead is None or was is None else was)
             page.timeline.set_playhead(target)
             # A razor leaves the media frame intact. For any timing edit the
             # graph/clock must be resubmitted even when the project time stays.
