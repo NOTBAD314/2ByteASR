@@ -2427,6 +2427,8 @@ def transport_for_stage(settings: Mapping[str, Any], stage: str) -> AITransport:
     let a stale ``{stage}_transport`` send Generate to a different transport
     than Settings just tested. Non-custom active services always use their
     spec transport; ``custom``/legacy states keep honoring the flat key.
+    A group role that names another provider is not that service's: it keeps
+    its own transport, as in ``endpoint_from_settings``.
     """
     from .asr_provider_snapshot import snapshot_in_settings
     snapshot = snapshot_in_settings(settings)
@@ -2438,7 +2440,10 @@ def transport_for_stage(settings: Mapping[str, Any], stage: str) -> AITransport:
         from .llm_config import AI_SERVICE_SPECS, get_active_service
 
         service_id = get_active_service(dict(settings))
-        if service_id and service_id != "custom":
+        own_provider = (stage == "group" and not settings.get("switches", {}).get("unified_glm_processing", False)
+                        and str(models.get("group_provider") or ""))
+        if service_id and service_id != "custom" and (
+                not own_provider or own_provider == AI_SERVICE_SPECS.get(service_id, {}).get("provider")):
             service_transport = str(
                 AI_SERVICE_SPECS.get(service_id, {}).get("transport") or ""
             )
