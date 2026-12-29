@@ -113,7 +113,8 @@ def anchor_fields(placement, width, height):
 def bind_ass_placement(project, plan):
     indexed = {}
     for identity, instance in plan.instances.items():
-        path = Path(instance['path'])
+        # Captions made in the Studio (aligned lyrics) come from no file.
+        path = Path(instance.get('path') or '')
         if path.suffix.casefold() != '.ass':
             continue
         raw = path.read_bytes()

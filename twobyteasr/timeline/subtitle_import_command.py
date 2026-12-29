@@ -6,6 +6,7 @@ from PySide6.QtGui import QUndoCommand
 
 from ..projects.subtitle_import import IMPORT_KEY
 from ..projects.studio_runtime_state import DirtyDomain as D, state_for, notify_legacy_if_unbound
+from .studio_caption_timeline import CLOCK, KEY as RECEIPTS, independent_captions
 
 
 class ImportSubtitlesCommand(QUndoCommand):
@@ -32,6 +33,25 @@ class ImportSubtitlesCommand(QUndoCommand):
         self.before_name = next((s.name for s in project.speakers if s.id == plan.replace_track_id), "")
         self.selection = state_for(project).selected_cue_id
 
+    def _count_moves(self, forward):
+        """Give captions that come with measured words (aligned lyrics) a receipt: every later move, cut
+        and copy counts there how far they went. A project without receipts gets none here, because
+        with the first one all its other captions would be read from receipts they do not have."""
+        project = self.project
+        receipts = project.studio_state.get(RECEIPTS)
+        if not independent_captions(project) or not isinstance(receipts, dict):
+            return
+        for cue in self.plan.cues:
+            if not (self.plan.cue_sources.get(cue.id) or {}).get("words"):
+                continue
+            if not forward:
+                receipts.get("instances", {}).pop(cue.id, None)
+                continue
+            reason = "independent_caption_requires_acoustic_alignment"
+            receipts.setdefault("instances", {})[cue.id] = {
+                "text": cue.text, "words": [], "word_alignment": reason, "word_base_interval": [cue.start_ms, cue.end_ms],
+                "word_base_words": [], "word_base_alignment": reason, "word_clock_offset_ms": 0, CLOCK: 0}
+
     def _apply(self, forward):
         project, plan = self.project, self.plan
         # Only owned deltas are undone; all unrelated cue objects stay intact.
@@ -55,7 +75,9 @@ class ImportSubtitlesCommand(QUndoCommand):
                     order = list(project.studio_state.get("speaker_track_order", []))
                     order.extend(s.id for s in project.speakers if s.id not in order)
                     project.studio_state["speaker_track_order"] = order
+                    self._count_moves(True)
                 else:
+                    self._count_moves(False)
                     project.cues = [cue for cue in project.cues if cue.id not in self.ids]
                     for index, cue in self.removed:
                         project.cues.insert(min(index, len(project.cues)), copy.deepcopy(cue))
