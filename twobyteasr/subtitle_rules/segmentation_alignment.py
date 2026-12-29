@@ -103,7 +103,10 @@ def segment_content_timeline(segment, firered_tokens=()):
         return [WordUnit(w.start,w.end,char,w.probability) for w in segment.words for char in content_only(w.text)]
     from .number_fidelity import mapped_content_timeline
     mapped = mapped_content_timeline(segment)
-    if mapped is not None:
+    # A number of this line was written in digits. Where its words were only spread over the
+    # line, the times FireRed measured are asked first, as for a line without a number.
+    spread = (segment.caption_arbitration.get('word_timing') or {}).get('basis') == 'uniform_display_estimate'
+    if mapped is not None and not (spread and firered_tokens):
         return mapped
     target = list(content_exact(segment.text))
     if not target:
@@ -177,6 +180,8 @@ def segment_content_timeline(segment, firered_tokens=()):
                 ]
                 using_firered = True
 
+    if not raw_timeline and mapped is not None:
+        return mapped
     if not raw_timeline:
         for word in segment.words:
             chars = list(content_exact(word.text))
