@@ -379,7 +379,7 @@ class StudioHubMixin:
         self._library_presence_timed_out = False
         cancel = self._library_presence_cancel = threading.Event()
         if not getattr(self,'_library_presence_connected',False):
-            self.library_presence_ready_signal.connect(self._library_presence_ready, Qt.ConnectionType.QueuedConnection)
+            self.library_presence_ready_signal.connect(self._library_presence_ready)
             self._library_presence_connected = True
         started = perf_counter()
         def probe(_cancelled, _report):
