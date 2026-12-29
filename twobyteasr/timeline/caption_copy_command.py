@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from PySide6.QtGui import QUndoCommand
 
+from ..projects.speaker_names import reserve_names, withdraw_names
 from ..projects.studio_project import StudioCue, StudioSpeaker, SubtitleStyle
 from ..projects.studio_runtime_state import DirtyDomain as D, state_for
 from .studio_commands import _commit_mutation
@@ -212,6 +213,7 @@ class PasteCaptionsCommand(QUndoCommand):
             for attr, additions in (('speakers', self.speakers), ('styles', self.styles)):
                 keys = {s.id for s in additions}
                 setattr(p, attr, [s for s in getattr(p, attr) if s.id not in keys] + (copy.deepcopy(additions) if forward else []))
+            (reserve_names if forward else withdraw_names)(p, self.speakers)
             patch(p.style_recipes, self.recipes)
             if self.records:
                 from ..subtitle_rules.subtitle_translation import _migrated_container
@@ -254,7 +256,8 @@ class PasteCaptionsCommand(QUndoCommand):
                 selection_after=self.cues[0].id if forward else self.selection_before,
                 snapshot_cues=False, sync_caption_words=False,
                 identified_splice=True, local_caption_state=True, studio_state_keys=('caption_timeline', 'term_word_overrides', *self.hand_typed.keys),
-                generation_metadata_keys=('translations', 'translation_records', 'subtitle_imports'))
+                generation_metadata_keys=('translations', 'translation_records', 'subtitle_imports',
+                                          *(('speaker_names',) if self.speakers else ())))
         except Exception:
             p.cues, p.speakers = before_cues, before_speakers
             state_for(p).reindex_cues(p)

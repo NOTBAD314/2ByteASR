@@ -17,6 +17,7 @@ from PySide6.QtGui import QUndoCommand
 
 from . import further_sounds, grade_cut, nest_sound
 from ..playback.chapter_progress_bar import follow_film
+from .selection_scope import kept_selection
 from .studio_edit_sequence import EditSequenceRuntime, VideoSegment, sequence_of, replace_runtime_sequence
 from .studio_media_pool import primary_video_track_id, track_by_id, asset_by_id
 from ..projects.studio_project import AudioClip, VideoClip, span_fits_speed, sync_linked_av_contract
@@ -1129,6 +1130,19 @@ class ClipEditCommand(QUndoCommand):
     def before(self):
         return self._materialize(self._before)
 
+    def _selection_after(self, state, cues, switch):
+        """A caption that this edit takes away does not stay the selected one: the next edit would look for it."""
+        selected = state.selected_cue_id
+        if not selected or cues is None and switch is None:
+            return selected
+        if switch is None:
+            return kept_selection(selected, [cue.id for cue in self.project.cues], cues)
+        before, after = (root.tree for root in switch)
+        if after.get_by_id(selected) is not None:
+            return selected
+        place = before.row_number(selected) if before.get_by_id(selected) is not None else 0
+        return after.at_rank(min(place, len(after)-1)).id if len(after) else ''
+
     def _apply(self, snapshot, playhead, cues, settings, edited_state):
         project = self.project
         state = state_for(project)
@@ -1159,6 +1173,7 @@ class ClipEditCommand(QUndoCommand):
                                    replace_cues=replacement and cues is not None,
                                    caption_switch=switch, affected_ranges=self.root_ranges if switch else (),
                                    affected_cue_ids=self.affected_cues,
+                                   selection_after=self._selection_after(state, cues, switch),
                                    studio_state_keys=scoped_metadata if dirty & D.PROJECT_METADATA else (),
                                    replace_state_keys=self.state_keys if replacement and scoped_metadata is not None else (),
                                    generation_metadata_keys=generation_keys,

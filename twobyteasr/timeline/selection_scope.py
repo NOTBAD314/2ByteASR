@@ -140,8 +140,18 @@ class SelectionLatencyTrace:
         }
 
 
+def kept_selection(selected, before, after):
+    """The selected caption, or the one in its place when a change of the list takes it away.
+
+    ``before`` and ``after``: the ids of the captions, in order (the rule of ``ReplaceCuesCommand``)."""
+    if not selected or selected in after:
+        return selected
+    return after[min(before.index(selected) if selected in before else 0, len(after)-1)] if after else ''
+
+
 __all__ = [
     "SelectionLatencyTrace",
     "SelectionMode",
     "SelectionScope",
+    "kept_selection",
 ]

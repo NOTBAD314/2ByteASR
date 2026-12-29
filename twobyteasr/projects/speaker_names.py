@@ -1,7 +1,9 @@
 """Persistent presentation labels, independent of project-local identity keys."""
 from __future__ import annotations
 
+import copy
 import re
+from types import SimpleNamespace
 
 from ..i18n import tr
 
@@ -100,6 +102,27 @@ def ensure_speaker_names(project):
         speaker.name = name
         used.add(name)
     return {s.id: s.name for s in project.speakers}
+
+
+def reserve_names(project, speakers):
+    """Give the ``speakers`` an edit adds their entries within that edit.
+
+    Otherwise the next check of the project does it, in whatever is edited then or in no edit at
+    all, and the history meets an entry that no step has recorded."""
+    metadata = project.generation_metadata
+    if speakers and metadata.get('speaker_names') is not None:      # None: the first check names everybody
+        names = copy.deepcopy(metadata['speaker_names'])
+        ensure_speaker_names(SimpleNamespace(project_id=project.project_id, cues=(), speakers=speakers, generation_metadata={
+            'speaker_names': names, 'speaker_recovery': metadata.get('speaker_recovery', {})}))
+        metadata['speaker_names'] = names
+
+
+def withdraw_names(project, speakers):
+    """What ``reserve_names`` did, taken back with the edit that added the ``speakers``."""
+    names, gone = project.generation_metadata.get('speaker_names'), {speaker.id for speaker in speakers}
+    if names and gone & (names.get('entries') or {}).keys():
+        project.generation_metadata['speaker_names'] = {
+            **names, 'entries': {key: entry for key, entry in names['entries'].items() if key not in gone}}
 
 
 def display_speaker_name(project, speaker, *, number=None):

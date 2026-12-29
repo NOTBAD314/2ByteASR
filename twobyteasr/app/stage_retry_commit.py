@@ -4,24 +4,29 @@ import copy
 from PySide6.QtGui import QUndoCommand
 from ..recognition.processing_recovery import KEY,input_matches
 from ..projects.studio_runtime_state import DirtyDomain
+from ..timeline.history_steps import OwnKeys
 from ..timeline.studio_commands import _commit_mutation
 
 
 class StageResultCommand(QUndoCommand):
     def __init__(self,project,candidate,changed):
         super().__init__('应用已验证的阶段重试结果');self.project=project;self.changed=changed
-        self.before=(copy.deepcopy(project.cues),copy.deepcopy(project.generation_metadata),copy.deepcopy(project.studio_state))
-        self.after=(copy.deepcopy(candidate.cues),copy.deepcopy(candidate.generation_metadata),copy.deepcopy(candidate.studio_state))
-        old={c.id:c for c in self.before[0]};new={c.id:c for c in self.after[0]}
+        self.before,self.after=copy.deepcopy(project.cues),copy.deepcopy(candidate.cues)
+        self.metadata=OwnKeys(project.generation_metadata,candidate.generation_metadata)
+        self.state=OwnKeys(project.studio_state,candidate.studio_state)
+        old={c.id:c for c in self.before};new={c.id:c for c in self.after}
         self.ids=[k for k in old.keys()|new.keys() if old.get(k)!=new.get(k)]
-    def _apply(self,value):
+    def _apply(self,forward):
+        project=self.project
         def mutate():
-            self.project.cues=copy.deepcopy(value[0]);self.project.generation_metadata=copy.deepcopy(value[1]);self.project.studio_state=copy.deepcopy(value[2])
+            project.cues=copy.deepcopy(self.after if forward else self.before)
+            project.generation_metadata=self.metadata.put(project.generation_metadata,forward)
+            project.studio_state=self.state.put(project.studio_state,forward)
         _commit_mutation(self.project,action_id=self.text(),cue_ids=self.ids,changed=self.changed,mutate=mutate,
             dirty=DirtyDomain.CUE_MODEL|DirtyDomain.CUE_CONTENT|DirtyDomain.CUE_TIMING|DirtyDomain.TIMELINE_INDEX|
             DirtyDomain.TIMELINE_PIXELS|DirtyDomain.NATIVE_SUBTITLE|DirtyDomain.ADVANCED_PREVIEW|DirtyDomain.AUTOSAVE)
-    def redo(self):self._apply(self.after)
-    def undo(self):self._apply(self.before)
+    def redo(self):self._apply(True)
+    def undo(self):self._apply(False)
 
 
 def commit_unit_result(studio,report,unit):
@@ -32,8 +37,12 @@ def commit_unit_result(studio,report,unit):
     if path is None:raise ValueError('当前工程没有保存路径，不能清除失败状态')
     from ..projects.studio_project import SubtitleProject
     from ..projects.project_disk import save_candidate
+    from ..projects.outside_step import OutsideStep
     candidate=SubtitleProject.from_dict(copy.deepcopy(project.to_dict()))
+    step=OutsideStep(candidate)
     result,replacements,translation=apply_unit(candidate,unit)
+    # For a window that closes without saving. An open one makes the step below its own.
+    if replacements or translation is not None:step.add(candidate,'应用已验证的阶段重试结果')
     # Save must succeed before a resolved unit becomes visible in any UI.
     save_candidate(project,candidate,path)
     from ..recognition.task_journal import record_optional_result

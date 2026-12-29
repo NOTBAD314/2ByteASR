@@ -704,6 +704,8 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             # paying an O(all cues) snapshot on every apply.
             wants_full = bool(domains & DirtyDomain.CUE_MODEL) or not self.affected_cue_ids
             if self.snapshot_cues and not self._replace_cues:
+                if self._cues_snapshot is None:
+                    self._cue_objects = [(cue.id, cue) for cue in self.project.cues]
                 if self._cues_snapshot is None and wants_full:
                     self._cues_snapshot = copy.deepcopy(self.project.cues)
                     self._cues_snapshot_is_full = True
@@ -803,14 +805,7 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
         elif self._cue_list_before is not None:
             self.project.cues = self._cue_list_before
         elif self._cues_snapshot is not None:
-            if self._cues_snapshot_is_full:
-                self.project.cues = copy.deepcopy(self._cues_snapshot)
-            else:
-                snapshots = self._cues_snapshot
-                self.project.cues = [
-                    copy.deepcopy(snapshots.get(cue.id, cue))
-                    for cue in self.project.cues
-                ]
+            self.project.cues = self._cues_put_back()
         if self._styles_snapshot is not None:
             self.project.styles = copy.deepcopy(self._styles_snapshot)
             self.project.effects = copy.deepcopy(self._effects_snapshot)
@@ -838,6 +833,25 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
         self.state.playback_revision += 1
         self.state.playback_invalidation = 'transaction_rollback'
         self.state._playback_plan = None
+
+    def _cues_put_back(self):
+        """The captions as they were, in the objects they were in.
+
+        The caption table, the timeline and the lookup of the page hold these objects and are not
+        told of a transaction that failed. With copies in their place they went on showing the
+        refused values, and none of the edits made after it."""
+        objects = self._cue_objects
+        rows = (self._cues_snapshot if self._cues_snapshot_is_full
+                else [self._cues_snapshot.get(key, cue) for key, cue in objects])
+        if [row.id for row in rows] != [key for key, _cue in objects]:
+            return copy.deepcopy(rows)
+        for (_key, cue), row in zip(objects, rows):
+            if row is not cue:
+                own, fields = vars(cue), vars(copy.deepcopy(row))
+                own.update(fields)
+                for name in own.keys() - fields.keys():
+                    del own[name]
+        return [cue for _key, cue in objects]
 
     def _validate_and_commit(self) -> StateDelta:
         if (not self.caption_switch and
@@ -1008,7 +1022,8 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             local_caption_state=getattr(self,"local_caption_state",False),
             studio_state_fields=self._studio_state_keys,
             generation_metadata_fields=self._generation_keys,
-            cue_replacement_complete=self._replace_cues or getattr(self,"identified_splice",False),
+            cue_replacement_complete=(self._replace_cues and not getattr(self,"unnamed_replacement",False)
+                                      or getattr(self,"identified_splice",False)),
             retained_razor=self.retained_razor,
             keyframe_change=getattr(self, "keyframe_change", None),
             timing_only_cue_ids=self.timing_only_cue_ids,

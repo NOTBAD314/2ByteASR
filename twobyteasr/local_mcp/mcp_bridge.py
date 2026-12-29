@@ -746,14 +746,14 @@ class McpBridge(QObject):
         self._answer_waiting(plan_id)
 
     def _apply(self, plan: Plan, page) -> None:
+        from ..timeline.history_steps import one_step
         from ..timeline.studio_commands import MutationOrigin
         plan.label = tr("外部 AI：{summary}", summary=plan.summary)[:80]
         if plan.kind == "huazi":
             self._production.apply_huazi(plan, page)
             return
         stack = page.undo_stack
-        stack.beginMacro(plan.label)
-        try:
+        with one_step(stack, plan.label):
             if plan.kind == "text":
                 for change in plan.changes:
                     if "text" in change:
@@ -784,8 +784,6 @@ class McpBridge(QObject):
             elif plan.kind == "punctuation":
                 from ..studio.studio_punctuation import SetPunctuationStyleCommand
                 stack.push(SetPunctuationStyleCommand(page.project, plan.changes[0]["after"], None))
-        finally:
-            stack.endMacro()
         page.timeline.reindex_project()
         if plan.kind == "punctuation":
             from ..studio.studio_punctuation import sync_controls

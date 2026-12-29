@@ -304,8 +304,15 @@ class LinkImportCommand(QUndoCommand):
         self.before = _snapshot(project)
         self.after, self.result = (prepared if prepared is not None
                                    else prepare_import(project, bundle, media_result, **options))
+        self._keep_own_keys()
         if self.after is None:
             self.setObsolete(True)
+
+    def _keep_own_keys(self):
+        from ..timeline.history_steps import OwnKeys
+        self.own = {} if self.after is None else {
+            name: OwnKeys(self.before["values"].pop(name), self.after["values"][name])
+            for name in ("generation_metadata", "studio_state")}
 
     def _apply(self, data):
         if data is None:
@@ -317,7 +324,10 @@ class LinkImportCommand(QUndoCommand):
                  | DirtyDomain.CUE_TIMING | DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.ADVANCED_PREVIEW)
         with state_for(self.project).transaction(self.project, action_id="link_import", dirty=dirty):
             for key, value in data["values"].items():
-                setattr(self.project, key, copy.deepcopy(value))
+                if key not in self.own:
+                    setattr(self.project, key, copy.deepcopy(value))
+            for key, own in self.own.items():
+                setattr(self.project, key, own.put(getattr(self.project, key), data is self.after))
             replace_runtime_sequence(self.project, copy.deepcopy(data["sequence"]))
 
     def redo(self):
@@ -352,3 +362,4 @@ class MediaCompanionCommand(LinkImportCommand):
             self.result["warnings"].extend(command.result.get("warnings", []))
             new_clips.remove(clip)
         self.after = _snapshot(working)
+        self._keep_own_keys()

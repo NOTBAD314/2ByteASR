@@ -1291,8 +1291,9 @@ class StudioRevisionStore:
             self._styles = tuple(RenderStyleDTO.capture(style) for style in project.styles)
             self._effects = freeze_json(project.effects)
             self._recipes = freeze_json(project.style_recipes)
-        if dirty & DirtyDomain.PROJECT_METADATA:
-            self._speakers = tuple(SpeakerDTO.capture(speaker) for speaker in project.speakers)
+        if dirty & (DirtyDomain.PROJECT_METADATA | DirtyDomain.CUE_MODEL):
+            # A speaker renamed, added or hidden may be announced as a change of the captions only.
+            self._speakers = _reuse_equal((SpeakerDTO.capture(speaker) for speaker in project.speakers), self._speakers)
         if dirty & (_MAPPING_DIRTY & ~DirtyDomain.PROJECT_METADATA if scoped_metadata else _MAPPING_DIRTY):
             self.mapping_revision += 1
             # 序列结构变化会改变 source 域投影（预览 ASS 的 cue 集合与
