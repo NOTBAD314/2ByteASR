@@ -227,7 +227,7 @@ def test_the_library_threads_call_nothing_of_the_page(library):  # noqa: F811
     page.resize(1500, 950)
     page.show()
     try:
-        assert _until(lambda: not page._hub_scan_pending)
+        assert _until(lambda: page._library_load_state == "ready")      # the scan of the first paint is over
         library_index_path().unlink(missing_ok=True)        # no index: the names come before the files are read
         picture, found, named, label = QImage(64, 36, QImage.Format.Format_RGB32), [], [], QLabel(page)
         picture.fill(0xFF781845)
