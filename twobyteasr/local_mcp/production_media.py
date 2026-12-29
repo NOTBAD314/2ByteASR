@@ -299,6 +299,7 @@ class MediaOperations:
                 self.require_access('allow_edits')
                 if page.project is None or Path(page.session.project_path).resolve() != path.resolve():
                     raise BridgeError('wrong_project', '原生打开结果与请求工程不同')
+                self.bridge._page()   # counts the project just opened, so the revision told here is the current one
                 self.finish_job(job, self.snapshot(page, page.project))
             except Exception as exc:
                 self.fail_job(job, exc)
