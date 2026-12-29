@@ -262,13 +262,17 @@ class StudioHubMixin:
                                 duration_ms=round((perf_counter()-now)*1000,3))
             return records
 
+        def found(news):
+            # After what already waits for the GUI thread: the library's first paint, with the recent
+            # projects, does not wait for the whole library to be laid out.
+            QTimer.singleShot(0, self, lambda: self.library_records_ready_signal.emit(*news))
+
         def over(kind, records):
             if kind == 'done':
-                self.library_records_ready_signal.emit(records, scan_generation)
+                found((records, scan_generation))
 
-        self._hub_scan_job = BackgroundJob(
-            self, scan, over, on_progress=lambda found: self.library_records_ready_signal.emit(*found),
-            name="studio-library-scan", interval=_LIBRARY_NEWS_MS)
+        self._hub_scan_job = BackgroundJob(self, scan, over, on_progress=found,
+                                           name="studio-library-scan", interval=_LIBRARY_NEWS_MS)
 
     def _offer_library_names(self, records, scan_generation: int) -> None:
         """The names alone, before the files are read: on the scan's thread, or on the GUI thread."""
