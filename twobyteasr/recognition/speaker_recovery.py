@@ -374,7 +374,8 @@ def apply_candidate_role(project, snapshot, label, role, *, decision_source='man
     if label not in labels:
         raise ValueError("未知的说话人标签。")
     roles = {item: str(state.get("roles", {}).get(item, "unconfirmed")) for item in labels}
-    anonymous = anonymous_snapshot(state)
+    # Version 0.9 hid people of every source, MOSS included, from their own track: that is where they return.
+    anonymous = anonymous_snapshot(state) or decision_source == 'low_share_restore'
     role = str(role)
     target = role[6:] if role.startswith("merge:") else ""
     if role not in {"main", "game", "ignore", "unconfirmed"} and not target:

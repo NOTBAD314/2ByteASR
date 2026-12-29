@@ -56,6 +56,7 @@ def apply_low_share_policy(project):
 def restore_automatic_low_share(project):
     """Restore only v1 system ignores from their exact saved cues; no raw ASR replay."""
     from ..recognition.speaker_recovery import apply_candidate_role
+    from ..timeline import set_aside_captions
     organization = project.generation_metadata.get('speaker_organization') or {}
     if not isinstance(organization,dict):return project
     policy = organization.get('low_share_policy') or {}
@@ -73,8 +74,10 @@ def restore_automatic_low_share(project):
             continue
         state = copy.deepcopy(state)
         state['allow_raw_recovery'] = False
+        _note_earlier_cuts(result, state, label)
         replacement = apply_candidate_role(result, state, label, 'unconfirmed', decision_source='low_share_restore')
         if replacement is not None:
+            replacement.studio_state.pop(set_aside_captions.KEY, None)
             restored_state=replacement.generation_metadata['speaker_recovery']
             restored_state['confirmed_by']='system_low_share_restore'
             restored_state.setdefault('reasons',{})[label]='旧版低占比规则已撤回；字幕恢复，身份仍待确认。'
@@ -92,3 +95,57 @@ def restore_automatic_low_share(project):
     if restored:
         result.validate()
     return result
+
+
+def _note_earlier_cuts(project, state, label):
+    """The film may have been cut after 0.9 hid ``label``, and 0.9 kept no note of that: its saved
+    captions still have the times of the film they were recognized on. Compare that film with V1 and
+    note the difference, as a cut does today; ``set_aside_captions`` then takes them along.
+
+    Only where V1 is that recording with parts taken out, closed up: there the captions on the
+    timeline have moved with it too. Any other arrangement leaves the saved times as they are."""
+    from ..timeline.generated_cut_captions import _recording
+    from ..timeline.set_aside_captions import KEY, note_sequence
+    from ..timeline.studio_caption_timeline import KEY as TIMELINE, independent_captions
+    from ..timeline.studio_edit_sequence import EditSequence, sequence_of
+    from .studio_project import _normalized_media_source
+    if KEY in project.studio_state or not independent_captions(project):
+        return
+    now = sequence_of(project)
+    if not _parts_of_one_film(now):
+        return
+    path = _normalized_media_source(now.segments[0].source_path)
+    before = None
+    receipts = (project.studio_state.get(TIMELINE) or {}).get('instances') or {}
+    known = [receipts.get(row['id']) for row in state['cue_cache'][label]]
+    if any(known):
+        # Hidden later, from a film with its own caption times: these say where in the recording it was.
+        if not all(receipt and receipt.get('source_start_ms') == row['start_ms']
+                   and _normalized_media_source(receipt.get('source_path') or '') == path
+                   for receipt, row in zip(known, state['cue_cache'][label])):
+            return
+    elif recognized := project.generation_metadata.get('timeline_recognition'):
+        # Recognized on the timeline as it was arranged then. One of a range says nothing about the others.
+        if 'range_ms' in recognized or not recognized.get('sequence'):
+            return
+        before = EditSequence.from_dict(recognized['sequence'], media=project.media)
+        if not _parts_of_one_film(before) or _normalized_media_source(before.segments[0].source_path) != path:
+            return
+    elif _normalized_media_source(project.media.path) != path:
+        return
+    if before is None:
+        if now.is_linear_source():
+            return
+        before = _recording(path)
+    note_sequence(project, {label}, before, now, restore=False)
+
+
+def _parts_of_one_film(sequence):
+    """Whether these are parts of one recording in their order, at its speed and without a gap."""
+    rows, at, source = sequence.segments, 0, 0
+    for row in rows:
+        if (row.source_path != rows[0].source_path or row.timeline_in_ms != at or row.source_in_ms < source
+                or row.source_out_ms - row.source_in_ms != row.timeline_out_ms - row.timeline_in_ms):
+            return False
+        at, source = row.timeline_out_ms, row.source_out_ms
+    return bool(rows)
