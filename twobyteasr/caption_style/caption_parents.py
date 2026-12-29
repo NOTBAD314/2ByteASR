@@ -43,6 +43,17 @@ def ref_of(project, cue_id):
     return parenting.ref_of(receipt.get(parenting.KEY)) if receipt else None
 
 
+def _stored_parents(project):
+    """The parent of every receipt that has one."""
+    receipts = _receipts(project)
+    # A long caption document knows its bindings. Listing its receipts moves the words of every caption
+    # through every cut made so far: Q and W held the window for seconds on 2,000 captions.
+    known = getattr(receipts, 'stored_parents', None)
+    if known is not None:
+        return list(known().values())
+    return [receipt[parenting.KEY] for receipt in receipts.values() if receipt.get(parenting.KEY)]
+
+
 def summary_refs(project, cue_ids):
     """An empty summary means no bindings, otherwise include every unbound row too."""
     receipts = _receipts(project)
@@ -377,7 +388,7 @@ def keep_children(project, command, project_ms):
         return [clip.effects[parenting.KEY] for clip in family.clips.values() if (clip.effects or {}).get(parenting.KEY)]
 
     family = parenting.Family.of(project)
-    captions = [receipt[parenting.KEY] for receipt in _receipts(project).values() if receipt.get(parenting.KEY)]
+    captions = _stored_parents(project)
     if not captions and not refs_in(family):
         return command
     after = parenting.Family(leaves(), project.media_pool)

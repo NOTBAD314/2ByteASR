@@ -284,8 +284,10 @@ class CaptionRevision:
             vars(edit)['_may_have_parents'] = possible
         return possible
 
-    def parents(self):
-        """``{caption ID: stored parent}`` of every caption that hangs on a clip."""
+    def stored_parents(self):
+        """``{caption ID: stored parent}`` as the stored receipts have it, without moving any caption's words.
+
+        Like the receipts, it still names a caption that was cut away whole."""
         from .parenting import KEY as parent_key
         name, found, node = parent_key.encode(), {}, self if self.may_have_parents() else None
         while node is not None:         # a later edit wins; a shift in time leaves the parent as it is
@@ -293,8 +295,11 @@ class CaptionRevision:
                 if key not in found:
                     found[key] = (marshal.loads(blob) if node.parent is None else marshal.loads(blob)[0]) if name in blob else None
             node = node.parent
-        return {key: ref for key, receipt in found.items()
-                if receipt and (ref := receipt.get(parent_key)) and self.tree.get_by_id(key) is not None}
+        return {key: ref for key, receipt in found.items() if receipt and (ref := receipt.get(parent_key))}
+
+    def parents(self):
+        """``{caption ID: stored parent}`` of every caption that hangs on a clip."""
+        return {key: ref for key, ref in self.stored_parents().items() if self.tree.get_by_id(key) is not None}
 
     def row_state(self, identity):
         """One caption's receipt and word override here: fresh objects, the caller may change them."""
