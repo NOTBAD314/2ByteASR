@@ -26,6 +26,8 @@ from contextlib import contextmanager
 from PySide6.QtCore import QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPixmap, QRegion
 
+from ..playback.audio_playback_graph import tracks_with_solo
+
 # A patch bigger than this share of the widget costs about a full redraw.
 PATCH_AREA_SHARE = 0.6
 # More separate rectangles than this are merged into their bounding box.
@@ -185,8 +187,9 @@ class TimelineStaticDamageMixin:
             self._media_selection_key(), frozenset(self.selected_audio_clip_ids), self.selected_audio_track_id,
             self.selected_track_header, self.selected_transition_id, self.selected_clip_edge,
             bool(getattr(self, '_highlight_preview_range', None)),
-            tuple((t.id, t.name, t.enabled, t.muted, t.soloed, t.locked)
+            tuple((t.id, t.name, t.enabled, t.muted, t.locked)
                   for t in (*project.video_tracks, *project.audio_tracks)) if project is not None else (),
+            tracks_with_solo(project) if project is not None else (),
             tuple(self._puppet_room().items()) if self._puppets_open else (),
         )
 

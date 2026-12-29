@@ -527,7 +527,8 @@ def track_menu(page, kind, track_id, pos):
         menu.addAction(tr('轨道音量…    {key}', key=page._shortcut_key_text('track_mixer')),
                        lambda:page._show_track_gain(track_id))
         menu.addAction('恢复声音' if track.muted else '静音轨道',lambda:page._audio_track_action(track_id,'muted'))
-        menu.addAction('取消 Solo' if track.soloed else 'Solo / 独听此轨',lambda:page._audio_track_action(track_id,'solo'))
+        from ..playback.audio_playback_graph import tracks_with_solo
+        menu.addAction('取消 Solo' if track_id in tracks_with_solo(page.project) else 'Solo / 独听此轨',lambda:page._audio_track_action(track_id,'solo'))
         if track.clips:
             # 2026-12-17 (user: the panel was hard to find): both tools open on the track that was clicked.
             from ..studio.vocal_separation_ui import open_panel
