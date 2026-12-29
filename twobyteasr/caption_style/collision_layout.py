@@ -272,7 +272,7 @@ def prepare_component_index(project, revision):
     from ..subtitle_rules.display_continuity import layout_cues
     from ..projects.studio_runtime_state import state_for
     rows = layout_cues(project, visible_subtitle_cues(project, state_for(project)._view_cues))
-    components = {c.id: cluster for cluster in continuity_components(rows) for c in cluster}
+    components = _shared_groups(continuity_components(rows))
     project._prepared_collision_components = (component_index_key(project, revision), components)
     return components
 
@@ -287,7 +287,15 @@ def _detached_component_index(revision):
     cues = revision.timeline_cues if revision.timeline_cues is not None else revision.cues
     project.cues = [StudioCue(**cue.to_dict()) for cue in cues]
     rows = layout_cues(project, visible_subtitle_cues(project))
-    return {cue.id: cluster for cluster in continuity_components(rows) for cue in cluster}
+    return _shared_groups(continuity_components(rows))
+
+
+def _shared_groups(clusters):
+    """``{caption ID: its group}``. A caption alone in its group keeps its place: it needs no entry.
+
+    One kept a copy of itself, with its texts and lists, for as long as the project was open:
+    400,000 objects for 100,000 captions, a third of what every full collection had to visit."""
+    return {cue.id: cluster for cluster in clusters if len(cluster) > 1 for cue in cluster}
 
 
 class ProjectCollisionLayout:
@@ -348,10 +356,7 @@ class ProjectCollisionLayout:
         target=max((c.start_ms for c in cues),default=-1)
         for cue in cues:
             cluster=self.components.get(cue.id)
-            if cluster is None:
-                offsets[cue.id]=0.
-                continue
-            if len(cluster)==1:
+            if cluster is None or len(cluster)==1:
                 offsets[cue.id]=0.
                 continue
             component=cluster[0].id

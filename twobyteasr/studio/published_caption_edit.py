@@ -209,6 +209,7 @@ class AfterCaptionPaint(QObject):
         self.controls.clear()
         self.waiting.clear()
         self.timer.stop()
+        self.page._published_seek=None
 
     def schedule(self,project,revision):
         from threading import Event
@@ -235,14 +236,16 @@ class AfterCaptionPaint(QObject):
         self.painted.set()
         page=self.page
         controls,self.controls=self.controls,{}
-        if page.project is not project or page.session.runtime.revision!=revision:return
+        # Taken before the calls below: one of them may commit an edit that leaves its own.
+        seek,page._published_seek=getattr(page,'_published_seek',None),None
+        if page.project is not project:return
+        # A smaller edit may have come in between (a word, a marker). It does none of this,
+        # and everything below reads the project as it is now: the work is still owed.
         window=(page.timeline.visible_start_ms,page.timeline.visible_duration_ms)
         for call in controls.values():call()
         page._refresh_edit_playback_state()
         page._refresh_video_transform_panel()
         if hasattr(page,'media_pool_panel'):page.media_pool_panel.refresh(project)
-        seek=getattr(page,'_published_seek',None)
-        page._published_seek=None
         if seek and seek[:2]==(id(project),revision) and page.timeline.playhead_ms==seek[2]:
             page._seek(seek[2]/1000.)
             if seek[3]:page.video.set_paused(False)

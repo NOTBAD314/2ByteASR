@@ -6,6 +6,7 @@ from twobyteasr.projects.document_read import lookup_for_runtime
 
 from twobyteasr.projects.document_read import read_cues, read_lookup, root_of
 from dataclasses import dataclass
+from itertools import filterfalse
 from ..caption_style.caption_layer_transform import target_ids
 from ..caption_style.bilingual_layout import translation_for_cue,translations_of
 
@@ -110,6 +111,14 @@ def capture_scope(page, *, scope=None, layer=None, ids=None):
     cache=vars(page).setdefault('_presentation_scopes',{}) if key is not None and hasattr(page,'__dict__') else {}
     known=cache.get((kind,language))
     if known is not None and all(a is b for a,b in zip(known[0][:3],key)) and known[0][3:]==key[3:]:return known[1]
+    if root is not None and wanted is None and speakers is None and not (locked or locked_speakers):
+        # Every caption, with nothing to leave out but the ones without a translation.
+        shown=root.caption_ids();absent=()
+        if len(empty)==len(shown):shown,absent=(),shown
+        elif empty:shown,absent=tuple(filterfalse(empty.__contains__,shown)),tuple(filter(empty.__contains__,shown))
+        result=PresentationScope(str(project.project_id),kind,language,shown,(),absent)
+        cache[kind,language]=key,result
+        return result
     eligible=[];skipped=[];missing=[]
     for identity,speaker in pairs:
         if wanted is not None and identity not in wanted or speakers is not None and speaker not in speakers:continue

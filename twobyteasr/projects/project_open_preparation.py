@@ -26,7 +26,7 @@ def prepare(project, *, media_results=None, recovery_path=None, retained=False):
         result = prepare_reader_state()
         runtime = vars(result)['_studio_state_runtime']
         store = result._prepared_open[4]
-        root = CaptionRevision.capture(result) if len(result.cues) >= 64 else None
+        root = CaptionRevision.capture(result, known=store._cues) if len(result.cues) >= 64 else None
         revision = store._capture_persistence(runtime.revision, deep=True)
         if root is not None:
             root.install(result)

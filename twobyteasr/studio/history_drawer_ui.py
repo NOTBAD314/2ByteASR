@@ -13,9 +13,10 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidg
 
 from ..design.studio_theme import apply_secondary_surface_theme
 from ..i18n import bind_text
-from ..projects.document_read import FieldDirectory, read_cues, read_fields, read_records_only, read_value
+from ..projects.document_read import FieldDirectory, StudioState, read_cues, read_fields, read_records_only, read_value
 from ..projects.edit_journal import (HistoryJSON as _HistoryJSON, JournalRecords, changes as _changes, compact_node,
-                                     joined, last_written, named_captions, plain_graph, same_graph)
+                                     joined, last_written, named_captions, node_captions, plain_graph,
+                                     same_graph)
 from ..projects.edit_journal_replay import CaptionPlaces, replay, replay_step
 from ..projects.edit_journal_rows import named_rows, part as _part
 from ..projects.save_ownership import access
@@ -46,9 +47,10 @@ def _store(project, graph):
     """Put the graph in the project; returns it as stored.
 
     A published document's directory holds packed nodes and writes them out for
-    a save. Any other state is an ordinary dictionary: it gets the saved form."""
+    a save; so does the state it leaves behind for commands that borrow the whole document.
+    Any other state is an ordinary dictionary: it gets the saved form."""
     state = project.studio_state
-    if not isinstance(state, FieldDirectory) or state.released is not None:
+    if not isinstance(state, (FieldDirectory, StudioState)):
         graph = plain_graph(graph, keep=True)
     state[KEY] = graph
     return graph
@@ -179,7 +181,7 @@ def _prepare(project, graph, source, target):
             if field not in data:
                 data[field] = _plain(project, field)
         replay_step(data, changes, reverse, lambda known: _find_words(project, known),
-                    graph['nodes'][node].get('captions'), places, graph['nodes'][node].get('rows'),
+                    node_captions(graph['nodes'][node]), places, graph['nodes'][node].get('rows'),
                     # Asked on the way back only, where the route follows ``backward``.
                     lambda path: last_written((graph['nodes'][older]['delta'] for older in backward[step+1:-1]), path))
     if not data:
@@ -238,7 +240,7 @@ def _apply(project, replacements):
             if name == 'edit_sequence':
                 replace_runtime_sequence(project, EditSequence.from_dict(value, media=project.media))
             elif name == 'studio_state':
-                project.studio_state = {**value, KEY: plain_graph(graph, keep=True)}
+                project.studio_state = StudioState(value, graph)
             else:
                 setattr(project, name, value)
 
@@ -384,6 +386,12 @@ class HistoryStack(QUndoStack):
     def clear(self):
         self.route, self.bound = [], None
         super().clear()
+
+    def drop_panel_request(self):
+        """The project the panels were to be shown for is gone."""
+        if getattr(self, '_panel_timer', None) is not None:
+            self._panel_timer.stop()
+            self._panel_request = None, False
 
     def _front_at_limit(self):
         if self.undoLimit() and self.count() == self.undoLimit():

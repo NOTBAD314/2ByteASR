@@ -86,6 +86,7 @@ class SubtitleSnapshot:
 
     @classmethod
     def _capture_document(cls, project, runtime, revision):
+        from ..projects.document_read import EDIT_JOURNAL_KEY
         from ..timeline.studio_edit_sequence import sequence_of
         payload = {name: getattr(project, name) for name in (
             'project_id', 'schema_version', 'created_at', 'updated_at',
@@ -93,9 +94,13 @@ class SubtitleSnapshot:
         payload['media'] = _record(project.media)
         from ..projects.studio_project import StudioCue
         if revision is not None:
-            from ..projects.studio_revisions import thaw_json
+            from ..projects.studio_revisions import FrozenMap, thaw_json
             payload['cues'] = [cue.to_dict() for cue in revision.cues]
-            metadata, state = thaw_json(revision.generation_metadata), thaw_json(revision.studio_state)
+            from ..projects.document_read import field_map
+            settings = field_map(revision.studio_state)
+            state = (thaw_json(settings) if not isinstance(settings, FrozenMap) else
+                     {key: thaw_json(value) for key, value in settings.items if key != EDIT_JOURNAL_KEY})
+            metadata = thaw_json(revision.generation_metadata)
         else:
             cue_fields = tuple(StudioCue.__dataclass_fields__)
             payload['cues'] = [{k:getattr(c,k) for k in cue_fields} if type(c) is StudioCue else _record(c)
@@ -109,8 +114,8 @@ class SubtitleSnapshot:
         # caption archive and active receipts remain in studio_state.
         payload['generation_metadata'] = {key: value for key, value in metadata.items()
                                           if key != 'range_recognitions'}
-        payload['studio_state'] = {key: value for key, value in state.items()
-                                   if key not in {'review_risks', 'review_confirmations',
+        payload['studio_state'] = {key: state[key] for key in state
+                                   if key not in {'review_risks', 'review_confirmations', EDIT_JOURNAL_KEY,
                                                   'cue_statuses', 'glossary_proofread_review'}}
         refs = set()
         timeline = state.get('caption_timeline')

@@ -306,7 +306,8 @@ def review_project(project, entries):
             cue.original_text, cue.evidence_refs = entry.text, []
         view.cues.append(cue)
     view._review_text_entries = {entry.key: entry for entry in entries}
-    view.studio_state = dict(project.studio_state or {})
+    from ..projects.document_read import state_copy
+    view.studio_state = state_copy(project.studio_state or {})
     view.generation_metadata = dict(project.generation_metadata or {})
     from ..projects.project_snapshot import copy_json_value
     detached=getattr(project,'_review_detached_fields',())

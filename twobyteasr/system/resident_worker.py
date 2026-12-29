@@ -14,9 +14,11 @@ itself, as it did before.
 from __future__ import annotations
 
 import atexit
+import gc
 import importlib
 import multiprocessing
 import os
+import sys
 import threading
 import time
 from multiprocessing.connection import Connection
@@ -24,10 +26,19 @@ from multiprocessing.reduction import ForkingPickler
 from contextlib import nullcontext
 
 _PREFIX = "twobyteasr."
+LET_GO_AFTER_S = 300.0          # without a request for this long, the process holds no project any more
 
 
 class ResidentJobCancelled(Exception):
     """A caller retired its in-flight request."""
+
+
+def _let_go() -> None:
+    """Nobody has asked for a while: give back what was kept for the next question about the same project."""
+    kept = sys.modules.get(_PREFIX + "timeline.caption_revision_wire")
+    if kept is not None:
+        kept.forget_restored()
+    gc.collect()
 
 
 def _worker_main(connection: Connection) -> None:
@@ -37,7 +48,11 @@ def _worker_main(connection: Connection) -> None:
     try:
         while True:
             try:
-                connection.poll(None)
+                # What the last request brought and its answer are not needed while waiting for the next.
+                raw_request = request = payload = value = reply = encoded = None
+                if not connection.poll(LET_GO_AFTER_S):
+                    _let_go()
+                    connection.poll(None)
                 receive_started = time.perf_counter_ns()
                 raw_request = connection.recv_bytes()
                 decode_started = time.perf_counter_ns()
@@ -92,6 +107,8 @@ class ResidentWorker:
     def __init__(self, name: str = "studio-resident-worker") -> None:
         self.name = name
         self._lock = threading.Lock()
+        self._waiting = 0
+        self._waiting_lock = threading.Lock()
         self._process = None
         self._connection = None
         self._token = 0
@@ -114,19 +131,38 @@ class ResidentWorker:
         self._process, self._connection = process, parent
         return True
 
-    def call(self, job: str, payload, *, wait: bool = True, cancel_check=None, discard_if=None):
-        """``job(payload)`` in the worker, or None. ``wait=False`` gives up when busy."""
+    def _take_turn(self, wait, obsolete, watched) -> bool:
+        if not wait:
+            return self._lock.acquire(blocking=False)
+        with self._waiting_lock:
+            self._waiting += 1
+        try:
+            if not watched:
+                return self._lock.acquire()
+            while not obsolete():
+                if self._lock.acquire(timeout=0.05):
+                    return True
+            return False
+        finally:
+            with self._waiting_lock:
+                self._waiting -= 1
+
+    def call(self, job: str, payload, *, wait: bool = True, cancel_check=None, discard_if=None,
+             lets_others_first: bool = False):
+        """``job(payload)`` in the worker, or None. ``wait=False`` gives up when busy.
+
+        ``lets_others_first`` is for one part of a long job: whoever waits for
+        the worker already gets it before this part.
+        """
         from ..diagnostics.save_trace import current as current_save_trace, phase
         trace = current_save_trace()
         lock_started = time.perf_counter_ns()
         obsolete=lambda:bool((cancel_check and cancel_check()) or (discard_if and discard_if()))
-        if wait and (cancel_check is not None or discard_if is not None):
-            while True:
-                if obsolete():
-                    return None
-                if self._lock.acquire(timeout=0.05):
-                    break
-        elif not self._lock.acquire(blocking=wait):
+        while lets_others_first and self._waiting:
+            if obsolete():
+                return None
+            time.sleep(0.002)
+        if not self._take_turn(wait, obsolete, cancel_check is not None or discard_if is not None):
             return None
         try:
             if trace:

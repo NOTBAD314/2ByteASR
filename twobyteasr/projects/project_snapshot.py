@@ -16,6 +16,9 @@ def copy_json_value(value, *, field='value'):
     types become plain values, a live Qt object is refused with the field
     name, other legacy runtime values keep the existing deepcopy behavior.
     """
+    from .document_read import StudioState
+    if isinstance(value, StudioState):
+        return value.detached(lambda part: copy_json_value(part, field=field))
     try:
         return marshal.loads(marshal.dumps(value,4))
     except (TypeError,ValueError):
@@ -98,8 +101,10 @@ def presentation_snapshot(project, *, cue_ids=None):
     ids={cue.id for cue in cues}
     refs={ref for cue in cues for ref in cue.evidence_refs}
     refs.update('cue-align:'+key for key in ids)
-    state={key:value for key,value in project.studio_state.items() if key not in
-           {KEY,'term_word_overrides','glossary_proofread_review','manual_caption_text'}}
+    from .document_read import EDIT_JOURNAL_KEY
+    source=project.studio_state
+    state={key:source[key] for key in source if key not in
+           {KEY,'term_word_overrides','glossary_proofread_review','manual_caption_text',EDIT_JOURNAL_KEY}}
     timeline=project.studio_state.get(KEY)
     if isinstance(timeline,dict):
         state[KEY]={key:value for key,value in timeline.items() if key not in {'instances','source_archive'}}

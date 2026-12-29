@@ -402,7 +402,8 @@ def apply_candidate_role(project, snapshot, label, role, *, decision_source='man
             result.generation_metadata[key] = copy.deepcopy(result.generation_metadata[key])
     from ..projects.single_speaker import give_back_confirmed_captions
     give_back_confirmed_captions(result, state, label, roles[label], old_destination)
-    result.studio_state = dict(project.studio_state)
+    from ..projects.document_read import state_copy
+    result.studio_state = state_copy(project.studio_state)
     saved = state.setdefault("cue_cache", {})
     cached = {row["id"]: row for row in saved.get(label, []) if isinstance(row, dict) and row.get("id")}
     # Halves of these captions that already had another speaker when the label joined a track.

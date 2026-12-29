@@ -380,6 +380,9 @@ class SubtitleStudioPage(
         find_dialog = getattr(self, '_find_dialog', None)
         if find_dialog is not None and value is not self.session.project:
             find_dialog.retire_project()
+        if self.session.project is not None and value is not self.session.project:
+            from .project_release import let_go
+            let_go(self, self.session.project)
         self.session.project = value
         # These QObjects are children of this page. close() alone kept one of
         # each alive per project switch, still holding the previous project.
@@ -3889,7 +3892,7 @@ class SubtitleStudioPage(
                       and counted_ids.intersection(r.cue_ids or (r.cue_id,))]
         review_ids = {key for row in current_rows for key in row.cue_ids or (row.cue_id,)} & counted_ids
         issue_summary=f'{len(review_ids)} 条字幕，包含 {len(current_rows)} 个问题点'
-        unmapped = issue_view.statistics().get('segmentation_fallback', {}).get('unmapped', 0)
+        unmapped = sum(r.kind == 'segmentation_fallback' and r.disposition == 'unmapped' for r in issue_view.records)
         if unmapped:
             issue_summary += f'，另有 {unmapped} 个历史断句范围待定位'
         self._current_issue_summary=issue_summary

@@ -17,7 +17,7 @@ from types import MappingProxyType
 
 from PySide6.QtGui import QUndoCommand
 
-from ..projects.document_read import read_fields
+from ..projects.document_read import read_fields, state_copy
 from ..timeline import parenting
 from ..timeline.caption_revision import editable
 from ..timeline.layer_placement import inverse, point
@@ -272,7 +272,7 @@ class CaptionParentCommand(QUndoCommand):
         ids = {str(identity).removesuffix(_COMPANION) for identity in cue_ids}
         working = copy.copy(project)
         working.cues = [copy.deepcopy(cue) if cue.id in ids else cue for cue in project.cues]
-        working.studio_state = dict(project.studio_state)
+        working.studio_state = state_copy(project.studio_state)
         mutate(working)
         self.before, self.after = self._read(project, ids), self._read(working, ids)
 

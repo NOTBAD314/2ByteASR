@@ -117,17 +117,18 @@ def _working_copy(project, *, independent=True, preserve_captions=False, ripple_
     working.media_pool = [further_sounds.own_notes(asset) for asset in project.media_pool]
     # studio_state/render_settings are JSON-shaped; the marshal round trip is
     # ~4x faster than deepcopy for thousands of caption receipts.
+    from ..projects.document_read import state_copy
     from .studio_caption_timeline import KEY
     receipts = project.studio_state.get(KEY)
     if preserve_captions and not ripple_receipts:
-        working.studio_state = _json_snapshot({k:v for k,v in project.studio_state.items() if k != KEY})
+        working.studio_state = _json_snapshot(state_copy(project.studio_state, without=(KEY,)))
         if receipts is not None:
             working.studio_state[KEY] = receipts
         working._media_only_captions = True
     elif ripple_receipts and isinstance(receipts,dict) and isinstance(receipts.get('instances'),dict):
         # Canonical ripple replaces every receipt it changes. The original
         # source archive and the untouched word lists remain read-only.
-        working.studio_state = _json_snapshot({k:v for k,v in project.studio_state.items() if k!=KEY})
+        working.studio_state = _json_snapshot(state_copy(project.studio_state, without=(KEY,)))
         working.studio_state[KEY] = dict(receipts, instances=dict(receipts['instances']))
     else:
         working.studio_state = _json_snapshot(project.studio_state)
@@ -642,7 +643,8 @@ def preview_clip_edit(project, drag, locked_speakers=()):
     # for every mouse event. The actual release still uses the full preflight.
     _editable(project, source)
     working = copy.copy(project)
-    working.studio_state = dict(project.studio_state)
+    from ..projects.document_read import state_copy
+    working.studio_state = state_copy(project.studio_state)
     videos, audios, groups, sequence = _snapshot(project)
     working.video_tracks, working.audio_tracks, working.av_track_groups = videos, audios, groups
     working._edit_sequence_runtime = EditSequenceRuntime(sequence)
@@ -1003,9 +1005,10 @@ class ClipEditCommand(QUndoCommand):
         settings_changed = project.render_settings != after.render_settings
         self.before_settings = encode_snapshot(project.render_settings) if settings_changed else None
         self.after_settings = encode_snapshot(after.render_settings) if settings_changed else None
+        from ..projects.document_read import read_value_of
         self.state_keys = {key for key in project.studio_state.keys() | after.studio_state.keys()
                            if key not in project.studio_state or key not in after.studio_state
-                           or project.studio_state[key] != after.studio_state[key]}
+                           or read_value_of(project.studio_state, key) != read_value_of(after.studio_state, key)}
         from .studio_caption_timeline import CaptionReceiptSplice, KEY
         self.receipt_patch = (CaptionReceiptSplice.capture(project.studio_state.get(KEY),after.studio_state.get(KEY))
                               if KEY in self.state_keys else None)

@@ -899,7 +899,8 @@ def _review_copy(project, cue_ids=None):
     view = object.__new__(type(project))
     view.__dict__.update({field.name: getattr(project,field.name) for field in fields(project)})
     view.cues = [copy.copy(cue) for cue in project.cues if cue_ids is None or cue.id in cue_ids]
-    view.studio_state = dict(project.studio_state or {})
+    from ..projects.document_read import state_copy
+    view.studio_state = state_copy(project.studio_state or {})
     view.generation_metadata = dict(project.generation_metadata or {})
     view.asr_evidence = dict(project.asr_evidence or {})
     for key in ('manual_caption_text','term_word_overrides'):

@@ -103,20 +103,81 @@ def _thaw(frozen):
         result[field]=value
     return result
 
+def _pack_history(payload):
+    """The edit history of a large project as compressed text: the window need not take apart what it only keeps."""
+    from .document_read import EDIT_JOURNAL_KEY
+    from .edit_journal import packed_node, well_formed
+    state = payload.get('studio_state') if isinstance(payload, dict) else None
+    graph = state.get(EDIT_JOURNAL_KEY) if isinstance(state, dict) else None
+    if well_formed(graph):
+        nodes = graph['nodes']
+        for key in nodes:
+            nodes[key] = packed_node(nodes[key])        # one after the other: each is freed at once
+
+
+def _load_steps_apart(raw):
+    """The document with its history packed, reading the history one step at a time; None: read it as a whole.
+
+    All steps of 40 cuts at once are 10 million objects, 700 MB, and the collector went through them again and
+    again while they were made (3 of the 4.3 seconds). Only the compact text of a formal save is read like this,
+    and only when the history's name stands in it once. Every character is still read by the JSON reader."""
+    from json.decoder import scanstring
+    from .document_read import EDIT_JOURNAL_KEY
+    from .edit_journal import packed_node
+    mark = f'"{EDIT_JOURNAL_KEY}":{{'.encode()
+    place = raw.find(mark)
+    if place < 0 or raw.count(EDIT_JOURNAL_KEY.encode()) != 1:
+        return None
+    scan = json.JSONDecoder().scan_once
+
+    def members(at, read):
+        """``{name: value}`` of the object at ``at`` and the place behind it."""
+        found = {}
+        if text[at:at+2] == '{}':
+            return found, at+2
+        while text[at] in '{,' and text[at+1] == '"' and (text[at] == '{') == (not found):
+            name, at = scanstring(text, at+2, True)
+            if text[at] != ':' or name in found:
+                break
+            found[name], at = read(name, at+1)
+            if text[at] == '}':
+                return found, at+1
+        raise ValueError('not the compact form')
+
+    def step(_name, at):
+        node, at = scan(text, at)
+        return packed_node(node), at
+    try:
+        text = raw[place+len(mark)-1:].decode('utf-8')
+        history, end = members(0, lambda name, at: members(at, step) if name == 'nodes' and text[at] == '{' else scan(text, at))
+        payload = json.loads(b'%bnull%b' % (raw[:place+len(mark)-1], text[end:].encode('utf-8')))
+        state = payload['studio_state']
+        if state[EDIT_JOURNAL_KEY] is not None:
+            return None
+    except (ValueError, StopIteration, IndexError, KeyError, TypeError, RecursionError):
+        return None                         # damaged, or written by somebody else: the ordinary reader says which
+    state[EDIT_JOURNAL_KEY] = history
+    return payload
+
+
 def parse_document(path):
     started = time.perf_counter()
     raw = Path(path).read_bytes()
+    payload = _load_steps_apart(raw)
     try:
-        import orjson
-        import re
-        # orjson can coerce out-of-range integer literals to float. Preserve
-        # exact numeric metadata and legacy JSON through the standard reader.
-        if re.search(rb'[0-9]{19}', raw):
-            payload = json.loads(raw)
-        else:
-            payload = orjson.loads(raw)
+        if payload is None:
+            import orjson
+            import re
+            # orjson can coerce out-of-range integer literals to float. Preserve
+            # exact numeric metadata and legacy JSON through the standard reader.
+            if re.search(rb'[0-9]{19}', raw):
+                payload = json.loads(raw)
+            else:
+                payload = orjson.loads(raw)
     except (ImportError, ValueError):
         payload = json.loads(raw)
+    del raw
+    _pack_history(payload)
     decoded = time.perf_counter()
     frozen = _freeze(payload, cooperative=False)
     return frozen, {'decode_ms': (decoded-started)*1000, 'encode_ms': (time.perf_counter()-decoded)*1000}

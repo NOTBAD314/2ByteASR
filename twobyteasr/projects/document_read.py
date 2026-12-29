@@ -178,7 +178,9 @@ def root_entries(root, name):
     structural=_HEAVY_STATE if name=='studio_state' else _HEAVY_META
     entries={}
     for key in field_keys(root,name):
-        if key not in blobs or (root is not base and key in structural):
+        if key==EDIT_JOURNAL_KEY and name=='studio_state' and getattr(base,'history',None) is not None:
+            entries[key]=history_entry(base)
+        elif key not in blobs or (root is not base and key in structural):
             entries[key]=CaptionField(root,name,key)
         else:
             if key not in shared:shared[key]=FrozenBlob(blobs[key])
@@ -197,6 +199,162 @@ def field_map(value):
     entries={key:item for key,item in root_entries(source.revision,source.name).items() if key not in deleted}
     entries.update(replacements)
     return FrozenMap(tuple(sorted(entries.items(),key=lambda pair:pair[0])))
+
+
+def _has_history(graph):
+    return isinstance(graph,dict) and isinstance(graph.get('nodes'),dict)
+
+
+class StudioState(dict):
+    """``studio_state`` as an ordinary dictionary whose edit history stays packed until someone reads it.
+
+    A history is by far the largest part of a much-cut project: 40 cuts through 5,000 captions are 90 MB of
+    JSON and over 1 GB of dictionaries and lists. Copies of the state share its steps, which never change
+    (2026-12-29; before, each copy, each undo after a jump and each opening wrote all of them out again).
+    Whoever asks for the key itself gets the ordinary form, to keep and to change, as from any dictionary.
+    """
+    __slots__=('history',)
+
+    def __init__(self,values=(),history=None):
+        self.history=None
+        dict.__init__(self,values.items() if isinstance(values,dict) and type(values) is not dict else values)
+        if history is not None:self.hold(history)
+
+    def hold(self,history):
+        """Take the history of another state. Its nodes get new ones in place: not in that state's."""
+        self[EDIT_JOURNAL_KEY]={**history,'nodes':dict(history['nodes'])} if _has_history(history) else history
+
+    def peek(self,key,default=None):
+        """A value to look at only; the history as it is held."""
+        if key==EDIT_JOURNAL_KEY and self.history is not None:return self.history
+        return dict.get(self,key,default)
+
+    def rest(self):
+        """An ordinary dictionary of everything but a packed history."""
+        return {key:dict.__getitem__(self,key) for key in dict.__iter__(self) if key!=EDIT_JOURNAL_KEY or self.history is None}
+
+    def detached(self,copy):
+        """A copy that shares nothing anyone can change. ``copy`` copies plain values, and says what it refuses."""
+        from .edit_journal import stored_graph
+        return StudioState(copy(self.rest()),None if self.history is None else stored_graph(self.history,copy))
+
+    def drop_history(self):
+        self.history=None
+        dict.pop(self,EDIT_JOURNAL_KEY,None)
+
+    def __getitem__(self,key):
+        value=dict.__getitem__(self,key)
+        if value is not _MISSING:return value
+        from .edit_journal import written_graph
+        value=written_graph(self.history)
+        dict.__setitem__(self,key,value)
+        self.history=None
+        return value
+
+    def __setitem__(self,key,value):
+        if key==EDIT_JOURNAL_KEY:
+            from .edit_journal import packed
+            self.history=value if packed(value) else None
+            if self.history is not None:value=_MISSING
+        dict.__setitem__(self,key,value)
+
+    def __delitem__(self,key):
+        dict.__delitem__(self,key)
+        if key==EDIT_JOURNAL_KEY:self.history=None
+
+    # The C methods of dict read the stored value itself.
+    def __iter__(self):return dict.__iter__(self)
+    def items(self):return ItemsView(self)
+    def values(self):return ValuesView(self)
+    def get(self,key,default=None):return self[key] if key in self else default
+
+    def update(self,*args,**kw):
+        for other in (*args,kw):
+            if isinstance(other,StudioState) and other.history is not None:
+                self[EDIT_JOURNAL_KEY]=other.history
+                other=other.rest()
+            for key,value in dict(other).items():self[key]=value
+
+    def setdefault(self,key,default=None):
+        if key not in self:self[key]=default
+        return self[key]
+
+    def pop(self,key,*default):
+        if key not in self:return dict.pop(self,key,*default)
+        value=self[key];del self[key]
+        return value
+
+    def popitem(self):
+        if not self:raise KeyError('empty dictionary')
+        key=next(reversed(self))
+        return key,self.pop(key)
+
+    def clear(self):
+        self.history=None
+        dict.clear(self)
+
+    def copy(self):return StudioState(self.rest(),self.history)
+    __copy__=copy
+
+    def __deepcopy__(self,memo):return StudioState(deepcopy(self.rest(),memo),deepcopy(self.history,memo))
+
+    def written(self):
+        """An ordinary dictionary with everything, the history in the saved form. To read, not to change."""
+        from .edit_journal import plain_graph
+        return self.rest() if self.history is None else {**self.rest(),EDIT_JOURNAL_KEY:plain_graph(self.history)}
+
+    def __reduce_ex__(self,protocol):return dict,(self.written(),)
+
+    def __eq__(self,other):
+        if isinstance(other,FieldDirectory):other=other.copy()
+        if not isinstance(other,dict):return NotImplemented
+        if dict.keys(self)!=other.keys():return False
+        if any(dict.__getitem__(self,key)!=other[key] for key in dict.__iter__(self) if key!=EDIT_JOURNAL_KEY):return False
+        if self.history is None and getattr(other,'history',None) is None:
+            return dict.get(self,EDIT_JOURNAL_KEY)==other.get(EDIT_JOURNAL_KEY)
+        from .edit_journal import plain_graph
+        mine,theirs=self.peek(EDIT_JOURNAL_KEY),read_value_of(other,EDIT_JOURNAL_KEY)
+        return mine==theirs or plain_graph(mine)==plain_graph(theirs)
+    def __ne__(self,other):
+        same=self.__eq__(other)
+        return same if same is NotImplemented else not same
+    __hash__=None
+    def __or__(self,other):
+        result=self.copy();result.update(other);return result
+    def __ror__(self,other):
+        result=StudioState(other);result.update(self);return result
+    def __ior__(self,other):self.update(other);return self
+    def __repr__(self):return repr(self.written())
+
+
+def state_copy(state,without=()):
+    """A shallow copy of a ``studio_state`` for a working project or a view, without these keys.
+
+    ``dict(state)`` reads every value, and so writes the whole edit history out as lists and dictionaries:
+    seconds, and several times the size of the file, for a copy that hardly ever looks at it."""
+    if not isinstance(state,(StudioState,FieldDirectory)):return {key:state[key] for key in state if key not in without}
+    result=StudioState({key:state[key] for key in state if key not in without and key!=EDIT_JOURNAL_KEY})
+    if EDIT_JOURNAL_KEY in state and EDIT_JOURNAL_KEY not in without:result.hold(state.peek(EDIT_JOURNAL_KEY))
+    return result
+
+
+def split_history(state):
+    """``(everything else, the history as it is held)`` of a ``studio_state``. The history is None when
+    there is none in good form; a damaged one stays in the first part, as it is."""
+    held=(state.peek(EDIT_JOURNAL_KEY) if isinstance(state,(StudioState,FieldDirectory))
+          else state.get(EDIT_JOURNAL_KEY))
+    if not _has_history(held):return dict(state.items()),None
+    return {key:state[key] for key in state if key!=EDIT_JOURNAL_KEY},held
+
+
+def history_entry(root):
+    """What a save holds for the history the document had when it was opened; one object per document."""
+    base=getattr(root,'base',None) or root
+    entry=vars(base).get('_frozen_history')
+    if entry is None:
+        from .edit_journal import JournalFreezer
+        entry=vars(base)['_frozen_history']=JournalFreezer().freeze(base.history)
+    return entry
 
 
 class FieldDirectory(dict):
@@ -255,11 +413,11 @@ class FieldDirectory(dict):
             raise KeyError(key)
         if key in self.blobs and (self.root is self.base or key not in self.structural):
             return marshal.loads(self.blobs[key])
-        return self.root.field(self.name)[key]
+        return self.root.value(self.name,key)
 
     def peek(self,key,default=None):
         if self.released is not None:
-            return self.released.get(key,default)
+            return read_value_of(self.released,key,default)
         if key in self.live:
             return self.live[key]
         if key==EDIT_JOURNAL_KEY and self.journal is not None:
@@ -296,12 +454,10 @@ class FieldDirectory(dict):
                     for step in reversed(stack):value.update(step.statuses)
                 self.read_cache[key]=value
                 return value
+            history=getattr(self.base,'history',None) if key==EDIT_JOURNAL_KEY and self.name=='studio_state' else None
             try:
-                value = self._decode(key)
-                if key==EDIT_JOURNAL_KEY and self.name=='studio_state':
-                    from .edit_journal import compact_graph
-                    value = compact_graph(value)
-                self.read_cache[key] = value
+                self.read_cache[key] = (self._decode(key) if history is None or key not in self
+                                        else {**history,'nodes':dict(history['nodes'])})
             except KeyError:return default
         return self.read_cache[key]
 
@@ -329,9 +485,6 @@ class FieldDirectory(dict):
 
     def __setitem__(self,key,value):
         if self.released is not None:
-            if key==EDIT_JOURNAL_KEY:
-                from .edit_journal import plain_graph
-                value = plain_graph(value,keep=True)
             self.released[key]=value
             return
         dict.__setitem__(self,key,value)
@@ -402,11 +555,12 @@ class FieldDirectory(dict):
     def clear(self):
         for key in list(self):del self[key]
 
-    def copy(self):return dict(self.items())
+    def copy(self):
+        return state_copy(self) if self.name=='studio_state' else dict(self.items())
     __copy__=copy
 
     def __deepcopy__(self,memo):return deepcopy(self.copy(),memo)
-    def __reduce_ex__(self,protocol):return dict,(self.copy(),)
+    def __reduce_ex__(self,protocol):return dict,(dict(self.items()),)
     def __eq__(self,other):return self.copy()==other
     def __ne__(self,other):return not self==other
     def __or__(self,other):return self.copy()|other
@@ -452,8 +606,7 @@ class FieldDirectory(dict):
             values=self.root.field(self.name)
             values.update(self.live)
             if self.journal is not None:
-                from .edit_journal import plain_graph
-                values[EDIT_JOURNAL_KEY]=plain_graph(self.journal,keep=True)
+                values[EDIT_JOURNAL_KEY]=self.journal
                 self.journal=None
             for key in self.deleted:values.pop(key,None)
             self.released=values
@@ -499,5 +652,8 @@ def read_records(project):
 
 def read_value(project, name, key, default=None):
     if project is None:return default
-    data=getattr(project,name,{})
-    return data.peek(key,default) if isinstance(data,FieldDirectory) else data.get(key,default)
+    return read_value_of(getattr(project,name,{}),key,default)
+
+
+def read_value_of(data, key, default=None):
+    return data.peek(key,default) if isinstance(data,(FieldDirectory,StudioState)) else data.get(key,default)

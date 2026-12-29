@@ -618,6 +618,8 @@ def _moves(run):
             return True
         if path[4] == PLACED[2] and len(path) == 6:
             shift[path[5]] = new[0] - old[0]
+        elif path[4] == PLACED[2] and old and new and len(old[0]) == len(new[0]) == 2:      # both ends in one record
+            shift.update(enumerate(now - then for then, now in zip(old[0], new[0])))
     return len(shift) == 2 and shift[0] == shift[1]
 
 

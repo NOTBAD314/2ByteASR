@@ -11,7 +11,8 @@ fields are encoded now.
 The output is the same text ``studio_project._canonical_json`` produces from
 ``revision.to_payload()`` (compact, sorted keys), so files and content
 fingerprints do not change. A part is a list of string pieces; writing and
-hashing piece by piece never builds one 60 MB string.
+hashing piece by piece never builds one 60 MB string. A long step of the edit
+history is a piece that stays compressed until then (``edit_journal.PackedText``).
 """
 from __future__ import annotations
 
@@ -193,7 +194,7 @@ class FrozenTextCache:
                 if hit is not None and hit[0] is value:
                     self._current[key] = hit
                     reused += 1
-                    characters += len(hit[1])
+                    characters += len(hit[1]) if isinstance(hit[1], str) else sum(map(len, hit[1]))
                     break
         return reused, characters
 
@@ -247,17 +248,33 @@ class FrozenTextCache:
 
         A ripple's node still holds its two caption roots: the worker replays
         them, and the records it returns replace the roots in the node.
+        In compact form the text itself stays in the node (``FrozenNode.pieces``), once for all saves.
         """
-        from .edit_journal import FrozenNode
-        missing = [value for value in values if isinstance(value, DeferredJSON)
-                   and isinstance(value.source, FrozenNode) and not self.known(value)]
+        from .edit_journal import FrozenNode, _edits_before
+        nodes = [value for value in values if isinstance(value, DeferredJSON) and isinstance(value.source, FrozenNode)]
+        compact = self._encoder is dump
+        missing = [value for value in nodes if value.source.node['delta'].text is None] if compact else [
+            value for value in nodes if not self.known(value)]
+        self.reused += len(nodes)-len(missing) if compact else 0
         if not missing:
             return 0
         from ..system.resident_worker import shared_worker
         worker = shared_worker()
         if worker is None:
             return 0
+        # The worker keeps the captions of the last revisions it was sent. Oldest edit first, so that it keeps the newest,
+        # which the next save goes on from: in the order of the random step names it often kept an earlier one, and the
+        # next save worked every cut since the opening out again (2026-12-29: 10 s of 23 s on 100,000 captions).
+        missing.sort(key=lambda value: _edits_before(value.source.node['delta']))
         nodes = [value.source.node for value in missing]
+        if compact:
+            answer = worker.call("twobyteasr.projects.edit_journal:pack_records", [node['delta'] for node in nodes], wait=wait)
+            if not isinstance(answer, list) or len(answer) != len(nodes):
+                return 0
+            for node, written in zip(nodes, answer):
+                node['delta'].settle(written)
+            self.encoded += len(nodes)
+            return len(nodes)
         answer = worker.call("twobyteasr.projects.edit_journal:encode_nodes", (self._encoder is pretty, nodes), wait=wait)
         if not isinstance(answer, list) or len(answer) != len(missing):
             return 0
@@ -267,6 +284,48 @@ class FrozenTextCache:
             self._current[id(value)] = (value, text)
         self.encoded += len(missing)
         return len(missing)
+
+
+    def prefetch_rows(self, tree) -> bool:
+        """The captions of a long film, written out in the resident worker.
+
+        After a cut every later caption is a new object with new times: writing out 60,000 of
+        them here took over a second of Python on the saving thread, and the window answered a
+        click up to 0.2 s late all the while."""
+        from ..timeline.caption_interval_tree import CaptionTree
+        if (not isinstance(tree, CaptionTree) or len(tree) < ROWS_FROM or self._encoder is not dump
+                or self.known(tree) or tree.owner() is None):
+            return False
+        from ..system.resident_worker import shared_worker
+        worker = shared_worker()
+        pieces = worker.call("twobyteasr.projects.frozen_json_text:encode_rows", tree) if worker is not None else None
+        if not isinstance(pieces, list) or not pieces:
+            return False
+        self._current[id(tree)] = (tree, [piece.decode("utf-8", "surrogatepass") for piece in pieces])
+        self.encoded += len(tree)
+        return True
+
+    def rows(self, tree) -> list[str] | None:
+        """What ``prefetch_rows`` got for ``tree``: many captions to a piece."""
+        hit = self._current.get(id(tree)) or self._previous.get(id(tree))
+        if hit is None or hit[0] is not tree or not isinstance(hit[1], list):
+            return None
+        self._current[id(tree)] = hit
+        return hit[1]
+
+
+# From here on the captions are written out in the worker, so many to a piece.
+ROWS_FROM = 2000
+ROWS_PER_PIECE = 4000
+
+
+def encode_rows(tree) -> list[bytes]:
+    """Resident-worker job: ``dump(row.to_dict())`` of every caption, joined by commas.
+
+    Bytes, because unpacking one long text stops every thread of the editor until it is done."""
+    rows = [dump(row.to_dict()) for row in tree]
+    return [",".join(rows[at:at+ROWS_PER_PIECE]).encode("utf-8", "surrogatepass")
+            for at in range(0, len(rows), ROWS_PER_PIECE)]
 
 
 def encode_blobs(request) -> list[str]:
@@ -310,6 +369,14 @@ def _key(name: str) -> str:
     return json.dumps(name, ensure_ascii=False) + ":"
 
 
+def _node_pieces(value, cache) -> list | None:
+    """A long history step in compact form, from the text it keeps itself."""
+    from .edit_journal import FrozenNode
+    if cache._encoder is dump and isinstance(value, DeferredJSON) and isinstance(value.source, FrozenNode):
+        return value.source.pieces()
+    return None
+
+
 def frozen_part(value, cache: FrozenTextCache, *, skip: Iterable[str] = ()) -> list[str]:
     """``_canonical_json(thaw_json(value), 1)`` as pieces (children cached)."""
     skipped = frozenset(skip)
@@ -324,6 +391,8 @@ def frozen_part(value, cache: FrozenTextCache, *, skip: Iterable[str] = ()) -> l
             pieces.append(_key(key))
             if isinstance(item, FrozenMap):
                 pieces.extend(frozen_part(item, cache))
+            elif (own := _node_pieces(item, cache)) is not None:
+                pieces.extend(own)
             else:
                 pieces.append(cache.frozen(item))
         pieces.append("}")
@@ -348,10 +417,10 @@ def _dto_list_part(values, cache: FrozenTextCache) -> list[str]:
     if not values:
         return ["[]"]
     pieces = ["["]
-    for index, value in enumerate(values):
+    for index, text in enumerate(cache.rows(values) or map(cache.dto, values)):
         if index:
             pieces.append(",")
-        pieces.append(cache.dto(value))
+        pieces.append(text)
     pieces.append("]")
     return pieces
 

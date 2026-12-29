@@ -74,8 +74,10 @@ def prepare_large_scope(project, cues, stop=None):
     from ..system.processes import popen_hidden_subprocess
     rate = project_frame_rate(project)
     # Only layer visibility, styling and the stored render translation view
-    # feed this path. Exclude owned acoustic/archive data from the worker.
-    state = {k:v for k,v in project.studio_state.items() if k not in ('caption_timeline','term_word_overrides')}
+    # feed this path. Exclude owned acoustic/archive data and the edit history from the worker.
+    from ..projects.document_read import EDIT_JOURNAL_KEY
+    source = project.studio_state
+    state = {k:source[k] for k in source if k not in ('caption_timeline','term_word_overrides',EDIT_JOURNAL_KEY)}
     metadata = {k:project.generation_metadata[k] for k in ('language','canonical_terms','glossary_terms')
                 if k in project.generation_metadata}
     records = project.generation_metadata.get('translation_records')

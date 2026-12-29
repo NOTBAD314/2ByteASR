@@ -195,12 +195,13 @@ def capture(page, *, timing=(), speaker=None, generation=None):
     or bookmarked since consent. Redo and subsequent edits republish the graph.
     """
     from copy import deepcopy
+    from ..projects.document_read import read_value
     from ..projects.studio_revisions import EDIT_JOURNAL_KEY as key
     from ..projects.studio_runtime_state import DirtyDomain, state_for
     from ..timeline.studio_caption_timeline import KEY as timeline
     project = page.project
     stack = page.undo_stack
-    prior = project.studio_state.get(key)
+    prior = read_value(project, 'studio_state', key)        # as it is held: asking the state would write out every step
     before_auto = getattr(page,'_last_autosave_view',None)
     view = page._live_view_fields() if hasattr(page,'_live_view_fields') else {}
     absent = {k for k in view if k not in project.studio_state}

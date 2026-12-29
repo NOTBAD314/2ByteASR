@@ -13,8 +13,9 @@ from types import MappingProxyType, SimpleNamespace
 
 from .caption_interval_tree import CaptionTree, EditCost
 from .studio_caption_timeline import KEY, shift_caption
+from ..projects.document_read import EDIT_JOURNAL_KEY, StudioState, history_entry, read_value_of, split_history, state_copy
 from ..projects.studio_project import StudioCue
-from ..projects.studio_revisions import CaptionField, FrozenMap, RenderCueDTO, freeze_json
+from ..projects.studio_revisions import CaptionField, FrozenMap, RenderCueDTO, _reuse_equal, freeze_json
 
 _FIELDS = ('cues', 'studio_state', 'generation_metadata')
 _PACK = lambda value: marshal.dumps(value, 2)
@@ -149,14 +150,16 @@ def _merge_borrowed(old, live, target):
     if target == old:
         return live
     if isinstance(live, dict) and isinstance(old, dict) and isinstance(target, dict):
-        result = dict(target)
+        look = read_value_of                # a packed history is merged as it is held
+        result = state_copy(target)
         for key in live.keys() - old.keys():
-            result.setdefault(key, live[key])
+            if key not in result:
+                result[key] = look(live, key)
         for key in old.keys() - live.keys():
-            if result.get(key) == old[key]:
-                result.pop(key, None)
+            if key in result and look(result, key) == look(old, key):
+                del result[key]
         for key in live.keys() & old.keys() & target.keys():
-            result[key] = _merge_borrowed(old[key], live[key], target[key])
+            result[key] = _merge_borrowed(look(old, key), look(live, key), look(target, key))
         return result
     return target
 
@@ -201,9 +204,11 @@ class CaptionRevision:
 
     parent = None
     metadata_patch = None
+    history = None              # of the opened document: ``edit_journal.stored_graph``
 
     @classmethod
-    def capture(cls, project):
+    def capture(cls, project, known=()):
+        """``known``: immutable captions captured before. One that still says the same is used again."""
         from .studio_caption_timeline import independent_captions
         if not independent_captions(project) or project.studio_state.get("link_imports"):
             return None
@@ -223,7 +228,7 @@ class CaptionRevision:
             return None
         evidence = project.asr_evidence
         root = cls()
-        root.tree = CaptionTree.capture(RenderCueDTO.capture(c) for c in rows)
+        root.tree = CaptionTree.capture(_reuse_equal((RenderCueDTO.capture(c) for c in rows), known))
         root.wire_cues=marshal.dumps([vars(row) for row in rows],4)
         if KEY not in project.studio_state and root.tree.original_order is not None:
             return None
@@ -254,12 +259,18 @@ class CaptionRevision:
             legacy = {key: 0 for key, text in meta['translations'].items() if str(text or '').strip()}
             root._legacy_epochs = legacy, FrozenMap(tuple((str(k), 0) for k in sorted(legacy, key=str)))
         root.overrides = PackedRows(project.studio_state.get('term_word_overrides', {}))
-        root.state_blobs = MappingProxyType({k:_PACK(v) for k,v in project.studio_state.items()})
+        # The edit history is kept once and packed: it was in each of the three copies below, and a much-cut
+        # project is nearly all history (2026-12-29).
+        state, history = split_history(project.studio_state)
+        if history is not None:
+            from ..projects.edit_journal import stored_graph
+            root.history = stored_graph(history)
+        root.state_blobs = MappingProxyType({k:_PACK(v) for k,v in state.items()})
         root.metadata_blobs = MappingProxyType({k:_PACK(v) for k,v in project.generation_metadata.items()})
-        root.base_state = _PACK(project.studio_state)
+        root.base_state = _PACK(state)
         root.base_metadata = _PACK(dict(project.generation_metadata))
         root.state_keys = frozenset(project.studio_state)
-        root.light = _PACK({k:v for k,v in project.studio_state.items()
+        root.light = _PACK({k:v for k,v in state.items()
                             if k not in (KEY, 'term_word_overrides', 'cue_statuses')})
         root.cost = EditCost()
         return root.seal()
@@ -376,12 +387,17 @@ class CaptionRevision:
         existing=vars(self).get('_frozen_view_state')
         if existing is not None:return existing
         light = marshal.loads(self.light)
-        value=FrozenMap(tuple((key, freeze_json(light[key]) if key in light else CaptionField(self, 'studio_state', key))
-                              for key in sorted(self.state_keys)))
+        value={key: freeze_json(light[key]) if key in light else CaptionField(self, 'studio_state', key)
+               for key in self.state_keys}
+        if (getattr(self,'base',None) or self).history is not None:value[EDIT_JOURNAL_KEY]=history_entry(self)
+        value=FrozenMap(tuple(sorted(value.items(),key=lambda pair:pair[0])))
         vars(self)['_frozen_view_state']=value
         return value
 
-    def field(self, name):
+    def field(self, name, *, history=True):
+        """One document field here, for the caller to keep. ``history=False``: without the edit history."""
+        if name == 'studio_state' and history:
+            return StudioState(self.field(name, history=False), (getattr(self,'base',None) or self).history)
         if name == 'cues':
             return [editable(row) for row in self.tree]
         if name == 'generation_metadata':
@@ -407,12 +423,13 @@ class CaptionRevision:
                         manual_translation_epochs=manual_translation_epochs(meta),
                         canonical_terms=protected_terms_of(SimpleNamespace(generation_metadata=meta)),
                         language=language.get('code','') if isinstance(language,dict) else language)
+        from .caption_revision_wire import keep_state, kept_state
         steps = []
         current = self
-        while current.parent is not None:
+        while (known := kept_state(current)) is None and current.parent is not None:
             steps.append(current)
             current = current.parent
-        state = marshal.loads(current.base_state)
+        state = marshal.loads(known if known is not None else current.base_state)
         from .studio_caption_timeline import shift_caption
         mini = SimpleNamespace(studio_state=state, render_settings={'_cue_domain':'timeline'}, asr_evidence=self.evidence)
         for step in reversed(steps):
@@ -435,7 +452,32 @@ class CaptionRevision:
                     state.setdefault('term_word_overrides', {})[key] = override
             if step.statuses:
                 state.setdefault('cue_statuses', {}).update(step.statuses)
+        if steps:
+            keep_state(self, state)
         return state
+
+    def value(self, name, key):
+        """``field(name)[key]``, without working out what no edit since the opened document can have changed.
+
+        A save asks for the marks of the captions alone; that used to work out every word time again,
+        through all cuts since the project was opened, on the thread that saves (2026-12-29)."""
+        if name == 'studio_state' and key == EDIT_JOURNAL_KEY and (base := getattr(self,'base',None) or self).history is not None:
+            from ..projects.edit_journal import written_graph
+            return written_graph(base.history)
+        if name != 'studio_state' or key != 'cue_statuses':
+            return self.field(name, history=False)[key]
+        steps, node = [], self
+        while node.parent is not None:
+            steps.append(node.statuses)
+            node = node.parent
+        value = marshal.loads(node.state_blobs[key]) if key in node.state_blobs else None
+        for statuses in reversed(steps):
+            if statuses:
+                value = {} if value is None else value
+                value.update(statuses)
+        if value is None:
+            raise KeyError(key)
+        return value
 
     def translation_record_header(self):
         node=self
@@ -521,30 +563,28 @@ class CaptionRevision:
 
     def identities(self):
         """``(caption ID, speaker ID)`` in document order; one object until a caption comes, goes or changes speaker."""
-        return self._carried('_identities',lambda root:tuple((row.id,row.speaker_id) for row in root.tree),
-                             lambda _,value:value)
+        from .caption_answers import identities
+        return identities(self)
+
+    def caption_ids(self):
+        """The caption IDs alone, in the same order."""
+        from .caption_answers import caption_ids
+        return caption_ids(self)
 
     def untranslated(self):
         """IDs that show no translation; one object until one gets or loses its translation."""
-        from .studio_edit_sequence import source_cue_id_of
-        def empty(root,key):
-            text=root.translation_at(key)
-            return not (root.translation_at(source_cue_id_of(key)) if text is None else text)
-        def whole(root):return frozenset(key for key,_ in root.identities() if empty(root,key))
-        def step(root,value):
-            change=root.metadata_patch
-            flipped=[k for k in change.changed_ids if bool(root.translation_at(k))!=bool(root.parent.translation_at(k))
-                     ] if change is not None else ()
-            if not flipped:return value
-            # A caption derived from another one shows that one's translation.
-            if root._derived():return whole(root)
-            return value.difference(flipped).union(key for key in flipped if empty(root,key))
-        return self._carried('_untranslated',whole,step)
+        from .caption_answers import untranslated
+        return untranslated(self)
 
     def _derived(self):
-        from .studio_edit_sequence import source_cue_id_of
-        return self._carried('_has_derived',lambda root:any(source_cue_id_of(key)!=key for key,_ in root.identities()),
-                             lambda _,value:value)
+        """``{caption ID: the ID it was made from}`` for the captions that a cut or split made."""
+        from .caption_answers import derived
+        return derived(self)
+
+    def faces(self, language):
+        """``{face: (number of captions, the first one's ID)}``: how the captions look in one language."""
+        from .caption_answers import faces
+        return faces(self, language)
 
     def manual_epochs(self):
         """``punctuation_style.manual_translation_epochs`` of this revision, frozen.
