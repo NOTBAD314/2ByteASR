@@ -4152,7 +4152,8 @@ QPushButton#proofreadMini {{ font-weight: 400; }}
         from ..diagnostics.event_log import emit
         emit('text_edit.views', module=__name__, operation_id=result.operation_id,
              project_id=project.project_id, changed_count=len(changed),
-             row_text_matches=all(self._by_id[key]['base'] == values[key] for key in changed),
+             # A caption that became empty has no row any more.
+             row_text_matches=all(self._by_id.get(key, {'base': ''})['base'] == values[key] for key in changed),
              counts=dict(self._proposal_totals), search_hits=len(getattr(self, '_find_hits', ())))
         return len(changed)
 
