@@ -329,13 +329,24 @@ class AIClient(AIProvider):
                         if diagnostics is not None and handle.timeout_category == "queue_timeout":
                             diagnostics["queue_wait_ms"] = round((time.monotonic()-handle.submitted_monotonic)*1000, 3)
                         raise AIProviderError("AI 请求超时。", category=handle.timeout_category)
-            value = handle.result(max(0.1, wait_seconds) + 1.0)
+            else:
+                self._wait(handle, max(0.1, wait_seconds) + 1.0, cancel_check)
+            value = handle.result(max(0.1, wait_seconds) + 1.0 if policy is not None else 0)
         finally:
             self._last_request_trace = copy.deepcopy(handle.trace)
             self._last_request_trace.setdefault('request_id', handle.request_id)
             self._last_request_trace.setdefault('receipt_status', 'complete' if handle._event.is_set() else 'cleanup_pending')
         self.last_timings = {**self.invocation_trace().get("timings", {}), "total_seconds": time.monotonic() - started}
         return str(value)
+
+    @staticmethod
+    def _wait(handle, seconds, cancel_check) -> None:
+        """Wait for the answer; a cancel counts while the request still queues or cools down."""
+        deadline = time.monotonic() + seconds
+        while not handle._event.wait(.02) and time.monotonic() < deadline:
+            if cancel_check is not None and cancel_check():
+                handle.cancel()
+                raise AIProviderError("AI 请求已取消。", category="cancelled")
 
     def submit(
         self,
@@ -395,7 +406,8 @@ class AIClient(AIProvider):
             **kwargs,
         )
         try:
-            value = handle.result(max(0.1, seconds) + 1.0)
+            self._wait(handle, max(0.1, seconds) + 1.0, kwargs.get('cancel_check'))
+            value = handle.result(0)
         finally:
             self._last_request_trace = copy.deepcopy(handle.trace)
             self._last_request_trace.setdefault('request_id', handle.request_id)
@@ -805,8 +817,7 @@ class ProviderService:
                 request_succeeded=getattr(status, 'request_succeeded', None), auth_evidence=getattr(status, 'auth_evidence', ''),
                 diagnostics=getattr(status, 'diagnostics', {}))
             if status.models:
-                from .llm_config import active_service_values, cache_service_models
-                cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),status.models,settings=dict(settings))
+                self._remember_models(settings, stage, status.models)
             self._record(runtime, "health", {
                 "status": state.value,
                 "total_ms": round((time.monotonic() - started) * 1000.0, 3),
@@ -882,6 +893,16 @@ class ProviderService:
         )
         return status
 
+    @staticmethod
+    def _remember_models(settings, stage, models) -> None:
+        """Keep a model list only under the address that gave it."""
+        from .llm_config import active_service_values, cache_service_models, endpoint_from_settings, normalize_base_url
+        settings = dict(settings)
+        values = active_service_values(settings, stage='polish')
+        asked = endpoint_from_settings(settings, stage).get('base_url')
+        if stage == 'polish' or normalize_base_url(asked or '') == normalize_base_url(values.get('base_url') or ''):
+            cache_service_models(values.get('service'), models, settings=settings)
+
     def discover_models(
         self,
         settings: Mapping[str, Any],
@@ -921,8 +942,7 @@ class ProviderService:
                 request_succeeded=runtime.health.request_succeeded, auth_evidence=runtime.health.auth_evidence,
                 diagnostics=runtime.health.diagnostics,
             )
-            from .llm_config import active_service_values, cache_service_models
-            cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),models,settings=dict(settings))
+            self._remember_models(settings, stage, models)
             self._record(runtime, "model_discovery", {
                 "status": "OK",
                 "model_count": len(models),

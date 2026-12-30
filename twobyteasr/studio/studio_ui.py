@@ -734,7 +734,7 @@ class SubtitleStudioPage(
             generation = self._hub_scan_active_generation
             seed = self._library_records_from_index()
             if seed:
-                self.library_records_ready_signal.emit({'partial': seed}, generation)
+                self._offer_library_names(seed, generation)
         return super()._project_library_records()
 
     @navigation_timed('studio.construct')

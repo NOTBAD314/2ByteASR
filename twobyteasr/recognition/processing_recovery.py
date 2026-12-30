@@ -284,6 +284,8 @@ def recover_units(project,report):
     alone={cue_id for cue_id,record in translation_records.items() if record.get('status')=='failed'}
     for key,unit in stored.items():
         if key in known:continue
+        # A workbench caption that is no longer listed as failed was finished there meanwhile.
+        if ':grouping:refine-' in key and unit.get('status') not in TERMINAL:continue
         if unit.get('stage')=='translation' and unit.get('status') not in TERMINAL and key not in ACTIVE_KEYS:
             whole=unit.get('cue_ids') or ()
             left=narrow_translation(project,unit)

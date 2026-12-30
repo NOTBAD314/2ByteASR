@@ -797,8 +797,8 @@ def set_video_track_state(
         if locked is not None:
             audio_track.locked = bool(locked)
     if soloed is not None:
-        # Retire the legacy duplicate representation only for the edited lane.
-        aliases = {track_id, str(getattr(audio_track, 'id', ''))}
+        # Retire the legacy duplicate representation only for the edited lane. A lane taken off its video track has its own S.
+        aliases = {track_id, *([audio_track.id] if audio_track is not None and group.linked else ())}
         project.studio_state['audio_solo_track_ids'] = [key for key in (project.studio_state.get('audio_solo_track_ids') or []) if key not in aliases]
 
 
