@@ -167,6 +167,23 @@ def test_coming_back_to_the_window_leaves_the_playhead_where_it_is(page):
     assert page.timeline.playhead_ms == 4_000
 
 
+def test_coming_back_to_the_window_moves_the_time_line_at_once_and_not_under_the_next_drag(page):
+    """視窗回到前面時，時間軸當場捲到播放頭；晚半秒才捲，會從剛要拖動的滑鼠底下滑走（12-30，GitHub 上拖動聲音的測試）。"""
+    timeline = page.timeline
+    page.selection_center_toggle.setChecked(True)                       # 播放頭在正中間，是預設
+    timeline.set_playhead(4_000)
+    timeline.set_visible_window(0, 20_000)
+    timeline._manual_view_hold, timeline._follow_suspended_until = False, 0
+    settle()
+    assert timeline.visible_start_ms == 0
+    page._queue_foreground_transport_restore()
+    QApplication.processEvents()
+    assert (timeline.visible_start_ms, timeline.playhead_ms) == (-6_000, 4_000)
+    settle()
+    page._apply_project_playhead(timeline.playhead_ms)
+    assert (timeline.visible_start_ms, timeline.playhead_ms) == (-6_000, 4_000)
+
+
 def test_a_page_without_a_picture_says_so_at_once_and_not_over_what_comes_next(page):
     """視窗回到前面時就說「視頻預覽不可用」；晚一點才說，會蓋掉後來的訊息（12-30，GitHub 上木偶下載的測試）。"""
     page.video._playback_source_dead = False

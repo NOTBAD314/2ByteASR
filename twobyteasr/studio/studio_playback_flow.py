@@ -100,10 +100,13 @@ class StudioPlaybackFlowMixin:
         player=video.controller
         # Also without a player: it says that there is no picture now, not later on top of a newer message.
         video._reconcile_position()
-        # Without a player no seek ever moved this clock: its 0 is not where the playhead is.
+        self._playhead_ui_pending=None
         if player:
-            self._playhead_ui_pending=None
             self._position_changed(video.visual_position(), _bypass_throttle=True)
+        elif not getattr(self, '_loading_project_media', False):
+            # Without a player no seek ever moved this clock: its 0 is not where the playhead is. The time line
+            # still goes to the playhead now: half a second later it slid away under a drag that was beginning.
+            self._apply_project_playhead(self.timeline.playhead_ms)
         self.timeline.restore_transport_paint()
         self._studio_trace('FOREGROUND_TRANSPORT_RESTORED',
             generation=video._playback_clock.generation, paused=video._paused,
