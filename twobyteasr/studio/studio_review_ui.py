@@ -436,6 +436,8 @@ class StudioReviewMixin:
             return
         row = min(len(order), max(1, self.jump_spin.value())) - 1
         self._go_to_listed_cue(order[row])
+        if self.jump_spin.hasFocus():  # Return, not a click elsewhere: the next Ctrl+V belongs to the timeline
+            self.timeline.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _go_to_listed_cue(self, cue) -> None:
         # The seek re-picks the caption at the playhead; where captions

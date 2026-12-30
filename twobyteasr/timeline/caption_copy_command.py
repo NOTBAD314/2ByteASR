@@ -82,7 +82,8 @@ def capture_captions(project, cue_ids, *, layer='original'):
 
 class PasteCaptionsCommand(QUndoCommand):
     """Only inserted entities/associations are owned; unrelated cues stay live."""
-    def __init__(self, project, payload, playhead_ms, *, changed=None):
+    def __init__(self, project, payload, playhead_ms, *, changed=None, speakers=None):
+        """``speakers``: source caption ID -> the existing track its copy goes to. Others keep their own track."""
         super().__init__('复制字幕')
         if payload.get('version') != 1 or not payload.get('rows'):
             raise ValueError('剪贴板没有可复制的字幕对象')
@@ -99,10 +100,14 @@ class PasteCaptionsCommand(QUndoCommand):
         self.tracks, self.sources, self.records, self.receipts, self.terms = {}, {}, {}, {}, {}
         self.cues = []
         speaker_map = {}
-        current_speakers = {s.id for s in project.speakers}
+        # A track may have captions without being in the speaker list (the first caption typed on a new project).
+        current_speakers = {s.id for s in project.speakers} | {c.speaker_id for c in project.cues}
+        landing = {str(key): str(value) for key, value in (speakers or {}).items()}
+        if set(landing.values()) - current_speakers:
+            raise ValueError('目标字幕轨道已不存在，未复制')
         for row in data['rows']:
             sid = row['cue']['speaker_id']
-            if sid in speaker_map:
+            if sid in speaker_map or row['cue']['id'] in landing:
                 continue
             speaker = next((s for s in data.get('speakers', ()) if s['id'] == sid), {'id': sid, 'name': sid})
             if data['layer'] == 'translation' or sid not in current_speakers:
@@ -133,16 +138,17 @@ class PasteCaptionsCommand(QUndoCommand):
             raw = row['cue']; old_id = raw['id']
             cue = StudioCue(**_remap(raw, ids)); cue.id = ids[old_id]
             cue.start_ms += delta; cue.end_ms += delta
-            cue.speaker_id = speaker_map[raw['speaker_id']]
+            landed = landing.get(old_id)
+            cue.speaker_id = landed or speaker_map[raw['speaker_id']]
             cue.style_id = style_map.get(cue.style_id, cue.style_id)
             cue.base_preset_id = style_map.get(cue.base_preset_id, cue.base_preset_id)
             if data['layer'] == 'translation':
                 cue.original_text = cue.text
                 cue.evidence_refs = []
                 cue.appearance_override.pop('translation_group', None)
-                self.tracks[cue.speaker_id] = dict(role='translation', language=data['target'],
+                if not landed: self.tracks[cue.speaker_id] = dict(role='translation', language=data['target'],
                     speaker=next(s.name for s in self.speakers if s.id == cue.speaker_id))
-            elif row.get('track') and cue.speaker_id != raw['speaker_id']:
+            elif row.get('track') and not landed and cue.speaker_id != raw['speaker_id']:
                 self.tracks[cue.speaker_id] = copy.deepcopy(row['track'])
             cue.validate(); self.cues.append(cue)
             # source_cue_id(s) names immutable evidence in source_archive.

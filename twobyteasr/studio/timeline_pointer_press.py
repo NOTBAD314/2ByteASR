@@ -20,7 +20,7 @@ from ..i18n import tr
 
 
 class TimelinePointerPressMixin:
-    def _begin_group_drag(self,event):
+    def _begin_group_drag(self,event,pressed=''):
         selection=self.clip_selection()
         times=[c.timeline_in_ms for t in self.project.video_tracks for c in t.clips if c.id in selection.video_ids]
         times += [c.timeline_in_ms for t in self.project.audio_tracks for c in t.clips if c.id in selection.audio_ids]
@@ -28,7 +28,7 @@ class TimelinePointerPressMixin:
         self._group_drag=dict(minimum=min(times,default=0),origin_ms=self._x_to_time(event.position().x()),
             origin=QPointF(event.position()),delta=0,moved=False,selection=selection,
             copy=bool(event.modifiers() & Qt.AltModifier),
-            origin_speaker=self._speaker_at(event.position().toPoint()), speakers={})
+            origin_speaker=self._speaker_at(event.position().toPoint()), speakers={}, pressed=pressed)
         if self._group_drag['copy'] and selection.cue_ids and not selection.video_ids and not selection.audio_ids:
             from ..timeline.caption_copy_command import capture_captions
             selection.caption_payload = capture_captions(self.project, selection.cue_ids,
@@ -202,7 +202,7 @@ class TimelinePointerPressMixin:
             if cue and modifiers == Qt.NoModifier and self.tool_mode == 'selection':
                 self._click_navigation = (self.project, cue.id, 'translation', QPointF(event.position()), False)
             if cue and modifiers & Qt.AltModifier:
-                self._begin_group_drag(event)
+                self._begin_group_drag(event, cue.id)
             event.accept()
             return
         if event.button() == Qt.LeftButton:

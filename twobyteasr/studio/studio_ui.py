@@ -3154,6 +3154,9 @@ class SubtitleStudioPage(
         if hasattr(self, "timecode_input"):
             self.timecode_input.setText(format_timeline_timecode(milliseconds))
         self._seek(milliseconds / 1000.0)
+        if hasattr(self, "timecode_input") and self.timecode_input.hasFocus():
+            # The jump is made: the next Ctrl+V belongs to the timeline, not to this field.
+            self.timeline.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _merge_pair_clicked(self, prior_cue_id: str, clicked_cue_id: str) -> None:
         """Merge tool two-click semantics: first click selects the anchor,
@@ -3206,7 +3209,15 @@ class SubtitleStudioPage(
             if not payload['rows']:
                 return
             start = min(row['cue']['start_ms'] for row in payload['rows'])
-            command = PasteCaptionsCommand(self.project, payload, start + delta, changed=self._changed)
+            try:
+                command = PasteCaptionsCommand(self.project, payload, start + delta, changed=self._changed,
+                                               speakers=getattr(selection, 'copy_speakers', None))
+            except (ValueError, KeyError) as exc:
+                self.save_state.setText(tr(str(exc)))
+                return
+            from .caption_clipboard import refused_by_a_lock
+            if refused_by_a_lock(self, command):
+                return
             self.timeline.set_subtitle_layer('original')
             outcome = command.outcome
             self.undo_stack.push(command)
