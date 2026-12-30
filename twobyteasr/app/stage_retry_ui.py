@@ -36,6 +36,8 @@ def open_failed_stage_review(studio,report,options=None):
     from .stage_retry_commit import commit_unit_result
     project=studio.session.project
     if project is None:return
+    settle=getattr(studio,'_settle_refine_failures',None)
+    if callable(settle):settle()
     path=getattr(studio,'project_path',None) or getattr(studio.session,'project_path',None)
     path=Path(path).resolve() if path is not None else None
     def owns_project():
