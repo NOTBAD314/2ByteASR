@@ -447,22 +447,120 @@ def catalog_status(entry: Mapping, subs: Mapping[str, tuple[str, dict]]) -> str:
     return "update" if int(current[1].get("version") or 0) < int(entry.get("version") or 0) else "installed"
 
 
+def _repeats_its_rows(concept: Mapping, plain: Mapping) -> bool:
+    """Whether a concept says nothing that ``plain``, built from its rows now, does not say.
+
+    停用 / 启用 writes the rows and the word, not the copies of the rows inside the concept."""
+    def bare(value):
+        value = json.loads(json.dumps(value))
+        word = value["names"].get("und") or {}
+        for row in [*(value.get("legacy_records") or ()), *(word.get("sources") or ())]:
+            if isinstance(row, dict):
+                row.pop("correction_enabled", None)
+        return value, word
+    (one, word), (other, now) = bare(concept), bare(plain)
+    if not now.get("correction_enabled") and all((word.get("mishearing_enabled") or {}).values()):
+        word["mishearing_enabled"] = now.get("mishearing_enabled")
+    return one == other
+
+
+def _drop_plain_concepts(entry: dict, key: str) -> None:
+    """Forget the concepts that only repeat their rows.
+
+    Editing or deleting one word on the term library page writes every row of the library as a concept
+    (``multilingual_terms.mutate``), and a concept outlives its rows: a word taken away here would stay
+    in force. A plain copy is rebuilt from the rows on reading; one the user changed is kept."""
+    from .multilingual_terms import legacy_concept, legacy_id
+    rows = {(row.get("from"), row.get("to")): row for row in entry.get("mappings", []) if isinstance(row, dict)}
+    kept = []
+    for concept in entry.get("concepts") or ():
+        own = [rows.get(tuple(pair)) for pair in concept.get("legacy_keys", ())]
+        if own and all(own):
+            target = str(own[0]["to"])
+            if _repeats_its_rows(concept, legacy_concept(legacy_id(key, target), target, own, copy_records=True)):
+                continue
+        kept.append(concept)
+    if "concepts" in entry:
+        entry["concepts"] = kept
+
+
 def _managed(entry: Mapping) -> tuple[list[dict], list[dict], set[str]]:
     """(rows the hub still owns, rows the user edited, keys the user deleted)."""
     hub = entry.get("hub") or {}
     installed = dict(hub.get("installed") or {})
+    in_concepts = {tuple(pair) for concept in entry.get("concepts") or () for pair in concept.get("legacy_keys", ())}
     managed, edited, present = [], [], set()
+    everything = {row_key(row) for row in _own_words(entry, ())}
     for row in entry.get("mappings", []):
-        if not isinstance(row, dict) or not str(row.get("hub") or "").startswith(f"{hub.get('id')}@"):
+        if not isinstance(row, dict):
             continue
         key = row_key(row)
+        everything.add(key)
+        if not str(row.get("hub") or "").startswith(f"{hub.get('id')}@"):
+            continue
         present.add(key)
-        if key in installed and _text(row.get("category")) == installed[key]:
+        if (key in installed and _text(row.get("category")) == installed[key]
+                and (row.get("from"), row.get("to")) not in in_concepts):
             managed.append(row)
         else:
             edited.append(row)
-    deleted = set(installed) - present
+    # ``kept``: words of the installed version that were the user's own rows then.
+    deleted = (set(installed) - present) | (set(hub.get("kept") or ()) - everything)
     return managed, edited, deleted
+
+
+def _own_words(entry: Mapping, rows: Iterable[Mapping]) -> list[dict]:
+    """The user's rows as they are in force: a word edited as a concept counts with its present names."""
+    from .multilingual_terms import legacy_projection
+    return [row for row in legacy_projection({"mappings": list(rows), "concepts": entry.get("concepts") or ()})
+            if str(row.get("language") or "und") in {"und", "zh-Hans", "zh-Hant"}]
+
+
+def _known_words(hub: Mapping) -> set[str]:
+    """Words of this online library that were in the user's library when it was last installed, or were deleted
+    by the user before that."""
+    if "words" in hub:
+        return set(hub["words"] or ())
+    # A record from before the field: a word itself is ticked by default, so one left out was deleted or refused.
+    keys = [key.split(_KEY_SEP, 1) for key in hub.get("declined") or ()]
+    return ({key.split(_KEY_SEP, 1)[1] for key in hub.get("installed") or ()}
+            | {target for source, target in keys if source == target})
+
+
+def _words_here(entry: Mapping) -> set[str]:
+    """Words the library still holds; a renamed one counts. Rows stay behind a card that lost its Chinese name
+    when the word was deleted but the card had a name in another language: those are deleted."""
+    left = {tuple(pair) for concept in entry.get("concepts") or () for pair in concept.get("legacy_keys", ())
+            if not {"und", "zh-Hans", "zh-Hant"} & set(concept.get("names") or ())}
+    rows = [row for row in entry.get("mappings", []) if isinstance(row, dict)
+            and (row.get("from"), row.get("to")) not in left]
+    return {_text(row.get("to")).casefold() for row in [*rows, *_own_words(entry, ())]}
+
+
+def _gone_words(entry: Mapping) -> set[str]:
+    """Words of this online library that the user deleted as a whole, every spelling of them."""
+    here = _words_here(entry)
+    return {word for word in _known_words(entry.get("hub") or {}) if word.casefold() not in here}
+
+
+def _spoken_as(own: Iterable[Mapping]) -> dict[str, set[str]]:
+    """spelling -> how the user's confirmed words write it; case and 简/繁 do not count (as in TermResolver)."""
+    from ..subtitle_rules.chinese_script import fold
+    from .multilingual_terms import legacy_is_confirmed
+    found: dict[str, set[str]] = {}
+    for row in own:
+        if not legacy_is_confirmed(row):
+            continue
+        for spelling in (row.get("from"), row.get("to")):
+            found.setdefault(fold(_text(spelling)).casefold(), set()).add(fold(_text(row.get("to"))))
+    return found
+
+
+def _fights(row: Mapping, spoken: Mapping[str, set[str]]) -> bool:
+    """Whether installing ``row`` would leave a word of the user with two results, so that neither applies."""
+    from ..subtitle_rules.chinese_script import fold
+    target = fold(row["to"])
+    return any(spoken.get(fold(spelling).casefold(), {target}) != {target} for spelling in (row["from"], row["to"]))
 
 
 @dataclass
@@ -499,6 +597,7 @@ def _same_game_keys(games: Mapping, game: str, legacy) -> list[str]:
 
 def plan_install(entry: Mapping, library: Mapping, *, legacy=None, payload: Mapping | None = None) -> InstallPlan:
     """What installing (or updating to) ``library`` would do, row by row."""
+    from ..subtitle_rules.chinese_script import fold
     legacy = _legacy(legacy)
     payload = payload if payload is not None else legacy.load_learned_term_payload()
     games = payload.get("games") or {}
@@ -510,17 +609,21 @@ def plan_install(entry: Mapping, library: Mapping, *, legacy=None, payload: Mapp
     else:
         same = _same_game_keys(games, library.get("game") or entry["game"], legacy)
         target_key = same[0] if len(same) == 1 else ""
-    target = games.get(target_key, {}) if target_key else {}
+    target = dict(games.get(target_key, {})) if target_key else {}
+    _drop_plain_concepts(target, target_key)
     target_name = _text(target.get("game")) if target else _text(library.get("game") or entry["game"])
     managed, edited, deleted = _managed(target) if updating else ([], [], set())
     managed_keys = {row_key(row) for row in managed}
     declined = set((target.get("hub") or {}).get("declined") or ()) | deleted if updating else set()
     user_rows = [row for row in target.get("mappings", []) if isinstance(row, dict)
                  and row_key(row) not in managed_keys]
-    user_keys = {row_key(row) for row in user_rows}
-    user_aliases = {_text(row.get("from")): _text(row.get("to")) for row in user_rows}
+    own = _own_words(target, user_rows)
+    user_keys = {row_key(row) for row in [*user_rows, *own]}
+    spoken = _spoken_as(own)
+    here = _words_here(target)
+    gone = {fold(word).casefold() for word in _gone_words(target)} if updating else set()
     rows = library.get("mappings", [])
-    findings = lint_rows(rows, existing=user_rows)
+    findings = lint_rows(rows, existing=own)
     by_key: dict[str, list[Finding]] = {}
     for finding in findings:
         by_key.setdefault(f"{finding.source}{_KEY_SEP}{finding.target}", []).append(finding)
@@ -537,10 +640,10 @@ def plan_install(entry: Mapping, library: Mapping, *, legacy=None, payload: Mapp
         elif any(item.level == BLOCK for item in found):
             status, checked = ("conflict" if any(item.code in {"conflict", "chain"} for item in found)
                                else "blocked"), False
-        elif user_aliases.get(row["from"], row["to"]) != row["to"]:
+        elif _fights(row, spoken):
             status, checked = "conflict", False
-        elif key in declined:
-            status, checked = "declined", False
+        elif key in declined or (fold(row["to"]).casefold() in gone and row["to"].casefold() not in here):
+            status, checked = "declined", False     # the row, or its whole word, was deleted by the user
         elif key in managed_keys:
             status, checked = "installed", True
         else:
@@ -577,8 +680,16 @@ class InstallResult:
 
 
 def apply_install(plan: InstallPlan, checked_keys: Iterable[str] | None = None, *, legacy=None) -> InstallResult:
-    """Write the plan into the personal library in one atomic write."""
+    """Write the plan into the personal library in one atomic write.
+
+    Refused when the library changed after the preview in a way that changes what the preview said."""
+    from .term_batch import store_lock
     legacy = _legacy(legacy)
+    with store_lock(legacy):
+        return _apply_install(plan, checked_keys, legacy)
+
+
+def _apply_install(plan: InstallPlan, checked_keys: Iterable[str] | None, legacy) -> InstallResult:
     checked = ({row_key(item.row) for item in plan.rows if item.checked}
                if checked_keys is None else set(checked_keys))
     payload = legacy.load_learned_term_payload(strict=True)
@@ -589,6 +700,10 @@ def apply_install(plan: InstallPlan, checked_keys: Iterable[str] | None = None, 
     created = False
     if key and key not in games:
         raise HubError("目标词库已经不存在，请重新打开线上词库")
+    now = plan_install(plan.entry, plan.library, legacy=legacy, payload=payload)
+    if (now.target_key, [(row_key(item.row), item.status) for item in now.rows]) != (
+            key, [(row_key(item.row), item.status) for item in plan.rows]):
+        raise HubError("预览后词库已在别处修改，请重新预览")
     if not key:
         key = "library:" + uuid.uuid4().hex
         games[key] = {"game": plan.target_name, "library_id": key, "content_type": "game",
@@ -600,7 +715,13 @@ def apply_install(plan: InstallPlan, checked_keys: Iterable[str] | None = None, 
     if hub and hub.get("id") != entry_meta["id"]:
         raise HubError("这个词库已经装了另一个线上词库")
     created = created or bool(hub.get("created"))
+    _drop_plain_concepts(entry, key)
     managed, edited, deleted = _managed(entry) if hub else ([], [], set())
+    previous = {row_key(row): row for row in managed}
+    words: dict[str, list[bool]] = {}
+    for row in entry.get("mappings", []):
+        words.setdefault(_text(row.get("to")), []).append(bool(row.get("correction_enabled", True)))
+    known, gone = _known_words(hub), _gone_words(entry)
     managed_ids = {id(row) for row in managed}
     for row in edited:
         row.pop("hub", None)                 # an edited hub row becomes the user's row
@@ -612,18 +733,26 @@ def apply_install(plan: InstallPlan, checked_keys: Iterable[str] | None = None, 
         if item.status in {"same", "conflict", "blocked"}:
             continue
         if row_id not in checked:
-            declined.add(row_id)
+            if item.status != "declined":        # one left out for its deleted word may come once the word is back
+                declined.add(row_id)
             continue
         declined.discard(row_id)
         if row_id in present:
             continue
-        rows.append(_installed_row(item.row, entry_meta))
+        record = {**previous.get(row_id, {}), **_installed_row(item.row, entry_meta)}   # 停用 and the like stay
+        if row_id not in previous and not any(words.get(item.row["to"], [True])):
+            record["correction_enabled"] = False          # another spelling of a word the user switched off
+        rows.append(record)
         present.add(row_id)
         installed[row_id] = _text(item.row.get("category")) or "其他"
     entry["mappings"] = rows
+    here = _words_here(entry)
+    known = gone | {word for word in known | {item.row["to"] for item in plan.rows} if word.casefold() in here}
     entry["hub"] = {"id": entry_meta["id"], "version": entry_meta["version"],
                     "sha256": entry_meta["sha256"], "title": _text(entry_meta.get("title") or entry_meta["game"]),
                     "installed": installed, "declined": sorted(declined), "created": created,
+                    "kept": sorted(row_key(item.row) for item in plan.rows if item.status == "same"),
+                    "words": sorted(known),
                     "installed_at": time.strftime("%Y-%m-%d")}
     legacy._touch_glossary_entry(entry, key)
     os.makedirs(os.path.dirname(legacy.LEARNED_TERMS_PATH), exist_ok=True)
@@ -634,13 +763,20 @@ def apply_install(plan: InstallPlan, checked_keys: Iterable[str] | None = None, 
 
 def uninstall(hub_id: str, *, legacy=None) -> int:
     """Remove the hub rows the user did not edit; return how many went."""
+    from .term_batch import store_lock
     legacy = _legacy(legacy)
+    with store_lock(legacy):
+        return _uninstall(hub_id, legacy)
+
+
+def _uninstall(hub_id: str, legacy) -> int:
     payload = legacy.load_learned_term_payload(strict=True)
     subs = subscriptions(legacy, payload)
     if hub_id not in subs:
         return 0
     key = subs[hub_id][0]
     entry = payload["games"][key]
+    _drop_plain_concepts(entry, key)
     managed, edited, _deleted = _managed(entry)
     managed_ids = {id(row) for row in managed}
     for row in edited:
@@ -648,7 +784,7 @@ def uninstall(hub_id: str, *, legacy=None) -> int:
     entry["mappings"] = [row for row in entry.get("mappings", []) if id(row) not in managed_ids]
     created = bool(entry["hub"].get("created"))
     entry.pop("hub", None)
-    if created and not entry["mappings"] and not entry.get("ai_note"):
+    if created and not entry["mappings"] and not entry.get("concepts") and not entry.get("ai_note"):
         del payload["games"][key]
     else:
         legacy._touch_glossary_entry(entry, key)
