@@ -108,6 +108,15 @@ def copy_captions(page):
     return True
 
 
+def refused_by_a_lock(page, command):
+    """A locked track takes no copy in; the page then says which one."""
+    from .studio_text_tools import moves_refused
+    reason = moves_refused(page.project, {cue.id: cue.speaker_id for cue in command.cues}, page.timeline)
+    if reason:
+        page.save_state.setText(reason)
+    return bool(reason)
+
+
 def paste_captions(page):
     if not page.project:
         return False
@@ -124,6 +133,8 @@ def paste_captions(page):
                                        changed=getattr(page, '_changed', None))
     except (ValueError, TypeError, KeyError) as exc:
         page.save_state.setText(str(exc))
+        return True
+    if refused_by_a_lock(page, command):
         return True
     page.timeline.set_subtitle_layer('original')
     outcome = command.outcome

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QWidget
 from .studio_cue_table import _speaker_name
 from ..timeline.studio_edit_sequence import sequence_of
 from ..projects.studio_project import StudioCue
+from ..i18n import tr
 from ..timeline.timeline_cue_gesture import preview_intervals
 
 
@@ -369,10 +370,12 @@ class TimelineHitTestingMixin:
     def _group_speaker_shift(self, drag, point) -> dict[str, str]:
         """{cue id: new speaker} while selected lines are dragged up or down (2026-11-20): every
         line moves by the rows the pointer moved, keeping their layout. Only for a selection of
-        original-layer lines, not for a copy."""
+        original-layer lines; a copy has its own rule (``_group_copy_speakers``)."""
+        if drag.get('copy'):
+            return self._group_copy_speakers(drag, point)
         selection = drag.get('selection')
         origin = drag.get('origin_speaker') or ''
-        if (not origin or drag.get('copy') or selection is None or selection.video_ids or selection.audio_ids
+        if (not origin or selection is None or selection.video_ids or selection.audio_ids
                 or not selection.cue_ids or getattr(selection, 'subtitle_layer', 'original') == 'translation'):
             return {}
         target = self._speaker_at(point)
@@ -382,6 +385,47 @@ class TimelineHitTestingMixin:
         speakers = {key: cue.speaker_id for key in selection.cue_ids
                     if (cue := self._timeline_cue_by_id.get(key)) is not None and cue.speaker_id not in self.locked_speakers}
         return shifted_speakers(speakers, self._speaker_rows(), origin, target, self.locked_speakers)
+
+    def _group_copy_speakers(self, drag, point) -> dict[str, str]:
+        """{caption id: track} for an Alt copy of captions held over a subtitle track.
+
+        Lines of one track all go to the track under the pointer; lines of several keep their distance, counted
+        from the line that was pressed. Empty: every copy goes where it went before (its own track, or a new
+        translation track). ``drag['refused']`` says why nothing may be put down here; a copy never lands on
+        another track than the one it is shown on."""
+        selection = drag['selection']
+        drag['refused'] = ''
+        if selection.video_ids or selection.audio_ids or not selection.cue_ids:
+            return {}
+        translated = getattr(selection, 'subtitle_layer', 'original') == 'translation'
+        lane = self._track_layout()[1] if translated else None
+        if lane is not None and lane.contains(point):
+            return {}
+        rows, target = self._speaker_rows(), self._speaker_at(point)
+        if target not in rows:                              # between rows: keep the last place
+            drag['refused'] = drag.get('last_refused', '')
+            return dict(drag.get('speakers') or {})
+        own = {key: cue.speaker_id for key in selection.cue_ids
+               if (cue := self._timeline_cue_by_id.get(key)) is not None}
+        tracks = set(own.values())
+        if len(tracks) == 1:
+            landing = dict.fromkeys(own, target)
+        else:
+            anchor = own.get(drag.get('pressed'), drag.get('origin_speaker') or '')
+            shift = rows.index(target) - rows.index(anchor) if anchor in rows else None
+            places = {key: rows.index(speaker) + shift if shift is not None and speaker in rows else -1
+                      for key, speaker in own.items()}
+            if shift == 0 and not translated:
+                landing = dict(own)
+            elif all(0 <= place < len(rows) for place in places.values()):
+                landing = {key: rows[place] for key, place in places.items()}
+            else:
+                landing = {}
+                drag['refused'] = '有字幕会超出字幕轨道，未复制'
+        if set(landing.values()) & set(self.locked_speakers):
+            landing, drag['refused'] = {}, tr('轨道已锁定，请先解锁')
+        drag['last_refused'] = drag['refused']
+        return {} if landing == own and not translated else landing
 
     def _group_speaker_at(self, point, rect: QRectF) -> str:
         """Speaker under the pointer on the shared secondary row: the owner of

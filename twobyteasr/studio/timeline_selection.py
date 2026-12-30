@@ -470,8 +470,12 @@ class TimelineSelectionMixin:
                      if (c := self._timeline_cue_by_id.get(key)) is not None] if track is not None else []
         media_pen = QPen(selection_color(palette), SELECTION_WIDTH)
         if drag and drag.get('copy'):
-            for _kind, _key, rect in items:
+            landing = drag.get('speakers') or {}
+            lanes = self._track_layout()[0] if landing else {}
+            for _kind, _key, rect in items if not drag.get('refused') else ():
                 rect = rect.translated(offset, 0)
+                if _kind == 'subtitle' and (lane := lanes.get(landing.get(_key))) is not None:
+                    rect = QRectF(rect.left(), lane.top() + 5, rect.width(), lane.height() - 10)
                 if _kind in ('video', 'audio'):
                     painter.save()
                     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)

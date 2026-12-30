@@ -51,7 +51,7 @@ class TimelinePointerMotionMixin:
             return
         if self._group_drag is not None:
             self._move_clip_group(event.position(), event.modifiers())
-            self.setCursor(Qt.ClosedHandCursor)
+            self.setCursor(Qt.ForbiddenCursor if self._group_drag.get('refused') else Qt.ClosedHandCursor)
             self.update()
             event.accept()
             return
@@ -587,7 +587,12 @@ class TimelinePointerMotionMixin:
             self.set_tool_mode(self.tool_mode)
             self.setCursor(self._forward_cursor if self.tool_mode=='track_forward' else Qt.ArrowCursor)
             speakers = drag.get('speakers') or {}
-            if drag['moved'] and speakers and self.project:
+            if drag['moved'] and drag.get('refused'):
+                self.edit_blocked.emit(drag['refused'])
+            elif drag['moved'] and speakers and drag.get('copy'):
+                drag['selection'].copy_speakers = dict(speakers)
+                self.group_copy_committed.emit(drag['selection'], drag['delta'])
+            elif drag['moved'] and speakers and self.project:
                 # Lines moved to other tracks (and maybe in time): one undoable interval edit.
                 delta = int(drag['delta'])
                 values = {}
