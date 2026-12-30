@@ -167,6 +167,31 @@ def test_coming_back_to_the_window_leaves_the_playhead_where_it_is(page):
     assert page.timeline.playhead_ms == 4_000
 
 
+@pytest.mark.parametrize("chosen, speed", [((0, 1, 2), "2"), ((0, 1, 2), "0.5"), ((2,), "2"), ((0,), "0.5")])
+def test_a_film_that_plays_from_end_to_end_at_another_speed_keeps_its_place(page, chosen, speed):
+    """整部影片都還在、片段相接，只是速度不同：播放器回報的是錄影的時間，播放頭要換算過，不能照抄。
+
+    2026-12-30 以前這樣的影片被當成原速：2 倍速時點 2.51 秒，播放頭跳到 5.03 秒，切割也切在那裡。
+    """
+    def lands(moment):
+        """點在有這個畫面的地方，然後播放器說它停在錄影的這一刻。"""
+        there = heard_at(page.project, moment)
+        page.timeline.set_playhead(round(there))
+        page._position_changed(moment / 1000)
+        settle()
+        return abs(page.timeline.playhead_ms - there) <= 1
+
+    moments = (0, 1_000, 5_020, 9_000, 14_500, 19_900)
+    assert all(map(lands, moments))
+    for number in chosen:
+        click(page, number, CTRL if number != chosen[0] else PLAIN)
+    type_in(page.speed_card.speed, speed, enter=True)
+    assert page.undo_stack.count() == 1 and [clip.playback_rate != 1 for clip in page.project.video_tracks[0].clips] == [k in chosen for k in range(3)]
+    assert [moment for moment in moments if not lands(moment)] == []
+    undo(page)
+    assert all(map(lands, moments))
+
+
 def test_a_typed_length_and_the_button_and_back_to_the_first_speed(page):
     card = page.speed_card
     click(page, 1)

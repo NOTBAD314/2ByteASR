@@ -50,6 +50,23 @@ def test_every_moment_has_one_picture_and_goes_back_to_itself(seed):
         assert restore_source_seconds(sequence, at) == (None if not at and sequence.is_linear_source() else found.source_ms / 1000)
 
 
+@pytest.mark.parametrize("lengths, plain", [
+    ([(9000, 9000)], True), ([(4000, 4000), (5000, 5000)], True),
+    ([(9000, 4500)], False), ([(9000, 18000)], False), ([(4000, 4000), (5000, 2500)], False),
+    ([(4000, 2000), (5000, 5000)], False), ([(4000, 2000), (5000, 7000)], False),              # 一快一慢，總長剛好和原片一樣
+])
+def test_only_a_film_at_its_own_speed_has_the_times_of_its_recording(lengths, plain):
+    """整部影片都在、片段相接，也要每一段都是原速，錄影的時間才能直接當工程的時間。"""
+    segments, source, at = [], 0, 0
+    for number, (recorded, length) in enumerate(lengths):
+        segments.append(VideoSegment(f"s{number}", "a", source, source + recorded, at, at + length))
+        source, at = source + recorded, at + length
+    sequence = EditSequence(source_path="a", source_duration_ms=9000, segments=segments)
+    assert sequence.is_linear_source() is plain
+    for time in (1, 1234, at // 2, at - 1):
+        assert abs(restore_source_seconds(sequence, time) * 1000 - timeline_to_source(sequence, time).source_ms) < .001
+
+
 def test_the_very_end_belongs_to_the_last_clip_only():
     sequence = EditSequence(source_path="a", source_duration_ms=9000, segments=[VideoSegment("x", "a", 0, 1000, 0, 1000), VideoSegment("y", "a", 5000, 6000, 1000, 2000)])
     assert source_to_timeline(sequence, 1000) is None and source_to_timeline(sequence, 6000).timeline_ms == 2000

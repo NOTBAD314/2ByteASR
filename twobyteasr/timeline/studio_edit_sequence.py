@@ -514,6 +514,8 @@ class EditSequence:
                 return False
             if segment.timeline_in_ms != expected_timeline:
                 return False
+            if segment.source_duration_ms != segment.duration_ms:
+                return False            # the whole film at 2x or 0.5x: its pieces touch, its times differ
             expected_source = segment.source_out_ms
             expected_timeline = segment.timeline_out_ms
         return expected_source == self.source_duration_ms
