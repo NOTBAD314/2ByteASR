@@ -113,6 +113,7 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
     def __init__(self, page):
         super().__init__()
         self.page = page
+        self.taken = 0      # the key that ran a command when it went down
 
     def nativeEventFilter(self, event_type, message):
         if os.name != "nt" or event_type not in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
@@ -176,8 +177,16 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
         sequence = QKeySequence(QKeyCombination(modifiers, key)).toString(
             QKeySequence.SequenceFormat.PortableText
         )
-        return page._dispatch_shortcut_key(sequence, auto_repeat=bool(msg.lParam & (1 << 30)),
-            timestamp=int(msg.time), native=True), 0
+        repeat = bool(msg.lParam & (1 << 30))
+        handled = page._dispatch_shortcut_key(sequence, auto_repeat=repeat, timestamp=int(msg.time), native=True)
+        if not repeat:
+            self.taken = virtual_key if handled else 0
+        elif virtual_key == self.taken:
+            # 2026-12-30: Qt never saw this key go down, so its first repeat was a new press there. A long Ctrl+C
+            # copied again and again, a long Space stopped what it had started, and with Ctrl let go first a
+            # long Ctrl+C ended as C, the razor.
+            handled = True
+        return handled, 0
 
 
 # ------------------------------------------------------------ key caps

@@ -9969,5 +9969,8 @@
   "这条字幕或它的轨道已锁定，请先解锁": "Dieser Untertitel oder seine Spur ist gesperrt. Bitte zuerst entsperren.",
   " · 锁定的字幕里 {count} 处不改": " · {count} in gesperrten Untertiteln bleiben unverändert",
   "这些字幕都已锁定，没有修改；请先解锁": "Alle diese Untertitel sind gesperrt; es wurde nichts geändert. Bitte zuerst entsperren.",
-  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Vereinheitlichte Zeilen: {count}; gesperrte unverändert: {kept}. In einem Schritt rückgängig zu machen."
+  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Vereinheitlichte Zeilen: {count}; gesperrte unverändert: {kept}. In einem Schritt rückgängig zu machen.",
+  "已复制 {count} 条字幕，在播放头处按 Ctrl+V 粘贴": "{count} Untertitel kopiert. Mit Strg+V am Abspielkopf einfügen",
+  "剪贴板被其他程序占用，字幕只能在兔白里粘贴": "Zwischenablage von einem anderen Programm belegt: Untertitel nur in 2ByteASR einfügbar",
+  "请重新复制字幕：剪贴板里已是别的内容": "Untertitel bitte erneut kopieren: Die Zwischenablage enthält etwas anderes"
 }

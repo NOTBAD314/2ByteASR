@@ -9969,5 +9969,8 @@
   "这条字幕或它的轨道已锁定，请先解锁": "Este subtítulo o su pista está bloqueado; desbloquéalo primero.",
   " · 锁定的字幕里 {count} 处不改": " · {count} en subtítulos bloqueados no cambian",
   "这些字幕都已锁定，没有修改；请先解锁": "Todos estos subtítulos están bloqueados; no se ha cambiado nada. Desbloquéalos primero.",
-  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Líneas unificadas: {count}; bloqueadas sin cambios: {kept}. Se deshace en un solo paso."
+  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Líneas unificadas: {count}; bloqueadas sin cambios: {kept}. Se deshace en un solo paso.",
+  "已复制 {count} 条字幕，在播放头处按 Ctrl+V 粘贴": "{count} subtítulos copiados. Pulsa Ctrl+V para pegarlos en el cabezal de reproducción",
+  "剪贴板被其他程序占用，字幕只能在兔白里粘贴": "Portapapeles ocupado por otro programa: los subtítulos solo se pueden pegar en 2ByteASR",
+  "请重新复制字幕：剪贴板里已是别的内容": "Vuelve a copiar los subtítulos: el portapapeles contiene otra cosa"
 }

@@ -16281,5 +16281,8 @@
   "这条字幕或它的轨道已锁定，请先解锁": "This caption or its track is locked. Unlock it first.",
   " · 锁定的字幕里 {count} 处不改": " · {count} in locked captions stay unchanged",
   "这些字幕都已锁定，没有修改；请先解锁": "All of these captions are locked, so nothing was changed. Unlock them first.",
-  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Unified {count} lines; {kept} locked lines were left as they are. One undo reverts this."
+  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Unified {count} lines; {kept} locked lines were left as they are. One undo reverts this.",
+  "已复制 {count} 条字幕，在播放头处按 Ctrl+V 粘贴": "Copied {count} captions. Press Ctrl+V to paste them at the playhead",
+  "剪贴板被其他程序占用，字幕只能在兔白里粘贴": "Clipboard in use by another program: these captions can only be pasted inside 2ByteASR",
+  "请重新复制字幕：剪贴板里已是别的内容": "Copy the captions again: the clipboard holds something else now"
 }
