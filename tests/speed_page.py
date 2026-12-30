@@ -3,6 +3,7 @@ from contextlib import contextmanager
 
 import av
 import numpy as np
+from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 
 from .layer_parity import SIZE, pattern
@@ -72,6 +73,9 @@ def speed_page(folder, monkeypatch, **choices):
         page.context_drawer.setCurrentIndex(page.video_transform_tab_index)
         QApplication.processEvents()
         yield page
+    # 用完就放掉。不然整個檔案的頁面會堆到第一次 qWait 才一起刪，一頁約一秒：
+    # 等存檔的那條測試就在那一次等待裡把二十秒用完，明明存好了也算沒回報（2026-12-29 在 GitHub 上失敗的原因）。
+    QCoreApplication.sendPostedEvents(page, QEvent.Type.DeferredDelete)
 
 
 def spans(project):
