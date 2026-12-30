@@ -805,8 +805,7 @@ class ProviderService:
                 request_succeeded=getattr(status, 'request_succeeded', None), auth_evidence=getattr(status, 'auth_evidence', ''),
                 diagnostics=getattr(status, 'diagnostics', {}))
             if status.models:
-                from .llm_config import active_service_values, cache_service_models
-                cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),status.models,settings=dict(settings))
+                self._remember_models(settings, stage, status.models)
             self._record(runtime, "health", {
                 "status": state.value,
                 "total_ms": round((time.monotonic() - started) * 1000.0, 3),
@@ -882,6 +881,16 @@ class ProviderService:
         )
         return status
 
+    @staticmethod
+    def _remember_models(settings, stage, models) -> None:
+        """Keep a model list only under the address that gave it."""
+        from .llm_config import active_service_values, cache_service_models, endpoint_from_settings, normalize_base_url
+        settings = dict(settings)
+        values = active_service_values(settings, stage='polish')
+        asked = endpoint_from_settings(settings, stage).get('base_url')
+        if stage == 'polish' or normalize_base_url(asked or '') == normalize_base_url(values.get('base_url') or ''):
+            cache_service_models(values.get('service'), models, settings=settings)
+
     def discover_models(
         self,
         settings: Mapping[str, Any],
@@ -921,8 +930,7 @@ class ProviderService:
                 request_succeeded=runtime.health.request_succeeded, auth_evidence=runtime.health.auth_evidence,
                 diagnostics=runtime.health.diagnostics,
             )
-            from .llm_config import active_service_values, cache_service_models
-            cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),models,settings=dict(settings))
+            self._remember_models(settings, stage, models)
             self._record(runtime, "model_discovery", {
                 "status": "OK",
                 "model_count": len(models),
