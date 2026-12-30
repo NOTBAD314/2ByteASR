@@ -234,39 +234,23 @@ def _retranslate_single_cue(page, cue_id: str, *, provider=None, sync: bool = Fa
         result = run_translation()
         return _apply_single_retranslation(page, project, session_generation, canonical, result)
 
-    import threading
-    from PySide6.QtCore import QObject, Signal
-    from shiboken6 import isValid
+    from PySide6.QtCore import QObject
+    from .background_job import BackgroundJob
 
-    class _Relay(QObject):
-        finished = Signal(object)
-
-    parent = page if isinstance(page, QObject) else None
-    relay = _Relay(parent)
     relays = getattr(page, '_single_retranslate_relays', None)
     if not isinstance(relays, list):
         relays = []
         page._single_retranslate_relays = relays
+
+    def finish(_kind, result) -> None:
+        relays.remove(relay)
+        _apply_single_retranslation(page, project, session_generation, canonical, result)
+
+    # 2026-12-29: the thread calls nothing of the page. It used to send a signal of a child of it; when the
+    # page was deleted during that call, the whole program crashed.
+    relay = BackgroundJob(page if isinstance(page, QObject) else None, lambda _cancelled, _report: run_translation(),
+                          finish, name=f'retranslate-{canonical}', at_once=True)
     relays.append(relay)
-
-    def finish(result) -> None:
-        if relay in relays:
-            relays.remove(relay)
-        try:
-            _apply_single_retranslation(page, project, session_generation, canonical, result)
-        finally:
-            if isValid(relay):
-                relay.deleteLater()
-
-    relay.finished.connect(finish)
-
-    def work() -> None:
-        result = run_translation()
-        if isValid(relay):
-            relay.finished.emit(result)
-
-    thread = threading.Thread(target=work, name=f'retranslate-{canonical}', daemon=True)
-    thread.start()
     return True
 
 
