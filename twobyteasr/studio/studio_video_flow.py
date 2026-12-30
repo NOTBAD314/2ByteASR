@@ -13,7 +13,7 @@ from PySide6.QtGui import QColor, QCursor, QPixmap
 from PySide6.QtWidgets import (QInputDialog)
 from ..diagnostics.playback_probe import measured
 from ..media.animated_gif import is_one_picture
-from ..playback.audio_playback_graph import solo_track_ids
+from ..playback.audio_playback_graph import solo_track_ids, tracks_with_solo
 from ..timeline.studio_edit_commands import (delete_video_segments_command, razor_video_command, set_video_lock_command)
 from ..timeline.studio_clip_edit import video_track_locked
 from ..timeline.studio_edit_sequence import (sequence_of, timeline_duration_ms)
@@ -1205,7 +1205,7 @@ class StudioVideoFlowMixin:
             self.video_audio_enabled.setChecked(bool(clip.audio_enabled))
             self.video_audio_enabled.blockSignals(False)
         self.video_audio_solo.blockSignals(True)
-        self.video_audio_solo.setChecked(bool(getattr(track, "soloed", False)))
+        self.video_audio_solo.setChecked(track is not None and track.id in tracks_with_solo(self.project))
         self.video_audio_solo.blockSignals(False)
         self.video_audio_master.blockSignals(True)
         self.video_audio_mode.blockSignals(True)
@@ -1519,7 +1519,7 @@ class StudioVideoFlowMixin:
 
     def _video_audio_solo_toggled(self, enabled: bool) -> None:
         track, _clip = self._selected_video_clip()
-        if track is None or bool(getattr(track, "soloed", False)) == bool(enabled):
+        if track is None or (track.id in tracks_with_solo(self.project)) == bool(enabled):
             return
         self._video_track_action(track.id, "solo")
 
@@ -1625,10 +1625,11 @@ class StudioVideoFlowMixin:
             )
             label = "恢复视频轨声音" if track.muted else "静音视频轨"
         elif action == "solo":
+            soloed = track_id in tracks_with_solo(project)
             mutate = lambda working: set_video_track_state(
-                working, track_id, soloed=not bool(getattr(track, "soloed", False))
+                working, track_id, soloed=not soloed
             )
-            label = "取消独奏视频轨" if getattr(track, "soloed", False) else "独奏视频轨"
+            label = "取消独奏视频轨" if soloed else "独奏视频轨"
         elif action == "locked":
             mutate = lambda working: set_video_track_state(
                 working, track_id, locked=not track.locked
@@ -1666,7 +1667,7 @@ class StudioVideoFlowMixin:
                 track = next((t for t in project.audio_tracks if t.id == audio_track_id), None)
                 if track is None:return
                 field = 'soloed' if action == 'solo' else 'muted'
-                value = not getattr(track, field)
+                value = audio_track_id not in tracks_with_solo(project) if action == 'solo' else not track.muted
                 def mutate(working):
                     target = next(t for t in working.audio_tracks if t.id == audio_track_id)
                     setattr(target, field, value)

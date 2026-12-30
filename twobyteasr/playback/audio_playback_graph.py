@@ -183,6 +183,14 @@ def solo_track_ids(project: Any) -> frozenset[str]:
     return frozenset(aliases.get(key,key) for key in ids)
 
 
+def tracks_with_solo(project: Any) -> frozenset[str]:
+    """Every video track and sound lane whose S is on: what the mix plays alone, a linked pair by both its names.
+
+    Buttons and menus ask this and not ``track.soloed``: older projects keep S in ``audio_solo_track_ids`` only."""
+    solos = solo_track_ids(project)
+    return solos | {g.audio_track_id for g in getattr(project,'av_track_groups',()) if g.linked and g.video_track_id in solos}
+
+
 def set_audio_track_solo(project: Any, track_id: str, enabled: bool) -> None:
     current = set(solo_track_ids(project))
     track_id = str(track_id or "")
@@ -199,4 +207,5 @@ __all__ = [
     "AudioPlaybackGraph",
     "set_audio_track_solo",
     "solo_track_ids",
+    "tracks_with_solo",
 ]

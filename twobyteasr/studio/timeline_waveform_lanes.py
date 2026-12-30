@@ -17,6 +17,7 @@ from ..design.typography import weighted_font
 from ..timeline.studio_edit_sequence import runtime_of, sequence_of
 from ..design.themed_icons import paint_cached_icon
 from ..design.timeline_theme import TimelinePalette, mix
+from ..playback.audio_playback_graph import tracks_with_solo
 from ..playback.waveform_cache import WaveformCache, clip_waveform_cache_key
 from ..i18n import tr
 
@@ -546,6 +547,7 @@ class TimelineWaveformLanesMixin:
         visible_end = visible_start + int(self.visible_duration_ms)
         patch = self._static_patch_rect
         in_header = patch is None or patch.left() < self.TRACK_HEADER_WIDTH
+        solos = tracks_with_solo(self.project) if self.project and in_header else ()
         painter.save()
         for audio_id, rect in rects.items():
             # Retain the empty-lane grid; each real audio clip owns its fill.
@@ -554,7 +556,7 @@ class TimelineWaveformLanesMixin:
             locked = bool(track and track.locked)
             if in_header:
                 self._paint_audio_lane_label(painter, palette, audio_id, track, rect)
-            soloed = bool(track and getattr(track, "soloed", False))
+            soloed = audio_id in solos
             for action, icon_name in (
                 ("muted", "fa5s.volume-mute" if muted else "fa5s.volume-up"),
                 ("solo", "S"),

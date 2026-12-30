@@ -337,6 +337,8 @@ class TrackStateCommand(QUndoCommand):
                             self.dirty |= domain
                             if field == 'enabled' and name == 'video_tracks':
                                 self.dirty |= DirtyDomain.VIDEO_COMPOSITION
+            if self.old_state != self.new_state:
+                self.dirty |= DirtyDomain.AUDIO_TRACKS      # S of an older project: no field changes, the sound does
             primary = primary_video_track_id(project)
             self.old_lock = sequence_of(project).video_track_locked
             self.new_lock = next((t.locked for t in working.video_tracks if t.id == primary), self.old_lock)
