@@ -16397,5 +16397,8 @@
   "片段速度没有改变": "The clip speed did not change",
   "速度只能在 0.01 到 100 倍之间": "The speed must be between 0.01× and 100×",
   "变速、慢放、快进、目标时长 · 视频页": "Speed, slow motion, fast motion, target duration · Video page",
-  "不能应用：后面只空着 {room}，放慢需要 {need}。先把同一轨道上后面的片段移开，或设短一点": "Cannot apply: there is {room} of room behind it and the slower clip needs {need}. Move what follows on this track, or make it shorter"
+  "不能应用：后面只空着 {room}，放慢需要 {need}。先把同一轨道上后面的片段移开，或设短一点": "Cannot apply: there is {room} of room behind it and the slower clip needs {need}. Move what follows on this track, or make it shorter",
+  "已复制 {count} 条字幕，在播放头处按 Ctrl+V 粘贴": "Copied {count} captions. Press Ctrl+V to paste them at the playhead",
+  "剪贴板被其他程序占用，字幕只能在兔白里粘贴": "Clipboard in use by another program: these captions can only be pasted inside 2ByteASR",
+  "请重新复制字幕：剪贴板里已是别的内容": "Copy the captions again: the clipboard holds something else now"
 }

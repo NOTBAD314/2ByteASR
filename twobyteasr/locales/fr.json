@@ -9969,5 +9969,8 @@
   "这条字幕或它的轨道已锁定，请先解锁": "Ce sous-titre ou sa piste est verrouillé ; déverrouillez-le d'abord.",
   " · 锁定的字幕里 {count} 处不改": " · {count} dans des sous-titres verrouillés restent inchangées",
   "这些字幕都已锁定，没有修改；请先解锁": "Tous ces sous-titres sont verrouillés ; rien n'a été modifié. Déverrouillez-les d'abord.",
-  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Lignes unifiées : {count} ; verrouillées laissées telles quelles : {kept}. Annulable en une fois."
+  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Lignes unifiées : {count} ; verrouillées laissées telles quelles : {kept}. Annulable en une fois.",
+  "已复制 {count} 条字幕，在播放头处按 Ctrl+V 粘贴": "{count} sous-titres copiés. Appuyez sur Ctrl+V pour les coller à la tête de lecture",
+  "剪贴板被其他程序占用，字幕只能在兔白里粘贴": "Presse-papiers occupé par un autre programme : sous-titres à coller uniquement dans 2ByteASR",
+  "请重新复制字幕：剪贴板里已是别的内容": "Copiez à nouveau les sous-titres : le presse-papiers contient autre chose"
 }
