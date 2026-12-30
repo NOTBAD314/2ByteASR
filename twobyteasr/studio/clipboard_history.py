@@ -180,7 +180,7 @@ def copy_clip(page):
 
 def paste(page, target, store, identity):
     from .asset_vault_ui import queue_insert
-    from .caption_clipboard import paste_captions
+    from .caption_clipboard import paste_captions, put_captions
     from .studio_source_monitor import selection_from_mime
     from ..projects.studio_project import SubtitleStyle
     kind, mime = store.mime(identity)
@@ -204,9 +204,10 @@ def paste(page, target, store, identity):
         if not path.exists() and not mime.imageData().save(str(path), 'PNG'):
             raise OSError('无法保存图片')
         return queue_insert(page, path, pip=True)
-    QApplication.clipboard().setMimeData(mime)
     if page.project and kind == 'caption':
+        put_captions(page, bytes(mime.data(CAPTION_MIME)))
         return paste_captions(page)
+    QApplication.clipboard().setMimeData(mime)
     page._show_studio_hint('已复制到剪贴板；请在目标输入框粘贴')
     return True
 

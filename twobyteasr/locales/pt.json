@@ -9941,5 +9941,8 @@
   "这条字幕或它的轨道已锁定，请先解锁": "Esta legenda ou a faixa dela está bloqueada. Desbloqueie-a primeiro.",
   " · 锁定的字幕里 {count} 处不改": " · {count} em legendas bloqueadas não mudam",
   "这些字幕都已锁定，没有修改；请先解锁": "Todas estas legendas estão bloqueadas; nada foi alterado. Desbloqueie-as primeiro.",
-  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Linhas unificadas: {count}; bloqueadas sem alteração: {kept}. Pode ser desfeito de uma vez."
+  "已统一 {count} 句，锁定的 {kept} 句没有改；可以一次撤销。": "Linhas unificadas: {count}; bloqueadas sem alteração: {kept}. Pode ser desfeito de uma vez.",
+  "已复制 {count} 条字幕，在播放头处按 Ctrl+V 粘贴": "{count} legendas copiadas. Pressione Ctrl+V para colar no cursor de reprodução",
+  "剪贴板被其他程序占用，字幕只能在兔白里粘贴": "Área de transferência ocupada por outro programa: as legendas só podem ser coladas no 2ByteASR",
+  "请重新复制字幕：剪贴板里已是别的内容": "Copie as legendas de novo: a área de transferência contém outra coisa"
 }
