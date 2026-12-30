@@ -480,7 +480,8 @@ def configure_runtime_llms(
         "ai_service",
     ):
         value = str(models.get(key, "") or "").strip()
-        if value:
+        # Blank is a CLI's own default model; the name used before must not stay behind.
+        if value or key.endswith("_model") and str(models.get(key[:-5] + "transport") or "").endswith("_cli"):
             updated["models"][key] = value
     for key in ("ai_design_vision_mode", "ai_design_vision_service", "ai_design_vision_model"):
         if key in models:

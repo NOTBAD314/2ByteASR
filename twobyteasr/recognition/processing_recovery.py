@@ -231,7 +231,9 @@ def recover_units(project,report):
         add_stage('translation','missing-input',[],'原报告记有翻译失败，但工程没有保存译文记录及输入ID；请在双语面板明确选择字幕重新翻译')
     # New stage units retain their persisted identities.
     known={u['key'] for u in rows}
-    rows.extend(v for k,v in stored.items() if k not in known)
+    # A workbench caption that is no longer listed as failed was finished there meanwhile.
+    rows.extend(v for k,v in stored.items() if k not in known
+                and not (':grouping:refine-' in k and v.get('status') not in TERMINAL))
     for unit in rows:
         if unit.get('status')=='running' and unit['key'] not in ACTIVE_KEYS:
             unit.update(status='failed',reason='上次重试已中断或窗口已关闭；保留当前文字，可继续重试')

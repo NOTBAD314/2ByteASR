@@ -114,11 +114,26 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
             return set()
         from ..subtitle_rules.sentence_refine_ranges import input_version
         versions = state.get('processed_versions', {})
-        configuration = self._refine_configuration()
-        return {cue.id for cue in self.project.cues
-                if versions.get(cue.id) == input_version([cue], self.project, configuration)}
+        # What was noted before only the line-breaking role counted stays valid.
+        configuration, earlier = self._refine_configuration(), self._refine_configuration_of_all_models()
+        return {cue.id for cue in self.project.cues if cue.id in versions and (
+                versions[cue.id] == input_version([cue], self.project, configuration)
+                or versions[cue.id] == input_version([cue], self.project, earlier))}
 
     def _refine_configuration(self):
+        """Only the role that breaks lines: another correction service changes nothing here."""
+        from ..storage.settings import load_runtime_settings
+        from ..providers.asr_provider_snapshot import resolve_provider_snapshot
+        settings = load_runtime_settings()
+        configuration = self._refine_configuration_of_all_models()
+        try:
+            configuration[0] = resolve_provider_snapshot(
+                settings[0] if isinstance(settings, tuple) else settings, stage='group').public_identity()
+        except ValueError:
+            pass
+        return configuration
+
+    def _refine_configuration_of_all_models(self):
         from ..storage.settings import load_runtime_settings
         from ..subtitle_rules.sentence_refine_ranges import refine_glossary_snapshot
         from ..subtitle_rules.segmentation_profiles import project_language_tag, profile_for
@@ -132,6 +147,24 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
                 audio_graph_signature(self.project)[1:], self.project.media.path, self.project.media.duration_ms,
                 copy.deepcopy(self.project.styles), copy.deepcopy(self.project.style_recipes),
                 copy.deepcopy(self.project.render_settings), profile_for('en').fingerprint]
+
+    def _refine_run_version(self, task):
+        from ..subtitle_rules.sentence_refine_ranges import input_version
+        configuration = getattr(task, 'configuration', None)
+        return None if configuration is None else input_version([], self.project, configuration)
+
+    def _settle_refine_failures(self) -> None:
+        """What failed or was cancelled on another service is not open when the one set now has checked it."""
+        from ..subtitle_rules.sentence_refine_ranges import input_version
+        state = self.project.studio_state.get('ai_sentence_refine') or {}
+        noted, failed = state.get('failed_configuration'), set(state.get('failed_cue_ids') or ())
+        if not failed or noted in (None, input_version([], self.project, self._refine_configuration())):
+            return
+        left = failed - self._refined_cue_id_set()
+        if left != failed:
+            self.project.studio_state['ai_sentence_refine'] = {**state, 'failed_cue_ids': sorted(left),
+                'last_status': state.get('last_status') if left else 'completed'}
+            self._persist_refine_status()
 
     def _mark_refined_cue_ids(self, cue_ids, *, configuration=None) -> None:
         if not self.project or not cue_ids:
@@ -200,6 +233,7 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         cues = self._collect_refine_scope(whole_project)
         history = []
         if retry_failed:
+            self._settle_refine_failures()
             history = self._historical_refine_windows()
             from ..subtitle_rules.segmentation_review import retryable_refine_ids
             failed = retryable_refine_ids(self.project, (row['cue_ids'] for row in history))
@@ -401,6 +435,7 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
                 state.update(
                     last_status='cancelled', failed_cue_ids=sorted(set(state.get('failed_cue_ids', ())) | set(task.cue_ids)),
                     range_results=list(task.rows.values()), requests=outcome.requests,
+                    failed_configuration=self._refine_run_version(task),
                     elapsed_seconds=task.elapsed)
                 self._persist_refine_status()
                 self.save_state.setText(task.summary())
@@ -506,6 +541,7 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         # Successful prior ranges remain retryable only through a new explicit scope.
         state.update(last_status='cancelled' if task.cancelled else 'partial' if failures else 'completed',
                      failed_cue_ids=failures, last_error=outcome.llm_error,
+                     failed_configuration=self._refine_run_version(task),
                      task_id=task.task_id, requests=outcome.requests, range_results=list(task.rows.values()),
                      elapsed_seconds=task.elapsed)
         if any(row['status'] == 'unmapped' for row in getattr(task, 'historical_windows', ())):
