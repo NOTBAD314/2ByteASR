@@ -61,7 +61,9 @@ def execute_unit(project,report,options,unit,token):
             or stage=='translation' and 'translation' in locked_tracks(project)):
         return {**result,'status':'blocked','retryable':False,'reason':'失败范围有锁定字幕，请解锁字幕或它的轨道后重试；原文保留'}
     if not input_matches(project,unit['input']):raise ValueError('重试输入已改变')
-    configured,settings,provider=_settings(project,report,options,stage)
+    # Line breaking that failed in the workbench failed on the service set now, not on the recognition's.
+    workbench=':grouping:refine-' in str(unit.get('key') or '')
+    configured,settings,provider=_settings(project,{} if workbench else report,None if workbench else options,stage)
     result.update(status='running',provider=provider.public_identity(),attempts=int(unit.get('attempts',0))+1)
     if stage=='polish':
         import subtitle_core as core
