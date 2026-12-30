@@ -114,11 +114,26 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
             return set()
         from ..subtitle_rules.sentence_refine_ranges import input_version
         versions = state.get('processed_versions', {})
-        configuration = self._refine_configuration()
-        return {cue.id for cue in self.project.cues
-                if versions.get(cue.id) == input_version([cue], self.project, configuration)}
+        # What was noted before only the line-breaking role counted stays valid.
+        configuration, earlier = self._refine_configuration(), self._refine_configuration_of_all_models()
+        return {cue.id for cue in self.project.cues if cue.id in versions and (
+                versions[cue.id] == input_version([cue], self.project, configuration)
+                or versions[cue.id] == input_version([cue], self.project, earlier))}
 
     def _refine_configuration(self):
+        """Only the role that breaks lines: another correction service changes nothing here."""
+        from ..storage.settings import load_runtime_settings
+        from ..providers.asr_provider_snapshot import resolve_provider_snapshot
+        settings = load_runtime_settings()
+        configuration = self._refine_configuration_of_all_models()
+        try:
+            configuration[0] = resolve_provider_snapshot(
+                settings[0] if isinstance(settings, tuple) else settings, stage='group').public_identity()
+        except ValueError:
+            pass
+        return configuration
+
+    def _refine_configuration_of_all_models(self):
         from ..storage.settings import load_runtime_settings
         from ..subtitle_rules.sentence_refine_ranges import refine_glossary_snapshot
         from ..subtitle_rules.segmentation_profiles import project_language_tag, profile_for
