@@ -1274,6 +1274,12 @@ fails tests/test_firered_cached_beams.py::test_no_eos_or_repeating_music_has_a_p
 fails tests/test_firered_cached_beams.py::test_repeating_unfinished_group_is_marked_for_recheck
 fails tests/test_translation_request_diagnostics.py::tests.test_translation_request_diagnostics
 
+# They fail on main too when they are run alone. CI did not show them, because the file used to hang before it wrote its results.
+# The cause is not known. research/historical_regression/data/red_tests.json counts 3 failures in this file since release 0.6.5.
+fails tests/test_p8c_r5_closure.py::test_audio_only_legacy_disabled_video_clip_still_has_an_audio_owner
+fails tests/test_p8c_r5_closure.py::test_audio_only_project_clock_progresses_and_seek_is_explicit
+fails tests/test_p8c_r5_closure.py::test_hidden_subtitle_track_is_removed_from_native_ass_revision
+
 # The file crashes after its tests. For most, a failed test leaves the audio thread running, and Python ends while it runs.
 crashes tests/test_cue_summary_single_risk_pass.py
 crashes tests/test_p0_top_level_windows.py
@@ -1289,6 +1295,7 @@ crashes tests/test_p68_acceptance_contracts.py
 crashes tests/test_p74_media_pool_ui.py
 crashes tests/test_p74b_production_workflow.py
 crashes tests/test_p8c_r2_state_audio_provider.py
+crashes tests/test_p8c_r5_closure.py
 crashes tests/test_real_glossary_repair_audit.py
 crashes tests/test_removed_checks_and_clock_ui.py
 crashes tests/test_round13_playback_fixes.py
@@ -1309,10 +1316,9 @@ no-results tests/test_first_media_plan_hex_round.py
 no-results tests/test_loading_raster_budget.py
 no-results tests/test_studio_ui.py
 
-# The file hangs before it writes its results. Six of the seven wait for a message box to be closed.
+# The file hangs before it writes its results. All of them wait for a message box to be closed.
 hangs tests/test_home_acceptance_feedback.py
 hangs tests/test_p3_model_selection.py
-hangs tests/test_p8c_r5_closure.py
 hangs tests/test_round42_studio_recognition.py
 hangs tests/test_run_reentry_guard.py
 hangs tests/test_subtitle_consistency_loading.py
