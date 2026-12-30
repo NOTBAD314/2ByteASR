@@ -167,6 +167,18 @@ def test_coming_back_to_the_window_leaves_the_playhead_where_it_is(page):
     assert page.timeline.playhead_ms == 4_000
 
 
+def test_a_page_without_a_picture_says_so_at_once_and_not_over_what_comes_next(page):
+    """視窗回到前面時就說「視頻預覽不可用」；晚一點才說，會蓋掉後來的訊息（12-30，GitHub 上木偶下載的測試）。"""
+    page.video._playback_source_dead = False
+    page._queue_foreground_transport_restore()
+    QApplication.processEvents()
+    assert page.video._playback_source_dead and page.save_state.text() == "视频预览不可用"
+    page.save_state.setText("木偶核心包已就绪")
+    settle()
+    page.video._reconcile_position()
+    assert page.save_state.text() == "木偶核心包已就绪"
+
+
 @pytest.mark.parametrize("chosen, speed", [((0, 1, 2), "2"), ((0, 1, 2), "0.5"), ((2,), "2"), ((0,), "0.5")])
 def test_a_film_that_plays_from_end_to_end_at_another_speed_keeps_its_place(page, chosen, speed):
     """整部影片都還在、片段相接，只是速度不同：播放器回報的是錄影的時間，播放頭要換算過，不能照抄。
