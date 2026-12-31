@@ -1,0 +1,4 @@
+{
+  "zh": "· 旧工程先复制再打开：以后从「· Studio 副本」继续，原来那份不动；1.3.3 打不开 2.0 的工程。\n· 边翻译边剪：翻完一起写进来，只跳过你改过、删掉或锁住的句子。\n· 剪掉多余的、片段变速、混音检查：粗剪到成片都在同一个工作台。\n· 一个工程出好几支成片：各有自己的画幅、字幕和封面，失败只重做那一支。\n· 版本历史：每 5 分钟留一份，可以只拿回一句字幕或一条轨道。",
+  "en": "Old projects are copied before they open: continue from the \"· Studio 副本\" copy, and note that 1.3.3 cannot open 2.0 projects. You can keep editing while a translation runs. Trim pauses and filler words from one list, change clip speed, check the mix and export several videos from one project. Version history keeps a copy every 5 minutes and can restore a single caption or track."
+}
